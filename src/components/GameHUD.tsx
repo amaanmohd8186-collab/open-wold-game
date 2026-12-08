@@ -1,0 +1,1126 @@
+import React, { useEffect, useState } from 'react';
+import {
+  BedDouble,
+  Camera,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  CloudLightning,
+  CloudRain,
+  Coffee,
+  Compass,
+  DoorOpen,
+  Dumbbell,
+  Flag,
+  Gamepad2,
+  Map as MapIcon,
+  Maximize2,
+  Moon,
+  Music,
+  Pause,
+  Radio,
+  RotateCw,
+  Scissors,
+  Shield,
+  ShieldAlert,
+  SlidersHorizontal,
+  Smartphone,
+  Store,
+  Sun,
+  Sunrise,
+  Sunset,
+  Users,
+  Volume2,
+  VolumeX,
+  Wrench,
+} from 'lucide-react';
+import {
+  HairStyleId,
+  HudSnapshot,
+  InventoryItemId,
+  OutfitId,
+  ProtagonistId,
+  RadioStationId,
+  SideJobKind,
+  TimeOfDay,
+  WeaponId,
+} from '../game/types';
+import { CHAPTER_MISSIONS } from '../game/world';
+import { LifestyleModal } from './LifestyleModal';
+import { Minimap } from './Minimap';
+import { MobileTouchControls } from './MobileTouchControls';
+import { PhoneModal } from './PhoneModal';
+import { WorldMapModal } from './WorldMapModal';
+
+interface GameHUDProps {
+  hud: HudSnapshot;
+  onSetTimeOfDay: (tod: TimeOfDay) => void;
+  onSetDayCycleAuto: (auto: boolean) => void;
+  onCycleWeather: () => void;
+  onCycleCamera: () => void;
+  onCycleRadio: () => void;
+  onToggleMute: () => void;
+  onSelectChapter: (id: string) => void;
+  onSwitchProtagonist: (target?: ProtagonistId) => void;
+  onEnterExitVehicle: () => void;
+  onInteractSpot: () => void;
+  onPause: () => void;
+  onAnalogStick: (x: number, y: number) => void;
+  onCameraLook: (deltaYaw: number, deltaPitch: number) => void;
+  onVirtualControl: (key: 'gas' | 'brake' | 'action', pressed: boolean) => void;
+  onJump: () => void;
+  onHonk: () => void;
+  onSelectWeapon: (id: WeaponId) => void;
+  onCycleWeapon: () => void;
+  onFire: (firing: boolean) => void;
+  onReload: () => void;
+  onUseItem: (id: InventoryItemId) => void;
+  onRequestLandscapeFullscreen: () => void;
+  onCloseLifestyleModal: () => void;
+  onSleepAtSafehouse: () => void;
+  onSetOutfit: (outfit: OutfitId) => void;
+  onSetHairStyle: (hair: HairStyleId) => void;
+  onToggleSunglasses: () => void;
+  onToggleHeistMask: () => void;
+  onFlightControl: (dir: 'ascend' | 'descend', pressed: boolean) => void;
+  onApplyVehicleMod: (action: 'color' | 'turbo' | 'neon') => void;
+  onSpawnGarageVehicle: (kind: 'pegassi' | 'bike' | 'rickshaw' | 'truck') => void;
+  onStartBankHeist: () => void;
+  onStartSideJob: (kind: SideJobKind) => void;
+  onBuyProperty: (id: string) => void;
+  onCallPhoneContact: (contact: 'brian' | 'cal' | 'kallu' | 'verma') => void;
+  onUploadGlb: (file: File) => void;
+  onClearGlb: () => void;
+  onSetWaypoint: (x: number, z: number) => void;
+  onClearWaypoint: () => void;
+}
+
+const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
+  <svg width="13" height="13" viewBox="0 0 24 24" className="lg:h-4 lg:w-4" aria-hidden="true">
+    <polygon
+      points="12,2 14.9,8.6 22,9.3 16.6,14 18.2,21 12,17.3 5.8,21 7.4,14 2,9.3 9.1,8.6"
+      fill={active ? '#f43f5e' : 'none'}
+      stroke={active ? '#fda4af' : '#64748b'}
+      strokeWidth="1.7"
+    />
+  </svg>
+);
+
+const HAIR_HEX: Record<ProtagonistId, Record<HairStyleId, string>> = {
+  jason: { default: '#4a3424', blonde: '#d9a441', crimson: '#7f1d1d', fade: '#18181b' },
+  lucia: { default: '#1c1412', blonde: '#c29248', crimson: '#881337', fade: '#09090b' },
+};
+
+const OUTFIT_HEX: Record<ProtagonistId, Record<OutfitId, string>> = {
+  jason: { vice: '#2f5d50', kurta: '#d97706', tactical: '#18181b', neon: '#0284c7' },
+  lucia: { vice: '#e11d48', kurta: '#f59e0b', tactical: '#18181b', neon: '#9333ea' },
+};
+
+const ProtagonistPortrait: React.FC<{
+  who: ProtagonistId;
+  outfit: OutfitId;
+  hair: HairStyleId;
+  sunglasses: boolean;
+  mask: boolean;
+  wanted: number;
+}> = ({ who, outfit, hair, sunglasses, mask, wanted }) => {
+  const skin = who === 'jason' ? '#d29c76' : '#c68863';
+  const hairCol = HAIR_HEX[who][hair];
+  const topCol = OUTFIT_HEX[who][outfit];
+  return (
+    <div
+      className={`relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border bg-[#0f172a] lg:h-11 lg:w-11 ${
+        wanted > 0 ? 'border-[#f43f5e]' : 'border-[#22d3ee]/45'
+      }`}
+    >
+      <svg viewBox="0 0 40 40" className="h-full w-full" aria-hidden="true">
+        <defs>
+          <linearGradient id="viceBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor={who === 'lucia' ? '#881337' : '#0f766e'} stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#0f172a" stopOpacity="0.95" />
+          </linearGradient>
+        </defs>
+        <rect width="40" height="40" fill="url(#viceBg)" />
+        {/* Shoulders */}
+        <path d="M5,40 C7,30 13,27 20,27 C27,27 33,30 35,40 Z" fill={topCol} />
+        {/* Neck */}
+        <rect x="17" y="22" width="6" height="7" rx="2" fill={skin} />
+        {/* Ponytail for Lucia */}
+        {who === 'lucia' && <ellipse cx="29" cy="18" rx="4" ry="7" fill={hairCol} />}
+        {/* Head */}
+        <ellipse cx="20" cy="16.5" rx="7.2" ry="8.4" fill={skin} />
+        {/* Hair cap */}
+        <path d="M12.5,15 C12.5,8.5 16,6.5 20,6.5 C24,6.5 27.5,8.5 27.5,15 C25,11.5 15,11.5 12.5,15 Z" fill={hairCol} />
+        {/* Eyes or Sunglasses */}
+        {sunglasses ? (
+          <g fill="#09090b" stroke="#cbd5e1" strokeWidth="0.6">
+            <rect x="13.8" y="13.8" width="5.4" height="3.2" rx="1" />
+            <rect x="20.8" y="13.8" width="5.4" height="3.2" rx="1" />
+            <line x1="19.2" y1="15" x2="20.8" y2="15" />
+          </g>
+        ) : (
+          <g fill="#0f172a">
+            <circle cx="17" cy="15.5" r="1.05" />
+            <circle cx="23" cy="15.5" r="1.05" />
+          </g>
+        )}
+        {/* Tactical Mask or Smile */}
+        {mask ? (
+          <path d="M13.2,17.8 L26.8,17.8 L25.2,23.8 C22,25.2 18,25.2 14.8,23.8 Z" fill="#18181b" />
+        ) : (
+          <path d="M17.5,20.5 Q20,22 22.5,20.5" stroke="#7c2d12" strokeWidth="1" fill="none" strokeLinecap="round" />
+        )}
+      </svg>
+    </div>
+  );
+};
+
+const isCompactTouchDevice = () => {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(pointer: coarse)').matches ||
+    window.innerWidth < 1024 ||
+    window.innerHeight < 560
+  );
+};
+
+export const GameHUD: React.FC<GameHUDProps> = ({
+  hud,
+  onSetTimeOfDay,
+  onSetDayCycleAuto,
+  onCycleWeather,
+  onCycleCamera,
+  onCycleRadio,
+  onToggleMute,
+  onSelectChapter,
+  onSwitchProtagonist,
+  onEnterExitVehicle,
+  onInteractSpot,
+  onPause,
+  onAnalogStick,
+  onCameraLook,
+  onVirtualControl,
+  onJump,
+  onHonk,
+  onSelectWeapon,
+  onCycleWeapon,
+  onFire,
+  onReload,
+  onUseItem,
+  onRequestLandscapeFullscreen,
+  onCloseLifestyleModal,
+  onSleepAtSafehouse,
+  onSetOutfit,
+  onSetHairStyle,
+  onToggleSunglasses,
+  onToggleHeistMask,
+  onFlightControl,
+  onApplyVehicleMod,
+  onSpawnGarageVehicle,
+  onStartBankHeist,
+  onStartSideJob,
+  onBuyProperty,
+  onCallPhoneContact,
+  onUploadGlb,
+  onClearGlb,
+  onSetWaypoint,
+  onClearWaypoint,
+}) => {
+  const [dockOpen, setDockOpen] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [touchMode, setTouchMode] = useState<boolean>(isCompactTouchDevice);
+
+  useEffect(() => {
+    const syncTouchMode = () => {
+      if (isCompactTouchDevice()) {
+        setTouchMode(true);
+      }
+    };
+    window.addEventListener('resize', syncTouchMode);
+    return () => window.removeEventListener('resize', syncTouchMode);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'KeyP') {
+        setPhoneOpen((v) => !v);
+      } else if (e.code === 'KeyM') {
+        setMapOpen((v) => !v);
+      } else if (e.code === 'Escape') {
+        setMapOpen(false);
+        setPhoneOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const characterLabel = hud.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos';
+  const activeWeapon = hud.weapons.find((w) => w.id === hud.equippedWeapon);
+
+  const SpotIcon =
+    hud.nearbySpot?.kind === 'gym'
+      ? Dumbbell
+      : hud.nearbySpot?.kind === 'chai' || hud.nearbySpot?.kind === 'mansion_lounge'
+        ? Coffee
+        : hud.nearbySpot?.kind === 'arms'
+          ? Shield
+          : hud.nearbySpot?.kind === 'safehouse' || hud.nearbySpot?.kind === 'mansion'
+            ? BedDouble
+            : hud.nearbySpot?.kind === 'barber'
+              ? Scissors
+              : hud.nearbySpot?.kind === 'garage' || hud.nearbySpot?.kind === 'pay_n_spray'
+                ? Wrench
+                : hud.nearbySpot?.kind === 'street_race'
+                  ? Flag
+                  : hud.nearbySpot?.kind === 'heist'
+                    ? ShieldAlert
+                    : hud.nearbySpot?.kind === 'malibu'
+                      ? Music
+                      : hud.nearbySpot?.kind === 'ferris'
+                        ? Compass
+                        : hud.nearbySpot?.kind === 'interior_exit'
+                          ? DoorOpen
+                          : Store;
+
+  const WeatherIcon =
+    hud.weather === 'storm' ? CloudLightning : hud.weather === 'rain' ? CloudRain : Sun;
+  const weatherLabel =
+    hud.weather === 'storm' ? 'Storm' : hud.weather === 'rain' ? 'Rain' : 'Clear';
+
+  const radioLabels: Record<RadioStationId, string> = {
+    off: 'Radio Off',
+    flash_fm: 'Flash FM',
+    fever_105: 'Fever 105',
+    vice_rock: 'V-Rock',
+  };
+  const radioLabel = radioLabels[hud.radioStation];
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-4 sm:py-3 lg:p-5">
+      {/* Subtle Center Aim Reticle (On Foot) */}
+      {hud.mode === 'foot' && !hud.isSwimming && !hud.isParachuting && !hud.isRidingFerris && !hud.workoutActive && (
+        <div
+          className="pointer-events-none fixed top-1/2 left-1/2 z-0 -translate-x-1/2 -translate-y-1/2"
+          aria-hidden="true"
+        >
+          <div
+            className={`relative h-5 w-5 rounded-full border transition-colors ${
+              hud.aimTargetHostile ? 'border-[#f43f5e]' : 'border-white/45'
+            }`}
+          >
+            <div
+              className={`absolute top-1/2 left-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                hud.aimTargetHostile ? 'bg-[#f43f5e]' : 'bg-white/80'
+              }`}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* TOP BAR ROW */}
+      <div className="relative z-10 flex items-start justify-between gap-2 sm:gap-4">
+        <Minimap
+          playerX={hud.playerX}
+          playerZ={hud.playerZ}
+          playerHeading={hud.playerHeading}
+          district={hud.district}
+          blips={hud.blips}
+          landmarks={hud.landmarks}
+          customWaypoint={hud.customWaypoint}
+          onOpenWorldMap={() => setMapOpen(true)}
+        />
+
+        {/* Top-Center: Free Fire Quick Bar + Story Dialogue Banner */}
+        <div className="flex max-w-[260px] flex-1 flex-col items-center gap-1.5 sm:max-w-md">
+          {touchMode && (
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                aria-label="Open story and settings menu"
+                className="flex h-10 min-w-[44px] items-center justify-center gap-1 rounded-xl border border-[#f43f5e]/40 bg-[#0b101a]/88 px-2.5 text-xs font-medium text-[#f8fafc]"
+              >
+                <SlidersHorizontal className="h-4 w-4 text-[#22d3ee]" />
+                <span>Menu</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSwitchProtagonist()}
+                aria-label="Switch Jason or Lucia"
+                className="flex h-10 items-center justify-center gap-1 rounded-xl border border-white/15 bg-[#0b101a]/88 px-2.5 text-[11px] font-semibold text-[#f8fafc]"
+              >
+                <Users className="h-3.5 w-3.5 text-[#f43f5e]" />
+                <span>{hud.protagonist === 'jason' ? 'Jason' : 'Lucia'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapOpen(true)}
+                aria-label="Open World Map"
+                className="flex h-10 items-center justify-center gap-1 rounded-xl border border-[#facc15]/45 bg-[#0b101a]/88 px-2.5 text-[11px] font-semibold text-[#facc15]"
+              >
+                <MapIcon className="h-3.5 w-3.5" />
+                <span>Map</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPhoneOpen(true)}
+                aria-label="Open smartphone"
+                className="flex h-10 items-center justify-center gap-1 rounded-xl border border-[#22d3ee]/45 bg-[#0b101a]/88 px-2.5 text-[11px] font-semibold text-[#22d3ee]"
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                <span>Phone</span>
+              </button>
+              <button
+                type="button"
+                onClick={onRequestLandscapeFullscreen}
+                aria-label="Fullscreen landscape mode"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#22d3ee]/40 bg-[#0b101a]/88 text-[#22d3ee]"
+              >
+                <Maximize2 className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onPause}
+                aria-label="Pause game"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-[#0b101a]/88 text-[#f8fafc]"
+              >
+                <Pause className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {touchMode && mobileMenuOpen && (
+            <div className="pointer-events-auto flex w-[264px] flex-col gap-2 rounded-xl border border-[#f43f5e]/45 bg-[#0b101a]/95 p-3 shadow-2xl">
+              <div className="flex items-center justify-between text-[11px] text-[#cbd5e1]">
+                <span className="flex items-center gap-1 font-mono-num font-semibold text-[#fbbf24]">
+                  <Clock className="h-3.5 w-3.5" />
+                  {hud.gameTimeFormatted}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onSetDayCycleAuto(!hud.dayCycleAuto)}
+                  className={`rounded-md px-2 py-1 text-[11px] font-semibold ${
+                    hud.dayCycleAuto ? 'bg-[#10b981] text-[#052e16]' : 'bg-[#141c2b] text-[#94a3b8]'
+                  }`}
+                >
+                  {hud.dayCycleAuto ? 'Cycle: Auto' : 'Cycle: Paused'}
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#141c2b] p-1">
+                {(
+                  [
+                    { id: 'dawn', label: 'Dawn', icon: Sunrise },
+                    { id: 'day', label: 'Day', icon: Sun },
+                    { id: 'golden', label: 'Sunset', icon: Sunset },
+                    { id: 'night', label: 'Night', icon: Moon },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onSetTimeOfDay(id)}
+                    className={`flex min-h-[36px] flex-col items-center justify-center rounded-md px-1 text-[10px] font-medium ${
+                      hud.timeOfDay === id ? 'bg-[#f43f5e] text-white' : 'text-[#e2e8f0]'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+              <select
+                aria-label="Select story mission"
+                value={hud.activeMission?.id ?? ''}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    onSelectChapter(e.target.value);
+                    setMobileMenuOpen(false);
+                  }
+                }}
+                className="min-h-[38px] rounded-lg border border-white/15 bg-[#141c2b] px-2 text-xs font-medium text-[#f8fafc]"
+              >
+                <option value="">Jump to Mission...</option>
+                {CHAPTER_MISSIONS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    M{c.chapterNum}: {c.chapterName}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={onCycleWeather}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#22d3ee]/40 bg-[#141c2b] px-1 text-xs font-medium text-[#f8fafc]"
+                >
+                  <WeatherIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
+                  <span>{weatherLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onCycleRadio}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#f43f5e]/40 bg-[#141c2b] px-1 text-xs font-medium text-[#f8fafc]"
+                >
+                  <Radio className="h-3.5 w-3.5 text-[#f43f5e]" />
+                  <span>{radioLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onCycleCamera}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-white/15 bg-[#141c2b] px-1 text-xs font-medium text-[#f8fafc]"
+                >
+                  <Camera className="h-3.5 w-3.5 text-[#22d3ee]" />
+                  <span className="capitalize">{hud.cameraMode}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleMute}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-white/15 bg-[#141c2b] px-1 text-xs font-medium text-[#f8fafc]"
+                >
+                  {hud.muted ? (
+                    <VolumeX className="h-3.5 w-3.5 text-rose-400" />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5 text-[#22d3ee]" />
+                  )}
+                  <span>{hud.muted ? 'Muted' : 'Audio'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {hud.storyBanner && (
+            <div
+              className={`rounded-lg border px-3 py-1 text-center shadow-lg sm:px-4 sm:py-1.5 ${
+                hud.storyBanner.tone === 'neon'
+                  ? 'border-[#22d3ee]/50 bg-[#0b101a]/92 text-[#ecfeff]'
+                  : hud.storyBanner.tone === 'alert'
+                    ? 'border-[#f43f5e]/60 bg-[#0b101a]/92 text-[#ffe4e6]'
+                    : 'border-[#fbbf24]/50 bg-[#0b101a]/92 text-[#f8fafc]'
+              }`}
+            >
+              <div className="font-display text-xs font-bold tracking-wide sm:text-sm">
+                {hud.storyBanner.title}
+              </div>
+              <div className="text-[10px] text-[#e2e8f0]/88 sm:text-xs">
+                {hud.storyBanner.subtitle}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Telemetry Cluster */}
+        <div className="flex flex-col items-end gap-1.5">
+          <div className="rounded-xl border border-[#f43f5e]/35 bg-[#0b101a]/88 px-2.5 py-1.5 text-right shadow-lg lg:px-3.5 lg:py-2.5">
+            <div className="flex items-center justify-end gap-2">
+              <div>
+                <div className="flex items-center justify-end gap-2 text-[10px] font-semibold tracking-wider lg:text-[11px]">
+                  <span className="font-mono-num text-[#fbbf24]">{hud.gameTimeFormatted}</span>
+                  <span className="text-[#22d3ee] uppercase">{characterLabel}</span>
+                </div>
+                <div className="font-mono-num text-sm font-bold tracking-tight text-[#34d399] lg:text-xl">
+                  ${hud.cash.toLocaleString()}
+                </div>
+              </div>
+              <ProtagonistPortrait
+                who={hud.protagonist}
+                outfit={hud.activeOutfit[hud.protagonist]}
+                hair={hud.activeHair[hud.protagonist]}
+                sunglasses={hud.sunglassesOn[hud.protagonist]}
+                mask={hud.maskOn[hud.protagonist]}
+                wanted={hud.wantedStars}
+              />
+            </div>
+            <div className="mt-0.5 flex items-center justify-end gap-1.5 text-[10px] text-[#cbd5e1]/85 lg:gap-2 lg:text-xs">
+              <span className="font-mono-num">Fit Lv.{hud.fitnessLevel}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-num">KO {hud.kills}</span>
+              <span aria-hidden="true" className="hidden sm:inline">
+                ·
+              </span>
+              <span className="hidden font-mono-num text-[#facc15] sm:inline">
+                Cam {hud.speedTrapsCleared}/{hud.totalSpeedTraps}
+              </span>
+              <span aria-hidden="true" className="hidden sm:inline">
+                ·
+              </span>
+              <span className="hidden font-mono-num sm:inline">
+                M {hud.completedChapters.length}/{CHAPTER_MISSIONS.length}
+              </span>
+            </div>
+
+            {/* Health & Armor Bars */}
+            <div className="mt-1 flex items-center justify-end gap-1.5">
+              <span className="text-[9px] font-semibold text-rose-300 uppercase">HP</span>
+              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10 lg:w-24">
+                <div
+                  className="h-full rounded-full bg-[#ef4444] transition-[width] duration-100"
+                  style={{ width: `${hud.health}%` }}
+                />
+              </div>
+            </div>
+            <div className="mt-1 flex items-center justify-end gap-1.5">
+              <span className="text-[9px] font-semibold text-sky-300 uppercase">Armor</span>
+              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10 lg:w-24">
+                <div
+                  className="h-full rounded-full bg-[#38bdf8] transition-[width] duration-100"
+                  style={{ width: `${hud.armor}%` }}
+                />
+              </div>
+            </div>
+            <div className="mt-1 flex items-center justify-end gap-1.5">
+              <span className="text-[9px] font-semibold text-[#94a3b8] uppercase">Stam</span>
+              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10 lg:w-24">
+                <div
+                  className="h-full rounded-full bg-[#22d3ee] transition-[width] duration-100"
+                  style={{ width: `${hud.stamina}%` }}
+                />
+              </div>
+            </div>
+            <div className="mt-1 flex items-center justify-end gap-1.5">
+              <span className="text-[9px] font-semibold text-amber-300 uppercase">Food</span>
+              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10 lg:w-24">
+                <div
+                  className="h-full rounded-full bg-[#f59e0b] transition-[width] duration-100"
+                  style={{ width: `${hud.hunger}%` }}
+                />
+              </div>
+            </div>
+
+            <div
+              className="mt-1 flex items-center justify-end gap-1"
+              aria-label={`Wanted level ${hud.wantedStars} of 5`}
+            >
+              {[1, 2, 3, 4, 5].map((n) => (
+                <WantedStar key={n} active={n <= hud.wantedStars} />
+              ))}
+            </div>
+
+            {hud.policeChopperActive && (
+              <div className="mt-1 inline-flex items-center justify-end gap-1 rounded border border-[#f43f5e]/70 bg-[#0b101a] px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-[#fda4af] uppercase">
+                <span>CHOPPER INBOUND</span>
+              </div>
+            )}
+          </div>
+
+          {touchMode && hud.mode === 'driving' && (
+            <div className="rounded-lg border border-[#22d3ee]/35 bg-[#0b101a]/88 px-2.5 py-1 text-right">
+              <div>
+                <span className="font-mono-num text-sm font-bold text-[#f8fafc]">{hud.speedKmh}</span>{' '}
+                <span className="text-[10px] font-semibold text-[#22d3ee]">KM/H</span>
+              </div>
+              {hud.vehicleHp !== null && (
+                <div className="mt-0.5 flex items-center justify-end gap-1.5">
+                  <span className="text-[9px] font-semibold text-[#94a3b8] uppercase">Hull</span>
+                  <div className="h-1 w-14 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className={`h-full rounded-full transition-[width] duration-100 ${
+                        hud.vehicleHp > 60
+                          ? 'bg-[#10b981]'
+                          : hud.vehicleHp >= 32
+                            ? 'bg-[#f59e0b]'
+                            : 'bg-[#ef4444]'
+                      }`}
+                      style={{ width: `${hud.vehicleHp}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+              {hud.vehiclePunctured && (
+                <div className="mt-0.5 text-[9px] font-bold tracking-wider text-[#fb7185] uppercase">
+                  TIRES PUNCTURED
+                </div>
+              )}
+            </div>
+          )}
+
+          {hud.activeMission && (
+            <div className="max-w-[165px] rounded-xl border border-[#22d3ee]/45 bg-[#0b101a]/90 px-2.5 py-1.5 text-right shadow-lg lg:max-w-[270px] lg:px-3.5 lg:py-2.5">
+              <div className="flex items-center justify-end gap-1.5 text-[10px] font-semibold text-[#22d3ee] lg:text-xs">
+                <span className="truncate">
+                  M.{hud.activeMission.chapterNum} · {hud.activeMission.chapterName}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-num text-[#fb7185]">{hud.activeMission.timeLeft}s</span>
+              </div>
+              <div className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#f8fafc]/90 lg:mt-1 lg:text-xs">
+                {hud.activeMission.objective}
+              </div>
+              <div className="mt-0.5 font-mono-num text-[10px] text-[#cbd5e1]/75 lg:mt-1 lg:text-[11px]">
+                Step {hud.activeMission.step}/{hud.activeMission.totalSteps}
+              </div>
+            </div>
+          )}
+
+          {hud.activeJob && (
+            <div className="max-w-[165px] rounded-xl border border-[#fbbf24]/50 bg-[#0b101a]/90 px-2.5 py-1.5 text-right shadow-lg lg:max-w-[250px] lg:px-3 lg:py-2">
+              <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold text-[#fbbf24] lg:text-xs">
+                <span className="truncate">{hud.activeJob.title}</span>
+                <span className="font-mono-num text-[#fb7185]">{Math.ceil(hud.activeJob.timeLeft)}s</span>
+              </div>
+              <div className="mt-0.5 text-[10px] text-[#f8fafc]/90 lg:text-xs">
+                {hud.activeJob.targetLabel}
+              </div>
+            </div>
+          )}
+
+          {hud.activeRace && (
+            <div className="max-w-[175px] rounded-xl border border-[#38bdf8]/60 bg-[#0b101a]/92 px-2.5 py-1.5 text-right shadow-lg lg:max-w-[260px] lg:px-3 lg:py-2">
+              <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold text-[#38bdf8] lg:text-xs">
+                <span className="truncate">{hud.activeRace.title}</span>
+                <span className="font-mono-num text-[#facc15]">{Math.ceil(hud.activeRace.timeLeft)}s</span>
+              </div>
+              <div className="mt-0.5 font-mono-num text-[10px] text-[#f8fafc]/90 lg:text-xs">
+                Pos #{hud.activeRace.position}/{hud.activeRace.totalRacers} · CP {hud.activeRace.checkpoint + 1}/
+                {hud.activeRace.totalCheckpoints} · $4,500
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* BOTTOM AREA */}
+      <div className="flex flex-col gap-2">
+        {touchMode ? (
+          <MobileTouchControls
+            mode={hud.mode}
+            vehicleKind={hud.vehicleKind}
+            isParachuting={hud.isParachuting}
+            parachuteOpen={hud.parachuteOpen}
+            nearbyVehicleName={hud.nearbyVehicleName}
+            nearbySpot={hud.nearbySpot}
+            workoutActive={hud.workoutActive}
+            equippedWeapon={hud.equippedWeapon}
+            weapons={hud.weapons}
+            reloading={hud.reloading}
+            inventory={hud.inventory}
+            aimTargetHostile={hud.aimTargetHostile}
+            onAnalogStick={onAnalogStick}
+            onCameraLook={onCameraLook}
+            onVirtualControl={onVirtualControl}
+            onFlightControl={onFlightControl}
+            onJump={onJump}
+            onHonk={onHonk}
+            onEnterExitVehicle={onEnterExitVehicle}
+            onInteractSpot={onInteractSpot}
+            onCycleWeapon={onCycleWeapon}
+            onFire={onFire}
+            onReload={onReload}
+            onUseItem={onUseItem}
+            onOpenPhone={() => setPhoneOpen(true)}
+          />
+        ) : (
+          /* Desktop Collapsible Dock + Weapon Bar + Speedometer */
+          <div className="flex items-end justify-between gap-4">
+            {/* Desktop Left: Quick Bag Inventory */}
+            <div className="pointer-events-auto flex flex-col gap-1.5 rounded-xl border border-[#22d3ee]/30 bg-[#0b101a]/88 p-2 shadow-lg">
+              <div className="px-1 text-[10px] font-semibold tracking-wider text-[#22d3ee] uppercase">
+                Bag Items (6-9)
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {hud.inventory.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={item.count <= 0}
+                    onClick={() => onUseItem(item.id)}
+                    title={`${item.name} (${item.effectLabel})`}
+                    className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
+                      item.count > 0
+                        ? 'border-white/15 bg-[#141c2b] text-[#f8fafc] hover:border-[#22d3ee]'
+                        : 'cursor-not-allowed border-white/5 bg-[#141c2b]/40 text-[#64748b]'
+                    }`}
+                  >
+                    <span>{item.shortName}</span>{' '}
+                    <span className="font-mono-num font-bold text-[#fbbf24]">×{item.count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="pointer-events-auto flex flex-col items-center">
+              <button
+                type="button"
+                onClick={() => setDockOpen((v) => !v)}
+                className="mb-1 flex cursor-pointer items-center gap-1.5 rounded-t-lg border border-b-0 border-[#f43f5e]/35 bg-[#0b101a]/90 px-3 py-1 text-[11px] font-medium text-[#fbcfe8] hover:text-white"
+              >
+                {dockOpen ? (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                )}
+                <span>{dockOpen ? 'Hide Controls' : 'Show Controls'}</span>
+              </button>
+
+              {dockOpen && (
+                <div className="flex flex-col items-center gap-1.5 rounded-xl border border-[#f43f5e]/35 bg-[#0b101a]/90 px-3 py-2 shadow-xl">
+                  {/* Weapon Slots Row */}
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {hud.weapons.map((w, idx) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => onSelectWeapon(w.id)}
+                        className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          hud.equippedWeapon === w.id
+                            ? 'border-[#f43f5e] bg-[#f43f5e] text-white'
+                            : w.unlocked
+                              ? 'border-white/15 bg-[#141c2b] text-[#e2e8f0] hover:border-[#22d3ee]'
+                              : 'border-white/5 bg-[#141c2b]/45 text-[#64748b]'
+                        }`}
+                      >
+                        <span className="font-mono-num text-[10px] opacity-75">{idx + 1}</span>
+                        <span>{w.shortName}</span>
+                        {!w.isMelee && w.unlocked && (
+                          <span className="font-mono-num text-[10px] opacity-90">
+                            {w.ammo}/{w.reserveAmmo}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                    {activeWeapon && !activeWeapon.isMelee && (
+                      <button
+                        type="button"
+                        onClick={onReload}
+                        title="Reload (R)"
+                        className="flex cursor-pointer items-center gap-1 rounded-lg border border-[#22d3ee]/40 bg-[#141c2b] px-2 py-1 text-xs font-medium text-[#22d3ee] hover:bg-[#1e293b]"
+                      >
+                        <RotateCw className="h-3 w-3" />
+                        <span>{hud.reloading ? 'Reloading' : 'R'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Main Controls Row */}
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onSwitchProtagonist()}
+                      className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#22d3ee]/40 bg-[#141c2b] px-2.5 py-1.5 text-xs font-semibold text-[#f8fafc] whitespace-nowrap hover:border-[#22d3ee]"
+                    >
+                      <Users className="h-3.5 w-3.5 text-[#22d3ee]" />
+                      <span>{characterLabel}</span>
+                    </button>
+
+                    <div className="flex items-center gap-1 rounded-lg bg-[#141c2b] p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => onSetDayCycleAuto(!hud.dayCycleAuto)}
+                        title="Toggle automatic 24h day-night cycle"
+                        className={`flex cursor-pointer items-center gap-1 rounded-md px-2 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                          hud.dayCycleAuto
+                            ? 'bg-[#10b981] text-[#052e16]'
+                            : 'text-[#94a3b8] hover:text-white'
+                        }`}
+                      >
+                        <Clock className="h-3.5 w-3.5" />
+                        <span>Auto</span>
+                      </button>
+                      {(
+                        [
+                          { id: 'dawn', label: 'Dawn', icon: Sunrise },
+                          { id: 'day', label: 'Day', icon: Sun },
+                          { id: 'golden', label: 'Sunset', icon: Sunset },
+                          { id: 'night', label: 'Night', icon: Moon },
+                        ] as const
+                      ).map(({ id, label, icon: Icon }) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => onSetTimeOfDay(id)}
+                          className={`flex cursor-pointer items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                            hud.timeOfDay === id
+                              ? 'bg-[#f43f5e] text-white'
+                              : 'text-[#e2e8f0]/80 hover:text-white'
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                          <span>{label}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={onCycleWeather}
+                      title="Cycle Weather (Clear / Rain / Storm)"
+                      className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#38bdf8]/40 bg-[#141c2b] px-2.5 py-1.5 text-xs font-medium text-[#f8fafc] whitespace-nowrap hover:border-[#22d3ee]"
+                    >
+                      <WeatherIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
+                      <span>{weatherLabel}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onCycleRadio}
+                      title="Cycle Vice FM Car Radio (B)"
+                      className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                        hud.radioStation !== 'off'
+                          ? 'border-[#f43f5e]/60 bg-[#f43f5e]/15 text-[#fda4af]'
+                          : 'border-white/10 bg-[#141c2b] text-[#e2e8f0]/80 hover:border-[#f43f5e]/40'
+                      }`}
+                    >
+                      <Radio className="h-3.5 w-3.5 text-[#f43f5e]" />
+                      <span>{radioLabel} (B)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onCycleCamera}
+                      className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#141c2b] px-2.5 py-1.5 text-xs font-medium text-[#f8fafc] whitespace-nowrap hover:border-[#22d3ee]/40"
+                    >
+                      <Camera className="h-3.5 w-3.5 text-[#22d3ee]" />
+                      <span className="capitalize">{hud.cameraMode}</span>
+                    </button>
+
+                    <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#141c2b] px-2 py-1">
+                      <Compass className="h-3.5 w-3.5 text-[#f43f5e]" />
+                      <select
+                        aria-label="Start mission"
+                        value={hud.activeMission?.id ?? ''}
+                        onChange={(e) => {
+                          if (e.target.value) onSelectChapter(e.target.value);
+                        }}
+                        className="cursor-pointer bg-transparent text-xs font-medium text-[#f8fafc] focus:outline-none"
+                      >
+                        <option value="" className="bg-[#0b101a]">
+                          Select Mission...
+                        </option>
+                        {CHAPTER_MISSIONS.map((c) => (
+                          <option key={c.id} value={c.id} className="bg-[#0b101a]">
+                            M{c.chapterNum}: {c.chapterName} (+${c.rewardCash.toLocaleString()})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setMapOpen(true)}
+                      title="Open Leonida World Atlas (M)"
+                      className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#facc15]/50 bg-[#141c2b] px-2.5 py-1.5 text-xs font-semibold text-[#facc15] whitespace-nowrap hover:bg-[#1e293b]"
+                    >
+                      <MapIcon className="h-3.5 w-3.5" />
+                      <span>Map (M)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPhoneOpen(true)}
+                      title="Open Smartphone (P)"
+                      className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#22d3ee]/50 bg-[#141c2b] px-2.5 py-1.5 text-xs font-semibold text-[#22d3ee] whitespace-nowrap hover:bg-[#1e293b]"
+                    >
+                      <Smartphone className="h-3.5 w-3.5" />
+                      <span>Phone (P)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setTouchMode((v) => !v)}
+                      className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-[#141c2b] px-2.5 py-1.5 text-xs font-medium text-[#e2e8f0]/80 whitespace-nowrap hover:border-[#22d3ee]/40"
+                    >
+                      <Gamepad2 className="h-3.5 w-3.5" />
+                      <span>Touch</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onToggleMute}
+                      aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
+                      className="cursor-pointer rounded-lg border border-white/10 bg-[#141c2b] p-1.5 text-[#f8fafc] hover:border-[#22d3ee]/40"
+                    >
+                      {hud.muted ? (
+                        <VolumeX className="h-4 w-4 text-rose-400" />
+                      ) : (
+                        <Volume2 className="h-4 w-4 text-[#22d3ee]" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onPause}
+                      aria-label="Pause game"
+                      className="cursor-pointer rounded-lg border border-white/10 bg-[#141c2b] p-1.5 text-[#f8fafc] hover:border-[#22d3ee]/40"
+                    >
+                      <Pause className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Right Speedometer, Store/Gym & Vehicle Prompt */}
+            <div className="flex flex-col items-end gap-2">
+              {hud.nearbySpot && !hud.workoutActive && (
+                <button
+                  type="button"
+                  onClick={onInteractSpot}
+                  className="pointer-events-auto flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#f97316]/70 bg-[#0b101a]/92 px-3 py-1.5 text-xs font-semibold text-[#fed7aa] shadow-md hover:border-[#fb923c]"
+                >
+                  <SpotIcon className="h-3.5 w-3.5 text-[#f97316]" />
+                  <span>Press E · {hud.nearbySpot.actionLabel}</span>
+                </button>
+              )}
+
+              {(hud.nearbyVehicleName || hud.mode === 'driving') && !hud.workoutActive && (
+                <button
+                  type="button"
+                  onClick={onEnterExitVehicle}
+                  className="pointer-events-auto cursor-pointer rounded-lg border border-[#f43f5e]/50 bg-[#0b101a]/90 px-3 py-1.5 text-xs font-medium text-[#f8fafc] shadow-md hover:border-[#f43f5e]"
+                >
+                  {hud.mode === 'driving'
+                    ? 'Press F to Exit Ride'
+                    : `Press F to Drive ${hud.nearbyVehicleName}`}
+                </button>
+              )}
+
+              {hud.driftCombo > 40 && hud.mode === 'driving' && (
+                <div className="rounded-lg border border-[#22d3ee]/45 bg-[#0b101a]/90 px-3 py-1 font-mono-num text-xs font-bold text-[#67e8f9]">
+                  DRIFT +{hud.driftCombo}
+                </div>
+              )}
+
+              <div className="min-w-[144px] rounded-xl border border-[#f43f5e]/35 bg-[#0b101a]/88 px-3.5 py-2.5 text-right shadow-lg">
+                {hud.mode === 'driving' ? (
+                  <>
+                    <div className="font-mono-num text-2xl font-bold leading-none text-[#f8fafc]">
+                      {hud.speedKmh} <span className="text-xs font-medium text-[#22d3ee]">KM/H</span>
+                    </div>
+                    <div className="mt-1 truncate text-[11px] font-medium text-[#cbd5e1]/85">
+                      {hud.vehicleName}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onCycleRadio}
+                      className="pointer-events-auto mt-1 inline-flex cursor-pointer items-center gap-1 rounded border border-[#f43f5e]/45 bg-[#141c2b] px-1.5 py-0.5 text-[10px] font-semibold text-[#fda4af] hover:border-[#f43f5e]"
+                    >
+                      <Radio className="h-3 w-3" />
+                      <span>{radioLabel}</span>
+                    </button>
+                    {hud.vehicleHp !== null && (
+                      <div className="mt-1.5 flex items-center justify-end gap-1.5">
+                        <span className="font-mono-num text-[10px] font-semibold text-[#94a3b8]">
+                          HULL {hud.vehicleHp}%
+                        </span>
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10">
+                          <div
+                            className={`h-full rounded-full transition-[width] duration-100 ${
+                              hud.vehicleHp > 60
+                                ? 'bg-[#10b981]'
+                                : hud.vehicleHp >= 32
+                                  ? 'bg-[#f59e0b]'
+                                  : 'bg-[#ef4444]'
+                            }`}
+                            style={{ width: `${hud.vehicleHp}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {hud.vehiclePunctured && (
+                      <div className="mt-1 text-[10px] font-bold tracking-wider text-[#fb7185] uppercase">
+                        TIRES PUNCTURED · Speed Halved
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'helicopter' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#22d3ee]">
+                        Space Ascend · Shift Descend
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'seaplane' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#22d3ee]">
+                        Space Climb · Shift Dive · Land Water/Runway
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'airboat' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#5eead4]">
+                        Swamp & Bay Airboat · Rear Prop Fan
+                      </div>
+                    )}
+                  </>
+                ) : hud.isRidingFerris ? (
+                  <>
+                    <div className="font-display text-sm font-bold tracking-wide text-[#f43f5e]">
+                      FERRIS WHEEL
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#cbd5e1]/75">
+                      E / F to Step Off · Vice Bay Skyline
+                    </div>
+                  </>
+                ) : hud.isParachuting ? (
+                  <>
+                    <div className="font-display text-sm font-bold tracking-wide text-[#22d3ee]">
+                      {hud.parachuteOpen ? 'PARACHUTE' : 'FREEFALL'}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#cbd5e1]/75">
+                      {hud.parachuteOpen
+                        ? 'WASD Steer Canopy · Safe Touchdown'
+                        : 'Press SPACE to Deploy Parachute!'}
+                    </div>
+                  </>
+                ) : hud.isSwimming ? (
+                  <>
+                    <div className="font-display text-sm font-bold tracking-wide text-[#22d3ee]">
+                      SWIMMING
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#cbd5e1]/75">
+                      Shift Fast Swim · Space Climb Pier · F Boat
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-display text-sm font-bold tracking-wide text-[#f8fafc]">
+                      {activeWeapon?.name ?? 'ON FOOT'}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#cbd5e1]/75">
+                      Click / J Attack · 1-5 Gun · R Reload
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {phoneOpen && (
+        <PhoneModal
+          hud={hud}
+          onClose={() => setPhoneOpen(false)}
+          onSwitchProtagonist={onSwitchProtagonist}
+          onCallContact={onCallPhoneContact}
+          onStartSideJob={onStartSideJob}
+          onBuyProperty={onBuyProperty}
+          onSetOutfit={onSetOutfit}
+          onSetHairStyle={onSetHairStyle}
+          onToggleSunglasses={onToggleSunglasses}
+          onToggleHeistMask={onToggleHeistMask}
+          onUploadGlb={onUploadGlb}
+          onClearGlb={onClearGlb}
+        />
+      )}
+
+      {hud.activeModal && (
+        <LifestyleModal
+          hud={hud}
+          onClose={onCloseLifestyleModal}
+          onSleep={onSleepAtSafehouse}
+          onSetOutfit={onSetOutfit}
+          onSetHairStyle={onSetHairStyle}
+          onToggleSunglasses={onToggleSunglasses}
+          onToggleHeistMask={onToggleHeistMask}
+          onApplyVehicleMod={onApplyVehicleMod}
+          onSpawnGarageVehicle={onSpawnGarageVehicle}
+          onStartBankHeist={onStartBankHeist}
+        />
+      )}
+      {mapOpen && (
+        <WorldMapModal
+          hud={hud}
+          onClose={() => setMapOpen(false)}
+          onSetWaypoint={(x, z) => onSetWaypoint(x, z)}
+          onClearWaypoint={onClearWaypoint}
+        />
+      )}
+    </div>
+  );
+};

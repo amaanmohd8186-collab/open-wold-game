@@ -1,0 +1,482 @@
+import React, { useRef, useState } from 'react';
+import {
+  Backpack,
+  BedDouble,
+  CarFront,
+  Coffee,
+  Crosshair,
+  Dumbbell,
+  Flag,
+  HeartPulse,
+  RotateCw,
+  Scissors,
+  Shield,
+  ShieldAlert,
+  Smartphone,
+  Store,
+  Swords,
+  Volume2,
+  Wrench,
+} from 'lucide-react';
+import {
+  InteractiveSpot,
+  InventoryItemId,
+  InventoryItemState,
+  VehicleKind,
+  WeaponId,
+  WeaponSlotInfo,
+} from '../game/types';
+
+interface MobileTouchControlsProps {
+  mode: 'foot' | 'driving';
+  vehicleKind: VehicleKind | null;
+  isParachuting: boolean;
+  parachuteOpen: boolean;
+  nearbyVehicleName: string | null;
+  nearbySpot: InteractiveSpot | null;
+  workoutActive: boolean;
+  equippedWeapon: WeaponId;
+  weapons: WeaponSlotInfo[];
+  reloading: boolean;
+  inventory: InventoryItemState[];
+  aimTargetHostile: boolean;
+  onAnalogStick: (x: number, y: number) => void;
+  onCameraLook: (deltaYaw: number, deltaPitch: number) => void;
+  onVirtualControl: (key: 'gas' | 'brake' | 'action', pressed: boolean) => void;
+  onFlightControl: (dir: 'ascend' | 'descend', pressed: boolean) => void;
+  onJump: () => void;
+  onHonk: () => void;
+  onEnterExitVehicle: () => void;
+  onInteractSpot: () => void;
+  onCycleWeapon: () => void;
+  onFire: (firing: boolean) => void;
+  onReload: () => void;
+  onUseItem: (id: InventoryItemId) => void;
+  onOpenPhone: () => void;
+}
+
+export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
+  mode,
+  vehicleKind,
+  isParachuting,
+  parachuteOpen,
+  nearbyVehicleName,
+  nearbySpot,
+  workoutActive,
+  equippedWeapon,
+  weapons,
+  reloading,
+  inventory,
+  aimTargetHostile,
+  onAnalogStick,
+  onCameraLook,
+  onVirtualControl,
+  onFlightControl,
+  onJump,
+  onHonk,
+  onEnterExitVehicle,
+  onInteractSpot,
+  onCycleWeapon,
+  onFire,
+  onReload,
+  onUseItem,
+  onOpenPhone,
+}) => {
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const stickPointerId = useRef<number | null>(null);
+  const lookPointerId = useRef<number | null>(null);
+  const lastLookPos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [bagOpen, setBagOpen] = useState(false);
+  const maxRadius = 38;
+
+  const activeWeapon = weapons.find((w) => w.id === equippedWeapon);
+  const quickHealItem =
+    inventory.find((i) => i.id === 'medkit' && i.count > 0) ??
+    inventory.find((i) => i.id === 'lassi' && i.count > 0) ??
+    inventory.find((i) => i.id === 'chai' && i.count > 0);
+  const totalBagCount = inventory.reduce((sum, i) => sum + i.count, 0);
+
+  const updateStickFromPoint = (clientX: number, clientY: number) => {
+    const el = padRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxRadius) {
+      dx = (dx / dist) * maxRadius;
+      dy = (dy / dist) * maxRadius;
+    }
+    setKnobOffset({ x: dx, y: dy });
+    onAnalogStick(dx / maxRadius, -dy / maxRadius);
+  };
+
+  const handleStickDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (stickPointerId.current !== null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    stickPointerId.current = e.pointerId;
+    updateStickFromPoint(e.clientX, e.clientY);
+  };
+
+  const handleStickMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (stickPointerId.current !== e.pointerId) return;
+    e.preventDefault();
+    updateStickFromPoint(e.clientX, e.clientY);
+  };
+
+  const resetStick = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (stickPointerId.current !== e.pointerId) return;
+    stickPointerId.current = null;
+    setKnobOffset({ x: 0, y: 0 });
+    onAnalogStick(0, 0);
+  };
+
+  const handleLookDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (lookPointerId.current !== null) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    lookPointerId.current = e.pointerId;
+    lastLookPos.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handleLookMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (lookPointerId.current !== e.pointerId) return;
+    const dx = e.clientX - lastLookPos.current.x;
+    const dy = e.clientY - lastLookPos.current.y;
+    lastLookPos.current = { x: e.clientX, y: e.clientY };
+    onCameraLook(-dx * 0.0065, dy * 0.0035);
+  };
+
+  const handleLookUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (lookPointerId.current !== e.pointerId) return;
+    lookPointerId.current = null;
+  };
+
+  const bindHold = (key: 'gas' | 'brake' | 'action') => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      onVirtualControl(key, true);
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      onVirtualControl(key, false);
+    },
+    onPointerCancel: () => onVirtualControl(key, false),
+    onLostPointerCapture: () => onVirtualControl(key, false),
+  });
+
+  const bindFlight = (dir: 'ascend' | 'descend') => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      onFlightControl(dir, true);
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      onFlightControl(dir, false);
+    },
+    onPointerCancel: () => onFlightControl(dir, false),
+    onLostPointerCapture: () => onFlightControl(dir, false),
+  });
+
+  return (
+    <>
+      {/* Full-viewport Touch Camera Look surface behind HUD buttons */}
+      <div
+        onPointerDown={handleLookDown}
+        onPointerMove={handleLookMove}
+        onPointerUp={handleLookUp}
+        onPointerCancel={handleLookUp}
+        className="pointer-events-auto fixed inset-0 z-0 touch-none"
+        aria-hidden="true"
+      />
+
+      <div className="pointer-events-none relative z-10 flex w-full items-end justify-between px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+        {/* Left Thumb Zone: Analog Joystick + Quick Bag */}
+        <div className="pointer-events-auto flex items-end gap-2">
+          <div
+            ref={padRef}
+            onPointerDown={handleStickDown}
+            onPointerMove={handleStickMove}
+            onPointerUp={resetStick}
+            onPointerCancel={resetStick}
+            onLostPointerCapture={resetStick}
+            role="application"
+            aria-label={mode === 'driving' ? 'Steering stick' : 'Movement stick'}
+            className="relative flex h-[108px] w-[108px] touch-none items-center justify-center rounded-full border-2 border-[#f43f5e]/45 bg-[#0b101a]/65 shadow-xl"
+          >
+            <div className="pointer-events-none absolute inset-3 rounded-full border border-white/15" />
+            <div
+              className="pointer-events-none h-11 w-11 rounded-full border border-white/60 bg-[#f43f5e] shadow-md transition-transform duration-75"
+              style={{
+                transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)`,
+              }}
+            />
+          </div>
+
+          <div className="relative flex flex-col gap-1.5">
+            {bagOpen && (
+              <div className="absolute bottom-14 left-0 flex w-48 flex-col gap-1 rounded-xl border border-[#22d3ee]/45 bg-[#0b101a]/95 p-2 shadow-2xl">
+                <div className="text-[10px] font-semibold tracking-wider text-[#22d3ee] uppercase">
+                  Inventory Bag
+                </div>
+                {inventory.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={item.count <= 0}
+                    onClick={() => {
+                      onUseItem(item.id);
+                      setBagOpen(false);
+                    }}
+                    className={`flex min-h-[38px] items-center justify-between rounded-lg px-2 py-1 text-left text-xs ${
+                      item.count > 0
+                        ? 'bg-[#141c2b] text-[#f8fafc] active:bg-[#1e293b]'
+                        : 'bg-[#141c2b]/40 text-[#64748b]'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-semibold">{item.shortName}</div>
+                      <div className="text-[10px] text-[#94a3b8]">{item.effectLabel}</div>
+                    </div>
+                    <span className="font-mono-num font-bold text-[#fbbf24]">×{item.count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenPhone}
+              aria-label="Open smartphone"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-[#22d3ee]/60 bg-[#0b101a]/88 text-[#22d3ee] shadow active:scale-95"
+            >
+              <Smartphone className="h-4 w-4" />
+            </button>
+            {quickHealItem && (
+              <button
+                type="button"
+                onClick={() => onUseItem(quickHealItem.id)}
+                aria-label={`Use ${quickHealItem.shortName}`}
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-[#34d399]/60 bg-[#0b101a]/82 text-[#34d399] shadow active:scale-95"
+              >
+                <HeartPulse className="h-4 w-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setBagOpen((v) => !v)}
+              aria-label="Open inventory bag"
+              className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[#22d3ee]/50 bg-[#0b101a]/82 text-[#f8fafc] shadow active:scale-95"
+            >
+              <Backpack className="h-4 w-4 text-[#22d3ee]" />
+              <span className="font-mono-num absolute -top-1 -right-1 rounded-full bg-[#f43f5e] px-1.5 text-[9px] font-bold text-white">
+                {totalBagCount}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Center Compact Weapon Strip (On Foot) */}
+        {mode === 'foot' && activeWeapon && (
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onCycleWeapon}
+              className="flex h-11 items-center gap-2 rounded-full border border-white/20 bg-[#0b101a]/88 px-3.5 text-xs font-semibold text-[#f8fafc] shadow-lg active:scale-95"
+            >
+              <span className="text-[#fbbf24]">{activeWeapon.shortName}</span>
+              <span className="font-mono-num text-[11px] text-[#cbd5e1]">
+                {activeWeapon.isMelee
+                  ? 'Melee'
+                  : reloading
+                    ? 'Reload...'
+                    : `${activeWeapon.ammo}/${activeWeapon.reserveAmmo}`}
+              </span>
+            </button>
+            {!activeWeapon.isMelee && (
+              <button
+                type="button"
+                onClick={onReload}
+                aria-label="Reload weapon"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-[#0b101a]/88 text-[#22d3ee] active:scale-95"
+              >
+                <RotateCw className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Right Thumb Zone: Free Fire Combat & Action Cluster */}
+        <div className="pointer-events-auto flex touch-none flex-col items-end gap-2">
+          {nearbySpot && !workoutActive && (
+            <button
+              type="button"
+              onClick={onInteractSpot}
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full border-2 border-[#fb923c] bg-[#f97316] px-4 text-xs font-bold text-[#0b101a] shadow-lg active:scale-95"
+            >
+              {nearbySpot.kind === 'gym' ? (
+                <Dumbbell className="h-4 w-4" />
+              ) : nearbySpot.kind === 'chai' ? (
+                <Coffee className="h-4 w-4" />
+              ) : nearbySpot.kind === 'arms' ? (
+                <Shield className="h-4 w-4" />
+              ) : nearbySpot.kind === 'safehouse' ? (
+                <BedDouble className="h-4 w-4" />
+              ) : nearbySpot.kind === 'barber' ? (
+                <Scissors className="h-4 w-4" />
+              ) : nearbySpot.kind === 'garage' || nearbySpot.kind === 'pay_n_spray' ? (
+                <Wrench className="h-4 w-4" />
+              ) : nearbySpot.kind === 'street_race' ? (
+                <Flag className="h-4 w-4" />
+              ) : nearbySpot.kind === 'heist' ? (
+                <ShieldAlert className="h-4 w-4" />
+              ) : (
+                <Store className="h-4 w-4" />
+              )}
+              <span className="max-w-[165px] truncate">{nearbySpot.actionLabel}</span>
+            </button>
+          )}
+
+          {mode === 'driving' ? (
+            <>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onHonk}
+                  aria-label="Honk horn"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-[#0b101a]/80 text-[#f8fafc] active:scale-95"
+                >
+                  <Volume2 className="h-4 w-4 text-[#fbbf24]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onEnterExitVehicle}
+                  aria-label="Exit vehicle"
+                  className="flex h-11 min-w-[64px] items-center justify-center gap-1 rounded-full border border-[#fbbf24]/65 bg-[#0b101a]/80 px-3 text-xs font-semibold text-[#f8fafc] active:scale-95"
+                >
+                  <CarFront className="h-4 w-4 text-[#fbbf24]" />
+                  <span>Exit</span>
+                </button>
+              </div>
+              <div className="flex items-end gap-2">
+                {vehicleKind === 'helicopter' || vehicleKind === 'seaplane' ? (
+                  <>
+                    <button
+                      type="button"
+                      {...bindFlight('descend')}
+                      className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-400/60 bg-[#0b101a]/88 text-[10px] font-bold tracking-wide text-rose-300 active:scale-95 active:bg-rose-500 active:text-white"
+                    >
+                      DOWN
+                    </button>
+                    <button
+                      type="button"
+                      {...bindFlight('ascend')}
+                      className="flex h-12 w-12 items-center justify-center rounded-full border border-[#22d3ee]/70 bg-[#0b101a]/88 text-[10px] font-bold tracking-wide text-[#22d3ee] active:scale-95 active:bg-[#22d3ee] active:text-[#0b101a]"
+                    >
+                      UP
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    {...bindHold('action')}
+                    className="flex h-12 w-12 items-center justify-center rounded-full border border-[#f59e0b]/60 bg-[#0b101a]/80 text-[10px] font-bold tracking-wide text-[#fbbf24] active:scale-95 active:bg-[#f59e0b] active:text-[#0b101a]"
+                  >
+                    DRIFT
+                  </button>
+                )}
+                <button
+                  type="button"
+                  {...bindHold('brake')}
+                  className="flex h-13 w-13 items-center justify-center rounded-full border border-rose-400/60 bg-[#0b101a]/80 text-[11px] font-bold tracking-wide text-rose-300 active:scale-95 active:bg-rose-500 active:text-white"
+                >
+                  REV
+                </button>
+                <button
+                  type="button"
+                  {...bindHold('gas')}
+                  className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#10b981] bg-[#10b981]/90 text-xs font-bold tracking-wider text-[#062016] shadow-lg active:scale-95 active:bg-[#34d399]"
+                >
+                  {vehicleKind === 'helicopter' || vehicleKind === 'seaplane' ? 'FLY' : 'GAS'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {nearbyVehicleName && !workoutActive && (
+                <button
+                  type="button"
+                  onClick={onEnterExitVehicle}
+                  className="flex h-10 items-center justify-center gap-1.5 rounded-full border border-[#fbbf24] bg-[#fbbf24] px-3.5 text-xs font-bold text-[#0b101a] shadow-lg active:scale-95"
+                >
+                  <CarFront className="h-4 w-4" />
+                  <span className="max-w-[140px] truncate">Drive {nearbyVehicleName}</span>
+                </button>
+              )}
+              <div className="flex items-end gap-2">
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onJump();
+                  }}
+                  className={`flex h-12 w-12 items-center justify-center rounded-full border text-[10px] font-bold tracking-wide active:scale-95 ${
+                    isParachuting && !parachuteOpen
+                      ? 'border-[#22d3ee] bg-[#22d3ee] text-[#082f49]'
+                      : 'border-white/30 bg-[#0b101a]/80 text-[#f8fafc]'
+                  }`}
+                >
+                  {isParachuting ? (parachuteOpen ? 'GLIDE' : 'CHUTE') : 'JUMP'}
+                </button>
+                <button
+                  type="button"
+                  {...bindHold('action')}
+                  className="flex h-12 w-12 items-center justify-center rounded-full border border-[#22d3ee]/55 bg-[#0b101a]/80 text-[10px] font-bold tracking-wide text-[#ecfeff] active:scale-95 active:bg-[#22d3ee] active:text-[#0b101a]"
+                >
+                  RUN
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    onFire(true);
+                  }}
+                  onPointerUp={(e) => {
+                    e.preventDefault();
+                    onFire(false);
+                  }}
+                  onPointerCancel={() => onFire(false)}
+                  onLostPointerCapture={() => onFire(false)}
+                  aria-label="Fire weapon or punch"
+                  className={`flex h-16 w-16 flex-col items-center justify-center rounded-full border-2 text-[10px] font-bold tracking-wider shadow-lg active:scale-95 ${
+                    aimTargetHostile
+                      ? 'border-[#fda4af] bg-[#e11d48] text-white'
+                      : 'border-[#f43f5e] bg-[#f43f5e]/90 text-white'
+                  }`}
+                >
+                  {activeWeapon?.isMelee ? (
+                    <Swords className="h-5 w-5" />
+                  ) : (
+                    <Crosshair className="h-5 w-5" />
+                  )}
+                  <span>{activeWeapon?.isMelee ? 'HIT' : 'FIRE'}</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  );
+};

@@ -1,0 +1,320 @@
+import React from 'react';
+import { LandmarkInfo, MinimapBlip } from '../game/types';
+
+interface MinimapProps {
+  playerX: number;
+  playerZ: number;
+  playerHeading: number;
+  district: string;
+  blips: MinimapBlip[];
+  landmarks: LandmarkInfo[];
+  customWaypoint: { x: number; z: number } | null;
+  onOpenWorldMap?: () => void;
+}
+
+export const Minimap: React.FC<MinimapProps> = ({
+  playerX,
+  playerZ,
+  playerHeading,
+  district,
+  blips,
+  landmarks,
+  customWaypoint,
+  onOpenWorldMap,
+}) => {
+  const size = 148;
+  const half = size / 2;
+  const scale = size / 475;
+
+  const toMapX = (wx: number) => half + (wx - 55) * scale;
+  const toMapY = (wz: number) => half + (wz - 42) * scale;
+
+  const px = toMapX(playerX);
+  const py = toMapY(playerZ);
+  const headingDeg = (-playerHeading * 180) / Math.PI;
+
+  const roadLines = [-76, -38, 38, 76];
+
+  return (
+    <div className="pointer-events-none flex flex-col gap-1">
+      <button
+        type="button"
+        onClick={onOpenWorldMap}
+        title="Open Full Leonida World Map (M)"
+        className="pointer-events-auto relative h-[86px] w-[86px] cursor-pointer overflow-hidden rounded-xl border border-[#f43f5e]/40 bg-[#0b101a]/88 shadow-lg transition-colors hover:border-[#22d3ee] sm:h-[104px] sm:w-[104px] lg:h-[144px] lg:w-[144px]"
+      >
+        <svg viewBox={`0 0 ${size} ${size}`} className="block h-full w-full">
+          {/* Atlantic Vice Bay Backdrop */}
+          <rect x={0} y={0} width={size} height={size} fill="#0e7490" />
+
+          {/* Grassrivers Swamp (-126..42, 98..208) */}
+          <rect
+            x={toMapX(-126)}
+            y={toMapY(98)}
+            width={168 * scale}
+            height={110 * scale}
+            rx={2}
+            fill="#115e59"
+          />
+          <rect x={toMapX(-81)} y={toMapY(138)} width={26 * scale} height={28 * scale} fill="#4d412c" />
+          <rect x={toMapX(-32)} y={toMapY(162)} width={28 * scale} height={24 * scale} fill="#4d412c" />
+          <line x1={toMapX(0)} y1={toMapY(93)} x2={toMapX(0)} y2={toMapY(152)} stroke="#a16207" strokeWidth={1.6} />
+          <line x1={toMapX(-68)} y1={toMapY(152)} x2={toMapX(0)} y2={toMapY(152)} stroke="#a16207" strokeWidth={1.6} />
+
+          {/* Escobar International Runway & Apron (-170..-96, -48..76) */}
+          <rect
+            x={toMapX(-170)}
+            y={toMapY(-48)}
+            width={74 * scale}
+            height={124 * scale}
+            rx={1.5}
+            fill="#1e293b"
+          />
+          <rect
+            x={toMapX(-144)}
+            y={toMapY(-42)}
+            width={24 * scale}
+            height={112 * scale}
+            fill="#0f172a"
+          />
+          <line
+            x1={toMapX(-132)}
+            y1={toMapY(-40)}
+            x2={toMapX(-132)}
+            y2={toMapY(68)}
+            stroke="#e2e8f0"
+            strokeWidth={0.9}
+            strokeDasharray="2 2"
+          />
+          <line
+            x1={toMapX(-120)}
+            y1={toMapY(38)}
+            x2={toMapX(-84)}
+            y2={toMapY(38)}
+            stroke="#334155"
+            strokeWidth={3.4}
+          />
+
+          {/* Vice City Mainland Urban Slab (-96..92, -96..96) */}
+          <rect
+            x={toMapX(-96)}
+            y={toMapY(-96)}
+            width={188 * scale}
+            height={192 * scale}
+            rx={2}
+            fill="#141926"
+          />
+
+          {/* Vice Port Container Docks (52..118, 96..162) */}
+          <rect
+            x={toMapX(52)}
+            y={toMapY(96)}
+            width={66 * scale}
+            height={66 * scale}
+            rx={1.2}
+            fill="#1e293b"
+          />
+          <line x1={toMapX(76)} y1={toMapY(84)} x2={toMapX(76)} y2={toMapY(158)} stroke="#2e3b4e" strokeWidth={3.6} />
+
+          {/* Starfish Island (178..278, -72..72) */}
+          <rect
+            x={toMapX(178)}
+            y={toMapY(-72)}
+            width={100 * scale}
+            height={144 * scale}
+            rx={2.5}
+            fill="#141926"
+          />
+          <rect
+            x={toMapX(226)}
+            y={toMapY(-32)}
+            width={34 * scale}
+            height={34 * scale}
+            fill="#1f4d3b"
+          />
+
+          {/* South Keys Tropical Island (144..234, 158..214) */}
+          <rect
+            x={toMapX(144)}
+            y={toMapY(158)}
+            width={90 * scale}
+            height={56 * scale}
+            rx={2}
+            fill="#141926"
+          />
+
+          {/* Vice Central Park */}
+          <rect
+            x={toMapX(-26)}
+            y={toMapY(-26)}
+            width={52 * scale}
+            height={52 * scale}
+            fill="#1f4d3b"
+          />
+
+          {/* Three Sea Bridges + Skyline Flyover */}
+          <line x1={toMapX(84)} y1={toMapY(-54)} x2={toMapX(188)} y2={toMapY(-54)} stroke="#475569" strokeWidth={4.2} />
+          <line x1={toMapX(84)} y1={toMapY(36)} x2={toMapX(188)} y2={toMapY(36)} stroke="#475569" strokeWidth={4.2} />
+          <line x1={toMapX(188)} y1={toMapY(62)} x2={toMapX(188)} y2={toMapY(166)} stroke="#ca8a04" strokeWidth={3.2} />
+          <line x1={toMapX(-76)} y1={toMapY(88)} x2={toMapX(76)} y2={toMapY(88)} stroke="#475569" strokeWidth={3.4} />
+
+          {/* Starfish Island Roads */}
+          <line x1={toMapX(188)} y1={toMapY(-64)} x2={toMapX(188)} y2={toMapY(64)} stroke="#2e3b4e" strokeWidth={3.6} />
+          <line x1={toMapX(268)} y1={toMapY(-64)} x2={toMapX(268)} y2={toMapY(64)} stroke="#2e3b4e" strokeWidth={3.6} />
+          <line x1={toMapX(182)} y1={toMapY(-54)} x2={toMapX(274)} y2={toMapY(-54)} stroke="#2e3b4e" strokeWidth={3.6} />
+          <line x1={toMapX(182)} y1={toMapY(36)} x2={toMapX(274)} y2={toMapY(36)} stroke="#2e3b4e" strokeWidth={3.6} />
+
+          {/* Mainland Boulevards */}
+          {roadLines.map((c) => (
+            <React.Fragment key={c}>
+              <line
+                x1={toMapX(c)}
+                y1={toMapY(-84)}
+                x2={toMapX(c)}
+                y2={toMapY(84)}
+                stroke="#2e3b4e"
+                strokeWidth={3.8}
+              />
+              <line
+                x1={toMapX(-84)}
+                y1={toMapY(c)}
+                x2={toMapX(84)}
+                y2={toMapY(c)}
+                stroke="#2e3b4e"
+                strokeWidth={3.8}
+              />
+            </React.Fragment>
+          ))}
+
+          {/* Custom GPS Line */}
+          {customWaypoint && (
+            <line
+              x1={px}
+              y1={py}
+              x2={toMapX(customWaypoint.x)}
+              y2={toMapY(customWaypoint.z)}
+              stroke="#22d3ee"
+              strokeWidth={1.2}
+              strokeDasharray="2.5 2"
+            />
+          )}
+
+          {/* Landmark markers */}
+          {landmarks.map((lm) => (
+            <circle
+              key={lm.name}
+              cx={toMapX(lm.x)}
+              cy={toMapY(lm.z)}
+              r={2.1}
+              fill="#94a3b8"
+              opacity={0.75}
+            />
+          ))}
+
+          {/* Blips */}
+          {blips.map((b, i) => {
+            const bx = toMapX(b.x);
+            const by = toMapY(b.z);
+            if (b.type === 'speedtrap') {
+              return (
+                <polygon
+                  key={i}
+                  points={`${bx},${by - 2.6} ${bx + 2.4},${by + 2} ${bx - 2.4},${by + 2}`}
+                  fill="#facc15"
+                />
+              );
+            }
+            if (b.type === 'mission') {
+              return (
+                <g key={i} transform={`translate(${bx}, ${by})`}>
+                  <circle r={5.5} fill="#f43f5e" fillOpacity={0.28} stroke="#f43f5e" strokeWidth={1.3} />
+                  <circle r={2.3} fill="#fb7185" />
+                </g>
+              );
+            }
+            if (b.type === 'waypoint') {
+              return (
+                <g key={i} transform={`translate(${bx}, ${by})`}>
+                  <rect x={-3.6} y={-3.6} width={7.2} height={7.2} transform="rotate(45)" fill="#22d3ee" />
+                </g>
+              );
+            }
+            if (b.type === 'gym') {
+              return (
+                <rect
+                  key={i}
+                  x={bx - 2.4}
+                  y={by - 2.4}
+                  width={4.8}
+                  height={4.8}
+                  rx={1}
+                  fill="#f97316"
+                  stroke="#0b101a"
+                  strokeWidth={0.7}
+                />
+              );
+            }
+            if (b.type === 'store') {
+              return <circle key={i} cx={bx} cy={by} r={2} fill="#14b8a6" stroke="#0b101a" strokeWidth={0.6} />;
+            }
+            if (b.type === 'enemy') {
+              return (
+                <rect
+                  key={i}
+                  x={bx - 2}
+                  y={by - 2}
+                  width={4}
+                  height={4}
+                  transform={`rotate(45 ${bx} ${by})`}
+                  fill="#f43f5e"
+                  stroke="#0b101a"
+                  strokeWidth={0.6}
+                />
+              );
+            }
+            if (b.type === 'turf') {
+              return (
+                <g key={i} transform={`translate(${bx}, ${by})`}>
+                  <circle r={6.5} fill="#f43f5e" fillOpacity={0.18} stroke="#fb7185" strokeWidth={1.1} strokeDasharray="2 1.5" />
+                </g>
+              );
+            }
+            if (b.type === 'job') {
+              return (
+                <g key={i} transform={`translate(${bx}, ${by})`}>
+                  <polygon points="0,-4.5 4,0 0,4.5 -4,0" fill="#fbbf24" stroke="#0b101a" strokeWidth={0.8} />
+                </g>
+              );
+            }
+            if (b.type === 'race') {
+              return (
+                <g key={i} transform={`translate(${bx}, ${by})`}>
+                  <circle r={5} fill="#38bdf8" fillOpacity={0.28} stroke="#facc15" strokeWidth={1.3} />
+                  <circle r={2} fill="#facc15" />
+                </g>
+              );
+            }
+            if (b.type === 'patrol') {
+              return <circle key={i} cx={bx} cy={by} r={2} fill="#3b82f6" />;
+            }
+            if (b.type === 'stash') {
+              return <circle key={i} cx={bx} cy={by} r={1.5} fill="#fde047" />;
+            }
+            return <rect key={i} x={bx - 1.4} y={by - 1.4} width={2.8} height={2.8} fill="#cbd5e1" opacity={0.8} />;
+          })}
+
+          {/* Player Directional Chevron */}
+          <g transform={`translate(${px}, ${py}) rotate(${headingDeg})`}>
+            <polygon points="0,-6 4.5,5 0,2.6 -4.5,5" fill="#22d3ee" stroke="#0b101a" strokeWidth={0.9} />
+          </g>
+        </svg>
+        <span className="absolute right-1 bottom-1 rounded bg-[#0b101a]/85 px-1 py-0.5 text-[8px] font-bold tracking-wider text-[#22d3ee] uppercase">
+          M · Map
+        </span>
+      </button>
+      <div className="max-w-[144px] truncate px-0.5 text-[11px] font-medium tracking-wide text-[#f8fafc]/90 sm:max-w-[175px] sm:text-xs">
+        {district}
+      </div>
+    </div>
+  );
+};
