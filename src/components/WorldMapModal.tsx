@@ -224,7 +224,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               {/* Vice Bay & Atlantic Ocean */}
               <rect x={0} y={0} width={VB_W} height={VB_H} fill="#0e7490" />
 
-              {/* Vicewood Hills North Ridge */}
+              {/* Vicewood Hills North Ridge & Switchback */}
               <rect
                 x={toSvgX(-92)}
                 y={toSvgY(-126)}
@@ -234,6 +234,24 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 fill="#14532d"
                 stroke="#166534"
                 strokeWidth={1}
+              />
+              <path
+                d={`M ${toSvgX(-26)} ${toSvgY(-96)} L ${toSvgX(-12)} ${toSvgY(-106)} L ${toSvgX(14)} ${toSvgY(-113)} L ${toSvgX(0)} ${toSvgY(-119)}`}
+                fill="none"
+                stroke="#475569"
+                strokeWidth={5}
+                strokeLinecap="round"
+              />
+              {/* Vicewood Express Highway Tunnel */}
+              <line
+                x1={toSvgX(-44)}
+                y1={toSvgY(-38)}
+                x2={toSvgX(-44)}
+                y2={toSvgY(38)}
+                stroke="#38bdf8"
+                strokeWidth={3.5}
+                strokeDasharray="3 2"
+                opacity={0.75}
               />
 
               {/* Grassrivers Gator Swamp (-126..42, 98..208) */}
@@ -429,6 +447,12 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 if (b.type === 'race') {
                   return <circle key={i} cx={bx} cy={by} r={5.2} fill="#38bdf8" fillOpacity={0.32} stroke="#facc15" strokeWidth={1.5} />;
                 }
+                if (b.type === 'gas_station') {
+                  return <rect key={i} x={bx - 3.6} y={by - 3.6} width={7.2} height={7.2} rx={1.4} fill="#f59e0b" stroke="#0b101a" strokeWidth={0.9} />;
+                }
+                if (b.type === 'ally') {
+                  return <polygon key={i} points={`${bx},${by - 5} ${bx + 4.5},${by} ${bx},${by + 5} ${bx - 4.5},${by}`} fill="#34d399" stroke="#0b101a" strokeWidth={1} />;
+                }
                 return <rect key={i} x={bx - 1.8} y={by - 1.8} width={3.6} height={3.6} fill="#cbd5e1" opacity={0.75} />;
               })}
 
@@ -450,6 +474,8 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             <div className="pointer-events-auto absolute bottom-3 left-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-[#0b101a]/92 px-3 py-2 text-[10px] text-[#cbd5e1] shadow-lg">
               <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#22d3ee]" /> GPS Pin</span>
               <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#fb7185]" /> Mission</span>
+              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#34d399]" /> Partner</span>
+              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#f59e0b]" /> RON Fuel</span>
               <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 bg-[#facc15]" /> Speed Cam</span>
               <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#14b8a6]" /> Shop</span>
               <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#fde047]" /> Stash</span>

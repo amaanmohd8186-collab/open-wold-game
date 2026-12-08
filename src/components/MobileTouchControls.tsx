@@ -15,6 +15,7 @@ import {
   Smartphone,
   Store,
   Swords,
+  Users,
   Volume2,
   Wrench,
 } from 'lucide-react';
@@ -40,6 +41,9 @@ interface MobileTouchControlsProps {
   reloading: boolean;
   inventory: InventoryItemState[];
   aimTargetHostile: boolean;
+  isAiming: boolean;
+  isCrouching: boolean;
+  partnerMode: 'follow' | 'hold';
   onAnalogStick: (x: number, y: number) => void;
   onCameraLook: (deltaYaw: number, deltaPitch: number) => void;
   onVirtualControl: (key: 'gas' | 'brake' | 'action', pressed: boolean) => void;
@@ -50,6 +54,10 @@ interface MobileTouchControlsProps {
   onInteractSpot: () => void;
   onCycleWeapon: () => void;
   onFire: (firing: boolean) => void;
+  onSetAiming: (aiming: boolean) => void;
+  onToggleCrouch: () => void;
+  onDodgeRoll: () => void;
+  onTogglePartnerMode: () => void;
   onReload: () => void;
   onUseItem: (id: InventoryItemId) => void;
   onOpenPhone: () => void;
@@ -68,6 +76,9 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   reloading,
   inventory,
   aimTargetHostile,
+  isAiming,
+  isCrouching,
+  partnerMode,
   onAnalogStick,
   onCameraLook,
   onVirtualControl,
@@ -78,6 +89,10 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   onInteractSpot,
   onCycleWeapon,
   onFire,
+  onSetAiming,
+  onToggleCrouch,
+  onDodgeRoll,
+  onTogglePartnerMode,
   onReload,
   onUseItem,
   onOpenPhone,
@@ -347,7 +362,27 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
 
           {mode === 'driving' ? (
             <>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    onFire(true);
+                  }}
+                  onPointerUp={(e) => {
+                    e.preventDefault();
+                    onFire(false);
+                  }}
+                  onPointerCancel={() => onFire(false)}
+                  onLostPointerCapture={() => onFire(false)}
+                  aria-label="Drive-by fire"
+                  className="flex h-11 items-center gap-1 rounded-full border border-[#f43f5e] bg-[#f43f5e]/85 px-3 text-[11px] font-bold text-white active:scale-95"
+                >
+                  <Crosshair className="h-3.5 w-3.5" />
+                  <span>SHOOT</span>
+                </button>
                 <button
                   type="button"
                   onClick={onHonk}
@@ -421,6 +456,45 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                   <span className="max-w-[140px] truncate">Drive {nearbyVehicleName}</span>
                 </button>
               )}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onTogglePartnerMode}
+                  className="flex h-10 items-center gap-1 rounded-full border border-[#34d399]/60 bg-[#0b101a]/88 px-2.5 text-[10px] font-bold text-[#6ee7b7] active:scale-95"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>{partnerMode === 'follow' ? 'ALLY' : 'HOLD'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleCrouch}
+                  className={`flex h-10 items-center justify-center rounded-full border px-2.5 text-[10px] font-bold active:scale-95 ${
+                    isCrouching
+                      ? 'border-[#22d3ee] bg-[#22d3ee] text-[#082f49]'
+                      : 'border-white/25 bg-[#0b101a]/88 text-[#e2e8f0]'
+                  }`}
+                >
+                  CROUCH
+                </button>
+                <button
+                  type="button"
+                  onClick={onDodgeRoll}
+                  className="flex h-10 items-center justify-center rounded-full border border-[#fbbf24]/60 bg-[#0b101a]/88 px-2.5 text-[10px] font-bold text-[#fde68a] active:scale-95"
+                >
+                  ROLL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetAiming(!isAiming)}
+                  className={`flex h-10 items-center justify-center rounded-full border px-3 text-[10px] font-bold active:scale-95 ${
+                    isAiming
+                      ? 'border-[#f43f5e] bg-[#f43f5e] text-white'
+                      : 'border-white/30 bg-[#0b101a]/88 text-[#f8fafc]'
+                  }`}
+                >
+                  {equippedWeapon === 'sniper' ? 'SCOPE' : 'AIM'}
+                </button>
+              </div>
               <div className="flex items-end gap-2">
                 <button
                   type="button"

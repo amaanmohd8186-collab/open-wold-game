@@ -21,7 +21,28 @@ export type VehicleKind =
   | 'helicopter'
   | 'seaplane';
 
-export type WeaponId = 'fists' | 'bat' | 'pistol' | 'shotgun' | 'rifle';
+export type WeaponId =
+  | 'fists'
+  | 'bat'
+  | 'katana'
+  | 'pistol'
+  | 'smg'
+  | 'shotgun'
+  | 'rifle'
+  | 'sniper'
+  | 'rpg'
+  | 'grenade';
+
+export type GameMode = 'story' | 'sandbox';
+
+export type GraphicsQuality = 'low' | 'high';
+
+export interface WeaponAttachmentFlags {
+  suppressor: boolean;
+  extMag: boolean;
+  redDot: boolean;
+  goldFinish: boolean;
+}
 
 export type InventoryItemId = 'chai' | 'lassi' | 'medkit' | 'vest' | 'disguise';
 
@@ -31,9 +52,9 @@ export type HairStyleId = 'default' | 'blonde' | 'crimson' | 'fade';
 
 export type SideJobKind = 'taxi' | 'delivery';
 
-export type ActiveLifestyleModal = 'safehouse' | 'barber' | 'garage' | 'heist' | null;
+export type ActiveLifestyleModal = 'safehouse' | 'barber' | 'garage' | 'heist' | 'arms' | null;
 
-export type InteriorId = 'malibu' | 'bank' | 'mansion' | null;
+export type InteriorId = 'malibu' | 'bank' | 'mansion' | 'gator_bar' | 'airport_terminal' | null;
 
 export type RadioStationId = 'off' | 'flash_fm' | 'fever_105' | 'vice_rock';
 
@@ -114,6 +135,8 @@ export interface InteractiveSpot {
     | 'malibu'
     | 'mansion'
     | 'mansion_lounge'
+    | 'gator_bar'
+    | 'airport_terminal'
     | 'ferris'
     | 'pay_n_spray'
     | 'street_race'
@@ -174,7 +197,9 @@ export interface MinimapBlip {
     | 'turf'
     | 'job'
     | 'race'
-    | 'speedtrap';
+    | 'speedtrap'
+    | 'gas_station'
+    | 'ally';
   heading?: number;
 }
 
@@ -280,6 +305,16 @@ export interface HudSnapshot {
   weatherAuto: boolean;
   cameraMode: CameraMode;
   muted: boolean;
+  masterVolume: number;
+  graphicsQuality: GraphicsQuality;
+  gameMode: GameMode;
+  hasSavedCareer: boolean;
+  lobbyStarterVehicle: VehicleKind;
+  isCrouching: boolean;
+  isAiming: boolean;
+  isSniperScoped: boolean;
+  partnerMode: 'follow' | 'hold';
+  weaponMods: WeaponAttachmentFlags;
   driftCombo: number;
   workoutActive: boolean;
   selectedEnding: FinaleChoice | null;

@@ -2,17 +2,26 @@ import React from 'react';
 import {
   BedDouble,
   Car,
+  Crosshair,
   Flame,
   Glasses,
+  HeartPulse,
   Palette,
   Scissors,
+  Shield,
   ShieldAlert,
   Shirt,
   Sparkles,
   Wrench,
   X,
 } from 'lucide-react';
-import { HairStyleId, HudSnapshot, OutfitId } from '../game/types';
+import {
+  HairStyleId,
+  HudSnapshot,
+  OutfitId,
+  WeaponAttachmentFlags,
+  WeaponId,
+} from '../game/types';
 
 interface LifestyleModalProps {
   hud: HudSnapshot;
@@ -25,6 +34,9 @@ interface LifestyleModalProps {
   onApplyVehicleMod: (action: 'color' | 'turbo' | 'neon') => void;
   onSpawnGarageVehicle: (kind: 'pegassi' | 'bike' | 'rickshaw' | 'truck') => void;
   onStartBankHeist: () => void;
+  onBuyWeaponOrAmmo: (id: WeaponId) => void;
+  onBuyWeaponAttachment: (mod: keyof WeaponAttachmentFlags) => void;
+  onBuyGearPack: (pack: 'armor' | 'medkit') => void;
 }
 
 const OUTFITS: Array<{ id: OutfitId; label: string; swatch: string }> = [
@@ -41,6 +53,31 @@ const HAIRSTYLES: Array<{ id: HairStyleId; label: string; swatch: string }> = [
   { id: 'fade', label: 'Jet Black', swatch: '#18181b' },
 ];
 
+const WEAPON_PRICES: Record<WeaponId, number> = {
+  fists: 0,
+  bat: 0,
+  katana: 450,
+  pistol: 80,
+  smg: 650,
+  shotgun: 850,
+  rifle: 1400,
+  sniper: 2400,
+  rpg: 4200,
+  grenade: 550,
+};
+
+const ATTACHMENT_LIST: Array<{
+  key: keyof WeaponAttachmentFlags;
+  label: string;
+  desc: string;
+  price: number;
+}> = [
+  { key: 'suppressor', label: 'Tactical Suppressor', desc: 'Stealth shots + lower police heat', price: 600 },
+  { key: 'extMag', label: 'Extended Mags (+50%)', desc: 'Increases magazine capacity across guns', price: 750 },
+  { key: 'redDot', label: 'Red-Dot Optic', desc: 'Crisp reflex sight mounted on barrel rail', price: 500 },
+  { key: 'goldFinish', label: '24K Gold Finish', desc: 'Luxury Vice gold chrome plating', price: 1500 },
+];
+
 export const LifestyleModal: React.FC<LifestyleModalProps> = ({
   hud,
   onClose,
@@ -52,6 +89,9 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
   onApplyVehicleMod,
   onSpawnGarageVehicle,
   onStartBankHeist,
+  onBuyWeaponOrAmmo,
+  onBuyWeaponAttachment,
+  onBuyGearPack,
 }) => {
   if (!hud.activeModal) return null;
 
@@ -60,12 +100,14 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
   const activeHair = hud.activeHair[pid];
   const shadesOn = hud.sunglassesOn[pid];
   const maskOn = hud.maskOn[pid];
+  const isSandbox = hud.gameMode === 'sandbox';
 
   const titles: Record<NonNullable<HudSnapshot['activeModal']>, string> = {
     safehouse: 'Vice Keys Safehouse',
     barber: 'Royal Cut Barber & Salon',
     garage: 'Vice Car Mod & Mechanic',
     heist: 'Leonida Reserve Bank Vault',
+    arms: 'Bhai Arms & Tactical Bench',
   };
 
   return (
@@ -75,7 +117,7 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
       aria-modal="true"
       aria-label={titles[hud.activeModal]}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#f43f5e]/45 bg-[#0b101a] text-[#f8fafc] shadow-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#f43f5e]/45 bg-[#0b101a] text-[#f8fafc] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 bg-[#111827] px-4 py-3">
           <div>
@@ -101,6 +143,135 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4">
+          {hud.activeModal === 'arms' && (
+            <div className="flex flex-col gap-4">
+              {/* Quick Combat Supplies */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onBuyGearPack('armor')}
+                  className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border border-[#38bdf8]/45 bg-[#141c2b] px-3 text-xs font-semibold hover:border-[#38bdf8]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Shield className="h-4 w-4 text-[#38bdf8]" />
+                    <span>Kevlar Vest</span>
+                  </span>
+                  <span className="font-mono-num font-bold text-[#fbbf24]">
+                    {isSandbox ? 'FREE' : '$350'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onBuyGearPack('medkit')}
+                  className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border border-[#34d399]/45 bg-[#141c2b] px-3 text-xs font-semibold hover:border-[#34d399]"
+                >
+                  <span className="flex items-center gap-2">
+                    <HeartPulse className="h-4 w-4 text-[#34d399]" />
+                    <span>Trauma Medkit</span>
+                  </span>
+                  <span className="font-mono-num font-bold text-[#fbbf24]">
+                    {isSandbox ? 'FREE' : '$200'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Tactical Attachments & Gold Finish */}
+              <div>
+                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#22d3ee] uppercase">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Tactical Attachments &amp; Skins</span>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {ATTACHMENT_LIST.map((mod) => {
+                    const owned = hud.weaponMods[mod.key];
+                    const cost = isSandbox ? 0 : mod.price;
+                    return (
+                      <button
+                        key={mod.key}
+                        type="button"
+                        onClick={() => onBuyWeaponAttachment(mod.key)}
+                        className={`flex min-h-[52px] cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
+                          owned
+                            ? 'border-[#22d3ee] bg-[#22d3ee]/15 text-[#ecfeff]'
+                            : 'border-white/12 bg-[#141c2b] text-[#e2e8f0] hover:border-[#22d3ee]/60'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-bold">{mod.label}</div>
+                          <div className="truncate text-[10px] text-[#94a3b8]">{mod.desc}</div>
+                        </div>
+                        <span className="shrink-0 font-mono-num text-[11px] font-bold text-[#fbbf24]">
+                          {owned ? (mod.key === 'extMag' ? 'FITTED' : 'ON') : cost === 0 ? 'FREE' : `$${cost}`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 10-Weapon Arsenal */}
+              <div>
+                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#f43f5e] uppercase">
+                  <Crosshair className="h-3.5 w-3.5" />
+                  <span>10-Weapon Armory &amp; Ammo</span>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  {hud.weapons
+                    .filter((w) => w.id !== 'fists' && w.id !== 'bat')
+                    .map((w) => {
+                      const basePrice = WEAPON_PRICES[w.id];
+                      const price = isSandbox
+                        ? 0
+                        : w.unlocked
+                          ? Math.max(80, Math.round(basePrice * 0.25))
+                          : basePrice;
+                      const isEquipped = hud.equippedWeapon === w.id;
+                      return (
+                        <div
+                          key={w.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                            isEquipped
+                              ? 'border-[#f43f5e]/70 bg-[#f43f5e]/12'
+                              : 'border-white/10 bg-[#141c2b]'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 font-bold text-[#f8fafc]">
+                              <span>{w.name}</span>
+                              {isEquipped && (
+                                <span className="rounded bg-[#f43f5e] px-1.5 py-0.5 text-[9px] font-bold text-white uppercase">
+                                  Equipped
+                                </span>
+                              )}
+                            </div>
+                            <div className="font-mono-num text-[10px] text-[#94a3b8]">
+                              DMG {w.damage} · RNG {w.range}m
+                              {!w.isMelee && w.unlocked && ` · Ammo ${w.ammo}/${w.reserveAmmo}`}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onBuyWeaponOrAmmo(w.id)}
+                            className={`min-h-[36px] shrink-0 cursor-pointer rounded-lg px-3 text-[11px] font-bold whitespace-nowrap ${
+                              w.unlocked
+                                ? 'border border-[#22d3ee]/50 bg-[#0f172a] text-[#22d3ee] hover:bg-[#1e293b]'
+                                : 'bg-[#f43f5e] text-white hover:bg-[#fb7185]'
+                            }`}
+                          >
+                            {w.unlocked
+                              ? w.isMelee
+                                ? 'Equip'
+                                : `Ammo ${price === 0 ? 'FREE' : `$${price}`}`
+                              : `Buy ${price === 0 ? 'FREE' : `$${price.toLocaleString()}`}`}
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            </div>
+          )}
+
           {hud.activeModal === 'safehouse' && (
             <div className="flex flex-col gap-4">
               <button
@@ -113,7 +284,7 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                   <div>
                     <div className="text-sm font-bold text-[#f8fafc]">Sleep (+8 Hours)</div>
                     <div className="text-[11px] text-[#cbd5e1]">
-                      Full HP, Stamina, Hunger & clear Wanted stars
+                      Full HP, Stamina, Hunger &amp; clear Wanted stars
                     </div>
                   </div>
                 </div>
@@ -179,7 +350,7 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
             <div className="flex flex-col gap-3">
               <div className="flex items-center gap-2 text-xs text-[#cbd5e1]">
                 <Scissors className="h-4 w-4 text-[#f43f5e]" />
-                <span>Pick hair tone & sunglasses for {pid === 'lucia' ? 'Lucia' : 'Jason'}:</span>
+                <span>Pick hair tone &amp; sunglasses for {pid === 'lucia' ? 'Lucia' : 'Jason'}:</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {HAIRSTYLES.map((h) => (

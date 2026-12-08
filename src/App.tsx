@@ -74,6 +74,21 @@ const INITIAL_HUD: HudSnapshot = {
   timeOfDay: 'golden',
   cameraMode: 'chase',
   muted: false,
+  masterVolume: 0.85,
+  graphicsQuality: 'high',
+  gameMode: 'story',
+  hasSavedCareer: false,
+  lobbyStarterVehicle: 'convertible',
+  isCrouching: false,
+  isAiming: false,
+  isSniperScoped: false,
+  partnerMode: 'follow',
+  weaponMods: {
+    suppressor: false,
+    extMag: false,
+    redDot: false,
+    goldFinish: false,
+  },
   driftCombo: 0,
   workoutActive: false,
   selectedEnding: null,
@@ -155,6 +170,13 @@ export default function App() {
     engineRef.current?.startGame(who);
   };
 
+  const handleContinueCareer = () => {
+    if (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024) {
+      void requestLandscapeFullscreen();
+    }
+    engineRef.current?.continueSavedCareer();
+  };
+
   if (webglError) {
     return (
       <div className="flex h-[100dvh] w-screen items-center justify-center bg-[#0b0e17] p-6 text-center">
@@ -172,8 +194,18 @@ export default function App() {
 
       {hud.phase === 'title' && (
         <TitleScreen
+          hud={hud}
           onStart={handleStartGame}
-          customGlbName={hud.customGlbName}
+          onContinueCareer={handleContinueCareer}
+          onSelectProtagonist={(who) => engineRef.current?.switchProtagonist(who)}
+          onSetGameMode={(mode) => engineRef.current?.setGameMode(mode)}
+          onSetOutfit={(outfit) => engineRef.current?.setOutfit(outfit)}
+          onSetHairStyle={(hair) => engineRef.current?.setHairStyle(hair)}
+          onToggleSunglasses={() => engineRef.current?.toggleSunglasses()}
+          onSetStarterVehicle={(kind) => engineRef.current?.setLobbyStarterVehicle(kind)}
+          onSetGraphicsQuality={(q) => engineRef.current?.setGraphicsQuality(q)}
+          onSetMasterVolume={(vol) => engineRef.current?.setMasterVolume(vol)}
+          onToggleMute={() => engineRef.current?.toggleMute()}
           onUploadGlb={(who, file) => {
             engineRef.current?.switchProtagonist(who);
             void engineRef.current?.loadCustomGlbForActive(file);
@@ -205,6 +237,10 @@ export default function App() {
           onSelectWeapon={(id) => engineRef.current?.selectWeapon(id)}
           onCycleWeapon={() => engineRef.current?.cycleWeapon()}
           onFire={(firing) => engineRef.current?.setFiring(firing)}
+          onSetAiming={(aiming) => engineRef.current?.setAiming(aiming)}
+          onToggleCrouch={() => engineRef.current?.toggleCrouch()}
+          onDodgeRoll={() => engineRef.current?.triggerDodgeRoll()}
+          onTogglePartnerMode={() => engineRef.current?.togglePartnerMode()}
           onReload={() => engineRef.current?.reloadWeapon()}
           onUseItem={(id) => engineRef.current?.useInventoryItem(id)}
           onRequestLandscapeFullscreen={() => {
@@ -220,6 +256,9 @@ export default function App() {
           onApplyVehicleMod={(action) => engineRef.current?.applyVehicleMod(action)}
           onSpawnGarageVehicle={(kind) => engineRef.current?.spawnGarageVehicle(kind)}
           onStartBankHeist={() => engineRef.current?.startBankHeist()}
+          onBuyWeaponOrAmmo={(id) => engineRef.current?.buyWeaponOrAmmo(id)}
+          onBuyWeaponAttachment={(mod) => engineRef.current?.buyWeaponAttachment(mod)}
+          onBuyGearPack={(pack) => engineRef.current?.buyGearPack(pack)}
           onStartSideJob={(kind) => engineRef.current?.startSideJob(kind)}
           onBuyProperty={(id) => engineRef.current?.buyProperty(id)}
           onCallPhoneContact={(contact) => engineRef.current?.callPhoneContact(contact)}
@@ -237,6 +276,10 @@ export default function App() {
           hud={hud}
           onResume={() => engineRef.current?.setPhase('playing')}
           onReturnTitle={() => engineRef.current?.setPhase('title')}
+          onSaveGame={() => engineRef.current?.saveCareer()}
+          onSetGraphicsQuality={(q) => engineRef.current?.setGraphicsQuality(q)}
+          onSetMasterVolume={(vol) => engineRef.current?.setMasterVolume(vol)}
+          onToggleMute={() => engineRef.current?.toggleMute()}
         />
       )}
 

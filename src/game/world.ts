@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import {
+  AlligatorRig,
   BankInteriorRig,
   CharacterRig,
+  createAirportTerminalInterior,
+  createAlligatorMesh,
   createArtDecoHotel,
   createBankVaultInterior,
   createBeachLoungeSet,
@@ -14,6 +17,8 @@ import {
   createFestiveBunting,
   createFireHydrant,
   createGarageProps,
+  createGasStation,
+  createGatorBarInterior,
   createGatorShack,
   createGymBuilding,
   createHandItemMesh,
@@ -25,6 +30,7 @@ import {
   createMalibuClubBuilding,
   createMalibuClubInterior,
   createMansionInterior,
+  createMountainTunnelShell,
   createNpcCharacter,
   createPalmTree,
   createParkBench,
@@ -59,6 +65,7 @@ import {
   ChapterMissionDef,
   FinaleChoice,
   InteractiveSpot,
+  InteriorId,
   LandmarkInfo,
   PropertyState,
   VehicleSpec,
@@ -153,12 +160,52 @@ export interface WorldNpc {
 
 export interface WorldLootDrop {
   id: string;
-  kind: 'cash' | 'ammo' | 'medkit' | 'vest' | 'shotgun' | 'rifle';
+  kind:
+    | 'cash'
+    | 'ammo'
+    | 'medkit'
+    | 'vest'
+    | 'shotgun'
+    | 'rifle'
+    | 'katana'
+    | 'smg'
+    | 'sniper'
+    | 'rpg'
+    | 'grenade';
   x: number;
   z: number;
   amount: number;
   collected: boolean;
   mesh: THREE.Group;
+}
+
+export interface WorldGasStation {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  pumps: Array<{
+    id: string;
+    x: number;
+    z: number;
+    intact: boolean;
+    respawnTimer: number;
+    mesh: THREE.Group;
+    mat: THREE.MeshStandardMaterial;
+  }>;
+}
+
+export interface WorldAlligator {
+  id: string;
+  rig: AlligatorRig;
+  x: number;
+  z: number;
+  centerX: number;
+  centerZ: number;
+  radius: number;
+  angle: number;
+  speed: number;
+  snapTimer: number;
 }
 
 export interface WorldShopkeeper {
@@ -309,11 +356,15 @@ export interface BuiltWorld {
   jobBeaconGroup: THREE.Group;
   raceBeaconGroup: THREE.Group;
   raceCheckpoints: typeof RACE_CHECKPOINTS;
+  gasStations: WorldGasStation[];
+  alligators: WorldAlligator[];
   malibuInterior: MalibuInteriorRig;
   bankInterior: BankInteriorRig;
   mansionInterior: MansionInteriorRig;
-  interiorColliders: Record<'malibu' | 'bank' | 'mansion', ColliderBox[]>;
-  interiorSpots: Record<'malibu' | 'bank' | 'mansion', InteractiveSpot[]>;
+  gatorBarInterior: THREE.Group;
+  airportTerminalInterior: THREE.Group;
+  interiorColliders: Record<Exclude<InteriorId, null>, ColliderBox[]>;
+  interiorSpots: Record<Exclude<InteriorId, null>, InteractiveSpot[]>;
   getDistrictAt: (x: number, z: number) => string;
   getSurfaceHeight: (x: number, z: number) => number;
 }
@@ -982,6 +1033,45 @@ export function buildLeonidaWorld(
   gatorShack.position.set(-68, 0, 143);
   scene.add(gatorShack);
   colliders.push({ minX: -72.0, maxX: -64.0, minZ: 139.5, maxZ: 145.5, label: 'Grassrivers Gator Shack' });
+  spots.push({
+    id: 'spot_gator_bar',
+    kind: 'gator_bar',
+    name: 'Grassrivers Gator Bar',
+    actionLabel: 'Enter Gator Bayou Bar',
+    x: -68,
+    z: 148.5,
+    cost: 0,
+    rewardRespect: 20,
+    staminaBoost: 0,
+  });
+
+  // 4 Animated Grassrivers Swamp Alligators patrolling bayou waters
+  const alligators: WorldAlligator[] = [];
+  const gatorDefs: Array<{ id: string; cx: number; cz: number; r: number; speed: number; angle: number }> = [
+    { id: 'gator_1', cx: -44, cz: 132, r: 8, speed: 0.42, angle: 0.2 },
+    { id: 'gator_2', cx: -18, cz: 136, r: 7, speed: -0.48, angle: 1.9 },
+    { id: 'gator_3', cx: -52, cz: 174, r: 9, speed: 0.36, angle: 3.4 },
+    { id: 'gator_4', cx: 14, cz: 164, r: 8, speed: -0.4, angle: 5.0 },
+  ];
+  for (const gd of gatorDefs) {
+    const rig = createAlligatorMesh();
+    const gx = gd.cx + Math.cos(gd.angle) * gd.r;
+    const gz = gd.cz + Math.sin(gd.angle) * gd.r;
+    rig.group.position.set(gx, -0.04, gz);
+    scene.add(rig.group);
+    alligators.push({
+      id: gd.id,
+      rig,
+      x: gx,
+      z: gz,
+      centerX: gd.cx,
+      centerZ: gd.cz,
+      radius: gd.r,
+      angle: gd.angle,
+      speed: gd.speed,
+      snapTimer: 0,
+    });
+  }
 
   for (const [cx, cz, sc] of [
     [-92, 122, 1.1], [-108, 150, 1.25], [-88, 178, 1.05], [-56, 186, 1.15],
@@ -1189,6 +1279,17 @@ export function buildLeonidaWorld(
     { minX: -162.8, maxX: -147.2, minZ: -22.2, maxZ: -5.8, label: 'Escobar Intl Hangar' },
     { minX: -168.5, maxX: -162.5, minZ: -22.5, maxZ: -16.5, label: 'Escobar ATC Tower' },
   );
+  spots.push({
+    id: 'spot_airport_terminal',
+    kind: 'airport_terminal',
+    name: 'Escobar Intl Departure Terminal',
+    actionLabel: 'Enter Airport Concourse',
+    x: -146.5,
+    z: -4.5,
+    cost: 0,
+    rewardRespect: 20,
+    staminaBoost: 0,
+  });
 
   // Starfish Island (Malibu / Vercetti Estate Island across Vice Bay: x 178..278, z -72..72)
   const starfishSand = new THREE.Mesh(
@@ -2049,10 +2150,89 @@ export function buildLeonidaWorld(
     colliders.push({ minX: tx - 0.42, maxX: tx + 0.42, minZ: tz - 0.42, maxZ: tz + 0.42, label: 'Trash Bin' });
   }
 
-  // GTA V Horizon: Vicewood Hills & Towering "VICEWOOD" Sign overlooking North Skyline
+  // GTA V Horizon: Vicewood Hills, Drivable Switchback Lookout & Express Highway Tunnel
   const vicewoodHills = createVicewoodHillsAndSign();
   vicewoodHills.position.set(0, -0.18, -126);
   scene.add(vicewoodHills);
+
+  // Underground Express Tunnel at z = -98 (x = -76..76) + Connector Ramps to Hwy x=-76 & x=76
+  const tunnelShell = createMountainTunnelShell(textures);
+  scene.add(tunnelShell);
+  const tunnelRoadMat = new THREE.MeshStandardMaterial({ map: textures.asphalt, roughness: 0.85 });
+  roadMaterials.push(tunnelRoadMat);
+  for (const dir of [-1, 1]) {
+    const conn = new THREE.Mesh(new THREE.BoxGeometry(12, 0.25, 22), tunnelRoadMat);
+    conn.position.set(dir * 76, 0.01, -93);
+    scene.add(conn);
+  }
+
+  // Drivable Vicewood Hills Switchback Road & Cliffside Observation Deck (z = -114, climbing to y=5.8 at x=0)
+  const hillFlatLookout = new THREE.Mesh(new THREE.BoxGeometry(48, 0.4, 12), tunnelRoadMat);
+  hillFlatLookout.position.set(0, 5.65, -114);
+  hillFlatLookout.receiveShadow = true;
+  scene.add(hillFlatLookout);
+  for (const dir of [-1, 1]) {
+    const slopeLen = Math.hypot(40, 5.8);
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.4, 11), tunnelRoadMat);
+    ramp.position.set(dir * 44, 2.75, -114);
+    ramp.rotation.z = dir * -Math.atan2(5.8, 40);
+    ramp.receiveShadow = true;
+    const approach = new THREE.Mesh(new THREE.BoxGeometry(14, 0.3, 14), tunnelRoadMat);
+    approach.position.set(dir * 70, 0.01, -114);
+    scene.add(ramp, approach);
+  }
+  const lookoutDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(14, 0.35, 6),
+    new THREE.MeshStandardMaterial({ map: textures.woodDeck, roughness: 0.8 }),
+  );
+  lookoutDeck.position.set(0, 5.72, -106);
+  scene.add(lookoutDeck);
+
+  // 2 Explodable RON Gas Stations (Keys Fuel + Escobar Jet Fuel)
+  const gasStations: WorldGasStation[] = [];
+  const stationDefs: Array<{ id: string; name: string; sub: string; x: number; z: number; rotY: number }> = [
+    { id: 'gas_keys', name: 'RON FUEL · KEYS', sub: '$3.89 GAL · EXPLOSIVE PUMPS', x: 46, z: 58, rotY: 0 },
+    { id: 'gas_escobar', name: 'RON JET FUEL', sub: 'ESCOBAR AVIATION & ROAD STOP', x: -112, z: 56, rotY: 0 },
+  ];
+  for (const sd of stationDefs) {
+    const rig = createGasStation(sd.name, sd.sub, textures);
+    rig.group.position.set(sd.x, 0, sd.z);
+    rig.group.rotation.y = sd.rotY;
+    scene.add(rig.group);
+    // 4 steel support pillars
+    for (const px of [-4.4, 4.4]) {
+      for (const pz of [-3.2, 3.2]) {
+        colliders.push({
+          minX: sd.x + px - 0.45,
+          maxX: sd.x + px + 0.45,
+          minZ: sd.z + pz - 0.45,
+          maxZ: sd.z + pz + 0.45,
+          label: `${sd.name} Pillar`,
+        });
+      }
+    }
+    const pumps = rig.pumpMeshes.map((mesh, idx) => {
+      const px = sd.x + (idx === 0 ? -2.2 : 2.2);
+      const pz = sd.z;
+      colliders.push({
+        minX: px - 0.8,
+        maxX: px + 0.8,
+        minZ: pz - 0.65,
+        maxZ: pz + 0.65,
+        label: 'Fuel Pump',
+      });
+      return {
+        id: `${sd.id}_pump_${idx}`,
+        x: px,
+        z: pz,
+        intact: true,
+        respawnTimer: 0,
+        mesh,
+        mat: rig.pumpBodyMats[idx],
+      };
+    });
+    gasStations.push({ id: sd.id, name: sd.name, x: sd.x, z: sd.z, pumps });
+  }
 
   // GTA V Beachfront Amusement Pier & Spinning Neon Ferris Wheel
   const ferrisPier = createFerrisWheelPier(textures);
@@ -2364,7 +2544,7 @@ export function buildLeonidaWorld(
   spawnVehicle('ocean_bike', 'bike', 81, -8, 0, { spotlight: true });
   spawnVehicle('plaza_rickshaw', 'rickshaw', 8, 32, 0, { spotlight: true });
   spawnVehicle('kirana_rickshaw', 'rickshaw', 25, 43, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('keys_truck', 'truck', 46, 58, 0, { spotlight: true });
+  spawnVehicle('keys_truck', 'truck', 58, 44, 0, { spotlight: true });
   spawnVehicle('ocean_pegassi', 'pegassi', 81, 14, 0, { spotlight: true });
   spawnVehicle('prison_truck', 'truck', -52, -38, Math.PI / 2, { spotlight: true });
   spawnVehicle('downtown_patrol', 'patrol', 38, -28, Math.PI, { spotlight: true });
@@ -2619,15 +2799,31 @@ export function buildLeonidaWorld(
     });
   });
 
-  // 10C. World Item & Weapon Pickups (Shotgun, AK Rifle, Medkits, Armor Vests, Ammo & Cash)
+  // 10C. World Item & Weapon Pickups (Katana, SMG, Shotgun, Rifle, Sniper, RPG, Grenades, Armor & Cash)
   const initialLoots: Array<{
-    kind: 'cash' | 'ammo' | 'medkit' | 'vest' | 'shotgun' | 'rifle';
+    kind:
+      | 'cash'
+      | 'ammo'
+      | 'medkit'
+      | 'vest'
+      | 'shotgun'
+      | 'rifle'
+      | 'katana'
+      | 'smg'
+      | 'sniper'
+      | 'rpg'
+      | 'grenade';
     x: number;
     z: number;
     amount: number;
   }> = [
     { kind: 'shotgun', x: 86, z: 48, amount: 16 },
     { kind: 'rifle', x: -34, z: -42, amount: 60 },
+    { kind: 'katana', x: -68, z: 6, amount: 1 },
+    { kind: 'smg', x: 206, z: 42, amount: 90 },
+    { kind: 'sniper', x: 0, z: -112, amount: 15 },
+    { kind: 'rpg', x: 92, z: 130, amount: 4 },
+    { kind: 'grenade', x: -46, z: -42, amount: 4 },
     { kind: 'vest', x: -44, z: 16, amount: 60 },
     { kind: 'medkit', x: -24, z: 44, amount: 1 },
     { kind: 'ammo', x: 5, z: 44, amount: 30 },
@@ -2637,7 +2833,8 @@ export function buildLeonidaWorld(
   ];
   initialLoots.forEach((lt, i) => {
     const mesh = createLootPickupMesh(lt.kind);
-    mesh.position.set(lt.x, 0.72, lt.z);
+    const baseY = lt.kind === 'sniper' ? 6.55 : 0.72;
+    mesh.position.set(lt.x, baseY, lt.z);
     scene.add(mesh);
     lootDrops.push({
       id: `loot_${i}`,
@@ -2762,6 +2959,9 @@ export function buildLeonidaWorld(
     { name: 'South Keys', x: 190, z: 186 },
     { name: 'Wynwood Arts', x: -76, z: 0 },
     { name: 'Vicewood Hills', x: 0, z: -115 },
+    { name: 'Vicewood Tunnel', x: 0, z: -98 },
+    { name: 'Keys RON Fuel', x: 46, z: 58 },
+    { name: 'Escobar Jet Fuel', x: -112, z: 56 },
     { name: 'Pegassi Tower', x: 0, z: -57 },
     { name: 'Ferris Pier', x: 126, z: -22 },
     { name: 'Ocean Drive', x: 76, z: 0 },
@@ -2828,6 +3028,19 @@ export function buildLeonidaWorld(
     if ((Math.abs(x) <= 3.1 && z >= 93 && z <= 154) || (x >= -68 && x <= 3.1 && z >= 148.9 && z <= 155.1)) {
       return 0.45;
     }
+    // Vicewood Hills Drivable Switchback & Lookout Deck (x in -76..76, z in -121..-102)
+    if (x >= -76 && x <= 76 && z >= -121 && z <= -102) {
+      const ax = Math.abs(x);
+      if (ax <= 24) return 5.85;
+      if (ax < 64) return ((64 - ax) / 40) * 5.85;
+      return 0;
+    }
+    // Vicewood Express Tunnel Roadbed (z in -103.5..-92.5, x in -68..68)
+    if (z >= -103.5 && z <= -92.5 && Math.abs(x) <= 68) {
+      const ax = Math.abs(x);
+      if (ax <= 48) return -2.12;
+      return -2.12 * (1 - (ax - 48) / 20);
+    }
     // Del Perro Ferris Pier, Brian's Marina Pier & South Keys Dock
     if (x > 94 && x <= 148 && z >= -27.5 && z <= -16.5) return 1.2;
     if (x > 94 && x <= 125 && z >= 52 && z <= 64) return 0.75;
@@ -2886,7 +3099,15 @@ export function buildLeonidaWorld(
   mansionInterior.group.position.set(-60, -40, 0);
   scene.add(mansionInterior.group);
 
-  const interiorColliders: Record<'malibu' | 'bank' | 'mansion', ColliderBox[]> = {
+  const gatorBarInterior = createGatorBarInterior(textures);
+  gatorBarInterior.position.set(120, -40, 0);
+  scene.add(gatorBarInterior);
+
+  const airportTerminalInterior = createAirportTerminalInterior(textures);
+  airportTerminalInterior.position.set(-120, -40, 0);
+  scene.add(airportTerminalInterior);
+
+  const interiorColliders: Record<Exclude<InteriorId, null>, ColliderBox[]> = {
     malibu: [
       { minX: -5.2, maxX: 5.2, minZ: -11.2, maxZ: -6.8, label: 'DJ Stage' },
       { minX: 8.3, maxX: 13.5, minZ: -6.6, maxZ: 4.5, label: 'Cocktail Bar' },
@@ -2906,9 +3127,17 @@ export function buildLeonidaWorld(
       { minX: -68.2, maxX: -64.4, minZ: -7.2, maxZ: -2.0, label: 'West Staircase' },
       { minX: -55.6, maxX: -51.8, minZ: -7.2, maxZ: -2.0, label: 'East Staircase' },
     ],
+    gator_bar: [
+      { minX: 114.0, maxX: 121.6, minZ: -5.4, maxZ: -3.7, label: 'Bayou Bar Counter' },
+      { minX: 122.5, maxX: 125.9, minZ: -0.1, maxZ: 2.1, label: 'Swamp Pool Table' },
+    ],
+    airport_terminal: [
+      { minX: -129.4, maxX: -119.6, minZ: -7.2, maxZ: -5.2, label: 'Check-In Desk' },
+      { minX: -117.6, maxX: -112.0, minZ: 1.5, maxZ: 6.1, label: 'Baggage Carousel' },
+    ],
   };
 
-  const interiorSpots: Record<'malibu' | 'bank' | 'mansion', InteractiveSpot[]> = {
+  const interiorSpots: Record<Exclude<InteriorId, null>, InteractiveSpot[]> = {
     malibu: [
       {
         id: 'spot_malibu_bar',
@@ -2981,6 +3210,54 @@ export function buildLeonidaWorld(
         staminaBoost: 0,
       },
     ],
+    gator_bar: [
+      {
+        id: 'spot_gator_drinks',
+        kind: 'dhaba',
+        name: 'Bayou Cold Brews & Gator Bites',
+        actionLabel: 'Swamp Special ($25)',
+        x: 117.8,
+        z: -2.4,
+        cost: 25,
+        rewardRespect: 25,
+        staminaBoost: 100,
+      },
+      {
+        id: 'spot_gator_exit',
+        kind: 'interior_exit',
+        name: 'Gator Bar Exit',
+        actionLabel: 'Exit to Grassrivers Dock',
+        x: 120,
+        z: 6.4,
+        cost: 0,
+        rewardRespect: 0,
+        staminaBoost: 0,
+      },
+    ],
+    airport_terminal: [
+      {
+        id: 'spot_airport_dutyfree',
+        kind: 'medical',
+        name: 'Duty-Free Pharmacy & Supplies',
+        actionLabel: 'Buy Flight First-Aid Kit ($60)',
+        x: -124.5,
+        z: -4.2,
+        cost: 60,
+        rewardRespect: 25,
+        staminaBoost: 100,
+      },
+      {
+        id: 'spot_airport_exit',
+        kind: 'interior_exit',
+        name: 'Terminal Exit',
+        actionLabel: 'Exit to Escobar Runway',
+        x: -120,
+        z: 8.4,
+        cost: 0,
+        rewardRespect: 0,
+        staminaBoost: 0,
+      },
+    ],
   };
 
   return {
@@ -3026,9 +3303,13 @@ export function buildLeonidaWorld(
     jobBeaconGroup,
     raceBeaconGroup,
     raceCheckpoints: RACE_CHECKPOINTS,
+    gasStations,
+    alligators,
     malibuInterior,
     bankInterior,
     mansionInterior,
+    gatorBarInterior,
+    airportTerminalInterior,
     interiorColliders,
     interiorSpots,
     getDistrictAt,

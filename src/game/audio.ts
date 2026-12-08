@@ -15,6 +15,7 @@ class GameAudioEngine {
   private radioStep = 0;
   private radioTimer: number | null = null;
   private muted = false;
+  private masterVolume = 0.7;
   private initialized = false;
 
   public init(): void {
@@ -32,7 +33,7 @@ class GameAudioEngine {
 
       const ctx = new AudioCtx();
       const master = ctx.createGain();
-      master.gain.value = this.muted ? 0 : 0.45;
+      master.gain.value = this.muted ? 0 : this.masterVolume * 0.65;
       master.connect(ctx.destination);
 
       const engGain = ctx.createGain();
@@ -122,8 +123,23 @@ class GameAudioEngine {
   public setMuted(mute: boolean): void {
     this.muted = mute;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.45, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(
+        mute ? 0 : this.masterVolume * 0.65,
+        this.ctx.currentTime,
+        0.04,
+      );
     }
+  }
+
+  public setVolume(vol: number): void {
+    this.masterVolume = Math.max(0, Math.min(1, vol));
+    if (this.masterGain && this.ctx && !this.muted) {
+      this.masterGain.gain.setTargetAtTime(this.masterVolume * 0.65, this.ctx.currentTime, 0.04);
+    }
+  }
+
+  public getVolume(): number {
+    return this.masterVolume;
   }
 
   public isMuted(): boolean {
@@ -225,12 +241,21 @@ class GameAudioEngine {
     src.stop(now + duration + 0.02);
   }
 
-  public playGunshot(kind: 'pistol' | 'shotgun' | 'rifle'): void {
+  public playGunshot(kind: 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'suppressed'): void {
     this.init();
     if (!this.ctx || !this.masterGain || this.muted) return;
-    if (kind === 'shotgun') {
+    if (kind === 'suppressed') {
+      this.playNoiseBurst(2100, 0.06, 0.09);
+      this.playTone(260, 0.055, 'sine', 0.08, 0);
+    } else if (kind === 'sniper') {
+      this.playNoiseBurst(4400, 0.28, 0.36);
+      this.playTone(82, 0.22, 'sawtooth', 0.26, 0);
+    } else if (kind === 'shotgun') {
       this.playNoiseBurst(2600, 0.24, 0.34);
       this.playTone(95, 0.16, 'sawtooth', 0.22, 0);
+    } else if (kind === 'smg') {
+      this.playNoiseBurst(3800, 0.085, 0.19);
+      this.playTone(175, 0.065, 'sawtooth', 0.13, 0);
     } else if (kind === 'rifle') {
       this.playNoiseBurst(3400, 0.12, 0.24);
       this.playTone(130, 0.09, 'sawtooth', 0.16, 0);
@@ -238,6 +263,20 @@ class GameAudioEngine {
       this.playNoiseBurst(3100, 0.14, 0.22);
       this.playTone(155, 0.1, 'triangle', 0.15, 0);
     }
+  }
+
+  public playKatanaSlash(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(5200, 0.12, 0.18);
+    this.playTone(920, 0.09, 'sine', 0.07, 0.01);
+  }
+
+  public playRocketLaunch(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(1600, 0.42, 0.3);
+    this.playTone(125, 0.32, 'sawtooth', 0.19, 0);
   }
 
   public playPunch(): void {

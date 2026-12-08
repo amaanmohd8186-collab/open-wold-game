@@ -95,6 +95,17 @@ export const Minimap: React.FC<MinimapProps> = ({
             strokeWidth={3.4}
           />
 
+          {/* Vicewood Hills Ridge (-92..92, -126..-94) */}
+          <rect
+            x={toMapX(-92)}
+            y={toMapY(-126)}
+            width={184 * scale}
+            height={32 * scale}
+            rx={2}
+            fill="#14532d"
+          />
+          <line x1={toMapX(0)} y1={toMapY(-84)} x2={toMapX(0)} y2={toMapY(-112)} stroke="#475569" strokeWidth={2} />
+
           {/* Vice City Mainland Urban Slab (-96..92, -96..96) */}
           <rect
             x={toMapX(-96)}
@@ -292,6 +303,32 @@ export const Minimap: React.FC<MinimapProps> = ({
                   <circle r={5} fill="#38bdf8" fillOpacity={0.28} stroke="#facc15" strokeWidth={1.3} />
                   <circle r={2} fill="#facc15" />
                 </g>
+              );
+            }
+            if (b.type === 'gas_station') {
+              return (
+                <rect
+                  key={i}
+                  x={bx - 2.3}
+                  y={by - 2.3}
+                  width={4.6}
+                  height={4.6}
+                  rx={0.8}
+                  fill="#f59e0b"
+                  stroke="#0b101a"
+                  strokeWidth={0.6}
+                />
+              );
+            }
+            if (b.type === 'ally') {
+              return (
+                <polygon
+                  key={i}
+                  points={`${bx},${by - 3.6} ${bx + 3.4},${by} ${bx},${by + 3.6} ${bx - 3.4},${by}`}
+                  fill="#34d399"
+                  stroke="#0b101a"
+                  strokeWidth={0.7}
+                />
               );
             }
             if (b.type === 'patrol') {
