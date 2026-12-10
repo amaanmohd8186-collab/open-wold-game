@@ -21,10 +21,10 @@ interface WorldMapModalProps {
 
 const WORLD_MIN_X = -180;
 const WORLD_MAX_X = 290;
-const WORLD_MIN_Z = -128;
+const WORLD_MIN_Z = -154;
 const WORLD_MAX_Z = 224;
 const VB_W = WORLD_MAX_X - WORLD_MIN_X; // 470
-const VB_H = WORLD_MAX_Z - WORLD_MIN_Z; // 352
+const VB_H = WORLD_MAX_Z - WORLD_MIN_Z; // 378
 
 export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   hud,
@@ -128,7 +128,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     const svgX = vbX + fracX * curW;
     const svgY = vbY + fracY * curH;
     const worldX = Math.max(-175, Math.min(282, svgX + WORLD_MIN_X));
-    const worldZ = Math.max(-120, Math.min(218, svgY + WORLD_MIN_Z));
+    const worldZ = Math.max(-148, Math.min(218, svgY + WORLD_MIN_Z));
     onSetWaypoint(worldX, worldZ);
   };
 
@@ -173,8 +173,8 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 Traps {hud.speedTrapsCleared}/{hud.totalSpeedTraps}
               </span>
               <span className="text-white/20">|</span>
-              <span className="font-mono-num text-[#fb7185]">
-                Stashes {hud.stashesCollected}/{hud.totalStashes}
+              <span className="font-mono-num text-[#34d399]">
+                Tikis {hud.stashesCollected}/{hud.totalStashes} · Stunts {hud.uniqueStuntsCompleted}/{hud.totalUniqueStunts}
               </span>
               {waypointDist !== null && (
                 <>
@@ -288,6 +288,14 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               />
               <line x1={toSvgX(-120)} y1={toSvgY(38)} x2={toSvgX(-84)} y2={toSvgY(38)} stroke="#334155" strokeWidth={8} />
 
+              {/* Sunshine Autos (-116..-90, -76..-52) */}
+              <rect x={toSvgX(-116)} y={toSvgY(-76)} width={26} height={24} rx={3} fill="#334155" stroke="#22d3ee" strokeWidth={0.8} />
+
+              {/* North Point Vice Mall (90..126, -124..-82), Timber Bridge & Leaf Links Golf Island (142..204, -146..-88) */}
+              <rect x={toSvgX(90)} y={toSvgY(-124)} width={36} height={42} rx={3} fill="#4c1d95" stroke="#f472b6" strokeWidth={0.9} />
+              <line x1={toSvgX(122)} y1={toSvgY(-114)} x2={toSvgX(146)} y2={toSvgY(-114)} stroke="#a16207" strokeWidth={6} />
+              <rect x={toSvgX(142)} y={toSvgY(-146)} width={62} height={58} rx={5} fill="#15803d" stroke="#86efac" strokeWidth={0.9} />
+
               {/* Vice City Mainland (-96..92, -96..96) */}
               <rect x={toSvgX(-96)} y={toSvgY(-96)} width={188} height={192} rx={3} fill="#141926" />
 
@@ -350,13 +358,32 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 </React.Fragment>
               ))}
 
+              {/* Elevated Metro Rail Loop */}
+              <circle
+                cx={toSvgX(0)}
+                cy={toSvgY(0)}
+                r={58}
+                fill="none"
+                stroke="#38bdf8"
+                strokeWidth={2.4}
+                strokeOpacity={0.85}
+                strokeDasharray="5 3"
+              />
+
               {/* District Labels */}
               <g fontSize={7.2} fontWeight="bold" fill="#94a3b8" fillOpacity={0.78} textAnchor="middle">
                 <text x={toSvgX(0)} y={toSvgY(-110)}>VICEWOOD HILLS</text>
+                <text x={toSvgX(-103)} y={toSvgY(-62)} fill="#67e8f9">SUNSHINE</text>
+                <text x={toSvgX(108)} y={toSvgY(-102)} fill="#f0abfc">VICE MALL</text>
+                <text x={toSvgX(173)} y={toSvgY(-118)} fill="#86efac">LEAF LINKS GOLF</text>
                 <text x={toSvgX(-132)} y={toSvgY(-53)}>ESCOBAR INTL</text>
+                <text x={toSvgX(-106)} y={toSvgY(-24)} fill="#f472b6">BOLLYWOOD STUDIO</text>
+                <text x={toSvgX(-58)} y={toSvgY(24)} fill="#fb923c">CHOR BAZAAR</text>
                 <text x={toSvgX(-60)} y={toSvgY(0)} fill="#f0abfc">WYNWOOD ARTS</text>
                 <text x={toSvgX(0)} y={toSvgY(2)}>CENTRAL PLAZA</text>
+                <text x={toSvgX(76)} y={toSvgY(-38)} fill="#fde047">TOLL PLAZA</text>
                 <text x={toSvgX(76)} y={toSvgY(-6)}>OCEAN DRIVE</text>
+                <text x={toSvgX(142)} y={toSvgY(92)} fill="#22d3ee">SHIPWRECK</text>
                 <text x={toSvgX(228)} y={toSvgY(8)}>STARFISH ISLAND</text>
                 <text x={toSvgX(-52)} y={toSvgY(196)} fill="#5eead4">GRASSRIVERS SWAMP</text>
                 <text x={toSvgX(85)} y={toSvgY(122)} fill="#fde047">VICE PORT DOCKS</text>
@@ -435,6 +462,9 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 if (b.type === 'stash') {
                   return <circle key={i} cx={bx} cy={by} r={2.3} fill="#fde047" />;
                 }
+                if (b.type === 'rampage') {
+                  return <circle key={i} cx={bx} cy={by} r={3.4} fill="#ef4444" stroke="#ffffff" strokeWidth={0.9} />;
+                }
                 if (b.type === 'patrol') {
                   return <circle key={i} cx={bx} cy={by} r={2.8} fill="#3b82f6" />;
                 }
@@ -474,11 +504,12 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             <div className="pointer-events-auto absolute bottom-3 left-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-[#0b101a]/92 px-3 py-2 text-[10px] text-[#cbd5e1] shadow-lg">
               <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#22d3ee]" /> GPS Pin</span>
               <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#fb7185]" /> Mission</span>
+              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full border border-white bg-[#ef4444]" /> Rampage</span>
               <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#34d399]" /> Partner</span>
               <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#f59e0b]" /> RON Fuel</span>
               <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 bg-[#facc15]" /> Speed Cam</span>
               <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#14b8a6]" /> Shop</span>
-              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#fde047]" /> Stash</span>
+              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#fde047]" /> Jade Tiki</span>
             </div>
 
             <div className="pointer-events-auto absolute right-3 bottom-3 flex items-center gap-1 rounded-xl border border-white/15 bg-[#0b101a]/92 p-1 shadow-lg">

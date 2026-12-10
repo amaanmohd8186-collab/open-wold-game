@@ -10,32 +10,74 @@ export type CameraMode = 'chase' | 'wide' | 'hood';
 
 export type VehicleKind =
   | 'pegassi'
+  | 'cheetah'
   | 'convertible'
   | 'truck'
   | 'patrol'
+  | 'ambulance'
+  | 'firetruck'
+  | 'rhino'
+  | 'pizza_boy'
+  | 'golf_caddy'
   | 'rickshaw'
   | 'bike'
   | 'boat'
   | 'jetski'
   | 'airboat'
   | 'helicopter'
-  | 'seaplane';
+  | 'seaplane'
+  | 'fighter_jet'
+  | 'submarine'
+  | 'monster_truck'
+  | 'mafia_suv'
+  | 'desi_truck'
+  | 'superbike';
 
 export type WeaponId =
   | 'fists'
   | 'bat'
   | 'katana'
+  | 'chainsaw'
   | 'pistol'
+  | 'katta'
+  | 'taser'
   | 'smg'
   | 'shotgun'
   | 'rifle'
   | 'sniper'
+  | 'minigun'
+  | 'flamethrower'
   | 'rpg'
-  | 'grenade';
+  | 'stinger'
+  | 'grenade'
+  | 'sticky_c4'
+  | 'molotov';
 
 export type GameMode = 'story' | 'sandbox';
 
-export type GraphicsQuality = 'low' | 'high';
+export type GraphicsQuality = 'low' | 'high' | 'ultra_8k';
+
+export type LootPickupKind =
+  | 'cash'
+  | 'ammo'
+  | 'medkit'
+  | 'vest'
+  | 'repair_nitro'
+  | 'shotgun'
+  | 'rifle'
+  | 'katana'
+  | 'smg'
+  | 'sniper'
+  | 'rpg'
+  | 'grenade'
+  | 'chainsaw'
+  | 'minigun'
+  | 'katta'
+  | 'taser'
+  | 'flamethrower'
+  | 'stinger'
+  | 'sticky_c4'
+  | 'molotov';
 
 export interface WeaponAttachmentFlags {
   suppressor: boolean;
@@ -50,13 +92,45 @@ export type OutfitId = 'vice' | 'kurta' | 'tactical' | 'neon';
 
 export type HairStyleId = 'default' | 'blonde' | 'crimson' | 'fade';
 
-export type SideJobKind = 'taxi' | 'delivery';
+export type SideJobKind =
+  | 'taxi'
+  | 'delivery'
+  | 'pizza'
+  | 'vigilante'
+  | 'paramedic'
+  | 'firefighter';
 
-export type ActiveLifestyleModal = 'safehouse' | 'barber' | 'garage' | 'heist' | 'arms' | null;
+export type ActiveLifestyleModal =
+  | 'safehouse'
+  | 'barber'
+  | 'garage'
+  | 'heist'
+  | 'arms'
+  | 'sunshine'
+  | 'casino'
+  | null;
 
-export type InteriorId = 'malibu' | 'bank' | 'mansion' | 'gator_bar' | 'airport_terminal' | null;
+export type NpcBehaviorArchetype =
+  | 'walker'
+  | 'jogger'
+  | 'influencer'
+  | 'shopper'
+  | 'dancer'
+  | 'tourist'
+  | 'bouncer'
+  | 'gang'
+  | 'police';
 
-export type RadioStationId = 'off' | 'flash_fm' | 'fever_105' | 'vice_rock';
+export type InteriorId =
+  | 'malibu'
+  | 'bank'
+  | 'mansion'
+  | 'gator_bar'
+  | 'airport_terminal'
+  | 'vice_mall'
+  | null;
+
+export type RadioStationId = 'off' | 'flash_fm' | 'fever_105' | 'vice_rock' | 'desi_mirchi';
 
 export interface WeaponSlotInfo {
   id: WeaponId;
@@ -132,14 +206,17 @@ export interface InteractiveSpot {
     | 'barber'
     | 'garage'
     | 'heist'
+    | 'sunshine'
     | 'malibu'
     | 'mansion'
     | 'mansion_lounge'
     | 'gator_bar'
     | 'airport_terminal'
+    | 'vice_mall'
     | 'ferris'
     | 'pay_n_spray'
     | 'street_race'
+    | 'casino'
     | 'interior_exit';
   name: string;
   actionLabel: string;
@@ -199,6 +276,7 @@ export interface MinimapBlip {
     | 'race'
     | 'speedtrap'
     | 'gas_station'
+    | 'rampage'
     | 'ally';
   heading?: number;
 }
@@ -228,11 +306,14 @@ export interface HudSnapshot {
   vehicleName: string | null;
   vehicleKind: VehicleKind | null;
   vehicleHp: number | null; // 0..100 when driving
+  nitroFuel: number; // 0..100
+  nitroActive: boolean;
   policeChopperActive: boolean;
   activeInterior: InteriorId;
   radioStation: RadioStationId;
   speedKmh: number;
-  health: number; // 0..100
+  health: number; // 0..maxHealth
+  maxHealth: number;
   armor: number; // 0..100
   hunger: number; // 0..100
   cash: number;
@@ -240,7 +321,7 @@ export interface HudSnapshot {
   kills: number;
   fitnessLevel: number;
   stamina: number; // 0..100
-  wantedStars: number; // 0..5
+  wantedStars: number; // 0..6
   district: string;
   playerX: number;
   playerZ: number;
@@ -259,6 +340,12 @@ export interface HudSnapshot {
   maskOn: Record<ProtagonistId, boolean>;
   customGlbName: Record<ProtagonistId, string | null>;
   activeJob: SideJobState | null;
+  rampageActive: {
+    name: string;
+    kills: number;
+    targetKills: number;
+    timeLeft: number;
+  } | null;
   activeRace: {
     title: string;
     checkpoint: number;
@@ -292,6 +379,10 @@ export interface HudSnapshot {
   } | null;
   stashesCollected: number;
   totalStashes: number;
+  uniqueStuntsCompleted: number;
+  totalUniqueStunts: number;
+  importExportDelivered: VehicleKind[];
+  importExportTargets: VehicleKind[];
   speedTrapsCleared: number;
   totalSpeedTraps: number;
   customWaypoint: { x: number; z: number } | null;
@@ -317,5 +408,10 @@ export interface HudSnapshot {
   weaponMods: WeaponAttachmentFlags;
   driftCombo: number;
   workoutActive: boolean;
+  npcChatter: { speaker: string; line: string } | null;
+  pendingEmpireCash: number;
+  cheatsActive: { superJump: boolean; lowGravity: boolean };
+  plantedC4Count: number;
+  depthMeters: number;
   selectedEnding: FinaleChoice | null;
 }

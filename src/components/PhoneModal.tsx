@@ -4,6 +4,7 @@ import {
   Building2,
   Car,
   CheckCircle2,
+  Dices,
   Glasses,
   HeartPulse,
   MapPin,
@@ -14,8 +15,10 @@ import {
   ShieldAlert,
   Shirt,
   Sparkles,
+  Terminal,
   Upload,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { HairStyleId, HudSnapshot, OutfitId, ProtagonistId, SideJobKind } from '../game/types';
@@ -27,6 +30,9 @@ interface PhoneModalProps {
   onCallContact: (contact: 'brian' | 'cal' | 'kallu' | 'verma') => void;
   onStartSideJob: (kind: SideJobKind) => void;
   onBuyProperty: (id: string) => void;
+  onCollectEmpireCash: () => void;
+  onExecuteCheat: (code: string) => void;
+  onOpenCasino: () => void;
   onSetOutfit: (outfit: OutfitId) => void;
   onSetHairStyle: (hair: HairStyleId) => void;
   onToggleSunglasses: () => void;
@@ -35,7 +41,21 @@ interface PhoneModalProps {
   onClearGlb: () => void;
 }
 
-type PhoneTab = 'contacts' | 'jobs' | 'character';
+type PhoneTab = 'contacts' | 'jobs' | 'cheats' | 'character';
+
+const QUICK_CHEATS: Array<{ code: string; title: string; desc: string }> = [
+  { code: 'PANZER', title: 'PANZER', desc: 'Spawn Rhino Army Tank' },
+  { code: 'FIGHTERJET', title: 'FIGHTERJET', desc: 'Spawn Tejas Fighter Jet' },
+  { code: 'SUBMARINE', title: 'SUBMARINE', desc: 'Spawn Deep-Sea Submarine' },
+  { code: 'MONSTER', title: 'MONSTER', desc: 'Spawn Desi Monster Truck' },
+  { code: 'DESIRIDE', title: 'DESIRIDE', desc: 'Spawn Nitro Bajaj Auto' },
+  { code: 'HESOYAM', title: 'HESOYAM', desc: '+$25,000 + Full HP & Armor' },
+  { code: 'NUTTERTOOLS', title: 'NUTTERTOOLS', desc: 'Unlock All 18 Weapons + Ammo' },
+  { code: 'FULLNOS', title: 'FULLNOS', desc: 'Refill 100% Car Nitro Boost' },
+  { code: 'LEAVEMEALONE', title: 'LEAVEMEALONE', desc: 'Clear All Wanted Stars' },
+  { code: 'SUPERJUMP', title: 'SUPERJUMP', desc: 'Toggle 2.2x High Jump' },
+  { code: 'MOONWALK', title: 'MOONWALK', desc: 'Toggle Low Gravity Moonwalk' },
+];
 
 const OUTFITS: Array<{ id: OutfitId; label: string; swatch: string }> = [
   { id: 'vice', label: 'Vice Classic', swatch: '#f43f5e' },
@@ -58,6 +78,9 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   onCallContact,
   onStartSideJob,
   onBuyProperty,
+  onCollectEmpireCash,
+  onExecuteCheat,
+  onOpenCasino,
   onSetOutfit,
   onSetHairStyle,
   onToggleSunglasses,
@@ -66,6 +89,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   onClearGlb,
 }) => {
   const [tab, setTab] = useState<PhoneTab>('contacts');
+  const [cheatInput, setCheatInput] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const pid = hud.protagonist;
@@ -118,26 +142,27 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
         </div>
 
         {/* Tab Navigation */}
-        <div className="grid grid-cols-3 gap-1 border-b border-white/10 bg-[#0f172a] p-1.5">
+        <div className="grid grid-cols-4 gap-1 border-b border-white/10 bg-[#0f172a] p-1.5">
           {(
             [
-              { id: 'contacts', label: 'Contacts', icon: Phone },
-              { id: 'jobs', label: 'Jobs & Turf', icon: Briefcase },
-              { id: 'character', label: 'Character / GLB', icon: Sparkles },
+              { id: 'contacts', label: 'Calls', icon: Phone },
+              { id: 'jobs', label: 'Empire', icon: Briefcase },
+              { id: 'cheats', label: 'Cheats', icon: Terminal },
+              { id: 'character', label: 'Style', icon: Sparkles },
             ] as const
           ).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors ${
+              className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold transition-colors ${
                 tab === id
                   ? 'bg-[#f43f5e] text-white'
                   : 'bg-[#141c2b] text-[#cbd5e1] hover:text-white'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{label}</span>
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{label}</span>
             </button>
           ))}
         </div>
@@ -230,6 +255,49 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
 
           {tab === 'jobs' && (
             <div className="flex flex-col gap-3">
+              {/* Empire Safe & Casino Launcher */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={hud.pendingEmpireCash <= 0}
+                  onClick={onCollectEmpireCash}
+                  className={`flex min-h-[52px] items-center justify-between rounded-xl border px-3 py-2 text-left text-xs ${
+                    hud.pendingEmpireCash > 0
+                      ? 'cursor-pointer border-[#34d399]/60 bg-[#10b981]/15 text-[#ecfdf5] hover:bg-[#10b981]/25'
+                      : 'cursor-not-allowed border-white/10 bg-[#141c2b] text-[#64748b]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Wallet className="h-4 w-4 text-[#34d399]" />
+                    <div>
+                      <div className="font-bold">Empire Vault</div>
+                      <div className="text-[10px] text-[#94a3b8]">Collect safe cash</div>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#34d399]">
+                    ${hud.pendingEmpireCash.toLocaleString()}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenCasino();
+                  }}
+                  className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-[#f43f5e]/50 bg-[#f43f5e]/15 px-3 py-2 text-left text-xs hover:bg-[#f43f5e]/25"
+                >
+                  <div className="flex items-center gap-2">
+                    <Dices className="h-4 w-4 text-[#fb7185]" />
+                    <div>
+                      <div className="font-bold text-[#f8fafc]">Teen Patti &amp; Casino</div>
+                      <div className="text-[10px] text-[#fda4af]">Cards, Slots &amp; Malibu Dance</div>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-bold text-[#fbbf24]">PLAY</span>
+                </button>
+              </div>
+
               {hud.activeJob && (
                 <div className="rounded-xl border border-[#fbbf24]/50 bg-[#141c2b] p-3">
                   <div className="flex items-center justify-between text-xs font-bold text-[#fbbf24]">
@@ -275,6 +343,78 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                     </div>
                   </div>
                   <span className="font-mono-num text-xs font-bold text-[#34d399]">+$600</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartSideJob('pizza');
+                    onClose();
+                  }}
+                  className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-[#fb923c]/40 bg-[#141c2b] px-3.5 py-2 text-left hover:border-[#fb923c]"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Package className="h-4 w-4 text-[#fb923c]" />
+                    <div>
+                      <div className="text-xs font-bold">Well Stacked Pizza Delivery</div>
+                      <div className="text-[11px] text-[#94a3b8]">Hot slice drop (+$450 bonus on Pizza Boy)</div>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#34d399]">+$750</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartSideJob('paramedic');
+                    onClose();
+                  }}
+                  className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-[#34d399]/40 bg-[#141c2b] px-3.5 py-2 text-left hover:border-[#34d399]"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <HeartPulse className="h-4 w-4 text-[#34d399]" />
+                    <div>
+                      <div className="text-xs font-bold">Paramedic Ambulance Rescue</div>
+                      <div className="text-[11px] text-[#94a3b8]">Rush patient to Medical (+25 Max HP up to 150)</div>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#34d399]">+$1,200</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartSideJob('firefighter');
+                    onClose();
+                  }}
+                  className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-[#38bdf8]/40 bg-[#141c2b] px-3.5 py-2 text-left hover:border-[#38bdf8]"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <ShieldAlert className="h-4 w-4 text-[#38bdf8]" />
+                    <div>
+                      <div className="text-xs font-bold">Vice Fire Rescue</div>
+                      <div className="text-[11px] text-[#94a3b8]">Douse blaze using Firetruck Water Cannon</div>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#34d399]">+$1,400</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartSideJob('vigilante');
+                    onClose();
+                  }}
+                  className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-[#f43f5e]/45 bg-[#141c2b] px-3.5 py-2 text-left hover:border-[#f43f5e]"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Shield className="h-4 w-4 text-[#fb7185]" />
+                    <div>
+                      <div className="text-xs font-bold">Vigilante Most Wanted</div>
+                      <div className="text-[11px] text-[#94a3b8]">Hunt armed Vice fugitive target</div>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#34d399]">+$1,600</span>
                 </button>
               </div>
 
@@ -367,6 +507,63 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                 >
                   {hud.heistCooldownSec > 0 ? `${hud.heistCooldownSec}s` : 'READY'}
                 </span>
+              </div>
+            </div>
+          )}
+
+          {tab === 'cheats' && (
+            <div className="flex flex-col gap-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!cheatInput.trim()) return;
+                  onExecuteCheat(cheatInput);
+                  setCheatInput('');
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={cheatInput}
+                  onChange={(e) => setCheatInput(e.target.value)}
+                  placeholder="Enter code (e.g. PANZER, HESOYAM)"
+                  aria-label="Cheat code input"
+                  className="min-h-[44px] flex-1 rounded-xl border border-[#22d3ee]/40 bg-[#141c2b] px-3 font-mono-num text-xs uppercase text-[#f8fafc] placeholder:normal-case placeholder:text-[#64748b] focus:border-[#22d3ee] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="min-h-[44px] cursor-pointer rounded-xl bg-[#f43f5e] px-4 text-xs font-bold text-white hover:bg-[#fb7185]"
+                >
+                  Apply
+                </button>
+              </form>
+
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {QUICK_CHEATS.map((c) => {
+                  const isActive =
+                    (c.code === 'SUPERJUMP' && hud.cheatsActive.superJump) ||
+                    (c.code === 'MOONWALK' && hud.cheatsActive.lowGravity);
+                  return (
+                    <button
+                      key={c.code}
+                      type="button"
+                      onClick={() => onExecuteCheat(c.code)}
+                      className={`flex min-h-[50px] cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                        isActive
+                          ? 'border-[#22d3ee] bg-[#22d3ee]/18 text-[#ecfeff]'
+                          : 'border-white/10 bg-[#141c2b] text-[#e2e8f0] hover:border-[#22d3ee]/50'
+                      }`}
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="font-mono-num font-bold text-[#fbbf24]">{c.title}</div>
+                        <div className="truncate text-[10px] text-[#94a3b8]">{c.desc}</div>
+                      </div>
+                      <span className="shrink-0 text-[10px] font-bold text-[#22d3ee]">
+                        {isActive ? 'ON' : 'RUN'}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

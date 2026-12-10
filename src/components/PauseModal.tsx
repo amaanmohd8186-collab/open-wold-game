@@ -52,9 +52,9 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           </div>
           <div>
             <div className="font-mono-num text-lg font-bold text-[#fb7185]">
-              {hud.stashesCollected}/{hud.totalStashes}
+              {hud.stashesCollected}/{hud.totalStashes} · {hud.uniqueStuntsCompleted}/{hud.totalUniqueStunts}
             </div>
-            <div className="text-[11px] text-[#cbd5e1]/75">Stashes</div>
+            <div className="text-[11px] text-[#cbd5e1]/75">Tikis · Stunts</div>
           </div>
         </div>
 
@@ -65,19 +65,25 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               <Sparkles className="h-3.5 w-3.5 text-[#fbbf24]" />
               <span>Graphics Quality</span>
             </span>
-            <div className="flex gap-1.5">
-              {(['high', 'low'] as const).map((q) => (
+            <div className="flex gap-1">
+              {(
+                [
+                  { id: 'ultra_8k', label: '8K ULTRA' },
+                  { id: 'high', label: '4K HIGH' },
+                  { id: 'low', label: 'LOW' },
+                ] as const
+              ).map((q) => (
                 <button
-                  key={q}
+                  key={q.id}
                   type="button"
-                  onClick={() => onSetGraphicsQuality(q)}
-                  className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-bold uppercase whitespace-nowrap ${
-                    hud.graphicsQuality === q
+                  onClick={() => onSetGraphicsQuality(q.id)}
+                  className={`cursor-pointer rounded-lg border px-2 py-1 text-[10px] font-bold uppercase whitespace-nowrap ${
+                    hud.graphicsQuality === q.id
                       ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-white'
                       : 'border-white/12 bg-[#141c2b] text-[#94a3b8]'
                   }`}
                 >
-                  {q}
+                  {q.label}
                 </button>
               ))}
             </div>
@@ -125,7 +131,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 
         <div className="mt-4 hidden space-y-1 text-[11px] text-[#cbd5e1]/85 md:block">
           <div>WASD Move/Drive · LMB Fire · RMB Aim &amp; Sniper Scope · Drive-By in Car</div>
-          <div>1–0 All 10 Weapons · R Reload · Y/U/I/O/K Bag Items · E Shop/Interior</div>
+          <div>1–= All 12 Weapons · R Reload · Y/U/I/O/K Bag Items · E Shop/Interior</div>
           <div>X Crouch · V Dodge Roll · G Partner Follow/Hold · F Ride · Tab Switch</div>
         </div>
 

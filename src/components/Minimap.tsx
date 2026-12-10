@@ -36,12 +36,12 @@ export const Minimap: React.FC<MinimapProps> = ({
   const roadLines = [-76, -38, 38, 76];
 
   return (
-    <div className="pointer-events-none flex flex-col gap-1">
+    <div className="pointer-events-none flex flex-col gap-0.5">
       <button
         type="button"
         onClick={onOpenWorldMap}
         title="Open Full Leonida World Map (M)"
-        className="pointer-events-auto relative h-[86px] w-[86px] cursor-pointer overflow-hidden rounded-xl border border-[#f43f5e]/40 bg-[#0b101a]/88 shadow-lg transition-colors hover:border-[#22d3ee] sm:h-[104px] sm:w-[104px] lg:h-[144px] lg:w-[144px]"
+        className="pointer-events-auto relative h-[86px] w-[86px] cursor-pointer overflow-hidden rounded-lg border-2 border-white/25 bg-[#0b101a]/92 shadow-lg transition-colors hover:border-[#22d3ee] sm:h-[96px] sm:w-[96px] lg:h-[112px] lg:w-[112px]"
       >
         <svg viewBox={`0 0 ${size} ${size}`} className="block h-full w-full">
           {/* Atlantic Vice Bay Backdrop */}
@@ -105,6 +105,12 @@ export const Minimap: React.FC<MinimapProps> = ({
             fill="#14532d"
           />
           <line x1={toMapX(0)} y1={toMapY(-84)} x2={toMapX(0)} y2={toMapY(-112)} stroke="#475569" strokeWidth={2} />
+
+          {/* Sunshine Autos (-116..-90, -76..-52) & North Point Mall (90..126, -124..-82) */}
+          <rect x={toMapX(-116)} y={toMapY(-76)} width={26 * scale} height={24 * scale} rx={1} fill="#334155" />
+          <rect x={toMapX(90)} y={toMapY(-124)} width={36 * scale} height={42 * scale} rx={1.5} fill="#4c1d95" />
+          <line x1={toMapX(122)} y1={toMapY(-114)} x2={toMapX(146)} y2={toMapY(-114)} stroke="#a16207" strokeWidth={2.2} />
+          <rect x={toMapX(142)} y={toMapY(-146)} width={62 * scale} height={58 * scale} rx={2.5} fill="#15803d" />
 
           {/* Vice City Mainland Urban Slab (-96..92, -96..96) */}
           <rect
@@ -196,6 +202,18 @@ export const Minimap: React.FC<MinimapProps> = ({
               />
             </React.Fragment>
           ))}
+
+          {/* Elevated Metro Rail Loop */}
+          <circle
+            cx={toMapX(0)}
+            cy={toMapY(0)}
+            r={58 * scale}
+            fill="none"
+            stroke="#38bdf8"
+            strokeWidth={1.15}
+            strokeOpacity={0.8}
+            strokeDasharray="3 1.5"
+          />
 
           {/* Custom GPS Line */}
           {customWaypoint && (
@@ -337,6 +355,9 @@ export const Minimap: React.FC<MinimapProps> = ({
             if (b.type === 'stash') {
               return <circle key={i} cx={bx} cy={by} r={1.5} fill="#fde047" />;
             }
+            if (b.type === 'rampage') {
+              return <circle key={i} cx={bx} cy={by} r={2.2} fill="#ef4444" stroke="#ffffff" strokeWidth={0.5} />;
+            }
             return <rect key={i} x={bx - 1.4} y={by - 1.4} width={2.8} height={2.8} fill="#cbd5e1" opacity={0.8} />;
           })}
 
@@ -345,11 +366,11 @@ export const Minimap: React.FC<MinimapProps> = ({
             <polygon points="0,-6 4.5,5 0,2.6 -4.5,5" fill="#22d3ee" stroke="#0b101a" strokeWidth={0.9} />
           </g>
         </svg>
-        <span className="absolute right-1 bottom-1 rounded bg-[#0b101a]/85 px-1 py-0.5 text-[8px] font-bold tracking-wider text-[#22d3ee] uppercase">
-          M · Map
+        <span className="absolute right-1 bottom-0.5 rounded bg-[#0b101a]/90 px-1 text-[8px] font-bold tracking-wider text-[#22d3ee] uppercase">
+          M
         </span>
       </button>
-      <div className="max-w-[144px] truncate px-0.5 text-[11px] font-medium tracking-wide text-[#f8fafc]/90 sm:max-w-[175px] sm:text-xs">
+      <div className="max-w-[96px] truncate px-0.5 text-[10px] font-semibold tracking-wide text-[#f8fafc]/90 lg:max-w-[112px]">
         {district}
       </div>
     </div>

@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BedDouble,
   Car,
   Crosshair,
+  Dices,
   Flame,
   Glasses,
   HeartPulse,
+  Music,
   Palette,
   Scissors,
   Shield,
@@ -19,6 +21,7 @@ import {
   HairStyleId,
   HudSnapshot,
   OutfitId,
+  VehicleKind,
   WeaponAttachmentFlags,
   WeaponId,
 } from '../game/types';
@@ -33,10 +36,18 @@ interface LifestyleModalProps {
   onToggleHeistMask: () => void;
   onApplyVehicleMod: (action: 'color' | 'turbo' | 'neon') => void;
   onSpawnGarageVehicle: (kind: 'pegassi' | 'bike' | 'rickshaw' | 'truck') => void;
+  onSpawnSunshineVehicle?: (kind: VehicleKind) => void;
+  onDeliverImportExport?: () => void;
   onStartBankHeist: () => void;
   onBuyWeaponOrAmmo: (id: WeaponId) => void;
   onBuyWeaponAttachment: (mod: keyof WeaponAttachmentFlags) => void;
   onBuyGearPack: (pack: 'armor' | 'medkit') => void;
+  onCasinoOutcome?: (
+    netCashDelta: number,
+    respectDelta: number,
+    title: string,
+    subtitle: string,
+  ) => void;
 }
 
 const OUTFITS: Array<{ id: OutfitId; label: string; swatch: string }> = [
@@ -57,13 +68,21 @@ const WEAPON_PRICES: Record<WeaponId, number> = {
   fists: 0,
   bat: 0,
   katana: 450,
+  chainsaw: 900,
   pistol: 80,
+  katta: 420,
+  taser: 380,
   smg: 650,
   shotgun: 850,
   rifle: 1400,
   sniper: 2400,
+  flamethrower: 3200,
+  minigun: 6500,
   rpg: 4200,
+  stinger: 5400,
   grenade: 550,
+  sticky_c4: 1800,
+  molotov: 480,
 };
 
 const ATTACHMENT_LIST: Array<{
@@ -78,6 +97,76 @@ const ATTACHMENT_LIST: Array<{
   { key: 'goldFinish', label: '24K Gold Finish', desc: 'Luxury Vice gold chrome plating', price: 1500 },
 ];
 
+type CasinoTab = 'teenpatti' | 'slots' | 'dance';
+
+interface PlayingCard {
+  rank: number; // 2..14 (14 = Ace)
+  suit: 'S' | 'H' | 'D' | 'C';
+  label: string;
+}
+
+const SUIT_GLYPHS: Record<PlayingCard['suit'], string> = {
+  S: '♠',
+  H: '♥',
+  D: '♦',
+  C: '♣',
+};
+
+const RANK_LABELS: Record<number, string> = {
+  14: 'A',
+  13: 'K',
+  12: 'Q',
+  11: 'J',
+};
+
+function createDeck(): PlayingCard[] {
+  const suits: PlayingCard['suit'][] = ['S', 'H', 'D', 'C'];
+  const deck: PlayingCard[] = [];
+  for (const suit of suits) {
+    for (let r = 2; r <= 14; r += 1) {
+      const rLabel = RANK_LABELS[r] ?? String(r);
+      deck.push({ rank: r, suit, label: `${rLabel}${SUIT_GLYPHS[suit]}` });
+    }
+  }
+  for (let i = deck.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+function evaluateTeenPatti(cards: PlayingCard[]): { tier: number; score: number; name: string } {
+  const sorted = [...cards].sort((a, b) => b.rank - a.rank);
+  const [c1, c2, c3] = sorted;
+  const sameSuit = c1.suit === c2.suit && c2.suit === c3.suit;
+  const isTrail = c1.rank === c2.rank && c2.rank === c3.rank;
+  const isNormalSeq = c1.rank === c2.rank + 1 && c2.rank === c3.rank + 1;
+  const isAceLowSeq = c1.rank === 14 && c2.rank === 3 && c3.rank === 2;
+  const isSeq = isNormalSeq || isAceLowSeq;
+  const highRankForSeq = isAceLowSeq ? 14 : c1.rank;
+
+  if (isTrail) {
+    return { tier: 6, score: 60000 + c1.rank * 100, name: 'Trail (Three of a Kind)' };
+  }
+  if (sameSuit && isSeq) {
+    return { tier: 5, score: 50000 + highRankForSeq * 100, name: 'Pure Sequence' };
+  }
+  if (isSeq) {
+    return { tier: 4, score: 40000 + highRankForSeq * 100, name: 'Sequence (Run)' };
+  }
+  if (sameSuit) {
+    return { tier: 3, score: 30000 + c1.rank * 100 + c2.rank * 10 + c3.rank, name: 'Color (Flush)' };
+  }
+  if (c1.rank === c2.rank || c2.rank === c3.rank || c1.rank === c3.rank) {
+    const pairRank = c1.rank === c2.rank || c1.rank === c3.rank ? c1.rank : c2.rank;
+    const kicker = c1.rank === pairRank ? (c2.rank === pairRank ? c3.rank : c2.rank) : c1.rank;
+    return { tier: 2, score: 20000 + pairRank * 100 + kicker, name: 'Pair' };
+  }
+  return { tier: 1, score: 10000 + c1.rank * 225 + c2.rank * 15 + c3.rank, name: 'High Card' };
+}
+
+const SLOT_SYMBOLS = ['777', 'CROWN', 'PALM', 'GOLD', 'VICE'] as const;
+
 export const LifestyleModal: React.FC<LifestyleModalProps> = ({
   hud,
   onClose,
@@ -88,11 +177,38 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
   onToggleHeistMask,
   onApplyVehicleMod,
   onSpawnGarageVehicle,
+  onSpawnSunshineVehicle,
+  onDeliverImportExport,
   onStartBankHeist,
   onBuyWeaponOrAmmo,
   onBuyWeaponAttachment,
   onBuyGearPack,
+  onCasinoOutcome,
 }) => {
+  const [casinoTab, setCasinoTab] = useState<CasinoTab>('teenpatti');
+  const [betAmount, setBetAmount] = useState<number>(200);
+  const [tpState, setTpState] = useState<{
+    player: PlayingCard[];
+    dealer: PlayingCard[];
+    playerRank: string;
+    dealerRank: string;
+    result: string;
+    won: boolean | null;
+  } | null>(null);
+  const [slotReels, setSlotReels] = useState<[string, string, string]>(['777', 'CROWN', 'VICE']);
+  const [slotStatus, setSlotStatus] = useState<string>('Pick bet and spin the Vice neon reels!');
+  const [dancePhase, setDancePhase] = useState<number>(0);
+  const [danceStreak, setDanceStreak] = useState<number>(0);
+  const [danceFeedback, setDanceFeedback] = useState<string>('Tap HIT BEAT inside the glowing 38–62% zone!');
+
+  useEffect(() => {
+    if (hud.activeModal !== 'casino' || casinoTab !== 'dance') return;
+    const id = window.setInterval(() => {
+      setDancePhase((prev) => (prev + 4) % 100);
+    }, 36);
+    return () => window.clearInterval(id);
+  }, [hud.activeModal, casinoTab]);
+
   if (!hud.activeModal) return null;
 
   const pid = hud.protagonist;
@@ -108,6 +224,99 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
     garage: 'Vice Car Mod & Mechanic',
     heist: 'Leonida Reserve Bank Vault',
     arms: 'Bhai Arms & Tactical Bench',
+    sunshine: 'Sunshine Autos · Import / Export',
+    casino: 'Malibu Club · Teen Patti & Casino',
+  };
+
+  const handleDealTeenPatti = () => {
+    if (!onCasinoOutcome) return;
+    if (hud.cash < betAmount && !isSandbox) {
+      setTpState({
+        player: [],
+        dealer: [],
+        playerRank: '-',
+        dealerRank: '-',
+        result: `Need $${betAmount} cash to play this table.`,
+        won: false,
+      });
+      return;
+    }
+    const deck = createDeck();
+    const player = deck.slice(0, 3);
+    const dealer = deck.slice(3, 6);
+    const pEval = evaluateTeenPatti(player);
+    const dEval = evaluateTeenPatti(dealer);
+    const playerWins = pEval.score > dEval.score;
+    const tie = pEval.score === dEval.score;
+    const netDelta = tie ? 0 : playerWins ? betAmount * (pEval.tier >= 4 ? 2 : 1) : -betAmount;
+    const msg = tie
+      ? 'Split Pot! Exact tie hand.'
+      : playerWins
+        ? `JEET GAYE! Won +$${netDelta.toLocaleString()} (${pEval.name})`
+        : `Dealer Wins! Lost -$${betAmount.toLocaleString()} (${dEval.name})`;
+    setTpState({
+      player,
+      dealer,
+      playerRank: pEval.name,
+      dealerRank: dEval.name,
+      result: msg,
+      won: tie ? null : playerWins,
+    });
+    if (netDelta !== 0) {
+      onCasinoOutcome(
+        netDelta,
+        playerWins ? 25 : 0,
+        playerWins ? 'TEEN PATTI WINNER' : 'CASINO TABLE LOSS',
+        msg,
+      );
+    }
+  };
+
+  const handleSpinSlots = () => {
+    if (!onCasinoOutcome) return;
+    if (hud.cash < betAmount && !isSandbox) {
+      setSlotStatus(`Need $${betAmount} cash to spin!`);
+      return;
+    }
+    const pick = () => SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];
+    const r1 = pick();
+    const r2 = pick();
+    const r3 = pick();
+    setSlotReels([r1, r2, r3]);
+    if (r1 === r2 && r2 === r3) {
+      const mult = r1 === '777' ? 8 : 5;
+      const win = betAmount * mult;
+      const msg = `JACKPOT ${r1} ×3! Won +$${win.toLocaleString()}`;
+      setSlotStatus(msg);
+      onCasinoOutcome(win, 45, 'VICE NEON JACKPOT', msg);
+    } else if (r1 === r2 || r2 === r3 || r1 === r3) {
+      const win = Math.round(betAmount * 0.8);
+      const msg = `Double Match! Won +$${win.toLocaleString()}`;
+      setSlotStatus(msg);
+      onCasinoOutcome(win, 10, 'SLOTS PAYOUT', msg);
+    } else {
+      const msg = `No match — Lost -$${betAmount.toLocaleString()}`;
+      setSlotStatus(msg);
+      onCasinoOutcome(-betAmount, 0, 'SLOTS SPIN', msg);
+    }
+  };
+
+  const handleDanceHit = () => {
+    if (!onCasinoOutcome) return;
+    if (dancePhase >= 34 && dancePhase <= 66) {
+      const nextStreak = danceStreak + 1;
+      if (nextStreak >= 5) {
+        setDanceStreak(0);
+        setDanceFeedback('5-BEAT CROWD FRENZY! +$350 Cash & +40 Respect!');
+        onCasinoOutcome(350, 40, 'MALIBU DANCE FLOOR KING', '+$350 Crowd Tip & +40 Respect');
+      } else {
+        setDanceStreak(nextStreak);
+        setDanceFeedback(`PERFECT BEAT! Streak ${nextStreak}/5 — keep tapping!`);
+      }
+    } else {
+      setDanceStreak(0);
+      setDanceFeedback('Missed beat! Wait until marker enters the cyan 34–66% zone.');
+    }
   };
 
   return (
@@ -209,11 +418,11 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                 </div>
               </div>
 
-              {/* 10-Weapon Arsenal */}
+              {/* 12-Weapon Arsenal */}
               <div>
                 <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#f43f5e] uppercase">
                   <Crosshair className="h-3.5 w-3.5" />
-                  <span>10-Weapon Armory &amp; Ammo</span>
+                  <span>12-Weapon Armory &amp; Ammo</span>
                 </div>
                 <div className="flex flex-col gap-1.5">
                   {hud.weapons
@@ -505,6 +714,275 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                     : 'Crack Bank Vault (+$18,500)'}
                 </span>
               </button>
+            </div>
+          )}
+
+          {hud.activeModal === 'sunshine' && (
+            <div className="flex flex-col gap-3.5">
+              <div className="rounded-xl border border-[#22d3ee]/40 bg-[#141c2b] p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold tracking-wider text-[#22d3ee] uppercase">
+                    Import / Export Wanted List
+                  </span>
+                  <span className="font-mono-num text-xs font-bold text-[#34d399]">
+                    {hud.importExportDelivered.length}/{hud.importExportTargets.length} Delivered
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-[#94a3b8]">
+                  Drive any target ride into the Sunshine bay (-92.5, -64) for $3,500 each (+$10,000 collector bonus for all 4).
+                </p>
+                <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      { kind: 'cheetah', label: '1986 Vice Cheetah' },
+                      { kind: 'pegassi', label: 'Pegassi Infernus' },
+                      { kind: 'convertible', label: 'Leonida Drop-Top' },
+                      { kind: 'truck', label: 'Keys 4x4 Pickup' },
+                    ] as const
+                  ).map(({ kind, label }) => {
+                    const done = hud.importExportDelivered.includes(kind);
+                    return (
+                      <div
+                        key={kind}
+                        className={`flex items-center justify-between rounded-lg border px-2.5 py-2 text-[11px] font-semibold ${
+                          done
+                            ? 'border-[#34d399]/50 bg-[#10b981]/15 text-[#6ee7b7]'
+                            : 'border-white/10 bg-[#0f172a] text-[#e2e8f0]'
+                        }`}
+                      >
+                        <span className="truncate">{label}</span>
+                        <span className="ml-1 shrink-0 text-[10px] font-bold">
+                          {done ? 'DONE' : '$3.5K'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {onDeliverImportExport && (
+                <button
+                  type="button"
+                  onClick={onDeliverImportExport}
+                  className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#f43f5e] px-4 text-xs font-bold text-white whitespace-nowrap hover:bg-[#fb7185]"
+                >
+                  <Car className="h-4 w-4" />
+                  <span>Deliver Nearby / Active Vehicle (+$3,500)</span>
+                </button>
+              )}
+
+              {onSpawnSunshineVehicle && (
+                <div>
+                  <div className="mb-1.5 text-[11px] font-bold tracking-wider text-[#94a3b8] uppercase">
+                    Sunshine Showroom Pull-Out
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { kind: 'cheetah', label: 'Vice Cheetah' },
+                        { kind: 'pegassi', label: 'Pegassi Infernus' },
+                        { kind: 'convertible', label: 'Vice Drop-Top' },
+                        { kind: 'pizza_boy', label: 'Pizza Boy Scooter' },
+                      ] as const
+                    ).map(({ kind, label }) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        onClick={() => onSpawnSunshineVehicle(kind)}
+                        className="flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border border-[#22d3ee]/35 bg-[#141c2b] px-3 text-xs font-semibold text-[#e2e8f0] whitespace-nowrap hover:border-[#22d3ee]"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {hud.activeModal === 'casino' && (
+            <div className="flex flex-col gap-3.5">
+              {/* Sub-game switcher */}
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#141c2b] p-1">
+                {(
+                  [
+                    { id: 'teenpatti', label: 'Teen Patti', icon: Dices },
+                    { id: 'slots', label: 'Neon Slots', icon: Sparkles },
+                    { id: 'dance', label: 'Dance Floor', icon: Music },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setCasinoTab(id)}
+                    className={`flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-bold ${
+                      casinoTab === id
+                        ? 'bg-[#f43f5e] text-white'
+                        : 'text-[#cbd5e1] hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {(casinoTab === 'teenpatti' || casinoTab === 'slots') && (
+                <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#141c2b] px-3 py-2 text-xs">
+                  <span className="font-semibold text-[#94a3b8]">Table Stake</span>
+                  <div className="flex gap-1.5">
+                    {[50, 200, 500].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setBetAmount(amt)}
+                        className={`min-h-[34px] cursor-pointer rounded-lg px-2.5 font-mono-num text-xs font-bold ${
+                          betAmount === amt
+                            ? 'bg-[#22d3ee] text-[#0b101a]'
+                            : 'bg-[#0f172a] text-[#cbd5e1]'
+                        }`}
+                      >
+                        ${amt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {casinoTab === 'teenpatti' && (
+                <div className="flex flex-col gap-3 rounded-xl border border-[#f43f5e]/35 bg-[#141c2b] p-3.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#fbbf24]">DESI TEEN PATTI (3-CARD POKER)</span>
+                    <span className="text-[11px] text-[#94a3b8]">Trail / Pure Seq pays 2x</span>
+                  </div>
+
+                  {tpState && tpState.player.length > 0 && (
+                    <div className="grid grid-cols-2 gap-3 rounded-lg bg-[#0b101a] p-3">
+                      <div>
+                        <div className="text-[10px] font-bold text-[#22d3ee] uppercase">Your Hand</div>
+                        <div className="mt-1.5 flex gap-1.5">
+                          {tpState.player.map((c, idx) => (
+                            <div
+                              key={idx}
+                              className={`flex h-12 w-10 items-center justify-center rounded-md border border-white/25 bg-[#f8fafc] font-mono-num text-xs font-bold ${
+                                c.suit === 'H' || c.suit === 'D' ? 'text-[#e11d48]' : 'text-[#0f172a]'
+                              }`}
+                            >
+                              {c.label}
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-1.5 text-[11px] font-semibold text-[#e2e8f0]">
+                          {tpState.playerRank}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-[10px] font-bold text-[#fb7185] uppercase">Dealer Hand</div>
+                        <div className="mt-1.5 flex gap-1.5">
+                          {tpState.dealer.map((c, idx) => (
+                            <div
+                              key={idx}
+                              className={`flex h-12 w-10 items-center justify-center rounded-md border border-white/25 bg-[#f8fafc] font-mono-num text-xs font-bold ${
+                                c.suit === 'H' || c.suit === 'D' ? 'text-[#e11d48]' : 'text-[#0f172a]'
+                              }`}
+                            >
+                              {c.label}
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-1.5 text-[11px] font-semibold text-[#e2e8f0]">
+                          {tpState.dealerRank}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {tpState && (
+                    <div
+                      className={`rounded-lg px-3 py-2 text-center text-xs font-bold ${
+                        tpState.won === true
+                          ? 'bg-[#10b981]/20 text-[#34d399]'
+                          : tpState.won === false
+                            ? 'bg-[#f43f5e]/20 text-[#fda4af]'
+                            : 'bg-[#fbbf24]/20 text-[#fde68a]'
+                      }`}
+                    >
+                      {tpState.result}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleDealTeenPatti}
+                    className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#f43f5e] text-sm font-bold text-white hover:bg-[#fb7185]"
+                  >
+                    <Dices className="h-4 w-4" />
+                    <span>Deal 3 Cards (${betAmount})</span>
+                  </button>
+                </div>
+              )}
+
+              {casinoTab === 'slots' && (
+                <div className="flex flex-col gap-3 rounded-xl border border-[#22d3ee]/35 bg-[#141c2b] p-3.5">
+                  <div className="text-center text-xs font-bold tracking-wider text-[#22d3ee] uppercase">
+                    Vice Neon 777 Slots (Up to 8× Jackpot)
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#0b101a] p-3">
+                    {slotReels.map((sym, idx) => (
+                      <div
+                        key={idx}
+                        className="flex h-16 items-center justify-center rounded-lg border border-[#fbbf24]/45 bg-[#111827] font-mono-num text-sm font-extrabold text-[#fbbf24]"
+                      >
+                        {sym}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="rounded-lg bg-[#0b101a] px-3 py-2 text-center text-xs font-semibold text-[#e2e8f0]">
+                    {slotStatus}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSpinSlots}
+                    className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#22d3ee] text-sm font-bold text-[#0b101a] hover:bg-[#67e8f9]"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <span>Spin Vice Reels (${betAmount})</span>
+                  </button>
+                </div>
+              )}
+
+              {casinoTab === 'dance' && (
+                <div className="flex flex-col gap-3 rounded-xl border border-[#a855f7]/45 bg-[#141c2b] p-3.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#e879f9]">MALIBU CLUB DANCE BEAT</span>
+                    <span className="font-mono-num font-bold text-[#34d399]">
+                      Streak {danceStreak}/5
+                    </span>
+                  </div>
+                  <div className="relative h-9 w-full overflow-hidden rounded-lg border border-white/15 bg-[#0b101a]">
+                    <div
+                      className="absolute top-0 bottom-0 bg-[#22d3ee]/30 border-x border-[#22d3ee]"
+                      style={{ left: '34%', width: '32%' }}
+                    />
+                    <div
+                      className="absolute top-1 bottom-1 w-2 rounded-full bg-[#f43f5e]"
+                      style={{ left: `calc(${dancePhase}% - 4px)` }}
+                    />
+                  </div>
+                  <div className="rounded-lg bg-[#0b101a] px-3 py-2 text-center text-xs text-[#e2e8f0]">
+                    {danceFeedback}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDanceHit}
+                    className="flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#a855f7] text-sm font-bold text-white hover:bg-[#c084fc]"
+                  >
+                    <Music className="h-4 w-4" />
+                    <span>HIT BEAT (5 Streak = +$350 &amp; +40 Respect)</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

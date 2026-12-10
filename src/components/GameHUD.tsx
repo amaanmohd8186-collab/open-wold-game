@@ -9,6 +9,7 @@ import {
   CloudRain,
   Coffee,
   Compass,
+  Dices,
   DoorOpen,
   Dumbbell,
   Flag,
@@ -43,6 +44,7 @@ import {
   RadioStationId,
   SideJobKind,
   TimeOfDay,
+  VehicleKind,
   WeaponAttachmentFlags,
   WeaponId,
 } from '../game/types';
@@ -90,6 +92,8 @@ interface GameHUDProps {
   onFlightControl: (dir: 'ascend' | 'descend', pressed: boolean) => void;
   onApplyVehicleMod: (action: 'color' | 'turbo' | 'neon') => void;
   onSpawnGarageVehicle: (kind: 'pegassi' | 'bike' | 'rickshaw' | 'truck') => void;
+  onSpawnSunshineVehicle: (kind: VehicleKind) => void;
+  onDeliverImportExport: () => void;
   onStartBankHeist: () => void;
   onBuyWeaponOrAmmo: (id: WeaponId) => void;
   onBuyWeaponAttachment: (mod: keyof WeaponAttachmentFlags) => void;
@@ -101,6 +105,17 @@ interface GameHUDProps {
   onClearGlb: () => void;
   onSetWaypoint: (x: number, z: number) => void;
   onClearWaypoint: () => void;
+  onNitroControl: (pressed: boolean) => void;
+  onOpenCasino: () => void;
+  onCasinoOutcome: (
+    netCashDelta: number,
+    respectDelta: number,
+    title: string,
+    subtitle: string,
+  ) => void;
+  onCollectEmpireCash: () => void;
+  onExecuteCheat: (code: string) => void;
+  onDetonateC4: () => void;
 }
 
 const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
@@ -229,6 +244,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onFlightControl,
   onApplyVehicleMod,
   onSpawnGarageVehicle,
+  onSpawnSunshineVehicle,
+  onDeliverImportExport,
   onStartBankHeist,
   onBuyWeaponOrAmmo,
   onBuyWeaponAttachment,
@@ -240,8 +257,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onClearGlb,
   onSetWaypoint,
   onClearWaypoint,
+  onNitroControl,
+  onOpenCasino,
+  onCasinoOutcome,
+  onCollectEmpireCash,
+  onExecuteCheat,
+  onDetonateC4,
 }) => {
-  const [dockOpen, setDockOpen] = useState(true);
+  const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
@@ -294,11 +317,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     ? ShieldAlert
                     : hud.nearbySpot?.kind === 'malibu'
                       ? Music
-                      : hud.nearbySpot?.kind === 'ferris'
-                        ? Compass
-                        : hud.nearbySpot?.kind === 'interior_exit'
-                          ? DoorOpen
-                          : Store;
+                      : hud.nearbySpot?.kind === 'casino'
+                        ? Dices
+                        : hud.nearbySpot?.kind === 'ferris'
+                          ? Compass
+                          : hud.nearbySpot?.kind === 'interior_exit'
+                            ? DoorOpen
+                            : Store;
 
   const WeatherIcon =
     hud.weather === 'storm' ? CloudLightning : hud.weather === 'rain' ? CloudRain : Sun;
@@ -310,6 +335,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     flash_fm: 'Flash FM',
     fever_105: 'Fever 105',
     vice_rock: 'V-Rock',
+    desi_mirchi: 'Desi Mirchi FM',
   };
   const radioLabel = radioLabels[hud.radioStation];
 
@@ -351,8 +377,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           !hud.workoutActive) ||
           (hud.mode === 'driving' &&
             (hud.equippedWeapon === 'pistol' ||
+              hud.equippedWeapon === 'katta' ||
+              hud.equippedWeapon === 'taser' ||
               hud.equippedWeapon === 'smg' ||
-              hud.equippedWeapon === 'grenade'))) && (
+              hud.equippedWeapon === 'grenade' ||
+              hud.equippedWeapon === 'sticky_c4' ||
+              hud.equippedWeapon === 'molotov'))) && (
           <div
             className="pointer-events-none fixed top-1/2 left-1/2 z-0 -translate-x-1/2 -translate-y-1/2"
             aria-hidden="true"
@@ -371,18 +401,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         )}
 
-      {/* TOP BAR ROW */}
+      {/* TOP BAR ROW (GTA San Andreas Compact Layout) */}
       <div className="relative z-10 flex items-start justify-between gap-2 sm:gap-4">
-        <Minimap
-          playerX={hud.playerX}
-          playerZ={hud.playerZ}
-          playerHeading={hud.playerHeading}
-          district={hud.district}
-          blips={hud.blips}
-          landmarks={hud.landmarks}
-          customWaypoint={hud.customWaypoint}
-          onOpenWorldMap={() => setMapOpen(true)}
-        />
+        {touchMode ? (
+          <Minimap
+            playerX={hud.playerX}
+            playerZ={hud.playerZ}
+            playerHeading={hud.playerHeading}
+            district={hud.district}
+            blips={hud.blips}
+            landmarks={hud.landmarks}
+            customWaypoint={hud.customWaypoint}
+            onOpenWorldMap={() => setMapOpen(true)}
+          />
+        ) : (
+          <div className="w-[140px] shrink-0" />
+        )}
 
         {/* Top-Center: Free Fire Quick Bar + Story Dialogue Banner */}
         <div className="flex max-w-[260px] flex-1 flex-col items-center gap-1.5 sm:max-w-md">
@@ -559,98 +593,142 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             </div>
           )}
+
+          {hud.npcChatter && (
+            <div className="rounded-lg border border-[#22d3ee]/40 bg-[#0b101a]/90 px-3 py-1 text-center shadow-md">
+              <span className="text-[10px] font-bold text-[#22d3ee] uppercase">
+                {hud.npcChatter.speaker}:{' '}
+              </span>
+              <span className="text-[11px] text-[#f8fafc]">{hud.npcChatter.line}</span>
+            </div>
+          )}
         </div>
 
-        {/* Right Telemetry Cluster */}
+        {/* Top-Right Compact GTA San Andreas Cluster */}
         <div className="flex flex-col items-end gap-1.5">
-          <div className="rounded-xl border border-[#f43f5e]/35 bg-[#0b101a]/88 px-2.5 py-1.5 text-right shadow-lg lg:px-3.5 lg:py-2.5">
-            <div className="flex items-center justify-end gap-2">
-              <div>
-                <div className="flex items-center justify-end gap-2 text-[10px] font-semibold tracking-wider lg:text-[11px]">
-                  <span className="font-mono-num text-[#fbbf24]">{hud.gameTimeFormatted}</span>
-                  <span className="text-[#22d3ee] uppercase">{characterLabel}</span>
-                </div>
-                <div className="font-mono-num text-sm font-bold tracking-tight text-[#34d399] lg:text-xl">
-                  ${hud.cash.toLocaleString()}
-                </div>
-              </div>
-              <ProtagonistPortrait
-                who={hud.protagonist}
-                outfit={hud.activeOutfit[hud.protagonist]}
-                hair={hud.activeHair[hud.protagonist]}
-                sunglasses={hud.sunglassesOn[hud.protagonist]}
-                mask={hud.maskOn[hud.protagonist]}
-                wanted={hud.wantedStars}
-              />
-            </div>
-            <div className="mt-0.5 flex items-center justify-end gap-1.5 text-[10px] text-[#cbd5e1]/85 lg:gap-2 lg:text-xs">
-              <span className="font-mono-num">Fit Lv.{hud.fitnessLevel}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-num">KO {hud.kills}</span>
-              <span aria-hidden="true" className="hidden sm:inline">
-                ·
-              </span>
-              <span className="hidden font-mono-num text-[#facc15] sm:inline">
-                Cam {hud.speedTrapsCleared}/{hud.totalSpeedTraps}
-              </span>
-              <span aria-hidden="true" className="hidden sm:inline">
-                ·
-              </span>
-              <span className="hidden font-mono-num sm:inline">
-                M {hud.completedChapters.length}/{CHAPTER_MISSIONS.length}
-              </span>
-            </div>
+          <div className="w-[184px] rounded-xl border border-white/15 bg-[#0b101a]/88 px-2.5 py-2 text-right shadow-lg sm:w-[206px]">
+            <div className="flex items-center justify-between gap-1.5">
+              {/* SA Weapon Square Icon */}
+              <button
+                type="button"
+                onClick={onCycleWeapon}
+                title="Cycle Weapon (Q / Wheel)"
+                className="pointer-events-auto flex h-10 min-w-[58px] cursor-pointer flex-col items-center justify-center rounded-lg border border-white/20 bg-[#141c2b] px-1.5 hover:border-[#22d3ee]"
+              >
+                <span className="max-w-[54px] truncate text-[10px] font-bold tracking-wide text-[#fbbf24] uppercase">
+                  {activeWeapon?.shortName ?? 'Fist'}
+                </span>
+                <span className="font-mono-num text-[9px] text-[#cbd5e1]">
+                  {activeWeapon?.isMelee
+                    ? 'MELEE'
+                    : hud.reloading
+                      ? 'RELOAD'
+                      : `${activeWeapon?.ammo ?? 0}/${activeWeapon?.reserveAmmo ?? 0}`}
+                </span>
+              </button>
 
-            {/* Health & Armor Bars */}
-            <div className="mt-1 flex items-center justify-end gap-1.5">
-              <span className="text-[9px] font-semibold text-rose-300 uppercase">HP</span>
-              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10 lg:w-24">
-                <div
-                  className="h-full rounded-full bg-[#ef4444] transition-[width] duration-100"
-                  style={{ width: `${hud.health}%` }}
-                />
-              </div>
-            </div>
-            <div className="mt-1 flex items-center justify-end gap-1.5">
-              <span className="text-[9px] font-semibold text-sky-300 uppercase">Armor</span>
-              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10 lg:w-24">
-                <div
-                  className="h-full rounded-full bg-[#38bdf8] transition-[width] duration-100"
-                  style={{ width: `${hud.armor}%` }}
-                />
-              </div>
-            </div>
-            <div className="mt-1 flex items-center justify-end gap-1.5">
-              <span className="text-[9px] font-semibold text-[#94a3b8] uppercase">Stam</span>
-              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10 lg:w-24">
-                <div
-                  className="h-full rounded-full bg-[#22d3ee] transition-[width] duration-100"
-                  style={{ width: `${hud.stamina}%` }}
-                />
-              </div>
-            </div>
-            <div className="mt-1 flex items-center justify-end gap-1.5">
-              <span className="text-[9px] font-semibold text-amber-300 uppercase">Food</span>
-              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10 lg:w-24">
-                <div
-                  className="h-full rounded-full bg-[#f59e0b] transition-[width] duration-100"
-                  style={{ width: `${hud.hunger}%` }}
+              <div className="flex items-center gap-1.5">
+                <div className="text-right">
+                  <div className="flex items-center justify-end gap-1 text-[10px] font-semibold">
+                    <span className="font-mono-num text-[#fbbf24]">{hud.gameTimeFormatted}</span>
+                    <button
+                      type="button"
+                      onClick={() => onSwitchProtagonist()}
+                      title="Switch Character"
+                      className="pointer-events-auto cursor-pointer text-[#22d3ee] uppercase hover:underline"
+                    >
+                      {hud.protagonist === 'jason' ? 'Jason' : 'Lucia'}
+                    </button>
+                  </div>
+                  <div className="font-mono-num text-base font-extrabold leading-tight tracking-tight text-[#22c55e] sm:text-lg">
+                    ${hud.cash.toLocaleString()}
+                  </div>
+                </div>
+                <ProtagonistPortrait
+                  who={hud.protagonist}
+                  outfit={hud.activeOutfit[hud.protagonist]}
+                  hair={hud.activeHair[hud.protagonist]}
+                  sunglasses={hud.sunglassesOn[hud.protagonist]}
+                  mask={hud.maskOn[hud.protagonist]}
+                  wanted={hud.wantedStars}
                 />
               </div>
             </div>
 
+            {hud.plantedC4Count > 0 && (
+              <button
+                type="button"
+                onClick={onDetonateC4}
+                className="pointer-events-auto mt-1 w-full cursor-pointer rounded border border-[#fda4af] bg-[#e11d48] py-0.5 text-[10px] font-bold tracking-wider text-white uppercase hover:bg-[#be123c]"
+              >
+                [R] Detonate C4 ×{hud.plantedC4Count}
+              </button>
+            )}
+
+            {/* Slim GTA SA Vital Bars */}
+            <div className="mt-1.5 space-y-1">
+              <div className="flex items-center justify-end gap-1.5">
+                <span className="font-mono-num text-[9px] font-bold text-rose-300">
+                  HP {Math.round(hud.health)}
+                </span>
+                <div className="h-1.5 w-24 overflow-hidden rounded-sm bg-white/15">
+                  <div
+                    className="h-full bg-[#ef4444] transition-[width] duration-100"
+                    style={{ width: `${Math.min(100, (hud.health / Math.max(100, hud.maxHealth)) * 100)}%` }}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-1.5">
+                <span className="font-mono-num text-[9px] font-bold text-[#cbd5e1]">
+                  ARM {Math.round(hud.armor)}
+                </span>
+                <div className="h-1.5 w-24 overflow-hidden rounded-sm bg-white/15">
+                  <div
+                    className="h-full bg-[#94a3b8] transition-[width] duration-100"
+                    style={{ width: `${hud.armor}%` }}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-1.5">
+                <span className="text-[9px] font-bold text-[#67e8f9]">STM</span>
+                <div className="h-1.5 w-24 overflow-hidden rounded-sm bg-white/15">
+                  <div
+                    className="h-full bg-[#22d3ee] transition-[width] duration-100"
+                    style={{ width: `${hud.stamina}%` }}
+                  />
+                </div>
+              </div>
+              {hud.depthMeters > 0.25 && (
+                <div className="flex items-center justify-end gap-1.5">
+                  <span className="font-mono-num text-[9px] font-bold text-[#38bdf8]">
+                    DEPTH -{hud.depthMeters.toFixed(1)}m
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* 6 Wanted Stars Directly Below Bars */}
             <div
-              className="mt-1 flex items-center justify-end gap-1"
-              aria-label={`Wanted level ${hud.wantedStars} of 5`}
+              className="mt-1.5 flex items-center justify-end gap-1"
+              aria-label={`Wanted level ${hud.wantedStars} of 6`}
             >
-              {[1, 2, 3, 4, 5].map((n) => (
+              {[1, 2, 3, 4, 5, 6].map((n) => (
                 <WantedStar key={n} active={n <= hud.wantedStars} />
               ))}
             </div>
 
-            {hud.policeChopperActive && (
-              <div className="mt-1 inline-flex items-center justify-end gap-1 rounded border border-[#f43f5e]/70 bg-[#0b101a] px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-[#fda4af] uppercase">
-                <span>CHOPPER INBOUND</span>
+            {(hud.wantedStars >= 6 || hud.policeChopperActive) && (
+              <div className="mt-1 flex items-center justify-end gap-1">
+                {hud.wantedStars >= 6 && (
+                  <span className="rounded border border-[#f59e0b]/80 bg-[#0b101a] px-1 text-[8px] font-bold text-[#fde047] uppercase">
+                    ARMY
+                  </span>
+                )}
+                {hud.policeChopperActive && (
+                  <span className="rounded border border-[#f43f5e]/70 bg-[#0b101a] px-1 text-[8px] font-bold text-[#fda4af] uppercase">
+                    CHOPPER
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -678,6 +756,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </div>
                 </div>
               )}
+              <div className="mt-0.5 flex items-center justify-end gap-1.5">
+                <span className="text-[9px] font-semibold text-[#22d3ee] uppercase">NOS</span>
+                <div className="h-1 w-14 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-100 ${
+                      hud.nitroActive ? 'bg-[#67e8f9]' : 'bg-[#0284c7]'
+                    }`}
+                    style={{ width: `${hud.nitroFuel}%` }}
+                  />
+                </div>
+              </div>
               {hud.vehiclePunctured && (
                 <div className="mt-0.5 text-[9px] font-bold tracking-wider text-[#fb7185] uppercase">
                   TIRES PUNCTURED
@@ -716,6 +805,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           )}
 
+          {hud.rampageActive && (
+            <div className="max-w-[175px] rounded-xl border border-[#f43f5e]/75 bg-[#0b101a]/92 px-2.5 py-1.5 text-right shadow-lg lg:max-w-[260px] lg:px-3 lg:py-2">
+              <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold text-[#fb7185] lg:text-xs">
+                <span className="truncate">RAMPAGE · {hud.rampageActive.name}</span>
+                <span className="font-mono-num text-[#facc15]">{hud.rampageActive.timeLeft}s</span>
+              </div>
+              <div className="mt-0.5 font-mono-num text-[10px] font-bold text-[#f8fafc] lg:text-xs">
+                Kills: {hud.rampageActive.kills}/{hud.rampageActive.targetKills} · $2,500
+              </div>
+            </div>
+          )}
+
           {hud.activeRace && (
             <div className="max-w-[175px] rounded-xl border border-[#38bdf8]/60 bg-[#0b101a]/92 px-2.5 py-1.5 text-right shadow-lg lg:max-w-[260px] lg:px-3 lg:py-2">
               <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold text-[#38bdf8] lg:text-xs">
@@ -750,9 +851,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             isAiming={hud.isAiming}
             isCrouching={hud.isCrouching}
             partnerMode={hud.partnerMode}
+            nitroFuel={hud.nitroFuel}
+            nitroActive={hud.nitroActive}
+            plantedC4Count={hud.plantedC4Count}
             onAnalogStick={onAnalogStick}
             onCameraLook={onCameraLook}
             onVirtualControl={onVirtualControl}
+            onNitroControl={onNitroControl}
             onFlightControl={onFlightControl}
             onJump={onJump}
             onHonk={onHonk}
@@ -767,24 +872,24 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onReload={onReload}
             onUseItem={onUseItem}
             onOpenPhone={() => setPhoneOpen(true)}
+            onDetonateC4={onDetonateC4}
           />
         ) : (
-          /* Desktop Collapsible Dock + Weapon Bar + Speedometer */
-          <div className="flex items-end justify-between gap-4">
-            {/* Desktop Left: Quick Bag Inventory + Tactical Stance */}
-            <div className="pointer-events-auto flex flex-col gap-1.5 rounded-xl border border-[#22d3ee]/30 bg-[#0b101a]/88 p-2 shadow-lg">
-              <div className="flex items-center justify-between gap-2 px-1 text-[10px] font-semibold tracking-wider text-[#22d3ee] uppercase">
-                <span>Bag (Y-K)</span>
-                <button
-                  type="button"
-                  onClick={onTogglePartnerMode}
-                  title="Toggle Partner AI Mode (G)"
-                  className="cursor-pointer rounded border border-[#34d399]/50 bg-[#141c2b] px-1.5 py-0.5 text-[9px] font-bold text-[#6ee7b7] whitespace-nowrap"
-                >
-                  Ally [G]: {hud.partnerMode === 'follow' ? 'Follow' : 'Hold'}
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1">
+          /* Desktop GTA San Andreas Bottom Layout: Bottom-Left Radar + Compact Bag, Collapsed Controls, Compact Bottom-Right */
+          <div className="flex items-end justify-between gap-3">
+            {/* Desktop Bottom-Left: Compact SA Minimap + Slim Bag Strip */}
+            <div className="flex flex-col items-start gap-1.5">
+              <Minimap
+                playerX={hud.playerX}
+                playerZ={hud.playerZ}
+                playerHeading={hud.playerHeading}
+                district={hud.district}
+                blips={hud.blips}
+                landmarks={hud.landmarks}
+                customWaypoint={hud.customWaypoint}
+                onOpenWorldMap={() => setMapOpen(true)}
+              />
+              <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-lg border border-white/12 bg-[#0b101a]/86 px-1.5 py-1 shadow-md">
                 {hud.inventory.map((item) => {
                   const hotkeyMap: Record<InventoryItemId, string> = {
                     chai: 'Y',
@@ -800,61 +905,81 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       disabled={item.count <= 0}
                       onClick={() => onUseItem(item.id)}
                       title={`${item.name} (${item.effectLabel}) [${hotkeyMap[item.id]}]`}
-                      className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                      className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap ${
                         item.count > 0
                           ? 'border-white/15 bg-[#141c2b] text-[#f8fafc] hover:border-[#22d3ee]'
                           : 'cursor-not-allowed border-white/5 bg-[#141c2b]/40 text-[#64748b]'
                       }`}
                     >
-                      <span className="mr-1 font-mono-num text-[9px] text-[#94a3b8]">
-                        {hotkeyMap[item.id]}
-                      </span>
-                      <span>{item.shortName}</span>{' '}
+                      <span className="font-mono-num text-[#94a3b8]">{hotkeyMap[item.id]}</span>{' '}
                       <span className="font-mono-num font-bold text-[#fbbf24]">×{item.count}</span>
                     </button>
                   );
                 })}
-              </div>
-              <div className="flex items-center gap-1 border-t border-white/10 pt-1">
+                <button
+                  type="button"
+                  onClick={onTogglePartnerMode}
+                  title="Toggle Partner AI Mode (G)"
+                  className="cursor-pointer rounded border border-[#34d399]/40 bg-[#141c2b] px-1.5 py-0.5 text-[10px] font-semibold text-[#6ee7b7] whitespace-nowrap"
+                >
+                  [G] {hud.partnerMode === 'follow' ? 'Follow' : 'Hold'}
+                </button>
                 <button
                   type="button"
                   onClick={onToggleCrouch}
-                  className={`cursor-pointer rounded border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                  className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
                     hud.isCrouching
                       ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-[#ecfeff]'
                       : 'border-white/12 bg-[#141c2b] text-[#cbd5e1]'
                   }`}
                 >
-                  [X] {hud.isCrouching ? 'Crouching' : 'Crouch'}
+                  [X]
                 </button>
                 <button
                   type="button"
                   onClick={onDodgeRoll}
-                  className="cursor-pointer rounded border border-white/12 bg-[#141c2b] px-2 py-0.5 text-[10px] font-semibold text-[#fde68a] whitespace-nowrap hover:border-[#fbbf24]"
+                  title="Dodge Roll (V)"
+                  className="cursor-pointer rounded border border-white/12 bg-[#141c2b] px-1.5 py-0.5 text-[10px] font-semibold text-[#fde68a] whitespace-nowrap"
                 >
-                  [V] Dodge Roll
+                  [V]
                 </button>
               </div>
             </div>
 
             <div className="pointer-events-auto flex flex-col items-center">
-              <button
-                type="button"
-                onClick={() => setDockOpen((v) => !v)}
-                className="mb-1 flex cursor-pointer items-center gap-1.5 rounded-t-lg border border-b-0 border-[#f43f5e]/35 bg-[#0b101a]/90 px-3 py-1 text-[11px] font-medium text-[#fbcfe8] hover:text-white"
-              >
-                {dockOpen ? (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                )}
-                <span>{dockOpen ? 'Hide Controls' : 'Show Controls'}</span>
-              </button>
+              <div className="mb-1 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setMapOpen(true)}
+                  className="cursor-pointer rounded-lg border border-[#facc15]/40 bg-[#0b101a]/88 px-2.5 py-1 text-[10px] font-semibold text-[#facc15] hover:border-[#facc15]"
+                >
+                  Map [M]
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPhoneOpen(true)}
+                  className="cursor-pointer rounded-lg border border-[#22d3ee]/40 bg-[#0b101a]/88 px-2.5 py-1 text-[10px] font-semibold text-[#22d3ee] hover:border-[#22d3ee]"
+                >
+                  Phone [P]
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDockOpen((v) => !v)}
+                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/20 bg-[#0b101a]/90 px-2.5 py-1 text-[10px] font-medium text-[#e2e8f0] hover:text-white"
+                >
+                  {dockOpen ? (
+                    <ChevronDown className="h-3 w-3" />
+                  ) : (
+                    <ChevronUp className="h-3 w-3" />
+                  )}
+                  <span>{dockOpen ? 'Hide Controls' : 'Controls'}</span>
+                </button>
+              </div>
 
               {dockOpen && (
                 <div className="flex flex-col items-center gap-1.5 rounded-xl border border-[#f43f5e]/35 bg-[#0b101a]/90 px-3 py-2 shadow-xl">
-                  {/* Weapon Slots Row (10 Weapons + Attachments) */}
-                  <div className="flex max-w-[660px] flex-wrap items-center justify-center gap-1">
+                  {/* Weapon Slots Row (12 Weapons + Attachments) */}
+                  <div className="flex max-w-[740px] flex-wrap items-center justify-center gap-1">
                     {hud.weapons.map((w, idx) => (
                       <button
                         key={w.id}
@@ -869,7 +994,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         }`}
                       >
                         <span className="font-mono-num text-[10px] opacity-75">
-                          {idx === 9 ? 0 : idx + 1}
+                          {idx === 9 ? '0' : idx === 10 ? '-' : idx === 11 ? '=' : idx + 1}
                         </span>
                         <span>{w.shortName}</span>
                         {!w.isMelee && w.unlocked && (
@@ -1143,6 +1268,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         </div>
                       </div>
                     )}
+                    <div className="mt-1 flex items-center justify-end gap-1.5">
+                      <span className="font-mono-num text-[10px] font-semibold text-[#22d3ee]">
+                        NOS [N] {Math.round(hud.nitroFuel)}%
+                      </span>
+                      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-100 ${
+                            hud.nitroActive ? 'bg-[#67e8f9]' : 'bg-[#0284c7]'
+                          }`}
+                          style={{ width: `${hud.nitroFuel}%` }}
+                        />
+                      </div>
+                    </div>
                     {hud.vehiclePunctured && (
                       <div className="mt-1 text-[10px] font-bold tracking-wider text-[#fb7185] uppercase">
                         TIRES PUNCTURED · Speed Halved
@@ -1150,12 +1288,52 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     )}
                     {hud.vehicleKind === 'helicopter' && (
                       <div className="mt-0.5 text-[10px] font-semibold text-[#22d3ee]">
-                        Space Ascend · Shift Descend
+                        Space Climb · Shift Descend · F Skydive
                       </div>
                     )}
                     {hud.vehicleKind === 'seaplane' && (
                       <div className="mt-0.5 text-[10px] font-semibold text-[#22d3ee]">
-                        Space Climb · Shift Dive · Land Water/Runway
+                        Space Climb · Shift Dive · F Skydive
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'fighter_jet' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#22d3ee]">
+                        Space Climb · Shift Dive · LMB Missiles · F Skydive
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'submarine' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#38bdf8]">
+                        Space Rise · Shift Dive · Depth -{hud.depthMeters.toFixed(1)}m
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'monster_truck' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#fb923c]">
+                        4×4 Monster · Crushes Traffic on Impact
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'mafia_suv' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#94a3b8]">
+                        Armored Mafia SUV · 68% Plating
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'superbike' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#fde047]">
+                        Superbike · High-Speed Wheelie
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'rhino' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#facc15]">
+                        LMB Fire 120mm Cannon · Crush Traffic
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'firetruck' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#38bdf8]">
+                        LMB Water Cannon · Douse Street Fires
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'ambulance' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#34d399]">
+                        Phone -&gt; Paramedic Job (+Max HP)
                       </div>
                     )}
                     {hud.vehicleKind === 'airboat' && (
@@ -1163,13 +1341,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         Swamp &amp; Bay Airboat · Rear Prop Fan
                       </div>
                     )}
-                    {(hud.equippedWeapon === 'pistol' ||
-                      hud.equippedWeapon === 'smg' ||
-                      hud.equippedWeapon === 'grenade') && (
-                      <div className="mt-0.5 text-[10px] font-semibold text-[#fda4af]">
-                        LMB Drive-By: {activeWeapon?.shortName}
-                      </div>
-                    )}
+                    {hud.vehicleKind !== 'rhino' &&
+                      hud.vehicleKind !== 'firetruck' &&
+                      hud.vehicleKind !== 'fighter_jet' &&
+                      (hud.equippedWeapon === 'pistol' ||
+                        hud.equippedWeapon === 'katta' ||
+                        hud.equippedWeapon === 'taser' ||
+                        hud.equippedWeapon === 'smg' ||
+                        hud.equippedWeapon === 'grenade' ||
+                        hud.equippedWeapon === 'sticky_c4' ||
+                        hud.equippedWeapon === 'molotov') && (
+                        <div className="mt-0.5 text-[10px] font-semibold text-[#fda4af]">
+                          LMB Drive-By: {activeWeapon?.shortName}
+                        </div>
+                      )}
                   </>
                 ) : hud.isRidingFerris ? (
                   <>
@@ -1183,12 +1368,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 ) : hud.isParachuting ? (
                   <>
                     <div className="font-display text-sm font-bold tracking-wide text-[#22d3ee]">
-                      {hud.parachuteOpen ? 'PARACHUTE' : 'FREEFALL'}
+                      {hud.parachuteOpen ? 'PARACHUTE OPEN' : 'SKYDIVING'}
                     </div>
                     <div className="mt-0.5 text-[11px] text-[#cbd5e1]/75">
                       {hud.parachuteOpen
                         ? 'WASD Steer Canopy · Safe Touchdown'
-                        : 'Press SPACE to Deploy Parachute!'}
+                        : 'Auto-Chute Armed · SPACE to Open Now'}
                     </div>
                   </>
                 ) : hud.isSwimming ? (
@@ -1206,7 +1391,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       {activeWeapon?.name ?? 'ON FOOT'}
                     </div>
                     <div className="mt-0.5 text-[11px] text-[#cbd5e1]/75">
-                      LMB Fire · RMB {hud.equippedWeapon === 'sniper' ? 'Scope' : 'Aim'} · 1–0 Gun
+                      LMB Fire · Q/Wheel Switch · RMB {hud.equippedWeapon === 'sniper' ? 'Scope' : 'Aim'}
                     </div>
                   </>
                 )}
@@ -1224,6 +1409,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onCallContact={onCallPhoneContact}
           onStartSideJob={onStartSideJob}
           onBuyProperty={onBuyProperty}
+          onCollectEmpireCash={onCollectEmpireCash}
+          onExecuteCheat={onExecuteCheat}
+          onOpenCasino={onOpenCasino}
           onSetOutfit={onSetOutfit}
           onSetHairStyle={onSetHairStyle}
           onToggleSunglasses={onToggleSunglasses}
@@ -1244,10 +1432,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onToggleHeistMask={onToggleHeistMask}
           onApplyVehicleMod={onApplyVehicleMod}
           onSpawnGarageVehicle={onSpawnGarageVehicle}
+          onSpawnSunshineVehicle={onSpawnSunshineVehicle}
+          onDeliverImportExport={onDeliverImportExport}
           onStartBankHeist={onStartBankHeist}
           onBuyWeaponOrAmmo={onBuyWeaponOrAmmo}
           onBuyWeaponAttachment={onBuyWeaponAttachment}
           onBuyGearPack={onBuyGearPack}
+          onCasinoOutcome={onCasinoOutcome}
         />
       )}
       {mapOpen && (

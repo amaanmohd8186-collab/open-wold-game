@@ -5,8 +5,10 @@ import {
   CarFront,
   Coffee,
   Crosshair,
+  Dices,
   Dumbbell,
   Flag,
+  Flame,
   HeartPulse,
   RotateCw,
   Scissors,
@@ -44,9 +46,13 @@ interface MobileTouchControlsProps {
   isAiming: boolean;
   isCrouching: boolean;
   partnerMode: 'follow' | 'hold';
+  nitroFuel: number;
+  nitroActive: boolean;
+  plantedC4Count: number;
   onAnalogStick: (x: number, y: number) => void;
   onCameraLook: (deltaYaw: number, deltaPitch: number) => void;
   onVirtualControl: (key: 'gas' | 'brake' | 'action', pressed: boolean) => void;
+  onNitroControl: (pressed: boolean) => void;
   onFlightControl: (dir: 'ascend' | 'descend', pressed: boolean) => void;
   onJump: () => void;
   onHonk: () => void;
@@ -61,6 +67,7 @@ interface MobileTouchControlsProps {
   onReload: () => void;
   onUseItem: (id: InventoryItemId) => void;
   onOpenPhone: () => void;
+  onDetonateC4: () => void;
 }
 
 export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
@@ -79,9 +86,13 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   isAiming,
   isCrouching,
   partnerMode,
+  nitroFuel,
+  nitroActive,
+  plantedC4Count,
   onAnalogStick,
   onCameraLook,
   onVirtualControl,
+  onNitroControl,
   onFlightControl,
   onJump,
   onHonk,
@@ -96,6 +107,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   onReload,
   onUseItem,
   onOpenPhone,
+  onDetonateC4,
 }) => {
   const padRef = useRef<HTMLDivElement | null>(null);
   const stickPointerId = useRef<number | null>(null);
@@ -326,6 +338,16 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 <RotateCw className="h-4 w-4" />
               </button>
             )}
+            {plantedC4Count > 0 && (
+              <button
+                type="button"
+                onClick={onDetonateC4}
+                aria-label="Detonate Sticky C4"
+                className="flex h-11 items-center justify-center rounded-full border-2 border-[#fda4af] bg-[#e11d48] px-3 text-[11px] font-bold text-white shadow-lg active:scale-95"
+              >
+                BOOM ×{plantedC4Count}
+              </button>
+            )}
           </div>
         )}
 
@@ -353,6 +375,8 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 <Flag className="h-4 w-4" />
               ) : nearbySpot.kind === 'heist' ? (
                 <ShieldAlert className="h-4 w-4" />
+              ) : nearbySpot.kind === 'casino' ? (
+                <Dices className="h-4 w-4" />
               ) : (
                 <Store className="h-4 w-4" />
               )}
@@ -402,31 +426,62 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 </button>
               </div>
               <div className="flex items-end gap-2">
-                {vehicleKind === 'helicopter' || vehicleKind === 'seaplane' ? (
+                {vehicleKind === 'helicopter' ||
+                vehicleKind === 'seaplane' ||
+                vehicleKind === 'fighter_jet' ||
+                vehicleKind === 'submarine' ? (
                   <>
                     <button
                       type="button"
                       {...bindFlight('descend')}
-                      className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-400/60 bg-[#0b101a]/88 text-[10px] font-bold tracking-wide text-rose-300 active:scale-95 active:bg-rose-500 active:text-white"
+                      className="flex h-12 min-w-[48px] items-center justify-center rounded-full border border-rose-400/60 bg-[#0b101a]/88 px-2 text-[10px] font-bold tracking-wide text-rose-300 active:scale-95 active:bg-rose-500 active:text-white"
                     >
-                      DOWN
+                      {vehicleKind === 'submarine' ? 'DIVE' : 'DOWN'}
                     </button>
                     <button
                       type="button"
                       {...bindFlight('ascend')}
-                      className="flex h-12 w-12 items-center justify-center rounded-full border border-[#22d3ee]/70 bg-[#0b101a]/88 text-[10px] font-bold tracking-wide text-[#22d3ee] active:scale-95 active:bg-[#22d3ee] active:text-[#0b101a]"
+                      className="flex h-12 min-w-[48px] items-center justify-center rounded-full border border-[#22d3ee]/70 bg-[#0b101a]/88 px-2 text-[10px] font-bold tracking-wide text-[#22d3ee] active:scale-95 active:bg-[#22d3ee] active:text-[#0b101a]"
                     >
-                      UP
+                      {vehicleKind === 'submarine' ? 'RISE' : 'UP'}
                     </button>
                   </>
                 ) : (
-                  <button
-                    type="button"
-                    {...bindHold('action')}
-                    className="flex h-12 w-12 items-center justify-center rounded-full border border-[#f59e0b]/60 bg-[#0b101a]/80 text-[10px] font-bold tracking-wide text-[#fbbf24] active:scale-95 active:bg-[#f59e0b] active:text-[#0b101a]"
-                  >
-                    DRIFT
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        onNitroControl(true);
+                      }}
+                      onPointerUp={(e) => {
+                        e.preventDefault();
+                        onNitroControl(false);
+                      }}
+                      onPointerCancel={() => onNitroControl(false)}
+                      onLostPointerCapture={() => onNitroControl(false)}
+                      aria-label="Activate Nitro boost"
+                      className={`flex h-12 w-12 flex-col items-center justify-center rounded-full border text-[10px] font-bold tracking-wide active:scale-95 ${
+                        nitroActive
+                          ? 'border-[#22d3ee] bg-[#22d3ee] text-[#082f49]'
+                          : nitroFuel > 10
+                            ? 'border-[#22d3ee]/60 bg-[#0b101a]/85 text-[#22d3ee]'
+                            : 'border-white/15 bg-[#0b101a]/70 text-[#64748b]'
+                      }`}
+                    >
+                      <Flame className="h-3.5 w-3.5" />
+                      <span>NOS</span>
+                    </button>
+                    <button
+                      type="button"
+                      {...bindHold('action')}
+                      className="flex h-12 w-12 items-center justify-center rounded-full border border-[#f59e0b]/60 bg-[#0b101a]/80 text-[10px] font-bold tracking-wide text-[#fbbf24] active:scale-95 active:bg-[#f59e0b] active:text-[#0b101a]"
+                    >
+                      DRIFT
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"
@@ -440,7 +495,13 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                   {...bindHold('gas')}
                   className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#10b981] bg-[#10b981]/90 text-xs font-bold tracking-wider text-[#062016] shadow-lg active:scale-95 active:bg-[#34d399]"
                 >
-                  {vehicleKind === 'helicopter' || vehicleKind === 'seaplane' ? 'FLY' : 'GAS'}
+                  {vehicleKind === 'helicopter' ||
+                  vehicleKind === 'seaplane' ||
+                  vehicleKind === 'fighter_jet'
+                    ? 'FLY'
+                    : vehicleKind === 'submarine'
+                      ? 'SUB'
+                      : 'GAS'}
                 </button>
               </div>
             </>

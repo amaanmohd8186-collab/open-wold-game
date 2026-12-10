@@ -1,5 +1,5 @@
 // 100% Procedural Web Audio API synthesizer (zero external audio files)
-import type { RadioStationId } from './types';
+import type { RadioStationId, VehicleKind } from './types';
 
 class GameAudioEngine {
   private ctx: AudioContext | null = null;
@@ -241,7 +241,9 @@ class GameAudioEngine {
     src.stop(now + duration + 0.02);
   }
 
-  public playGunshot(kind: 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'suppressed'): void {
+  public playGunshot(
+    kind: 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'minigun' | 'suppressed',
+  ): void {
     this.init();
     if (!this.ctx || !this.masterGain || this.muted) return;
     if (kind === 'suppressed') {
@@ -253,6 +255,9 @@ class GameAudioEngine {
     } else if (kind === 'shotgun') {
       this.playNoiseBurst(2600, 0.24, 0.34);
       this.playTone(95, 0.16, 'sawtooth', 0.22, 0);
+    } else if (kind === 'minigun') {
+      this.playNoiseBurst(4100, 0.065, 0.2);
+      this.playTone(145, 0.05, 'sawtooth', 0.15, 0);
     } else if (kind === 'smg') {
       this.playNoiseBurst(3800, 0.085, 0.19);
       this.playTone(175, 0.065, 'sawtooth', 0.13, 0);
@@ -272,11 +277,62 @@ class GameAudioEngine {
     this.playTone(920, 0.09, 'sine', 0.07, 0.01);
   }
 
+  public playChainsawBuzz(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(1600, 0.1, 0.18);
+    this.playTone(98, 0.11, 'sawtooth', 0.16, 0);
+    this.playTone(196, 0.09, 'square', 0.08, 0.01);
+  }
+
+  public playTankCannon(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(1100, 0.52, 0.42);
+    this.playTone(68, 0.44, 'sawtooth', 0.34, 0);
+    this.playTone(42, 0.55, 'sine', 0.28, 0.02);
+  }
+
+  public playWaterSpray(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(2600, 0.12, 0.11);
+  }
+
   public playRocketLaunch(): void {
     this.init();
     if (!this.ctx || !this.masterGain || this.muted) return;
     this.playNoiseBurst(1600, 0.42, 0.3);
     this.playTone(125, 0.32, 'sawtooth', 0.19, 0);
+  }
+
+  public playTaser(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playTone(1150, 0.08, 'square', 0.09, 0);
+    this.playTone(1480, 0.11, 'sawtooth', 0.08, 0.04);
+    this.playNoiseBurst(4600, 0.1, 0.12);
+  }
+
+  public playFlamethrower(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(950, 0.18, 0.18);
+    this.playTone(88, 0.12, 'sawtooth', 0.07, 0);
+  }
+
+  public playC4Beep(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playTone(1760, 0.06, 'sine', 0.11, 0);
+    this.playTone(2120, 0.07, 'sine', 0.09, 0.07);
+  }
+
+  public playAfterburner(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(1400, 0.38, 0.28);
+    this.playTone(110, 0.32, 'sawtooth', 0.18, 0);
   }
 
   public playPunch(): void {
@@ -327,13 +383,48 @@ class GameAudioEngine {
     this.playTone(783.99, 0.3, 'triangle', 0.12, 0.11);
   }
 
-  public playHorn(): void {
+  public playHorn(kind?: VehicleKind): void {
     this.init();
     if (!this.ctx || !this.masterGain || this.muted) return;
+    if (kind === 'rickshaw') {
+      // Iconic Desi Auto-Rickshaw crisp double peep-peep!
+      this.playTone(640, 0.08, 'square', 0.09, 0);
+      this.playTone(690, 0.08, 'square', 0.08, 0.11);
+      return;
+    }
+    if (kind === 'truck' || kind === 'firetruck' || kind === 'desi_truck' || kind === 'monster_truck') {
+      // Deep highway airhorn chord
+      this.playTone(185, 0.35, 'sawtooth', 0.1, 0);
+      this.playTone(233, 0.35, 'sawtooth', 0.09, 0);
+      return;
+    }
+    if (kind === 'bike' || kind === 'pizza_boy' || kind === 'superbike') {
+      this.playTone(760, 0.11, 'triangle', 0.1, 0);
+      this.playTone(760, 0.11, 'triangle', 0.09, 0.14);
+      return;
+    }
+    if (kind === 'patrol' || kind === 'ambulance') {
+      this.playTone(780, 0.12, 'sine', 0.11, 0);
+      this.playTone(990, 0.12, 'sine', 0.11, 0.12);
+      return;
+    }
     this.playTone(349.23, 0.15, 'sawtooth', 0.07, 0);
     this.playTone(440.0, 0.15, 'sawtooth', 0.07, 0);
     this.playTone(349.23, 0.22, 'sawtooth', 0.07, 0.19);
     this.playTone(440.0, 0.22, 'sawtooth', 0.07, 0.19);
+  }
+
+  public playCasinoWin(): void {
+    this.init();
+    [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+      this.playTone(n, 0.24, 'triangle', 0.14, i * 0.06);
+    });
+  }
+
+  public playCheatUnlock(): void {
+    this.init();
+    this.playTone(587.33, 0.14, 'square', 0.08, 0);
+    this.playTone(880.0, 0.22, 'triangle', 0.12, 0.08);
   }
 
   public playDoorClunk(): void {
@@ -440,7 +531,13 @@ class GameAudioEngine {
     }
     if (this.radioStation === 'off') return;
     const stepMs =
-      this.radioStation === 'vice_rock' ? 114 : this.radioStation === 'fever_105' ? 121 : 128;
+      this.radioStation === 'desi_mirchi'
+        ? 110
+        : this.radioStation === 'vice_rock'
+          ? 114
+          : this.radioStation === 'fever_105'
+            ? 121
+            : 128;
     this.radioTimer = window.setInterval(() => {
       this.playRadioStep();
     }, stepMs);
@@ -552,6 +649,30 @@ class GameAudioEngine {
       }
       if (s === 4 || s === 12) {
         this.playRadioHat(0.13);
+      }
+    } else if (this.radioStation === 'desi_mirchi') {
+      // DESI MIRCHI FM: Energetic Bhangra Dhol + Punjabi Tumbi Pentatonic Groove
+      // Dhol deep thump & syncopated dhamaal bounce
+      if (s === 0 || s === 3 || s === 6 || s === 8 || s === 11) {
+        this.playRadioTone(s === 0 || s === 8 ? 64 : 78, 0.14, 'sine', 0.24, 340);
+      }
+      // Tabla / Chatka crisp snap
+      if (s === 4 || s === 10 || s === 12 || s === 14) {
+        this.playRadioHat(s === 4 || s === 12 ? 0.14 : 0.08);
+      }
+      // Punjabi Tumbi high-energy plucked melody (D minor / Bhairav-inspired hook)
+      const tumbiNotes = [
+        587.33, 0, 698.46, 587.33, 659.25, 0, 783.99, 698.46,
+        587.33, 659.25, 698.46, 0, 880.0, 783.99, 698.46, 659.25,
+      ];
+      const note = tumbiNotes[s];
+      if (note > 0) {
+        this.playRadioTone(note, 0.11, 'sawtooth', 0.085, 3400);
+        this.playRadioTone(note * 0.5, 0.11, 'triangle', 0.06, 1200);
+      }
+      // Driving sub bass pulse
+      if (s % 4 === 0) {
+        this.playRadioTone(146.83, 0.16, 'triangle', 0.15, 680);
       }
     }
   }

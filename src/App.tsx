@@ -24,6 +24,7 @@ const INITIAL_HUD: HudSnapshot = {
   radioStation: 'off',
   speedKmh: 0,
   health: 100,
+  maxHealth: 100,
   armor: 50,
   hunger: 100,
   cash: 4500,
@@ -50,6 +51,7 @@ const INITIAL_HUD: HudSnapshot = {
   maskOn: { jason: false, lucia: false },
   customGlbName: { jason: null, lucia: null },
   activeJob: null,
+  rampageActive: null,
   activeRace: null,
   turfs: [],
   properties: [],
@@ -61,6 +63,10 @@ const INITIAL_HUD: HudSnapshot = {
   storyBanner: null,
   stashesCollected: 0,
   totalStashes: 12,
+  uniqueStuntsCompleted: 0,
+  totalUniqueStunts: 10,
+  importExportDelivered: [],
+  importExportTargets: ['cheetah', 'pegassi', 'convertible', 'truck'],
   speedTrapsCleared: 0,
   totalSpeedTraps: 5,
   customWaypoint: null,
@@ -75,7 +81,7 @@ const INITIAL_HUD: HudSnapshot = {
   cameraMode: 'chase',
   muted: false,
   masterVolume: 0.85,
-  graphicsQuality: 'high',
+  graphicsQuality: 'ultra_8k',
   gameMode: 'story',
   hasSavedCareer: false,
   lobbyStarterVehicle: 'convertible',
@@ -92,6 +98,16 @@ const INITIAL_HUD: HudSnapshot = {
   driftCombo: 0,
   workoutActive: false,
   selectedEnding: null,
+  nitroFuel: 100,
+  nitroActive: false,
+  npcChatter: null,
+  pendingEmpireCash: 0,
+  cheatsActive: {
+    superJump: false,
+    lowGravity: false,
+  },
+  plantedC4Count: 0,
+  depthMeters: 0,
 };
 
 const checkPortraitMobile = () => {
@@ -255,6 +271,8 @@ export default function App() {
           onFlightControl={(dir, pressed) => engineRef.current?.setFlightControl(dir, pressed)}
           onApplyVehicleMod={(action) => engineRef.current?.applyVehicleMod(action)}
           onSpawnGarageVehicle={(kind) => engineRef.current?.spawnGarageVehicle(kind)}
+          onSpawnSunshineVehicle={(kind) => engineRef.current?.spawnSunshineVehicle(kind)}
+          onDeliverImportExport={() => engineRef.current?.deliverImportExportVehicle()}
           onStartBankHeist={() => engineRef.current?.startBankHeist()}
           onBuyWeaponOrAmmo={(id) => engineRef.current?.buyWeaponOrAmmo(id)}
           onBuyWeaponAttachment={(mod) => engineRef.current?.buyWeaponAttachment(mod)}
@@ -268,6 +286,14 @@ export default function App() {
           onClearGlb={() => engineRef.current?.clearCustomGlbForActive()}
           onSetWaypoint={(x, z) => engineRef.current?.setCustomWaypoint(x, z)}
           onClearWaypoint={() => engineRef.current?.clearCustomWaypoint()}
+          onNitroControl={(pressed) => engineRef.current?.setNitroControl(pressed)}
+          onOpenCasino={() => engineRef.current?.openCasinoModal()}
+          onCasinoOutcome={(netCashDelta, respectDelta, title, subtitle) =>
+            engineRef.current?.applyCasinoOutcome(netCashDelta, respectDelta, title, subtitle)
+          }
+          onCollectEmpireCash={() => engineRef.current?.collectEmpireIncome()}
+          onExecuteCheat={(code) => engineRef.current?.executeCheatCode(code)}
+          onDetonateC4={() => engineRef.current?.detonateStickyC4()}
         />
       )}
 

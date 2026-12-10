@@ -9,10 +9,13 @@ import {
   createBankVaultInterior,
   createBeachLoungeSet,
   createBeachUmbrellaSet,
+  createBollywoodStudioBuilding,
   createBusStopShelter,
   createChaiTapri,
+  createChorBazaarArena,
   createCypressTree,
   createEscobarTowerAndHangar,
+  createExplosiveBarrelMesh,
   createFerrisWheelPier,
   createFestiveBunting,
   createFireHydrant,
@@ -20,16 +23,22 @@ import {
   createGasStation,
   createGatorBarInterior,
   createGatorShack,
+  createGolfClubhouse,
   createGymBuilding,
   createHandItemMesh,
   createHighwayFlyover,
   createHighwaySignGantry,
+  createHighwayTollPlaza,
   createIndianStoreBuilding,
+  createJadeTikiMesh,
+  createJerseyBarrier,
   createLifeguardHut,
   createLootPickupMesh,
   createMalibuClubBuilding,
   createMalibuClubInterior,
   createMansionInterior,
+  createMarketStall,
+  createMetroLoopAndTrain,
   createMountainTunnelShell,
   createNpcCharacter,
   createPalmTree,
@@ -38,6 +47,7 @@ import {
   createPegassiTower,
   createPoliceRoadblock,
   createRaceStartArch,
+  createRampageSkullMesh,
   createSeaBridge,
   createSouthKeysLighthouseAndTiki,
   createSpeedboat,
@@ -46,10 +56,15 @@ import {
   createStreetKiosk,
   createStreetLamp,
   createStuntRamp,
+  createSunkenShipwreckWithChest,
+  createSunshineAutosBuilding,
+  createTrafficCone,
   createTrafficSignalGantry,
   createTrashBin,
   createVehicleMesh,
   createVercettiMansion,
+  createViceMallBuilding,
+  createViceMallInterior,
   createVicePortCrane,
   createVicewoodHillsAndSign,
   createWatchtower,
@@ -67,6 +82,8 @@ import {
   InteractiveSpot,
   InteriorId,
   LandmarkInfo,
+  LootPickupKind,
+  NpcBehaviorArchetype,
   PropertyState,
   VehicleSpec,
   WeaponId,
@@ -77,6 +94,8 @@ export interface ColliderBox {
   maxX: number;
   minZ: number;
   maxZ: number;
+  minY?: number;
+  maxY?: number;
   label?: string;
 }
 
@@ -137,6 +156,7 @@ export interface WorldStash {
 export interface WorldNpc {
   id: string;
   role: 'civilian' | 'gang' | 'police';
+  archetype: NpcBehaviorArchetype;
   rig: CharacterRig;
   x: number;
   z: number;
@@ -149,8 +169,12 @@ export interface WorldNpc {
   hp: number;
   maxHp: number;
   state: 'walking' | 'chatting' | 'fleeing' | 'fighting' | 'downed';
+  reactionState: 'none' | 'filming' | 'hands_up';
+  reactionTimer: number;
+  chatterCooldown: number;
   weapon: WeaponId;
   downedTimer: number;
+  stunnedTimer?: number;
   attackCooldown: number;
   missionEnemy?: boolean;
   waypoints: Array<{ x: number; z: number }>;
@@ -160,18 +184,7 @@ export interface WorldNpc {
 
 export interface WorldLootDrop {
   id: string;
-  kind:
-    | 'cash'
-    | 'ammo'
-    | 'medkit'
-    | 'vest'
-    | 'shotgun'
-    | 'rifle'
-    | 'katana'
-    | 'smg'
-    | 'sniper'
-    | 'rpg'
-    | 'grenade';
+  kind: LootPickupKind;
   x: number;
   z: number;
   amount: number;
@@ -227,7 +240,7 @@ export interface TrafficSignalNode {
 
 export interface DestructibleProp {
   id: string;
-  kind: 'lamp' | 'hydrant' | 'bench';
+  kind: 'lamp' | 'hydrant' | 'bench' | 'barrel' | 'cone' | 'barrier' | 'stall';
   mesh: THREE.Group;
   x: number;
   z: number;
@@ -245,12 +258,26 @@ export interface DestructibleProp {
 
 export interface StuntRampDef {
   id: string;
+  name: string;
   x: number;
   z: number;
   width: number;
   length: number;
   height: number;
   dir: 'pz' | 'nz' | 'px';
+  completed: boolean;
+}
+
+export interface WorldRampage {
+  id: string;
+  name: string;
+  weapon: WeaponId;
+  targetKills: number;
+  x: number;
+  z: number;
+  active: boolean;
+  completed: boolean;
+  mesh: THREE.Group;
 }
 
 export interface PoliceRoadblockNode {
@@ -317,6 +344,7 @@ export interface BuiltWorld {
   colliders: ColliderBox[];
   vehicles: WorldVehicle[];
   stashes: WorldStash[];
+  rampages: WorldRampage[];
   lootDrops: WorldLootDrop[];
   npcs: WorldNpc[];
   shopkeepers: WorldShopkeeper[];
@@ -335,6 +363,7 @@ export interface BuiltWorld {
   gpsDots: THREE.InstancedMesh;
   boats: Array<{ group: THREE.Group; baseY: number; phase: number }>;
   oceanMesh: THREE.Mesh;
+  oceanDryMask: Uint8Array;
   oceanMat: THREE.MeshPhysicalMaterial;
   oceanFoamStrip: THREE.Mesh;
   fountainWater: THREE.Mesh;
@@ -363,8 +392,11 @@ export interface BuiltWorld {
   mansionInterior: MansionInteriorRig;
   gatorBarInterior: THREE.Group;
   airportTerminalInterior: THREE.Group;
+  viceMallInterior: THREE.Group;
   interiorColliders: Record<Exclude<InteriorId, null>, ColliderBox[]>;
   interiorSpots: Record<Exclude<InteriorId, null>, InteractiveSpot[]>;
+  metroTrain: THREE.Group;
+  treasureChest: { x: number; z: number; collected: boolean; mesh: THREE.Group };
   getDistrictAt: (x: number, z: number) => string;
   getSurfaceHeight: (x: number, z: number) => number;
 }
@@ -434,13 +466,13 @@ export const VEHICLE_SPECS: Record<string, VehicleSpec> = {
   },
   rickshaw: {
     kind: 'rickshaw',
-    name: 'Bajaj Auto-Rickshaw',
+    name: 'Mumbai Desi Auto Rickshaw Turbo',
     primaryColor: 0x15803d,
     accentColor: 0xfacc15,
-    maxSpeed: 26,
-    acceleration: 21,
-    turnSpeed: 3.15,
-    driftGrip: 0.93,
+    maxSpeed: 74,
+    acceleration: 56,
+    turnSpeed: 3.8,
+    driftGrip: 0.9,
     mass: 0.72,
     length: 2.95,
     width: 1.52,
@@ -522,6 +554,162 @@ export const VEHICLE_SPECS: Record<string, VehicleSpec> = {
     mass: 1.8,
     length: 7.4,
     width: 9.6,
+  },
+  cheetah: {
+    kind: 'cheetah',
+    name: '1986 Vice Cheetah Turbo',
+    primaryColor: 0xef4444,
+    accentColor: 0xf8fafc,
+    maxSpeed: 88,
+    acceleration: 62,
+    turnSpeed: 3.2,
+    driftGrip: 0.91,
+    mass: 1.05,
+    length: 4.55,
+    width: 2.02,
+  },
+  ambulance: {
+    kind: 'ambulance',
+    name: 'Vice City EMS Ambulance Turbo',
+    primaryColor: 0xf8fafc,
+    accentColor: 0xef4444,
+    maxSpeed: 74,
+    acceleration: 52,
+    turnSpeed: 2.8,
+    driftGrip: 0.93,
+    mass: 1.65,
+    length: 5.1,
+    width: 2.18,
+  },
+  firetruck: {
+    kind: 'firetruck',
+    name: 'Vice Fire Ladder Truck Turbo',
+    primaryColor: 0xdc2626,
+    accentColor: 0xfacc15,
+    maxSpeed: 70,
+    acceleration: 48,
+    turnSpeed: 2.6,
+    driftGrip: 0.94,
+    mass: 2.1,
+    length: 6.4,
+    width: 2.3,
+  },
+  rhino: {
+    kind: 'rhino',
+    name: 'Rhino Battle Tank Turbo',
+    primaryColor: 0x4d5b3b,
+    accentColor: 0x1e293b,
+    maxSpeed: 60,
+    acceleration: 40,
+    turnSpeed: 2.4,
+    driftGrip: 0.96,
+    mass: 4.5,
+    length: 6.2,
+    width: 3.15,
+  },
+  pizza_boy: {
+    kind: 'pizza_boy',
+    name: 'Well Stacked Pizza Boy Turbo',
+    primaryColor: 0xea580c,
+    accentColor: 0xfacc15,
+    maxSpeed: 78,
+    acceleration: 58,
+    turnSpeed: 3.8,
+    driftGrip: 0.92,
+    mass: 0.52,
+    length: 2.05,
+    width: 0.78,
+  },
+  golf_caddy: {
+    kind: 'golf_caddy',
+    name: 'Leaf Links Golf Caddy Turbo',
+    primaryColor: 0xf8fafc,
+    accentColor: 0x16a34a,
+    maxSpeed: 65,
+    acceleration: 45,
+    turnSpeed: 3.5,
+    driftGrip: 0.93,
+    mass: 0.65,
+    length: 2.45,
+    width: 1.25,
+  },
+  fighter_jet: {
+    kind: 'fighter_jet',
+    name: 'Tejas / Hydra Fighter Jet',
+    primaryColor: 0x64748b,
+    accentColor: 0xf97316,
+    maxSpeed: 74,
+    acceleration: 34,
+    turnSpeed: 2.25,
+    driftGrip: 0.95,
+    mass: 2.2,
+    length: 7.8,
+    width: 8.8,
+  },
+  submarine: {
+    kind: 'submarine',
+    name: 'Kraken Deep-Sea Submarine',
+    primaryColor: 0x0f172a,
+    accentColor: 0x22d3ee,
+    maxSpeed: 28,
+    acceleration: 18,
+    turnSpeed: 2.15,
+    driftGrip: 0.92,
+    mass: 2.6,
+    length: 5.8,
+    width: 2.2,
+  },
+  monster_truck: {
+    kind: 'monster_truck',
+    name: 'Desi Sher Monster Truck',
+    primaryColor: 0xe11d48,
+    accentColor: 0xfacc15,
+    maxSpeed: 42,
+    acceleration: 28,
+    turnSpeed: 2.5,
+    driftGrip: 0.94,
+    mass: 3.6,
+    length: 5.2,
+    width: 2.6,
+  },
+  mafia_suv: {
+    kind: 'mafia_suv',
+    name: 'Armored Black Scorpio SUV',
+    primaryColor: 0x09090b,
+    accentColor: 0xd4d4d8,
+    maxSpeed: 48,
+    acceleration: 32,
+    turnSpeed: 2.55,
+    driftGrip: 0.93,
+    mass: 2.3,
+    length: 4.9,
+    width: 2.15,
+  },
+  desi_truck: {
+    kind: 'desi_truck',
+    name: 'Horn OK Please Highway Truck',
+    primaryColor: 0xd97706,
+    accentColor: 0xfacc15,
+    maxSpeed: 36,
+    acceleration: 21,
+    turnSpeed: 2.1,
+    driftGrip: 0.94,
+    mass: 2.8,
+    length: 6.2,
+    width: 2.25,
+  },
+  superbike: {
+    kind: 'superbike',
+    name: 'Dhoom Hayabusa Superbike',
+    primaryColor: 0x0284c7,
+    accentColor: 0x22d3ee,
+    maxSpeed: 58,
+    acceleration: 44,
+    turnSpeed: 3.6,
+    driftGrip: 0.92,
+    mass: 0.55,
+    length: 2.25,
+    width: 0.82,
   },
 };
 
@@ -801,6 +989,40 @@ export const CHAPTER_MISSIONS: ChapterMissionDef[] = [
       },
     ],
   },
+  ...Array.from({ length: 92 }, (_, i) => {
+    const num = i + 9;
+    const districts = ['Leonida Keys', 'Grassrivers Everglades', 'Little Cuba', 'Ocean Beach', 'Vice Beach', 'Downtown', 'Port Gellhorn', 'Starfish Island', 'Vice Mall', 'Leaf Links Golf', 'Escobar Airport', 'Vice Port'];
+    const dist = districts[i % districts.length];
+    return {
+      id: `ch${num}_operation_${num}`,
+      chapterNum: num,
+      chapterName: `Leonida Syndicate Op ${num}`,
+      title: `Operation ${num}: ${dist} Strike`,
+      district: `${dist} · District Sector ${num}`,
+      speaker: i % 2 === 0 ? 'Jason Duval' : 'Lucia Caminos',
+      briefing: `High-priority Leonida syndicate contract #${num}. Infiltrate ${dist}, eliminate target operatives, secure contraband crates, and escape before state patrol locks down the sector.`,
+      completionQuote: 'Dispatch: "Operation successful. Syndicate supply lines compromised."',
+      recommendedProtagonist: (i % 2 === 0 ? 'jason' : 'lucia') as 'jason' | 'lucia',
+      rewardCash: 5000 + num * 450,
+      rewardRespect: 200 + num * 15,
+      timeLimit: 90 + (num % 30),
+      triggerWanted: (num % 4 === 0 ? 3 : 2),
+      startPos: { x: (i * 13) % 180 - 90, z: (i * 17) % 180 - 90 },
+      waypoints: [
+        {
+          x: (i * 19) % 200 - 100,
+          z: (i * 23) % 200 - 100,
+          label: `Neutralize syndicate outpost guards in ${dist}`,
+          enemyCount: 3 + (num % 4),
+        },
+        {
+          x: (i * 29) % 180 - 90,
+          z: (i * 31) % 180 - 90,
+          label: `Secure contraband cache & deliver to safehouse`,
+        },
+      ],
+    };
+  }),
 ];
 
 export const FINALE_CHOICES: FinaleChoice[] = [
@@ -829,6 +1051,7 @@ export function buildLeonidaWorld(
   const colliders: ColliderBox[] = [];
   const vehicles: WorldVehicle[] = [];
   const stashes: WorldStash[] = [];
+  const rampages: WorldRampage[] = [];
   const lootDrops: WorldLootDrop[] = [];
   const npcs: WorldNpc[] = [];
   const shopkeepers: WorldShopkeeper[] = [];
@@ -843,10 +1066,12 @@ export function buildLeonidaWorld(
 
   const hotelEmissiveMat = new THREE.MeshStandardMaterial({
     map: textures.artDecoFacade,
+    normalMap: textures.facadeNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
     emissiveMap: textures.artDecoEmissive,
     emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.28,
-    roughness: 0.42,
+    emissiveIntensity: 0.2,
+    roughness: 0.45,
     metalness: 0.25,
   });
 
@@ -854,23 +1079,23 @@ export function buildLeonidaWorld(
     map: textures.glassTower,
     emissiveMap: textures.glassTowerEmissive,
     emissive: new THREE.Color(0xffe6b3),
-    emissiveIntensity: 0.3,
-    roughness: 0.22,
-    metalness: 0.65,
+    emissiveIntensity: 0.22,
+    roughness: 0.2,
+    metalness: 0.68,
   });
 
   const storeBulbMat = new THREE.MeshStandardMaterial({
     color: 0xfef08a,
     emissive: 0xfbbf24,
-    emissiveIntensity: 0.6,
-    roughness: 0.2,
+    emissiveIntensity: 0.42,
+    roughness: 0.25,
   });
 
   const streetLampMat = new THREE.MeshStandardMaterial({
     color: 0xfef3c7,
     emissive: 0xfdba74,
-    emissiveIntensity: 0.35,
-    roughness: 0.2,
+    emissiveIntensity: 0.28,
+    roughness: 0.25,
   });
 
   // 1. Mainland & Beach Terrain extending to horizon
@@ -883,14 +1108,16 @@ export function buildLeonidaWorld(
     }),
   );
   mainland.rotation.x = -Math.PI / 2;
-  mainland.position.y = -0.18;
+  mainland.position.y = -0.26;
   mainland.receiveShadow = true;
   scene.add(mainland);
 
   // City Urban Terrazzo Slab (x: -96..92, z: -96..96)
   const sidewalkMat = new THREE.MeshStandardMaterial({
     map: textures.sidewalkTile,
-    roughness: 0.85,
+    normalMap: textures.sidewalkNormal,
+    normalScale: new THREE.Vector2(0.38, 0.38),
+    roughness: 0.82,
     metalness: 0.04,
   });
   const citySlab = new THREE.Mesh(new THREE.BoxGeometry(188, 0.4, 192), sidewalkMat);
@@ -916,18 +1143,40 @@ export function buildLeonidaWorld(
     colliders.push({ minX: 91.75, maxX: 92.65, minZ, maxZ, label: 'Ocean Drive Seawall' });
   }
 
-  // 2. Atlantic Turquoise Ocean + Animated Vertex Waves + Shoreline Surf Foam
+  // 2. Atlantic Turquoise Ocean + Land-Masked Vertex Waves (never floods roads/islands!)
   const oceanGeo = new THREE.PlaneGeometry(512, 920, 44, 64);
+  const oceanPos = oceanGeo.attributes.position as THREE.BufferAttribute;
+  const oceanDryMask = new Uint8Array(oceanPos.count);
+  for (let i = 0; i < oceanPos.count; i++) {
+    const wx = 352 + oceanPos.getX(i);
+    const wz = -oceanPos.getY(i);
+    const onDryLand =
+      (wx < 96 && wz > -126 && wz < 98) || // Mainland & Vicewood
+      (wx >= 86 && wx <= 130 && wz >= -128 && wz <= -78) || // North Point Mall
+      (wx >= 138 && wx <= 208 && wz >= -150 && wz <= -84) || // Leaf Links Golf Island
+      (wx >= 48 && wx <= 122 && wz >= 92 && wz <= 166) || // Vice Port Terminal
+      (wx >= 174 && wx <= 282 && wz >= -76 && wz <= 76) || // Starfish Island
+      (wx >= 140 && wx <= 238 && wz >= 154 && wz <= 218); // South Keys Island
+    if (onDryLand) {
+      oceanDryMask[i] = 1;
+      oceanPos.setZ(i, -0.95);
+    }
+  }
+  oceanPos.needsUpdate = true;
+  oceanGeo.computeVertexNormals();
+
   const oceanMat = new THREE.MeshPhysicalMaterial({
     map: textures.oceanWater,
-    roughness: 0.1,
-    metalness: 0.68,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.08,
+    normalMap: textures.oceanNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.08,
+    metalness: 0.72,
+    clearcoat: 0.94,
+    clearcoatRoughness: 0.06,
   });
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
   oceanMesh.rotation.x = -Math.PI / 2;
-  oceanMesh.position.set(352, -0.1, 0);
+  oceanMesh.position.set(352, -0.52, 0);
   oceanMesh.receiveShadow = true;
   scene.add(oceanMesh);
 
@@ -936,32 +1185,47 @@ export function buildLeonidaWorld(
     new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.48,
       depthWrite: false,
     }),
   );
   oceanFoamStrip.rotation.x = -Math.PI / 2;
-  oceanFoamStrip.position.set(106.5, -0.07, 0);
+  oceanFoamStrip.position.set(106.5, -0.24, 0);
   scene.add(oceanFoamStrip);
 
-  // 3. Road Grid + Wet Rain Puddle Layer
+  // 3. Realistic 8K PBR Road Grid + Raised Concrete Curbs + Cat's-Eye Studs + Clean Intersections
   const roadMaterials: THREE.MeshStandardMaterial[] = [];
   const makeRoad = (x: number, z: number, len: number, width: number, horizontal: boolean) => {
+    const repY = Math.max(1, Math.round(len / 14));
     const tex = textures.asphalt.clone();
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
-    tex.repeat.set(1, Math.max(1, Math.round(len / 14)));
+    tex.repeat.set(1, repY);
+    const nTex = textures.asphaltNormal.clone();
+    nTex.colorSpace = THREE.NoColorSpace;
+    nTex.needsUpdate = true;
+    nTex.repeat.set(1, repY);
+    const rTex = textures.asphaltRoughness.clone();
+    rTex.colorSpace = THREE.NoColorSpace;
+    rTex.needsUpdate = true;
+    rTex.repeat.set(1, repY);
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
-      roughness: 0.85,
-      metalness: 0.06,
+      normalMap: nTex,
+      normalScale: new THREE.Vector2(0.58, 0.58),
+      roughnessMap: rTex,
+      roughness: 0.86,
+      metalness: 0.08,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
     roadMaterials.push(mat);
     const geo = new THREE.PlaneGeometry(width, len);
     geo.rotateX(-Math.PI / 2);
     if (horizontal) geo.rotateY(Math.PI / 2);
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, 0.02, z);
+    mesh.position.set(x, 0.045, z);
     mesh.receiveShadow = true;
     scene.add(mesh);
   };
@@ -988,22 +1252,43 @@ export function buildLeonidaWorld(
   southFlyover.position.set(0, 0, 88);
   scene.add(southFlyover);
 
+  // Flyover under-deck concrete support pillars (ground cars collide at y=0; top deck at y=4.6 clears maxY=3.6!)
+  for (const fx of [-46, -24, 0, 24, 46]) {
+    colliders.push({
+      minX: fx - 0.95,
+      maxX: fx + 0.95,
+      minZ: 88 - 0.95,
+      maxZ: 88 + 0.95,
+      maxY: 3.6,
+      label: 'Flyover Support Pillar',
+    });
+  }
+  // Elevated Flyover & Sea Bridge side guardrails (active only when driving elevated above y = 1.0)
+  for (const side of [-1, 1]) {
+    colliders.push(
+      { minX: -54, maxX: 54, minZ: 88 + side * 5.05 - 0.25, maxZ: 88 + side * 5.05 + 0.25, minY: 1.0, label: 'Flyover Guardrail' },
+      { minX: 105, maxX: 167, minZ: -54 + side * 5.85 - 0.25, maxZ: -54 + side * 5.85 + 0.25, minY: 0.9, label: 'North Bridge Parapet' },
+      { minX: 105, maxX: 167, minZ: 36 + side * 5.85 - 0.25, maxZ: 36 + side * 5.85 + 0.25, minY: 0.9, label: 'South Bridge Parapet' },
+      { minX: 188 + side * 5.85 - 0.25, maxX: 188 + side * 5.85 + 0.25, minZ: 82, maxZ: 146, minY: 0.9, label: 'Overseas Bridge Parapet' },
+    );
+  }
+
   // GTA 6 Map Expansion: Overseas Keys Sea Bridge (Starfish South z=62 -> South Keys Island z=166)
   const overseasBridge = createSeaBridge(11, 3.2, textures, roadMaterials, streetLampMat, 0xfacc15);
   overseasBridge.rotation.y = -Math.PI / 2;
   overseasBridge.position.set(188, 0, 114);
   scene.add(overseasBridge);
 
-  // GTA 6 Map Expansion: Grassrivers Swamp & Gator Marshland (South z = 98..208, x = -126..42)
+  // GTA 6 Map Expansion: Grassrivers Swamp & Gator Marshland (South z = 98..208, x = -126..16, well west of Vice Port)
   const swampWaterMat = new THREE.MeshPhysicalMaterial({
     color: 0x115e59,
     roughness: 0.16,
     metalness: 0.45,
     clearcoat: 0.78,
   });
-  const swampWater = new THREE.Mesh(new THREE.PlaneGeometry(168, 110), swampWaterMat);
+  const swampWater = new THREE.Mesh(new THREE.PlaneGeometry(142, 110), swampWaterMat);
   swampWater.rotation.x = -Math.PI / 2;
-  swampWater.position.set(-42, -0.05, 154);
+  swampWater.position.set(-56, -0.34, 154);
   swampWater.receiveShadow = true;
   scene.add(swampWater);
 
@@ -1262,7 +1547,7 @@ export function buildLeonidaWorld(
   const edgeLampMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     emissive: 0x38bdf8,
-    emissiveIntensity: 1.35,
+    emissiveIntensity: 0.68,
   });
   for (let lz = -38; lz <= 66; lz += 17) {
     for (const lx of [-144.4, -119.6]) {
@@ -1388,6 +1673,130 @@ export function buildLeonidaWorld(
   islandPier.receiveShadow = true;
   scene.add(islandPier);
 
+  // Vice City Addition: Sunshine Autos Import/Export Dealership (West Hwy: x = -116..-90, z = -76..-52)
+  const sunshineApron = new THREE.Mesh(new THREE.BoxGeometry(28, 0.4, 24), sidewalkMat);
+  sunshineApron.position.set(-103, -0.2, -64);
+  sunshineApron.receiveShadow = true;
+  scene.add(sunshineApron);
+  makeRoad(-87, -64, 22, 12, true);
+
+  const sunshineBuilding = createSunshineAutosBuilding(textures);
+  sunshineBuilding.position.set(-105, 0, -64);
+  sunshineBuilding.rotation.y = Math.PI / 2;
+  scene.add(sunshineBuilding);
+  colliders.push({
+    minX: -112.5,
+    maxX: -97.5,
+    minZ: -71.5,
+    maxZ: -56.5,
+    label: 'Sunshine Autos Dealership',
+  });
+  spots.push({
+    id: 'spot_sunshine_autos',
+    kind: 'sunshine',
+    name: 'Sunshine Autos Import/Export',
+    actionLabel: 'Sunshine Autos Showroom & Import/Export',
+    x: -92.5,
+    z: -64,
+    cost: 0,
+    rewardRespect: 35,
+    staminaBoost: 0,
+  });
+
+  // Vice City Addition: North Point Vice Mall (x = 90..126, z = -124..-82)
+  const mallSlab = new THREE.Mesh(new THREE.BoxGeometry(36, 0.4, 42), sidewalkMat);
+  mallSlab.position.set(108, -0.2, -103);
+  mallSlab.receiveShadow = true;
+  scene.add(mallSlab);
+  makeRoad(94, -84, 34, 12, true);
+
+  const viceMallBuilding = createViceMallBuilding(textures);
+  viceMallBuilding.position.set(108, 0, -104);
+  scene.add(viceMallBuilding);
+  colliders.push({
+    minX: 93.0,
+    maxX: 123.0,
+    minZ: -118.0,
+    maxZ: -94.0,
+    label: 'North Point Vice Mall',
+  });
+  spots.push({
+    id: 'spot_vice_mall',
+    kind: 'vice_mall',
+    name: 'North Point Vice Mall',
+    actionLabel: 'Enter North Point Vice Mall',
+    x: 104,
+    z: -89.8,
+    cost: 0,
+    rewardRespect: 25,
+    staminaBoost: 0,
+  });
+
+  // Vice City Addition: Leaf Links Golf Island (x = 142..204, z = -146..-88) & Timber Bridge
+  const golfSand = new THREE.Mesh(
+    new THREE.BoxGeometry(66, 0.34, 62),
+    new THREE.MeshStandardMaterial({ map: textures.beachSand, roughness: 0.92 }),
+  );
+  golfSand.position.set(173, -0.22, -117);
+  golfSand.receiveShadow = true;
+  const golfFairway = new THREE.Mesh(
+    new THREE.BoxGeometry(60, 0.4, 56),
+    new THREE.MeshStandardMaterial({ map: textures.parkGrass, roughness: 0.88 }),
+  );
+  golfFairway.position.set(173, -0.18, -117);
+  golfFairway.receiveShadow = true;
+  scene.add(golfSand, golfFairway);
+
+  const timberBridge = new THREE.Mesh(new THREE.BoxGeometry(24, 0.56, 10), boardwalkMat);
+  timberBridge.position.set(134, 0.36, -114);
+  timberBridge.receiveShadow = true;
+  scene.add(timberBridge);
+  for (const rz of [-118.7, -109.3]) {
+    const rail = new THREE.Mesh(
+      new THREE.BoxGeometry(24, 0.5, 0.32),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 }),
+    );
+    rail.position.set(134, 0.85, rz);
+    scene.add(rail);
+  }
+
+  const golfClubhouse = createGolfClubhouse(textures);
+  golfClubhouse.position.set(158, 0, -134);
+  scene.add(golfClubhouse);
+  colliders.push({
+    minX: 150.5,
+    maxX: 165.5,
+    minZ: -139.5,
+    maxZ: -128.5,
+    label: 'Leaf Links Clubhouse',
+  });
+
+  const puttingGreen = new THREE.Mesh(
+    new THREE.CylinderGeometry(7.2, 7.2, 0.06, 24),
+    new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.82 }),
+  );
+  puttingGreen.position.set(190, 0.04, -106);
+  const flagPole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.06, 2.8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.7 }),
+  );
+  flagPole.position.set(190, 1.4, -106);
+  const flagBanner = new THREE.Mesh(
+    new THREE.BoxGeometry(0.9, 0.5, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0xef4444 }),
+  );
+  flagBanner.position.set(190.45, 2.5, -106);
+  scene.add(puttingGreen, flagPole, flagBanner);
+
+  for (const [gx, gz] of [
+    [148, -140], [186, -138], [198, -124], [196, -94], [152, -96],
+  ]) {
+    const p = createPalmTree(textures, 0.94);
+    p.position.set(gx, 0, gz);
+    scene.add(p);
+    colliders.push({ minX: gx - 0.55, maxX: gx + 0.55, minZ: gz - 0.55, maxZ: gz + 0.55, label: 'Leaf Links Palm' });
+  }
+
   // Vice City Illuminated Street Billboards
   const billboardDefs: Array<[number, number, number, string, string, string, string]> = [
     [44, -69, -0.35, 'PEGASSI VI', 'BORN FOR OCEAN DRIVE', '#0f172a', '#22d3ee'],
@@ -1413,6 +1822,9 @@ export function buildLeonidaWorld(
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
   });
   const puddleGeo = new THREE.CircleGeometry(1.0, 18);
   puddleGeo.rotateX(-Math.PI / 2);
@@ -1425,16 +1837,97 @@ export function buildLeonidaWorld(
   for (const [px, pz, sx, sz] of puddleSpots) {
     const puddle = new THREE.Mesh(puddleGeo, puddleMat);
     puddle.scale.set(sx, 1, sz);
-    puddle.position.set(px, 0.029, pz);
+    puddle.position.set(px, 0.056, pz);
     scene.add(puddle);
+  }
+
+  // Clean Asphalt Intersection Junction Squares (eliminates ugly overlapping road lines at crossings!)
+  const interMat = new THREE.MeshStandardMaterial({
+    map: textures.asphaltIntersection,
+    normalMap: textures.asphaltNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.asphaltRoughness,
+    roughness: 0.85,
+    metalness: 0.08,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  roadMaterials.push(interMat);
+  const intersectionJunctions: Array<[number, number, number, number]> = [
+    [-76, -76, 14.2, 14.2], [0, -76, 14.2, 14.2], [76, -76, 14.2, 14.2],
+    [-38, -76, 12.2, 14.2], [38, -76, 12.2, 14.2],
+    [-76, -38, 14.2, 12.2], [-38, -38, 12.2, 12.2], [0, -38, 12.2, 12.2], [38, -38, 12.2, 12.2], [76, -38, 14.2, 12.2],
+    [-76, 38, 14.2, 12.2], [-38, 38, 12.2, 12.2], [0, 38, 12.2, 12.2], [38, 38, 12.2, 12.2], [76, 38, 14.2, 12.2],
+    [-76, 76, 14.2, 14.2], [-38, 76, 12.2, 14.2], [0, 76, 14.2, 14.2], [38, 76, 12.2, 14.2], [76, 76, 14.2, 14.2],
+    [188, -54, 12.2, 12.2], [268, -54, 12.2, 12.2],
+    [188, 36, 12.2, 12.2], [268, 36, 12.2, 12.2],
+    [188, -14, 12.2, 10.2],
+    [76, 134, 14.2, 12.2], [188, 188, 12.2, 12.2],
+  ];
+  for (const [jx, jz, jw, jd] of intersectionJunctions) {
+    const patch = new THREE.Mesh(new THREE.PlaneGeometry(jw, jd), interMat);
+    patch.rotation.x = -Math.PI / 2;
+    patch.position.set(jx, 0.052, jz);
+    patch.receiveShadow = true;
+    scene.add(patch);
+  }
+
+  // Reflective Amber Cat's-Eye Highway Studs along Main Boulevards
+  const catsEyeGeo = new THREE.BoxGeometry(0.18, 0.045, 0.24);
+  const catsEyeMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.72,
+    roughness: 0.25,
+    metalness: 0.6,
+  });
+  const studCoords: Array<[number, number]> = [];
+  for (const rx of [-76, -38, 38, 76]) {
+    for (let sz = -64; sz <= 64; sz += 12) {
+      if (Math.abs(sz - 38) < 9 || Math.abs(sz + 38) < 9) continue;
+      studCoords.push([rx, sz]);
+    }
+  }
+  for (const rz of [-76, -38, 38, 76]) {
+    for (let sx = -64; sx <= 64; sx += 12) {
+      if (Math.abs(sx - 38) < 9 || Math.abs(sx + 38) < 9 || Math.abs(sx) < 9) continue;
+      studCoords.push([sx, rz]);
+    }
+  }
+  const catsEyesInst = new THREE.InstancedMesh(catsEyeGeo, catsEyeMat, studCoords.length);
+  const studDummy = new THREE.Object3D();
+  studCoords.forEach(([cx, cz], idx) => {
+    studDummy.position.set(cx, 0.055, cz);
+    studDummy.updateMatrix();
+    catsEyesInst.setMatrixAt(idx, studDummy.matrix);
+  });
+  catsEyesInst.instanceMatrix.needsUpdate = true;
+  scene.add(catsEyesInst);
+
+  // 3D Raised Concrete Sidewalk Kerbs around City Quadrants + Outer Guardrails
+  const kerbMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.78 });
+  const kerbSegs: Array<[number, number, number, number]> = [
+    [-57, -57, 23.6, 23.6], [0, -57, 23.6, 23.6], [57, -57, 23.6, 23.6],
+    [-57, 0, 23.6, 56], [57, 0, 23.6, 56],
+    [-57, 57, 23.6, 23.6], [0, 57, 23.6, 23.6], [57, 57, 23.6, 23.6],
+  ];
+  for (const [kx, kz, kw, kd] of kerbSegs) {
+    const kerb = new THREE.Mesh(new THREE.BoxGeometry(kw, 0.08, kd), kerbMat);
+    kerb.position.set(kx, 0.015, kz);
+    kerb.receiveShadow = true;
+    scene.add(kerb);
   }
 
   // Zebra Crosswalks at Major Intersections
   const cwMat = new THREE.MeshBasicMaterial({
     map: textures.crosswalk,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.9,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
   });
   const cwGeo = new THREE.PlaneGeometry(11.2, 2.8);
   cwGeo.rotateX(-Math.PI / 2);
@@ -1451,15 +1944,15 @@ export function buildLeonidaWorld(
     [0, -38],
   ];
   for (const [ix, iz] of intersections) {
-    for (const dz of [-7.8, 7.8]) {
+    for (const dz of [-8.2, 8.2]) {
       const m = new THREE.Mesh(cwGeo, cwMat);
-      m.position.set(ix, 0.028, iz + dz);
+      m.position.set(ix, 0.058, iz + dz);
       scene.add(m);
     }
-    for (const dx of [-7.8, 7.8]) {
+    for (const dx of [-8.2, 8.2]) {
       const m = new THREE.Mesh(cwGeo, cwMat);
       m.rotation.y = Math.PI / 2;
-      m.position.set(ix + dx, 0.028, iz);
+      m.position.set(ix + dx, 0.058, iz);
       scene.add(m);
     }
   }
@@ -2152,13 +2645,29 @@ export function buildLeonidaWorld(
 
   // GTA V Horizon: Vicewood Hills, Drivable Switchback Lookout & Express Highway Tunnel
   const vicewoodHills = createVicewoodHillsAndSign();
-  vicewoodHills.position.set(0, -0.18, -126);
+  vicewoodHills.position.set(0, -0.18, -125);
   scene.add(vicewoodHills);
+
+  // Solid Vicewood Hills North Mountain Cliff Colliders (stops vehicles/players driving inside hills!)
+  colliders.push(
+    { minX: -94, maxX: 94, minZ: -158, maxZ: -120.5, label: 'Vicewood Mountain Ridge' },
+    { minX: -84, maxX: -76.5, minZ: -122, maxZ: -102, label: 'West Mountain Cliff' },
+    { minX: 76.5, maxX: 84, minZ: -122, maxZ: -102, label: 'East Mountain Cliff' },
+    // Express Tunnel surface-level concrete separation barriers (surface y=0 stays solid while tunnel y=-2.1 stays clear)
+    { minX: -48, maxX: 48, minZ: -104.2, maxZ: -102.6, minY: -3.5, maxY: 0.6, label: 'Tunnel North Wall' },
+    { minX: -48, maxX: 48, minZ: -93.4, maxZ: -91.8, minY: -3.5, maxY: 0.6, label: 'Tunnel South Wall' },
+  );
 
   // Underground Express Tunnel at z = -98 (x = -76..76) + Connector Ramps to Hwy x=-76 & x=76
   const tunnelShell = createMountainTunnelShell(textures);
   scene.add(tunnelShell);
-  const tunnelRoadMat = new THREE.MeshStandardMaterial({ map: textures.asphalt, roughness: 0.85 });
+  const tunnelRoadMat = new THREE.MeshStandardMaterial({
+    map: textures.asphalt,
+    normalMap: textures.asphaltNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.asphaltRoughness,
+    roughness: 0.85,
+  });
   roadMaterials.push(tunnelRoadMat);
   for (const dir of [-1, 1]) {
     const conn = new THREE.Mesh(new THREE.BoxGeometry(12, 0.25, 22), tunnelRoadMat);
@@ -2238,7 +2747,13 @@ export function buildLeonidaWorld(
   const ferrisPier = createFerrisWheelPier(textures);
   ferrisPier.group.position.set(102, 0, -22);
   scene.add(ferrisPier.group);
-  colliders.push({ minX: 104.5, maxX: 108.5, minZ: -26.5, maxZ: -22.0, label: 'Pier Arcade Booth' });
+  colliders.push(
+    { minX: 103.2, maxX: 108.8, minZ: -26.8, maxZ: -22.2, label: 'Pier Arcade Booth' },
+    { minX: 125.6, maxX: 127.0, minZ: -25.0, maxZ: -23.8, label: 'Ferris Wheel Support Leg' },
+    { minX: 133.0, maxX: 134.4, minZ: -25.0, maxZ: -23.8, label: 'Ferris Wheel Support Leg' },
+    { minX: 125.6, maxX: 127.0, minZ: -20.2, maxZ: -19.0, label: 'Ferris Wheel Support Leg' },
+    { minX: 133.0, maxX: 134.4, minZ: -20.2, maxZ: -19.0, label: 'Ferris Wheel Support Leg' },
+  );
   spots.push({
     id: 'spot_ferris',
     kind: 'ferris',
@@ -2251,18 +2766,18 @@ export function buildLeonidaWorld(
     staminaBoost: 25,
   });
 
-  // Part 7 + GTA 6 Expansion: 10 Neon Stunt Launch Ramps across Vice City, Airport, Docks, Swamp & Keys
-  const rampConfigs: Array<{ id: string; x: number; z: number; dir: 'pz' | 'nz' | 'px'; color: number; w: number; l: number; h: number }> = [
-    { id: 'ramp_ocean', x: 76, z: 12, dir: 'nz', color: 0x22d3ee, w: 5.4, l: 8.5, h: 2.3 },
-    { id: 'ramp_keys', x: 20, z: 76, dir: 'px', color: 0xf43f5e, w: 5.4, l: 8.5, h: 2.3 },
-    { id: 'ramp_west', x: -76, z: -12, dir: 'pz', color: 0xfbbf24, w: 5.4, l: 8.5, h: 2.3 },
-    { id: 'ramp_starfish', x: 188, z: 10, dir: 'nz', color: 0xa855f7, w: 5.2, l: 8.2, h: 2.2 },
-    { id: 'ramp_escobar', x: -132, z: 24, dir: 'nz', color: 0x38bdf8, w: 6.0, l: 9.0, h: 2.4 },
-    { id: 'ramp_port', x: 98, z: 134, dir: 'px', color: 0xf97316, w: 5.4, l: 8.4, h: 2.3 },
-    { id: 'ramp_flyover', x: -38, z: 58, dir: 'pz', color: 0x22d3ee, w: 5.2, l: 8.0, h: 2.2 },
-    { id: 'ramp_swamp', x: 0, z: 112, dir: 'pz', color: 0x10b981, w: 5.0, l: 7.8, h: 2.1 },
-    { id: 'ramp_keys_island', x: 188, z: 174, dir: 'nz', color: 0xfacc15, w: 5.4, l: 8.4, h: 2.3 },
-    { id: 'ramp_mansion', x: 228, z: -38, dir: 'pz', color: 0xa855f7, w: 5.2, l: 8.2, h: 2.2 },
+  // Part 7 + GTA 6 Expansion: 10 Named Neon Stunt Launch Ramps
+  const rampConfigs: Array<{ id: string; name: string; x: number; z: number; dir: 'pz' | 'nz' | 'px'; color: number; w: number; l: number; h: number }> = [
+    { id: 'ramp_ocean', name: 'Ocean Drive Boardwalk Leap', x: 76, z: 12, dir: 'nz', color: 0x22d3ee, w: 5.4, l: 8.5, h: 2.3 },
+    { id: 'ramp_keys', name: 'Keys Causeway Flyer', x: 20, z: 76, dir: 'px', color: 0xf43f5e, w: 5.4, l: 8.5, h: 2.3 },
+    { id: 'ramp_west', name: 'Wynwood West Overpass', x: -76, z: -12, dir: 'pz', color: 0xfbbf24, w: 5.4, l: 8.5, h: 2.3 },
+    { id: 'ramp_starfish', name: 'Starfish Yacht Jump', x: 188, z: 10, dir: 'nz', color: 0xa855f7, w: 5.2, l: 8.2, h: 2.2 },
+    { id: 'ramp_escobar', name: 'Escobar Runway Takeoff', x: -132, z: 24, dir: 'nz', color: 0x38bdf8, w: 6.0, l: 9.0, h: 2.4 },
+    { id: 'ramp_port', name: 'Vice Port Container Vault', x: 98, z: 134, dir: 'px', color: 0xf97316, w: 5.4, l: 8.4, h: 2.3 },
+    { id: 'ramp_flyover', name: 'Akhaada Skyline Ramp', x: -38, z: 58, dir: 'pz', color: 0x22d3ee, w: 5.2, l: 8.0, h: 2.2 },
+    { id: 'ramp_swamp', name: 'Grassrivers Bayou Launch', x: 0, z: 112, dir: 'pz', color: 0x10b981, w: 5.0, l: 7.8, h: 2.1 },
+    { id: 'ramp_keys_island', name: 'South Keys Tiki Vault', x: 188, z: 174, dir: 'nz', color: 0xfacc15, w: 5.4, l: 8.4, h: 2.3 },
+    { id: 'ramp_mansion', name: 'Vercetti Estate Drop', x: 228, z: -38, dir: 'pz', color: 0xa855f7, w: 5.2, l: 8.2, h: 2.2 },
   ];
   for (const rc of rampConfigs) {
     const rampMesh = createStuntRamp(rc.w, rc.l, rc.h, rc.color);
@@ -2271,12 +2786,14 @@ export function buildLeonidaWorld(
     scene.add(rampMesh);
     stuntRamps.push({
       id: rc.id,
+      name: rc.name,
       x: rc.x,
       z: rc.z,
       width: rc.w,
       length: rc.l,
       height: rc.h,
       dir: rc.dir,
+      completed: false,
     });
   }
 
@@ -2526,8 +3043,26 @@ export function buildLeonidaWorld(
       modColorIndex: 0,
       turbo: false,
       neon: false,
-      hp: spec.kind === 'truck' || spec.kind === 'patrol' ? 140 : spec.kind === 'helicopter' ? 160 : 100,
-      maxHp: spec.kind === 'truck' || spec.kind === 'patrol' ? 140 : spec.kind === 'helicopter' ? 160 : 100,
+      hp:
+        spec.kind === 'rhino'
+          ? 480
+          : spec.kind === 'firetruck'
+            ? 220
+            : spec.kind === 'ambulance' || spec.kind === 'helicopter'
+              ? 160
+              : spec.kind === 'truck' || spec.kind === 'patrol'
+                ? 140
+                : 100,
+      maxHp:
+        spec.kind === 'rhino'
+          ? 480
+          : spec.kind === 'firetruck'
+            ? 220
+            : spec.kind === 'ambulance' || spec.kind === 'helicopter'
+              ? 160
+              : spec.kind === 'truck' || spec.kind === 'patrol'
+                ? 140
+                : 100,
       wrecked: false,
       wreckTimer: 0,
       spawnX: x,
@@ -2537,7 +3072,7 @@ export function buildLeonidaWorld(
     });
   };
 
-  // Hero Parked Rides + Sports Bikes + Auto-Rickshaws + Speedboat + Flyable Helicopters
+  // Hero Parked Rides + Sports Bikes + Auto-Rickshaws + Speedboat + Flyable Helicopters + Vice City Specials
   spawnVehicle('plaza_pegassi', 'pegassi', 14, 32, -Math.PI / 2, { spotlight: true });
   spawnVehicle('plaza_cabrio', 'convertible', -14, 32, Math.PI / 2, { spotlight: true });
   spawnVehicle('plaza_bike', 'bike', -6, 32, 0, { spotlight: true });
@@ -2557,6 +3092,14 @@ export function buildLeonidaWorld(
   spawnVehicle('bay_seaplane', 'seaplane', 146, -24, Math.PI / 2, { spotlight: true });
   spawnVehicle('airboat_swamp', 'airboat', -18, 126, Math.PI, { spotlight: true });
   spawnVehicle('airboat_gator', 'airboat', -50, 174, Math.PI / 2, { spotlight: true });
+  spawnVehicle('vice_cheetah', 'cheetah', 72, -48, 0, { spotlight: true });
+  spawnVehicle('medical_ambulance', 'ambulance', -43, 28, Math.PI, { spotlight: true });
+  spawnVehicle('vice_firetruck', 'firetruck', -28, 44, Math.PI / 2, { spotlight: true });
+  spawnVehicle('army_rhino_tank', 'rhino', -118, -32, Math.PI / 2, { spotlight: true });
+  spawnVehicle('ocean_pizza_boy', 'pizza_boy', 66, 18, 0, { spotlight: true });
+  spawnVehicle('plaza_pizza_boy', 'pizza_boy', 24, 34, -Math.PI / 2, { spotlight: true });
+  spawnVehicle('golf_caddy_1', 'golf_caddy', 162, -120, 0, { spotlight: true });
+  spawnVehicle('golf_caddy_2', 'golf_caddy', 172, -112, -Math.PI / 2, { spotlight: true });
 
   // Part 2: Starfish Island Fleet + Vice Port + South Keys Fleet
   spawnVehicle('starfish_pegassi', 'pegassi', 222, -20, -Math.PI / 2, { spotlight: true });
@@ -2568,6 +3111,14 @@ export function buildLeonidaWorld(
   spawnVehicle('keys_cabrio', 'convertible', 198, 193, -Math.PI / 2, { spotlight: true });
   spawnVehicle('keys_boat', 'boat', 132, 184, -Math.PI / 2, { spotlight: true });
   spawnVehicle('keys_jetski', 'jetski', 140, 198, -Math.PI / 2, { spotlight: true });
+
+  // 6 New Special Vehicles: Tejas Jet, Submarine, Monster Truck, Mafia Scorpio SUV, Desi Highway Truck, Superbike
+  spawnVehicle('escobar_fighter_jet', 'fighter_jet', -132, 0, Math.PI, { spotlight: true });
+  spawnVehicle('marina_submarine', 'submarine', 124, 66, Math.PI / 2, { spotlight: true });
+  spawnVehicle('north_monster_truck', 'monster_truck', -54, -72, 0, { spotlight: true });
+  spawnVehicle('starfish_mafia_suv', 'mafia_suv', 212, -26, -Math.PI / 2, { spotlight: true });
+  spawnVehicle('highway_desi_truck', 'desi_truck', 82, -32, 0, { spotlight: true });
+  spawnVehicle('plaza_superbike', 'superbike', 18, 22, -Math.PI / 2, { spotlight: true });
 
   // Parked Roadside Cars (Realistic street atmosphere & instant getaway rides)
   spawnVehicle('parked_ocean_1', 'convertible', 82.2, -30, 0);
@@ -2624,8 +3175,8 @@ export function buildLeonidaWorld(
 
   // Part 10: Vice Bay Coast Guard Patrol Boat with Red/Blue Strobe Bar
   const cgGroup = createSpeedboat();
-  const cgLeftMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.5 });
-  const cgRightMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 1.5 });
+  const cgLeftMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.72 });
+  const cgRightMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 0.72 });
   const cgLightBarL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.3), cgLeftMat);
   cgLightBarL.position.set(-0.35, 1.85, 0.6);
   const cgLightBarR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.3), cgRightMat);
@@ -2645,7 +3196,7 @@ export function buildLeonidaWorld(
     rightLightMat: cgRightMat,
   };
 
-  // Part 11: Buyable Property Empire Deeds
+  // Part 11: Buyable Property Empire Deeds (Vice + Indian Business Empire)
   const properties: PropertyState[] = [
     {
       id: 'prop_kirana',
@@ -2653,6 +3204,22 @@ export function buildLeonidaWorld(
       district: 'Akhaada & Kirana Chowk',
       cost: 2800,
       incomePerCycle: 450,
+      owned: false,
+    },
+    {
+      id: 'prop_dhaba_chain',
+      name: 'Chai Tapri & Midnight Dhaba Chain',
+      district: 'Chowk & Ocean Drive',
+      cost: 3900,
+      incomePerCycle: 680,
+      owned: false,
+    },
+    {
+      id: 'prop_auto_fleet',
+      name: 'Mumbai Desi Auto-Rickshaw Fleet',
+      district: 'Central Vice Chowk',
+      cost: 4800,
+      incomePerCycle: 820,
       owned: false,
     },
     {
@@ -2664,11 +3231,27 @@ export function buildLeonidaWorld(
       owned: false,
     },
     {
+      id: 'prop_petrol_pump',
+      name: 'Bhai Highway Petrol Pump & Garage',
+      district: 'Vice Expressway',
+      cost: 7400,
+      incomePerCycle: 1320,
+      owned: false,
+    },
+    {
       id: 'prop_malibu',
       name: 'Malibu Neon Nightclub',
       district: 'Starfish Island',
       cost: 9200,
       incomePerCycle: 1650,
+      owned: false,
+    },
+    {
+      id: 'prop_starfish_casino',
+      name: 'Starfish Teen Patti & High-Roller Suite',
+      district: 'Malibu & Vice Mall',
+      cost: 11800,
+      incomePerCycle: 2250,
       owned: false,
     },
     {
@@ -2681,9 +3264,10 @@ export function buildLeonidaWorld(
     },
   ];
 
-  // 10B. Realistic Animated Street Civilians + Armed Gang Enforcers + Foot Patrol Officers + Port Dockworkers
+  // 10B. Realistic Animated Street Civilians + GTA 6 Living Archetypes (Joggers, Influencers, Dancers, Tourists, Shoppers, Bouncers) + Armed Gang Enforcers + Police + Dockworkers
   const npcConfigs: Array<{
     role: 'civilian' | 'gang' | 'police';
+    archetype?: NpcBehaviorArchetype;
     dockworker?: boolean;
     shirt: number;
     pants: number;
@@ -2693,64 +3277,106 @@ export function buildLeonidaWorld(
     weapon: WeaponId;
     waypoints: Array<{ x: number; z: number }>;
   }> = [
-    // Central Plaza Park Loop (Civilians)
-    { role: 'civilian', shirt: 0xf97316, pants: 0xf8fafc, skin: 0xb47b56, kurta: true, speed: 2.1, weapon: 'fists', waypoints: [{ x: -16, z: -16 }, { x: 16, z: -16 }, { x: 16, z: 16 }, { x: -16, z: 16 }] },
-    { role: 'civilian', shirt: 0x0ea5e9, pants: 0x1e293b, skin: 0xc68b65, kurta: false, speed: 2.4, weapon: 'fists', waypoints: [{ x: 15, z: 18 }, { x: -15, z: 18 }, { x: -15, z: -15 }, { x: 15, z: -15 }] },
-    { role: 'civilian', shirt: 0xec4899, pants: 0xf1f5f9, skin: 0xa66e4c, kurta: true, speed: 1.9, weapon: 'fists', waypoints: [{ x: -12, z: 25 }, { x: 14, z: 25 }] },
-    { role: 'civilian', shirt: 0xfacc15, pants: 0x334155, skin: 0xc88d68, kurta: true, speed: 2.0, weapon: 'fists', waypoints: [{ x: 24, z: 14 }, { x: 24, z: -18 }] },
+    // Central Plaza Park Loop (Civilians, Influencers, Joggers, Dancers)
+    { role: 'civilian', archetype: 'shopper', shirt: 0xf97316, pants: 0xf8fafc, skin: 0xb47b56, kurta: true, speed: 2.1, weapon: 'fists', waypoints: [{ x: -16, z: -16 }, { x: 16, z: -16 }, { x: 16, z: 16 }, { x: -16, z: 16 }] },
+    { role: 'civilian', archetype: 'jogger', shirt: 0x0ea5e9, pants: 0x1e293b, skin: 0xc68b65, kurta: false, speed: 3.9, weapon: 'fists', waypoints: [{ x: 15, z: 18 }, { x: -15, z: 18 }, { x: -15, z: -15 }, { x: 15, z: -15 }] },
+    { role: 'civilian', archetype: 'influencer', shirt: 0xec4899, pants: 0xf1f5f9, skin: 0xa66e4c, kurta: true, speed: 1.9, weapon: 'fists', waypoints: [{ x: -12, z: 25 }, { x: 14, z: 25 }] },
+    { role: 'civilian', archetype: 'walker', shirt: 0xfacc15, pants: 0x334155, skin: 0xc88d68, kurta: true, speed: 2.0, weapon: 'fists', waypoints: [{ x: 24, z: 14 }, { x: 24, z: -18 }] },
+    { role: 'civilian', archetype: 'dancer', shirt: 0x22d3ee, pants: 0x0f172a, skin: 0xc48a64, kurta: false, speed: 1.7, weapon: 'fists', waypoints: [{ x: -6, z: 6 }, { x: 6, z: 6 }] },
+    { role: 'civilian', archetype: 'influencer', shirt: 0xf43f5e, pants: 0xf8fafc, skin: 0xd09b77, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 8, z: -8 }, { x: -8, z: -8 }] },
+    { role: 'civilian', archetype: 'jogger', shirt: 0x84cc16, pants: 0x18181b, skin: 0xb57b55, kurta: false, speed: 4.1, weapon: 'fists', waypoints: [{ x: -24, z: -24 }, { x: 24, z: -24 }, { x: 24, z: 24 }, { x: -24, z: 24 }] },
+
     // Iron Gym, Bhai Arms & Sharma Kirana Sidewalk
-    { role: 'civilian', shirt: 0x111827, pants: 0x475569, skin: 0xb97d56, kurta: false, speed: 2.6, weapon: 'fists', waypoints: [{ x: -29, z: 46 }, { x: -8, z: 46 }] },
-    { role: 'civilian', shirt: 0x16a34a, pants: 0xf8fafc, skin: 0x9f6847, kurta: true, speed: 1.8, weapon: 'fists', waypoints: [{ x: 10, z: 47 }, { x: 28, z: 47 }] },
-    { role: 'civilian', shirt: 0xa855f7, pants: 0xfef3c7, skin: 0xc88d68, kurta: true, speed: 2.0, weapon: 'fists', waypoints: [{ x: 29, z: 46 }, { x: 8, z: 46 }] },
+    { role: 'civilian', archetype: 'jogger', shirt: 0x111827, pants: 0x475569, skin: 0xb97d56, kurta: false, speed: 3.7, weapon: 'fists', waypoints: [{ x: -29, z: 46 }, { x: -8, z: 46 }] },
+    { role: 'civilian', archetype: 'shopper', shirt: 0x16a34a, pants: 0xf8fafc, skin: 0x9f6847, kurta: true, speed: 1.8, weapon: 'fists', waypoints: [{ x: 10, z: 47 }, { x: 28, z: 47 }] },
+    { role: 'civilian', archetype: 'shopper', shirt: 0xa855f7, pants: 0xfef3c7, skin: 0xc88d68, kurta: true, speed: 2.0, weapon: 'fists', waypoints: [{ x: 29, z: 46 }, { x: 8, z: 46 }] },
+    { role: 'civilian', archetype: 'walker', shirt: 0xf97316, pants: 0x1e293b, skin: 0xb47b56, kurta: true, speed: 2.2, weapon: 'fists', waypoints: [{ x: -4, z: 44 }, { x: 24, z: 44 }] },
+    { role: 'civilian', archetype: 'bouncer', shirt: 0x09090b, pants: 0x1e293b, skin: 0xa66e4c, kurta: false, speed: 1.6, weapon: 'fists', waypoints: [{ x: -22, z: 42 }, { x: -18, z: 42 }] },
+
     // Medical Store & Garments Street
-    { role: 'civilian', shirt: 0xf8fafc, pants: 0x0f172a, skin: 0xb57b55, kurta: true, speed: 2.1, weapon: 'fists', waypoints: [{ x: -46, z: -28 }, { x: -46, z: 28 }] },
-    { role: 'civilian', shirt: 0x14b8a6, pants: 0x1e293b, skin: 0xa66e4c, kurta: false, speed: 2.3, weapon: 'fists', waypoints: [{ x: -47, z: 28 }, { x: -47, z: -28 }] },
-    { role: 'civilian', shirt: 0xf59e0b, pants: 0x3f3f46, skin: 0xc48a64, kurta: true, speed: 1.9, weapon: 'fists', waypoints: [{ x: -48, z: -12 }, { x: -48, z: 10 }] },
+    { role: 'civilian', archetype: 'shopper', shirt: 0xf8fafc, pants: 0x0f172a, skin: 0xb57b55, kurta: true, speed: 2.1, weapon: 'fists', waypoints: [{ x: -46, z: -28 }, { x: -46, z: 28 }] },
+    { role: 'civilian', archetype: 'walker', shirt: 0x14b8a6, pants: 0x1e293b, skin: 0xa66e4c, kurta: false, speed: 2.3, weapon: 'fists', waypoints: [{ x: -47, z: 28 }, { x: -47, z: -28 }] },
+    { role: 'civilian', archetype: 'shopper', shirt: 0xf59e0b, pants: 0x3f3f46, skin: 0xc48a64, kurta: true, speed: 1.9, weapon: 'fists', waypoints: [{ x: -48, z: -12 }, { x: -48, z: 10 }] },
+    { role: 'civilian', archetype: 'influencer', shirt: 0xe879f9, pants: 0x18181b, skin: 0xc68b65, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: -45, z: 4 }, { x: -45, z: -18 }] },
+
     // Chai Tapri & Dhaba Patrons
-    { role: 'civilian', shirt: 0x3b82f6, pants: 0x1e293b, skin: 0xb27752, kurta: false, speed: 1.7, weapon: 'fists', waypoints: [{ x: 16, z: 27 }, { x: 22, z: 27 }] },
-    { role: 'civilian', shirt: 0xe11d48, pants: 0xf1f5f9, skin: 0xc78d67, kurta: true, speed: 1.8, weapon: 'fists', waypoints: [{ x: 61, z: -8 }, { x: 61, z: 8 }] },
-    // Ocean Drive Boardwalk
-    { role: 'civilian', shirt: 0x22d3ee, pants: 0xf8fafc, skin: 0xd09b77, kurta: false, speed: 2.3, weapon: 'fists', waypoints: [{ x: 66, z: -30 }, { x: 66, z: 32 }] },
-    { role: 'civilian', shirt: 0xf43f5e, pants: 0x18181b, skin: 0xb67d59, kurta: false, speed: 2.2, weapon: 'fists', waypoints: [{ x: 67, z: 32 }, { x: 67, z: -30 }] },
-    { role: 'civilian', shirt: 0x84cc16, pants: 0x334155, skin: 0xa36947, kurta: true, speed: 2.0, weapon: 'fists', waypoints: [{ x: 86, z: -24 }, { x: 86, z: 32 }] },
-    { role: 'civilian', shirt: 0xfb923c, pants: 0xfef3c7, skin: 0xb47b56, kurta: true, speed: 2.1, weapon: 'fists', waypoints: [{ x: 28, z: -47 }, { x: -28, z: -47 }] },
+    { role: 'civilian', archetype: 'walker', shirt: 0x3b82f6, pants: 0x1e293b, skin: 0xb27752, kurta: false, speed: 1.7, weapon: 'fists', waypoints: [{ x: 16, z: 27 }, { x: 22, z: 27 }] },
+    { role: 'civilian', archetype: 'shopper', shirt: 0xe11d48, pants: 0xf1f5f9, skin: 0xc78d67, kurta: true, speed: 1.8, weapon: 'fists', waypoints: [{ x: 61, z: -8 }, { x: 61, z: 8 }] },
+    { role: 'civilian', archetype: 'walker', shirt: 0xfbbf24, pants: 0x334155, skin: 0xb47b56, kurta: true, speed: 1.9, weapon: 'fists', waypoints: [{ x: 20, z: 29 }, { x: 28, z: 29 }] },
+
+    // Ocean Drive Boardwalk & Beach (Joggers, Influencers, Tourists, Dancers)
+    { role: 'civilian', archetype: 'tourist', shirt: 0x22d3ee, pants: 0xf8fafc, skin: 0xd09b77, kurta: false, speed: 2.3, weapon: 'fists', waypoints: [{ x: 66, z: -30 }, { x: 66, z: 32 }] },
+    { role: 'civilian', archetype: 'influencer', shirt: 0xf43f5e, pants: 0x18181b, skin: 0xb67d59, kurta: false, speed: 2.2, weapon: 'fists', waypoints: [{ x: 67, z: 32 }, { x: 67, z: -30 }] },
+    { role: 'civilian', archetype: 'walker', shirt: 0x84cc16, pants: 0x334155, skin: 0xa36947, kurta: true, speed: 2.0, weapon: 'fists', waypoints: [{ x: 86, z: -24 }, { x: 86, z: 32 }] },
+    { role: 'civilian', archetype: 'walker', shirt: 0xfb923c, pants: 0xfef3c7, skin: 0xb47b56, kurta: true, speed: 2.1, weapon: 'fists', waypoints: [{ x: 28, z: -47 }, { x: -28, z: -47 }] },
+    { role: 'civilian', archetype: 'jogger', shirt: 0x38bdf8, pants: 0x0f172a, skin: 0xc88d68, kurta: false, speed: 4.3, weapon: 'fists', waypoints: [{ x: 96, z: -42 }, { x: 96, z: 38 }] },
+    { role: 'civilian', archetype: 'jogger', shirt: 0xf43f5e, pants: 0xf8fafc, skin: 0xd09b77, kurta: false, speed: 4.0, weapon: 'fists', waypoints: [{ x: 98, z: 38 }, { x: 98, z: -42 }] },
+    { role: 'civilian', archetype: 'influencer', shirt: 0xfacc15, pants: 0x18181b, skin: 0xc68b65, kurta: false, speed: 2.1, weapon: 'fists', waypoints: [{ x: 102, z: -18 }, { x: 102, z: 16 }] },
+    { role: 'civilian', archetype: 'tourist', shirt: 0x34d399, pants: 0xfef3c7, skin: 0xb97d56, kurta: false, speed: 1.9, weapon: 'fists', waypoints: [{ x: 105, z: -26 }, { x: 105, z: 22 }] },
+    { role: 'civilian', archetype: 'dancer', shirt: 0xa855f7, pants: 0xf8fafc, skin: 0xb47b56, kurta: false, speed: 1.8, weapon: 'fists', waypoints: [{ x: 112, z: -20 }, { x: 116, z: -16 }] },
+    { role: 'civilian', archetype: 'tourist', shirt: 0xfb7185, pants: 0xf8fafc, skin: 0xd09b77, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 74, z: -46 }, { x: 88, z: -46 }] },
+
+    // Malibu Club VIP Strip & Dancers (Outside Starfish & Ocean Drive)
+    { role: 'civilian', archetype: 'bouncer', shirt: 0x09090b, pants: 0x111827, skin: 0xa66e4c, kurta: false, speed: 1.6, weapon: 'fists', waypoints: [{ x: 211, z: 41 }, { x: 217, z: 41 }] },
+    { role: 'civilian', archetype: 'dancer', shirt: 0xf43f5e, pants: 0x09090b, skin: 0xc68b65, kurta: false, speed: 1.8, weapon: 'fists', waypoints: [{ x: 207, z: 36 }, { x: 221, z: 36 }] },
+    { role: 'civilian', archetype: 'influencer', shirt: 0x22d3ee, pants: 0x18181b, skin: 0xd09b77, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 202, z: 45 }, { x: 228, z: 45 }] },
 
     // Armed Cartel / Gang Enforcers (fight back if attacked!)
-    { role: 'gang', shirt: 0x991b1b, pants: 0x18181b, skin: 0xb47b56, kurta: false, speed: 2.4, weapon: 'pistol', waypoints: [{ x: -46, z: 50 }, { x: -32, z: 62 }] },
-    { role: 'gang', shirt: 0x7f1d1d, pants: 0x09090b, skin: 0xa66e4c, kurta: false, speed: 2.3, weapon: 'bat', waypoints: [{ x: -32, z: 60 }, { x: -46, z: 48 }] },
-    { role: 'gang', shirt: 0x991b1b, pants: 0x18181b, skin: 0xc48a64, kurta: false, speed: 2.5, weapon: 'pistol', waypoints: [{ x: 88, z: 50 }, { x: 88, z: 66 }] },
-    { role: 'gang', shirt: 0x7c2d12, pants: 0x1e293b, skin: 0xb27752, kurta: false, speed: 2.4, weapon: 'rifle', waypoints: [{ x: -64, z: -38 }, { x: -42, z: -38 }] },
-    { role: 'gang', shirt: 0x991b1b, pants: 0x18181b, skin: 0xb97d56, kurta: false, speed: 2.5, weapon: 'shotgun', waypoints: [{ x: 34, z: -46 }, { x: 46, z: -28 }] },
+    { role: 'gang', archetype: 'gang', shirt: 0x991b1b, pants: 0x18181b, skin: 0xb47b56, kurta: false, speed: 2.4, weapon: 'pistol', waypoints: [{ x: -46, z: 50 }, { x: -32, z: 62 }] },
+    { role: 'gang', archetype: 'gang', shirt: 0x7f1d1d, pants: 0x09090b, skin: 0xa66e4c, kurta: false, speed: 2.3, weapon: 'bat', waypoints: [{ x: -32, z: 60 }, { x: -46, z: 48 }] },
+    { role: 'gang', archetype: 'gang', shirt: 0x991b1b, pants: 0x18181b, skin: 0xc48a64, kurta: false, speed: 2.5, weapon: 'pistol', waypoints: [{ x: 88, z: 50 }, { x: 88, z: 66 }] },
+    { role: 'gang', archetype: 'gang', shirt: 0x7c2d12, pants: 0x1e293b, skin: 0xb27752, kurta: false, speed: 2.4, weapon: 'rifle', waypoints: [{ x: -64, z: -38 }, { x: -42, z: -38 }] },
+    { role: 'gang', archetype: 'gang', shirt: 0x991b1b, pants: 0x18181b, skin: 0xb97d56, kurta: false, speed: 2.5, weapon: 'shotgun', waypoints: [{ x: 34, z: -46 }, { x: 46, z: -28 }] },
+    { role: 'gang', archetype: 'gang', shirt: 0x7f1d1d, pants: 0x18181b, skin: 0xb47b56, kurta: false, speed: 2.4, weapon: 'smg', waypoints: [{ x: -66, z: -66 }, { x: -48, z: -66 }] },
 
     // Foot Police Patrol Officers (respond to gunfire & Wanted stars)
-    { role: 'police', shirt: 0x1d4ed8, pants: 0x0f172a, skin: 0xc68b65, kurta: false, speed: 2.5, weapon: 'pistol', waypoints: [{ x: -28, z: -46 }, { x: 28, z: -46 }] },
-    { role: 'police', shirt: 0x1d4ed8, pants: 0x0f172a, skin: 0xb57b55, kurta: false, speed: 2.4, weapon: 'pistol', waypoints: [{ x: 64, z: -18 }, { x: 64, z: 18 }] },
-    { role: 'police', shirt: 0x1d4ed8, pants: 0x0f172a, skin: 0xa86f4c, kurta: false, speed: 2.5, weapon: 'pistol', waypoints: [{ x: -68, z: -32 }, { x: -68, z: 8 }] },
-    // Starfish Island Guests & Mansion Guards
-    { role: 'civilian', shirt: 0x22d3ee, pants: 0xf8fafc, skin: 0xd09b77, kurta: false, speed: 2.2, weapon: 'fists', waypoints: [{ x: 196, z: 38 }, { x: 232, z: 38 }] },
-    { role: 'civilian', shirt: 0xf43f5e, pants: 0x0f172a, skin: 0xc68b65, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 214, z: 42 }, { x: 198, z: 42 }] },
-    { role: 'gang', shirt: 0x991b1b, pants: 0x18181b, skin: 0xb47b56, kurta: false, speed: 2.4, weapon: 'pistol', waypoints: [{ x: 204, z: 44 }, { x: 226, z: 44 }] },
+    { role: 'police', archetype: 'police', shirt: 0x1d4ed8, pants: 0x0f172a, skin: 0xc68b65, kurta: false, speed: 2.5, weapon: 'pistol', waypoints: [{ x: -28, z: -46 }, { x: 28, z: -46 }] },
+    { role: 'police', archetype: 'police', shirt: 0x1d4ed8, pants: 0x0f172a, skin: 0xb57b55, kurta: false, speed: 2.4, weapon: 'pistol', waypoints: [{ x: 64, z: -18 }, { x: 64, z: 18 }] },
+    { role: 'police', archetype: 'police', shirt: 0x1d4ed8, pants: 0x0f172a, skin: 0xa86f4c, kurta: false, speed: 2.5, weapon: 'pistol', waypoints: [{ x: -68, z: -32 }, { x: -68, z: 8 }] },
+    { role: 'police', archetype: 'police', shirt: 0x1d4ed8, pants: 0x0f172a, skin: 0xc48a64, kurta: false, speed: 2.5, weapon: 'pistol', waypoints: [{ x: -16, z: 46 }, { x: 26, z: 46 }] },
 
-    // Wynwood Arts District Pedestrians
-    { role: 'civilian', shirt: 0xd946ef, pants: 0x18181b, skin: 0xc48a64, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: -65, z: -14 }, { x: -65, z: 14 }] },
-    { role: 'civilian', shirt: 0x10b981, pants: 0x1e293b, skin: 0xb47b56, kurta: false, speed: 2.1, weapon: 'fists', waypoints: [{ x: -65, z: 10 }, { x: -50, z: 10 }] },
+    // Starfish Island Guests & Mansion Guards
+    { role: 'civilian', archetype: 'tourist', shirt: 0x22d3ee, pants: 0xf8fafc, skin: 0xd09b77, kurta: false, speed: 2.2, weapon: 'fists', waypoints: [{ x: 196, z: 38 }, { x: 232, z: 38 }] },
+    { role: 'civilian', archetype: 'influencer', shirt: 0xf43f5e, pants: 0x0f172a, skin: 0xc68b65, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 214, z: 42 }, { x: 198, z: 42 }] },
+    { role: 'civilian', archetype: 'jogger', shirt: 0x10b981, pants: 0x0f172a, skin: 0xb57b55, kurta: false, speed: 3.9, weapon: 'fists', waypoints: [{ x: 188, z: -24 }, { x: 268, z: -24 }, { x: 268, z: 24 }, { x: 188, z: 24 }] },
+    { role: 'gang', archetype: 'gang', shirt: 0x991b1b, pants: 0x18181b, skin: 0xb47b56, kurta: false, speed: 2.4, weapon: 'pistol', waypoints: [{ x: 204, z: 44 }, { x: 226, z: 44 }] },
+
+    // Wynwood Arts District & Vice Mall Pedestrians
+    { role: 'civilian', archetype: 'influencer', shirt: 0xd946ef, pants: 0x18181b, skin: 0xc48a64, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: -65, z: -14 }, { x: -65, z: 14 }] },
+    { role: 'civilian', archetype: 'shopper', shirt: 0x10b981, pants: 0x1e293b, skin: 0xb47b56, kurta: false, speed: 2.1, weapon: 'fists', waypoints: [{ x: -65, z: 10 }, { x: -50, z: 10 }] },
+    { role: 'civilian', archetype: 'shopper', shirt: 0x38bdf8, pants: 0xf8fafc, skin: 0xd09b77, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 155, z: -102 }, { x: 192, z: -102 }] },
+    { role: 'civilian', archetype: 'influencer', shirt: 0xf43f5e, pants: 0x18181b, skin: 0xc68b65, kurta: false, speed: 2.1, weapon: 'fists', waypoints: [{ x: 188, z: -96 }, { x: 162, z: -96 }] },
+
+    // Leaf Links Golf Island Players
+    { role: 'civilian', archetype: 'tourist', shirt: 0xf8fafc, pants: 0x10b981, skin: 0xd09b77, kurta: false, speed: 1.9, weapon: 'fists', waypoints: [{ x: 100, z: -112 }, { x: 118, z: -94 }] },
+    { role: 'civilian', archetype: 'walker', shirt: 0xfacc15, pants: 0x334155, skin: 0xc48a64, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 116, z: -116 }, { x: 96, z: -96 }] },
 
     // Vice Port Cargo Dockworkers (Hard Hats + Hi-Vis Safety Vests) & Smuggler
-    { role: 'civilian', dockworker: true, shirt: 0xea580c, pants: 0x1e293b, skin: 0xb27752, kurta: false, speed: 2.1, weapon: 'fists', waypoints: [{ x: 70, z: 112 }, { x: 88, z: 112 }] },
-    { role: 'civilian', dockworker: true, shirt: 0xf59e0b, pants: 0x334155, skin: 0xc68b65, kurta: false, speed: 2.2, weapon: 'fists', waypoints: [{ x: 96, z: 122 }, { x: 96, z: 146 }] },
-    { role: 'gang', shirt: 0x991b1b, pants: 0x18181b, skin: 0xa66e4c, kurta: false, speed: 2.3, weapon: 'pistol', waypoints: [{ x: 68, z: 142 }, { x: 82, z: 148 }] },
+    { role: 'civilian', archetype: 'walker', dockworker: true, shirt: 0xea580c, pants: 0x1e293b, skin: 0xb27752, kurta: false, speed: 2.1, weapon: 'fists', waypoints: [{ x: 70, z: 112 }, { x: 88, z: 112 }] },
+    { role: 'civilian', archetype: 'walker', dockworker: true, shirt: 0xf59e0b, pants: 0x334155, skin: 0xc68b65, kurta: false, speed: 2.2, weapon: 'fists', waypoints: [{ x: 96, z: 122 }, { x: 96, z: 146 }] },
+    { role: 'civilian', archetype: 'walker', dockworker: true, shirt: 0xfacc15, pants: 0x18181b, skin: 0xa66e4c, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 64, z: 128 }, { x: 88, z: 132 }] },
+    { role: 'gang', archetype: 'gang', shirt: 0x991b1b, pants: 0x18181b, skin: 0xa66e4c, kurta: false, speed: 2.3, weapon: 'pistol', waypoints: [{ x: 68, z: 142 }, { x: 82, z: 148 }] },
 
     // Grassrivers Swamp & Gator Shack Locals
-    { role: 'civilian', shirt: 0x65a30d, pants: 0x3f3f46, skin: 0xb97d56, kurta: false, speed: 1.9, weapon: 'fists', waypoints: [{ x: -62, z: 150 }, { x: -34, z: 152 }] },
-    { role: 'gang', shirt: 0x7c2d12, pants: 0x18181b, skin: 0xa86f4c, kurta: false, speed: 2.3, weapon: 'rifle', waypoints: [{ x: -75, z: 156 }, { x: -59, z: 160 }] },
+    { role: 'civilian', archetype: 'walker', shirt: 0x65a30d, pants: 0x3f3f46, skin: 0xb97d56, kurta: false, speed: 1.9, weapon: 'fists', waypoints: [{ x: -62, z: 150 }, { x: -34, z: 152 }] },
+    { role: 'civilian', archetype: 'tourist', shirt: 0x22d3ee, pants: 0x334155, skin: 0xd09b77, kurta: false, speed: 1.9, weapon: 'fists', waypoints: [{ x: -58, z: 146 }, { x: -72, z: 146 }] },
+    { role: 'gang', archetype: 'gang', shirt: 0x7c2d12, pants: 0x18181b, skin: 0xa86f4c, kurta: false, speed: 2.3, weapon: 'rifle', waypoints: [{ x: -75, z: 156 }, { x: -59, z: 160 }] },
 
-    // South Keys Tiki Bay Tourists
-    { role: 'civilian', shirt: 0x06b6d4, pants: 0xfef3c7, skin: 0xd09b77, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 176, z: 184 }, { x: 199, z: 184 }] },
-    { role: 'civilian', shirt: 0xfbbf24, pants: 0xf8fafc, skin: 0xb67d59, kurta: false, speed: 2.1, weapon: 'fists', waypoints: [{ x: 196, z: 198 }, { x: 215, z: 188 }] },
+    // South Keys Tiki Bay Tourists & Beach Joggers
+    { role: 'civilian', archetype: 'tourist', shirt: 0x06b6d4, pants: 0xfef3c7, skin: 0xd09b77, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 176, z: 184 }, { x: 199, z: 184 }] },
+    { role: 'civilian', archetype: 'influencer', shirt: 0xfbbf24, pants: 0xf8fafc, skin: 0xb67d59, kurta: false, speed: 2.1, weapon: 'fists', waypoints: [{ x: 196, z: 198 }, { x: 215, z: 188 }] },
+    { role: 'civilian', archetype: 'jogger', shirt: 0xf43f5e, pants: 0x0f172a, skin: 0xc88d68, kurta: false, speed: 3.8, weapon: 'fists', waypoints: [{ x: 162, z: 172 }, { x: 220, z: 172 }] },
 
-    // Escobar International Airport Ground Crew & Security
-    { role: 'civilian', dockworker: true, shirt: 0x84cc16, pants: 0x0f172a, skin: 0xb57b55, kurta: false, speed: 2.2, weapon: 'fists', waypoints: [{ x: -146, z: -2 }, { x: -146, z: 26 }] },
-    { role: 'police', shirt: 0x1d4ed8, pants: 0x0f172a, skin: 0xc68b65, kurta: false, speed: 2.5, weapon: 'pistol', waypoints: [{ x: -142, z: -12 }, { x: -112, z: -12 }] },
+    // Escobar International Airport Ground Crew, Travelers & Security
+    { role: 'civilian', archetype: 'walker', dockworker: true, shirt: 0x84cc16, pants: 0x0f172a, skin: 0xb57b55, kurta: false, speed: 2.2, weapon: 'fists', waypoints: [{ x: -146, z: -2 }, { x: -146, z: 26 }] },
+    { role: 'civilian', archetype: 'tourist', shirt: 0x3b82f6, pants: 0xf8fafc, skin: 0xc68b65, kurta: false, speed: 2.1, weapon: 'fists', waypoints: [{ x: -136, z: -6 }, { x: -136, z: 14 }] },
+    { role: 'police', archetype: 'police', shirt: 0x1d4ed8, pants: 0x0f172a, skin: 0xc68b65, kurta: false, speed: 2.5, weapon: 'pistol', waypoints: [{ x: -142, z: -12 }, { x: -112, z: -12 }] },
+
+    // North-South & East-West Crosstown Street Strollers
+    { role: 'civilian', archetype: 'walker', shirt: 0xec4899, pants: 0x1e293b, skin: 0xb47b56, kurta: true, speed: 2.1, weapon: 'fists', waypoints: [{ x: -24, z: -72 }, { x: 24, z: -72 }] },
+    { role: 'civilian', archetype: 'shopper', shirt: 0xf97316, pants: 0xf8fafc, skin: 0xc88d68, kurta: true, speed: 2.0, weapon: 'fists', waypoints: [{ x: 46, z: -34 }, { x: 46, z: 34 }] },
+    { role: 'civilian', archetype: 'jogger', shirt: 0x22d3ee, pants: 0x18181b, skin: 0xb57b55, kurta: false, speed: 4.0, weapon: 'fists', waypoints: [{ x: -72, z: -50 }, { x: -72, z: 50 }] },
+    { role: 'civilian', archetype: 'influencer', shirt: 0xa855f7, pants: 0xf8fafc, skin: 0xc48a64, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 48, z: -64 }, { x: 78, z: -64 }] },
   ];
 
   npcConfigs.forEach((cfg, idx) => {
@@ -2775,9 +3401,12 @@ export function buildLeonidaWorld(
     rig.group.position.set(start.x, 0, start.z);
     scene.add(rig.group);
     const maxHp = cfg.role === 'gang' ? 90 : cfg.role === 'police' ? 100 : 50;
+    const archetype: NpcBehaviorArchetype =
+      cfg.archetype ?? (cfg.role === 'gang' ? 'gang' : cfg.role === 'police' ? 'police' : 'walker');
     npcs.push({
       id: `npc_${idx}`,
       role: cfg.role,
+      archetype,
       rig,
       x: start.x,
       z: start.z,
@@ -2790,6 +3419,9 @@ export function buildLeonidaWorld(
       hp: maxHp,
       maxHp,
       state: 'walking',
+      reactionState: 'none',
+      reactionTimer: 0,
+      chatterCooldown: (idx % 7) * 1.5,
       weapon: cfg.weapon,
       downedTimer: 0,
       attackCooldown: 0.4 + (idx % 3) * 0.25,
@@ -2799,24 +3431,8 @@ export function buildLeonidaWorld(
     });
   });
 
-  // 10C. World Item & Weapon Pickups (Katana, SMG, Shotgun, Rifle, Sniper, RPG, Grenades, Armor & Cash)
-  const initialLoots: Array<{
-    kind:
-      | 'cash'
-      | 'ammo'
-      | 'medkit'
-      | 'vest'
-      | 'shotgun'
-      | 'rifle'
-      | 'katana'
-      | 'smg'
-      | 'sniper'
-      | 'rpg'
-      | 'grenade';
-    x: number;
-    z: number;
-    amount: number;
-  }> = [
+  // 10C. World Item & Weapon Pickups (All Weapons, Nitro Repair Kits, Armor, Medkits, Ammo & Cash)
+  const initialLoots: Array<{ kind: LootPickupKind; x: number; z: number; amount: number }> = [
     { kind: 'shotgun', x: 86, z: 48, amount: 16 },
     { kind: 'rifle', x: -34, z: -42, amount: 60 },
     { kind: 'katana', x: -68, z: 6, amount: 1 },
@@ -2824,12 +3440,34 @@ export function buildLeonidaWorld(
     { kind: 'sniper', x: 0, z: -112, amount: 15 },
     { kind: 'rpg', x: 92, z: 130, amount: 4 },
     { kind: 'grenade', x: -46, z: -42, amount: 4 },
+    { kind: 'chainsaw', x: 204, z: 32, amount: 1 },
+    { kind: 'minigun', x: -150, z: -6, amount: 400 },
+    // New Desi & Tactical Arsenal Pickups across Map
+    { kind: 'katta', x: -50, z: 26, amount: 18 },
+    { kind: 'taser', x: -44, z: -46, amount: 12 },
+    { kind: 'flamethrower', x: 102, z: 126, amount: 180 },
+    { kind: 'stinger', x: -124, z: 34, amount: 4 },
+    { kind: 'sticky_c4', x: -10, z: -28, amount: 5 },
+    { kind: 'molotov', x: -62, z: 146, amount: 5 },
+    // Vehicle Nitro + Full Repair Pickups
+    { kind: 'repair_nitro', x: 70, z: -56, amount: 100 },
+    { kind: 'repair_nitro', x: 25, z: -34, amount: 100 },
+    { kind: 'repair_nitro', x: -94, z: -56, amount: 100 },
+    { kind: 'repair_nitro', x: 192, z: 26, amount: 100 },
+    { kind: 'repair_nitro', x: 188, z: 152, amount: 100 },
+    // Armor Vests, Medkits, Ammo Crates & Cash Briefcases
     { kind: 'vest', x: -44, z: 16, amount: 60 },
+    { kind: 'vest', x: 106, z: -86, amount: 75 },
+    { kind: 'vest', x: 226, z: -10, amount: 75 },
     { kind: 'medkit', x: -24, z: 44, amount: 1 },
-    { kind: 'ammo', x: 5, z: 44, amount: 30 },
-    { kind: 'ammo', x: 64, z: -12, amount: 30 },
-    { kind: 'cash', x: -46, z: 54, amount: 750 },
-    { kind: 'cash', x: 16, z: -32, amount: 900 },
+    { kind: 'medkit', x: 176, z: -110, amount: 1 },
+    { kind: 'medkit', x: -96, z: -18, amount: 1 },
+    { kind: 'ammo', x: 5, z: 44, amount: 35 },
+    { kind: 'ammo', x: 64, z: -12, amount: 35 },
+    { kind: 'ammo', x: 204, z: 182, amount: 40 },
+    { kind: 'cash', x: -46, z: 54, amount: 950 },
+    { kind: 'cash', x: 16, z: -32, amount: 1100 },
+    { kind: 'cash', x: 114, z: -88, amount: 1500 },
   ];
   initialLoots.forEach((lt, i) => {
     const mesh = createLootPickupMesh(lt.kind);
@@ -2847,32 +3485,42 @@ export function buildLeonidaWorld(
     });
   });
 
-  // 11. Collectible Vice Stashes (12 golden cases across Mainland & Starfish Island)
+  // 11. Collectible Jade Tiki Statues (12 Hidden Packages unlocking Shotgun/Chainsaw/Minigun)
   const stashSpots = [
     [0, 18], [32, 38], [-32, 38], [76, 62], [76, -62],
-    [-76, -62], [-76, 62], [0, -76], [92, 42], [-48, 0],
+    [-76, -62], [-76, 62], [0, -76], [190, -106], [104, -92],
     [226, -14], [214, 44],
   ];
-  const stashMat = new THREE.MeshStandardMaterial({
-    color: 0xf43f5e,
-    emissive: 0xfb7185,
-    emissiveIntensity: 0.9,
-    metalness: 0.75,
-    roughness: 0.2,
-  });
   stashSpots.forEach(([sx, sz], i) => {
-    const g = new THREE.Group();
-    g.position.set(sx, 1.35, sz);
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), stashMat);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.95, 0.08, 8, 20),
-      new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x22d3ee, emissiveIntensity: 0.8 }),
-    );
-    ring.rotation.x = Math.PI / 2;
-    g.add(core, ring);
-    scene.add(g);
-    stashes.push({ id: `stash_${i}`, x: sx, z: sz, collected: false, mesh: g });
+    const tiki = createJadeTikiMesh();
+    tiki.position.set(sx, 1.35, sz);
+    scene.add(tiki);
+    stashes.push({ id: `stash_${i}`, x: sx, z: sz, collected: false, mesh: tiki });
   });
+
+  // 11B. 4 Vice City Rampage Skull Timed Kill Challenges
+  const rampageDefs: Array<{ id: string; name: string; weapon: WeaponId; targetKills: number; x: number; z: number }> = [
+    { id: 'rp_cuba', name: 'Little Cuba Chainsaw Mayhem', weapon: 'chainsaw', targetKills: 5, x: -42, z: 48 },
+    { id: 'rp_ocean', name: 'Ocean Drive Minigun Madness', weapon: 'minigun', targetKills: 8, x: 70, z: -26 },
+    { id: 'rp_port', name: 'Vice Port RPG Demolition', weapon: 'rpg', targetKills: 6, x: 76, z: 112 },
+    { id: 'rp_mall', name: 'North Point Shotgun Frenzy', weapon: 'shotgun', targetKills: 6, x: 100, z: -86 },
+  ];
+  for (const rd of rampageDefs) {
+    const skull = createRampageSkullMesh();
+    skull.position.set(rd.x, 1.45, rd.z);
+    scene.add(skull);
+    rampages.push({
+      id: rd.id,
+      name: rd.name,
+      weapon: rd.weapon,
+      targetKills: rd.targetKills,
+      x: rd.x,
+      z: rd.z,
+      active: false,
+      completed: false,
+      mesh: skull,
+    });
+  }
 
   // 12. Mission & Waypoint Beacons
   const makeBeacon = (colorHex: number) => {
@@ -2952,7 +3600,177 @@ export function buildLeonidaWorld(
   gpsDots.frustumCulled = false;
   scene.add(gpsDots);
 
+  // 13. Metro Loop (+ Pillar Colliders), Bollywood Studio, Chor Bazaar, Toll Plaza, Shipwreck, Cones, Barriers & Stalls
+  const metro = createMetroLoopAndTrain();
+  scene.add(metro.trackGroup, metro.trainGroup);
+  for (const pp of metro.pillarPositions) {
+    colliders.push({
+      minX: pp.x - 0.9,
+      maxX: pp.x + 0.9,
+      minZ: pp.z - 0.9,
+      maxZ: pp.z + 0.9,
+      label: 'Metro Viaduct Pillar',
+    });
+  }
+
+  const bollywoodStudio = createBollywoodStudioBuilding(textures);
+  bollywoodStudio.position.set(-106, 0, -24);
+  bollywoodStudio.rotation.y = Math.PI / 2;
+  scene.add(bollywoodStudio);
+  colliders.push({ minX: -115, maxX: -97, minZ: -34, maxZ: -14, label: 'Bollywood Film Studio' });
+
+  const chorBazaar = createChorBazaarArena(textures);
+  chorBazaar.position.set(-58, 0, 24);
+  scene.add(chorBazaar);
+  colliders.push({ minX: -63, maxX: -53, minZ: 19, maxZ: 29, label: 'Chor Bazaar Fight Ring' });
+
+  const tollPlaza = createHighwayTollPlaza(textures);
+  tollPlaza.position.set(76, 0, -38);
+  scene.add(tollPlaza);
+  for (const bx of [-5.8, 0, 5.8]) {
+    colliders.push({
+      minX: 76 + bx - 0.9,
+      maxX: 76 + bx + 0.9,
+      minZ: -39.8,
+      maxZ: -36.2,
+      label: 'Toll Plaza Booth',
+    });
+  }
+
+  const shipwreck = createSunkenShipwreckWithChest();
+  shipwreck.wreckGroup.position.set(142, 0, 92);
+  shipwreck.chestMesh.position.set(142, -3.9, 92);
+  scene.add(shipwreck.wreckGroup, shipwreck.chestMesh);
+  const treasureChest = { x: 142, z: 92, collected: false, mesh: shipwreck.chestMesh };
+
+  const barrelCoords: Array<[number, number]> = [
+    [-40, 52], [-37, 56], [85, 54], [88, 59],
+    [212, 40], [217, 43], [-62, -36], [42, -32],
+    [68, 128], [88, 138], [-116, 48], [67, -36],
+    [-64, 24], [-100, -14], [19, -31], [-22, 52],
+    [104, 120], [-98, -32], [194, -48], [182, 166],
+  ];
+  barrelCoords.forEach(([bx, bz], i) => {
+    const barrel = createExplosiveBarrelMesh();
+    barrel.position.set(bx, 0, bz);
+    scene.add(barrel);
+    destructibleProps.push({
+      id: `prop_barrel_${i}`,
+      kind: 'barrel',
+      mesh: barrel,
+      x: bx,
+      z: bz,
+      baseRotY: 0,
+      radius: 0.65,
+      intact: true,
+      respawnTimer: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      spinX: 0,
+      spinZ: 0,
+      sprayTimer: 0,
+    });
+  });
+
+  // Destructible Roadside Traffic Cones
+  const coneCoords: Array<[number, number]> = [
+    [68.5, -43], [68.5, -33], [83.5, -43], [83.5, -33],
+    [44, 32], [56, 32], [24, -33], [14, -33],
+    [-92, -57], [-92, -71], [-118, 22], [-118, 6],
+    [82, 114], [82, 122], [182, 66], [194, 66],
+  ];
+  coneCoords.forEach(([cx, cz], i) => {
+    const cone = createTrafficCone();
+    cone.position.set(cx, 0, cz);
+    scene.add(cone);
+    destructibleProps.push({
+      id: `prop_cone_${i}`,
+      kind: 'cone',
+      mesh: cone,
+      x: cx,
+      z: cz,
+      baseRotY: 0,
+      radius: 0.45,
+      intact: true,
+      respawnTimer: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      spinX: 0,
+      spinZ: 0,
+      sprayTimer: 0,
+    });
+  });
+
+  // Destructible Concrete Roadwork Jersey Barriers
+  const barrierCoords: Array<[number, number, number]> = [
+    [-86, -84, 0], [-66, -84, 0], [66, -84, 0], [86, -84, 0],
+    [64, 108, Math.PI / 2], [90, 108, Math.PI / 2], [-122, -40, 0], [-142, -40, 0],
+  ];
+  barrierCoords.forEach(([bx, bz, rot], i) => {
+    const bar = createJerseyBarrier();
+    bar.position.set(bx, 0, bz);
+    bar.rotation.y = rot;
+    scene.add(bar);
+    destructibleProps.push({
+      id: `prop_barrier_${i}`,
+      kind: 'barrier',
+      mesh: bar,
+      x: bx,
+      z: bz,
+      baseRotY: rot,
+      radius: 1.1,
+      intact: true,
+      respawnTimer: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      spinX: 0,
+      spinZ: 0,
+      sprayTimer: 0,
+    });
+  });
+
+  // Destructible Indian Bazaar Fruit & Street Stalls (Chor Bazaar + Akhaada Chowk)
+  const stallDefs: Array<[number, number, number, number]> = [
+    [-64, 15, Math.PI / 2, 0xe11d48],
+    [-52, 15, -Math.PI / 2, 0x0ea5e9],
+    [-12, 46, Math.PI, 0xf59e0b],
+    [12, 46, Math.PI, 0x10b981],
+  ];
+  stallDefs.forEach(([sx, sz, rot, col], i) => {
+    const stall = createMarketStall(col);
+    stall.position.set(sx, 0, sz);
+    stall.rotation.y = rot;
+    scene.add(stall);
+    destructibleProps.push({
+      id: `prop_stall_${i}`,
+      kind: 'stall',
+      mesh: stall,
+      x: sx,
+      z: sz,
+      baseRotY: rot,
+      radius: 1.25,
+      intact: true,
+      respawnTimer: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      spinX: 0,
+      spinZ: 0,
+      sprayTimer: 0,
+    });
+  });
+
   const landmarks: LandmarkInfo[] = [
+    { name: 'Bollywood Studio', x: -96, z: -24 },
+    { name: 'Chor Bazaar Ring', x: -58, z: 24 },
+    { name: 'Highway Toll Plaza', x: 76, z: -38 },
+    { name: 'Sunken Shipwreck', x: 142, z: 92 },
+    { name: 'Sunshine Autos', x: -101, z: -64 },
+    { name: 'North Point Mall', x: 104, z: -90 },
+    { name: 'Leaf Links Golf', x: 172, z: -117 },
     { name: 'Escobar Runway', x: -132, z: 14 },
     { name: 'Grassrivers Swamp', x: -68, z: 148 },
     { name: 'Vice Port Docks', x: 86, z: 132 },
@@ -2979,6 +3797,10 @@ export function buildLeonidaWorld(
   ];
 
   const getDistrictAt = (x: number, z: number): string => {
+    if (x >= 142 && x <= 206 && z >= -146 && z <= -88) return 'Leaf Links Golf Club & Fairway';
+    if (x >= 122 && x < 144 && z >= -120 && z <= -108) return 'Leaf Links Timber Bridge';
+    if (x >= 90 && x <= 126 && z >= -124 && z <= -82) return 'North Point · Vice Mall';
+    if (x <= -90 && z >= -76 && z <= -52) return 'Little Havana · Sunshine Autos';
     if (z >= 156 && x >= 140 && x <= 238) return 'South Keys · Tiki Bay & Lighthouse';
     if (x >= 180 && x <= 196 && z > 66 && z < 162) return 'Overseas Keys Highway Bridge';
     if (z >= 96 && x >= 50 && x <= 122) return 'Vice Port · Container Docks';
@@ -3006,6 +3828,10 @@ export function buildLeonidaWorld(
   };
 
   const getSurfaceHeight = (x: number, z: number): number => {
+    // Leaf Links Golf Island Timber Bridge (x in 122..146, z in -119..-109)
+    if (x >= 122 && x <= 146 && z >= -119 && z <= -109) {
+      return 0.65;
+    }
     // North Sea Bridge (z=-54) & South Sea Bridge (z=36), x in 84..188
     if (x >= 84 && x <= 188 && ((z >= -60 && z <= -48) || (z >= 30 && z <= 42))) {
       if (x < 108) return ((x - 84) / 24) * 3.2;
@@ -3071,22 +3897,24 @@ export function buildLeonidaWorld(
     scene.add(pt);
     nightPointLights.push({ light: pt, baseIntensity });
   };
-  addNightPool(72, 6, -19, 0x22d3ee, 42, 18); // Ocean Drive Neon Cyan Hotel
-  addNightPool(72, 6, 19, 0xf43f5e, 42, 18); // Ocean Drive Neon Pink Hotel
-  addNightPool(0, 6, 46, 0xfbbf24, 38, 16); // Akhaada & Kirana Chowk Festive Warm Lights
-  addNightPool(128, 14, -22, 0x22d3ee, 46, 20); // Del Perro Ferris Wheel Glow
-  addNightPool(0, 8, -44, 0xf43f5e, 42, 14); // Pegassi Tower Entrance Glow
-  addNightPool(226, 7, -14, 0xfbbf24, 44, 16); // Starfish Vercetti Mansion Warm Pool
-  addNightPool(214, 7, 45, 0xf43f5e, 42, 18); // Malibu Club Neon Entrance
-  addNightPool(50, 5.5, 38, 0x22d3ee, 34, 15); // Pay 'n' Spray Neon Arch
-  addNightPool(76, 6, -64, 0xfacc15, 34, 15); // Vice Sprint Race Start Arch
+  addNightPool(72, 6, -19, 0x22d3ee, 40, 7); // Ocean Drive Neon Cyan Hotel
+  addNightPool(72, 6, 19, 0xf43f5e, 40, 7); // Ocean Drive Neon Pink Hotel
+  addNightPool(0, 6, 46, 0xfbbf24, 36, 6); // Akhaada & Kirana Chowk Festive Warm Lights
+  addNightPool(128, 14, -22, 0x22d3ee, 44, 8); // Del Perro Ferris Wheel Glow
+  addNightPool(0, 8, -44, 0xf43f5e, 38, 5.5); // Pegassi Tower Entrance Glow
+  addNightPool(226, 7, -14, 0xfbbf24, 42, 6.5); // Starfish Vercetti Mansion Warm Pool
+  addNightPool(214, 7, 45, 0xf43f5e, 40, 7); // Malibu Club Neon Entrance
+  addNightPool(50, 5.5, 38, 0x22d3ee, 32, 6); // Pay 'n' Spray Neon Arch
+  addNightPool(76, 6, -64, 0xfacc15, 32, 6); // Vice Sprint Race Start Arch
+  addNightPool(-94, 5.5, -64, 0x22d3ee, 30, 5.5); // Sunshine Autos Showroom Glow
+  addNightPool(104, 6.5, -92, 0xf43f5e, 34, 6); // North Point Vice Mall Glow
 
   const celestialMat = new THREE.MeshBasicMaterial({ color: 0xffe4a0, fog: false });
   const celestialOrb = new THREE.Mesh(new THREE.SphereGeometry(14, 18, 16), celestialMat);
   celestialOrb.position.set(220, 72, -80);
   scene.add(celestialOrb);
 
-  // Part 4 + Part 6: Underground Enterable Interiors Studio (y = -40)
+  // Part 4 + Part 6 + Vice Mall: Underground Enterable Interiors Studio (y = -40)
   const malibuInterior = createMalibuClubInterior(textures);
   malibuInterior.group.position.set(0, -40, 0);
   scene.add(malibuInterior.group);
@@ -3106,6 +3934,10 @@ export function buildLeonidaWorld(
   const airportTerminalInterior = createAirportTerminalInterior(textures);
   airportTerminalInterior.position.set(-120, -40, 0);
   scene.add(airportTerminalInterior);
+
+  const viceMallInterior = createViceMallInterior(textures);
+  viceMallInterior.position.set(-180, -40, 0);
+  scene.add(viceMallInterior);
 
   const interiorColliders: Record<Exclude<InteriorId, null>, ColliderBox[]> = {
     malibu: [
@@ -3135,6 +3967,11 @@ export function buildLeonidaWorld(
       { minX: -129.4, maxX: -119.6, minZ: -7.2, maxZ: -5.2, label: 'Check-In Desk' },
       { minX: -117.6, maxX: -112.0, minZ: 1.5, maxZ: 6.1, label: 'Baggage Carousel' },
     ],
+    vice_mall: [
+      { minX: -195.8, maxX: -189.2, minZ: -9.8, maxZ: 7.5, label: 'West Mall Shops' },
+      { minX: -170.8, maxX: -164.2, minZ: -9.8, maxZ: 7.5, label: 'East Mall Shops' },
+      { minX: -182.8, maxX: -177.2, minZ: -2.8, maxZ: 2.8, label: 'Mall Atrium Fountain' },
+    ],
   };
 
   const interiorSpots: Record<Exclude<InteriorId, null>, InteractiveSpot[]> = {
@@ -3149,6 +3986,17 @@ export function buildLeonidaWorld(
         cost: 30,
         rewardRespect: 25,
         staminaBoost: 100,
+      },
+      {
+        id: 'spot_malibu_casino',
+        kind: 'casino',
+        name: 'Malibu Teen Patti & Neon Slots Lounge',
+        actionLabel: 'Play Teen Patti, Slots & Dance Floor',
+        x: -6.8,
+        z: -2.0,
+        cost: 0,
+        rewardRespect: 25,
+        staminaBoost: 0,
       },
       {
         id: 'spot_malibu_exit',
@@ -3258,12 +4106,59 @@ export function buildLeonidaWorld(
         staminaBoost: 0,
       },
     ],
+    vice_mall: [
+      {
+        id: 'spot_mall_food',
+        kind: 'dhaba',
+        name: 'Mall Food Court & Smoothie Bar',
+        actionLabel: 'Vice Burger Combo ($25)',
+        x: -175.0,
+        z: -4.5,
+        cost: 25,
+        rewardRespect: 25,
+        staminaBoost: 100,
+      },
+      {
+        id: 'spot_mall_arms',
+        kind: 'arms',
+        name: 'Bunch of Tools / Hardware Stall',
+        actionLabel: 'Open Vice Armory Bench',
+        x: -185.0,
+        z: -4.5,
+        cost: 0,
+        rewardRespect: 20,
+        staminaBoost: 0,
+      },
+      {
+        id: 'spot_mall_casino',
+        kind: 'casino',
+        name: 'Vice Mall Arcade & Teen Patti Lounge',
+        actionLabel: 'Play Teen Patti & Neon Slots',
+        x: -180.0,
+        z: -6.2,
+        cost: 0,
+        rewardRespect: 20,
+        staminaBoost: 0,
+      },
+      {
+        id: 'spot_mall_exit',
+        kind: 'interior_exit',
+        name: 'Vice Mall Main Entrance',
+        actionLabel: 'Exit to North Point',
+        x: -180,
+        z: 10.6,
+        cost: 0,
+        rewardRespect: 0,
+        staminaBoost: 0,
+      },
+    ],
   };
 
   return {
     colliders,
     vehicles,
     stashes,
+    rampages,
     lootDrops,
     npcs,
     shopkeepers,
@@ -3282,6 +4177,7 @@ export function buildLeonidaWorld(
     gpsDots,
     boats,
     oceanMesh,
+    oceanDryMask,
     oceanMat,
     oceanFoamStrip,
     fountainWater,
@@ -3310,8 +4206,11 @@ export function buildLeonidaWorld(
     mansionInterior,
     gatorBarInterior,
     airportTerminalInterior,
+    viceMallInterior,
     interiorColliders,
     interiorSpots,
+    metroTrain: metro.trainGroup,
+    treasureChest,
     getDistrictAt,
     getSurfaceHeight,
   };

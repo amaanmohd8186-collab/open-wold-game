@@ -107,7 +107,7 @@ interface BulletTracer {
 
 interface ExplosiveProjectile {
   active: boolean;
-  kind: 'grenade' | 'rpg';
+  kind: 'grenade' | 'rpg' | 'stinger' | 'molotov';
   x: number;
   y: number;
   z: number;
@@ -116,6 +116,8 @@ interface ExplosiveProjectile {
   vz: number;
   fuse: number;
   mesh: THREE.Group;
+  targetVehicle?: WorldVehicle | null;
+  targetChopper?: boolean;
 }
 
 const SAVE_STORAGE_KEY = 'leonida_vi_save_v1';
@@ -142,59 +144,59 @@ const DAY_NIGHT_KEYFRAMES: DayNightKeyframe[] = [
     skyHex: 0x070c1b,
     fogDensity: 0.00082,
     keyColor: 0x94a3b8,
-    keyIntensity: 0.95,
+    keyIntensity: 0.68,
     hemiSky: 0x1e293b,
     hemiGround: 0x0f172a,
-    hemiIntensity: 0.72,
+    hemiIntensity: 0.48,
     rimColor: 0xec4899,
-    rimIntensity: 0.7,
-    emissivePower: 1.4,
-    bulbPower: 2.0,
-    headlights: 3.8,
+    rimIntensity: 0.38,
+    emissivePower: 0.72,
+    bulbPower: 0.92,
+    headlights: 1.75,
   },
   {
     hour: 5.0,
     skyHex: 0x161c36,
     fogDensity: 0.00075,
     keyColor: 0xb4b8e8,
-    keyIntensity: 1.0,
+    keyIntensity: 0.72,
     hemiSky: 0x3b4275,
     hemiGround: 0x1e1b2e,
-    hemiIntensity: 0.78,
+    hemiIntensity: 0.52,
     rimColor: 0xf472b6,
-    rimIntensity: 0.6,
-    emissivePower: 1.15,
-    bulbPower: 1.6,
-    headlights: 3.0,
+    rimIntensity: 0.35,
+    emissivePower: 0.62,
+    bulbPower: 0.78,
+    headlights: 1.45,
   },
   {
     hour: 6.5,
     skyHex: 0xf4a29e,
     fogDensity: 0.00062,
     keyColor: 0xffc6b3,
-    keyIntensity: 2.25,
+    keyIntensity: 1.55,
     hemiSky: 0xa5d8ff,
     hemiGround: 0x7c5a52,
-    hemiIntensity: 1.0,
+    hemiIntensity: 0.68,
     rimColor: 0xfbbf24,
-    rimIntensity: 0.55,
-    emissivePower: 0.4,
-    bulbPower: 0.65,
-    headlights: 0.7,
+    rimIntensity: 0.32,
+    emissivePower: 0.25,
+    bulbPower: 0.38,
+    headlights: 0.4,
   },
   {
     hour: 9.5,
     skyHex: 0x7dd3fc,
     fogDensity: 0.00042,
     keyColor: 0xfff5dc,
-    keyIntensity: 2.9,
+    keyIntensity: 1.95,
     hemiSky: 0xbae6fd,
     hemiGround: 0x8b735b,
-    hemiIntensity: 1.15,
+    hemiIntensity: 0.76,
     rimColor: 0x93c5fd,
-    rimIntensity: 0.4,
-    emissivePower: 0.14,
-    bulbPower: 0.2,
+    rimIntensity: 0.25,
+    emissivePower: 0.09,
+    bulbPower: 0.14,
     headlights: 0.0,
   },
   {
@@ -202,14 +204,14 @@ const DAY_NIGHT_KEYFRAMES: DayNightKeyframe[] = [
     skyHex: 0x52b6f5,
     fogDensity: 0.00038,
     keyColor: 0xfffbeb,
-    keyIntensity: 3.15,
+    keyIntensity: 2.1,
     hemiSky: 0xe0f2fe,
     hemiGround: 0x9c8266,
-    hemiIntensity: 1.2,
+    hemiIntensity: 0.8,
     rimColor: 0xbae6fd,
-    rimIntensity: 0.35,
-    emissivePower: 0.1,
-    bulbPower: 0.15,
+    rimIntensity: 0.24,
+    emissivePower: 0.08,
+    bulbPower: 0.12,
     headlights: 0.0,
   },
   {
@@ -217,60 +219,60 @@ const DAY_NIGHT_KEYFRAMES: DayNightKeyframe[] = [
     skyHex: 0xf0936d,
     fogDensity: 0.00056,
     keyColor: 0xffcf87,
-    keyIntensity: 2.75,
+    keyIntensity: 1.85,
     hemiSky: 0x99d5f5,
     hemiGround: 0x946b54,
-    hemiIntensity: 1.02,
+    hemiIntensity: 0.72,
     rimColor: 0xf472b6,
-    rimIntensity: 0.6,
-    emissivePower: 0.35,
-    bulbPower: 0.8,
-    headlights: 0.45,
+    rimIntensity: 0.34,
+    emissivePower: 0.24,
+    bulbPower: 0.45,
+    headlights: 0.25,
   },
   {
     hour: 19.25,
     skyHex: 0x3b2d5e,
     fogDensity: 0.0007,
     keyColor: 0xe879f9,
-    keyIntensity: 1.35,
+    keyIntensity: 0.92,
     hemiSky: 0x4c1d95,
     hemiGround: 0x241935,
-    hemiIntensity: 0.82,
+    hemiIntensity: 0.56,
     rimColor: 0x22d3ee,
-    rimIntensity: 0.7,
-    emissivePower: 1.05,
-    bulbPower: 1.5,
-    headlights: 2.8,
+    rimIntensity: 0.38,
+    emissivePower: 0.58,
+    bulbPower: 0.75,
+    headlights: 1.35,
   },
   {
     hour: 21.5,
     skyHex: 0x0b1224,
     fogDensity: 0.00078,
     keyColor: 0xa5b4fc,
-    keyIntensity: 1.08,
+    keyIntensity: 0.76,
     hemiSky: 0x312e81,
     hemiGround: 0x1e1b2e,
-    hemiIntensity: 0.78,
+    hemiIntensity: 0.52,
     rimColor: 0xf43f5e,
-    rimIntensity: 0.7,
-    emissivePower: 1.32,
-    bulbPower: 1.85,
-    headlights: 3.6,
+    rimIntensity: 0.4,
+    emissivePower: 0.68,
+    bulbPower: 0.88,
+    headlights: 1.65,
   },
   {
     hour: 24.0,
     skyHex: 0x070c1b,
     fogDensity: 0.00082,
     keyColor: 0x94a3b8,
-    keyIntensity: 0.95,
+    keyIntensity: 0.68,
     hemiSky: 0x1e293b,
     hemiGround: 0x0f172a,
-    hemiIntensity: 0.72,
+    hemiIntensity: 0.48,
     rimColor: 0xec4899,
-    rimIntensity: 0.7,
-    emissivePower: 1.4,
-    bulbPower: 2.0,
-    headlights: 3.8,
+    rimIntensity: 0.38,
+    emissivePower: 0.72,
+    bulbPower: 0.92,
+    headlights: 1.75,
   },
 ];
 
@@ -367,6 +369,19 @@ function createInitialWeapons(): WeaponSlotInfo[] {
       isMelee: true,
     },
     {
+      id: 'chainsaw',
+      name: 'Vice Street Chainsaw',
+      shortName: 'Saw',
+      unlocked: false,
+      ammo: 0,
+      maxMag: 0,
+      reserveAmmo: 0,
+      damage: 98,
+      fireRate: 0.2,
+      range: 3.1,
+      isMelee: true,
+    },
+    {
       id: 'pistol',
       name: 'Vice 9mm Pistol',
       shortName: '9mm',
@@ -432,6 +447,19 @@ function createInitialWeapons(): WeaponSlotInfo[] {
       isMelee: false,
     },
     {
+      id: 'minigun',
+      name: 'V8 Vulcan Minigun',
+      shortName: 'Minigun',
+      unlocked: false,
+      ammo: 200,
+      maxMag: 200,
+      reserveAmmo: 400,
+      damage: 28,
+      fireRate: 0.055,
+      range: 64,
+      isMelee: false,
+    },
+    {
       id: 'rpg',
       name: 'RPG-7 Launcher',
       shortName: 'RPG',
@@ -455,6 +483,84 @@ function createInitialWeapons(): WeaponSlotInfo[] {
       damage: 175,
       fireRate: 0.72,
       range: 30,
+      isMelee: false,
+    },
+    {
+      id: 'katta',
+      name: 'Desi Sawed-Off Katta',
+      shortName: 'Katta',
+      unlocked: false,
+      ammo: 2,
+      maxMag: 2,
+      reserveAmmo: 16,
+      damage: 120,
+      fireRate: 0.65,
+      range: 18,
+      isMelee: false,
+    },
+    {
+      id: 'taser',
+      name: 'Shock Stun Taser',
+      shortName: 'Taser',
+      unlocked: false,
+      ammo: 8,
+      maxMag: 8,
+      reserveAmmo: 24,
+      damage: 10,
+      fireRate: 0.48,
+      range: 16,
+      isMelee: false,
+    },
+    {
+      id: 'flamethrower',
+      name: 'Inferno Flamethrower',
+      shortName: 'Flame',
+      unlocked: false,
+      ammo: 100,
+      maxMag: 100,
+      reserveAmmo: 200,
+      damage: 22,
+      fireRate: 0.09,
+      range: 13,
+      isMelee: false,
+    },
+    {
+      id: 'stinger',
+      name: 'Stinger Homing Launcher',
+      shortName: 'Stinger',
+      unlocked: false,
+      ammo: 1,
+      maxMag: 1,
+      reserveAmmo: 5,
+      damage: 250,
+      fireRate: 1.45,
+      range: 130,
+      isMelee: false,
+    },
+    {
+      id: 'sticky_c4',
+      name: 'Remote Sticky C4',
+      shortName: 'C4',
+      unlocked: false,
+      ammo: 4,
+      maxMag: 4,
+      reserveAmmo: 8,
+      damage: 240,
+      fireRate: 0.52,
+      range: 22,
+      isMelee: false,
+    },
+    {
+      id: 'molotov',
+      name: 'Molotov Cocktail',
+      shortName: 'Molotov',
+      unlocked: false,
+      ammo: 3,
+      maxMag: 3,
+      reserveAmmo: 6,
+      damage: 95,
+      fireRate: 0.68,
+      range: 26,
       isMelee: false,
     },
   ];
@@ -539,6 +645,7 @@ export class LeonidaEngine {
   private sunOffsetZ = 55;
   private cameraMode: CameraMode = 'chase';
   private health = 100;
+  private maxHealth = 100;
   private armor = 50;
   private hunger = 100;
   private cash = 4500;
@@ -559,6 +666,21 @@ export class LeonidaEngine {
   private hitstopTimer = 0;
   private cameraShake = 0;
   private selectedEnding: FinaleChoice | null = null;
+  private tankCooldown = 0;
+  private minigunSpinAngle = 0;
+  private slowMoTimer = 0;
+  private activeStuntRampIdx = -1;
+  private activeRampage: {
+    id: string;
+    name: string;
+    weapon: WeaponId;
+    kills: number;
+    targetKills: number;
+    timeLeft: number;
+  } | null = null;
+  private importExportTargets: VehicleKind[] = ['cheetah', 'pegassi', 'convertible', 'truck'];
+  private importExportDelivered: VehicleKind[] = [];
+  private vigilanteNpcId: string | null = null;
 
   // Lifestyle, Appearance, Side Jobs, Turfs & Custom GLB State
   private activeOutfit: Record<ProtagonistId, OutfitId> = { jason: 'vice', lucia: 'vice' };
@@ -586,6 +708,17 @@ export class LeonidaEngine {
   private vehiclePuncturedTimer = 0;
   private nitroWhooshCooldown = 0;
   private policeScannerTimer = 4.5;
+  private nitroFuel = 100;
+  private nitroActive = false;
+  private npcChatter: { speaker: string; line: string } | null = null;
+  private npcChatterTimer = 0;
+  private pendingEmpireCash = 0;
+  private superJumpCheat = false;
+  private lowGravityCheat = false;
+  private isTouchDevice = false;
+  private freefallTimer = 0;
+  private plantedC4: Array<{ x: number; y: number; z: number; mesh: THREE.Group }> = [];
+  private molotovFires: Array<{ x: number; y: number; z: number; timer: number; tickTimer: number }> = [];
 
   // Weapons, Tactical Actions, Lobby & Career State
   private weapons: WeaponSlotInfo[] = createInitialWeapons();
@@ -610,7 +743,7 @@ export class LeonidaEngine {
   private gunfireAlertTimer = 0;
   private dynamicLootCounter = 0;
   private gameMode: GameMode = 'story';
-  private graphicsQuality: GraphicsQuality = 'high';
+  private graphicsQuality: GraphicsQuality = 'ultra_8k';
   private lobbyStarterVehicle: VehicleKind = 'convertible';
   private partnerMode: 'follow' | 'hold' = 'follow';
   private partnerX = 2.4;
@@ -714,6 +847,7 @@ export class LeonidaEngine {
     gas: false,
     brake: false,
     action: false,
+    nitro: false,
     ascend: false,
     descend: false,
   };
@@ -736,14 +870,18 @@ export class LeonidaEngine {
       }
     })();
 
+    this.isTouchDevice =
+      typeof window !== 'undefined' &&
+      ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches);
+
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.toneMappingExposure = 0.92;
+    this.renderer.setPixelRatio(this.computeTargetDpr());
     this.renderer.setSize(
       container.clientWidth || window.innerWidth,
       container.clientHeight || window.innerHeight,
@@ -763,6 +901,7 @@ export class LeonidaEngine {
 
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.34;
     pmremGenerator.dispose();
 
     this.hemiLight = new THREE.HemisphereLight(0x99d5f5, 0x946b54, 1.0);
@@ -773,14 +912,15 @@ export class LeonidaEngine {
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.width = 2048;
     this.keyLight.shadow.mapSize.height = 2048;
-    const d = 85;
+    const d = 62;
     this.keyLight.shadow.camera.left = -d;
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = d;
     this.keyLight.shadow.camera.bottom = -d;
     this.keyLight.shadow.camera.near = 10;
-    this.keyLight.shadow.camera.far = 260;
-    this.keyLight.shadow.bias = -0.0005;
+    this.keyLight.shadow.camera.far = 195;
+    this.keyLight.shadow.radius = 2.4;
+    this.keyLight.shadow.bias = -0.0004;
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight, this.keyLight.target);
 
@@ -932,7 +1072,7 @@ export class LeonidaEngine {
     }
     this.scene.add(this.shellInstanced);
 
-    // Pooled Thrown Grenades & RPG Rockets (8 reusable meshes)
+    // Pooled Thrown Grenades, Molotovs, RPG & Stinger Rockets (12 reusable meshes)
     const fragGeo = new THREE.SphereGeometry(0.14, 8, 8);
     const fragMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.45, metalness: 0.4 });
     const rocketGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.48, 8);
@@ -942,15 +1082,28 @@ export class LeonidaEngine {
       emissive: 0xf97316,
       emissiveIntensity: 0.9,
     });
-    for (let i = 0; i < 8; i++) {
+    const molotovGeo = new THREE.CylinderGeometry(0.06, 0.07, 0.26, 8);
+    const molotovMat = new THREE.MeshStandardMaterial({
+      color: 0xd97706,
+      emissive: 0xf97316,
+      emissiveIntensity: 1.1,
+    });
+    for (let i = 0; i < 12; i++) {
       const g = new THREE.Group();
-      const body = new THREE.Mesh(i < 4 ? fragGeo : rocketGeo, i < 4 ? fragMat : rocketMat);
-      g.add(body);
+      const fragMesh = new THREE.Mesh(fragGeo, fragMat);
+      const rocketMesh = new THREE.Mesh(rocketGeo, rocketMat);
+      const molotovMesh = new THREE.Mesh(molotovGeo, molotovMat);
+      rocketMesh.visible = false;
+      molotovMesh.visible = false;
+      g.add(fragMesh, rocketMesh, molotovMesh);
+      g.userData.fragMesh = fragMesh;
+      g.userData.rocketMesh = rocketMesh;
+      g.userData.molotovMesh = molotovMesh;
       g.visible = false;
       this.scene.add(g);
       this.explosivePool.push({
         active: false,
-        kind: i < 4 ? 'grenade' : 'rpg',
+        kind: 'grenade',
         x: 0,
         y: -50,
         z: 0,
@@ -972,11 +1125,13 @@ export class LeonidaEngine {
       try {
         const w = container.clientWidth || window.innerWidth;
         const h = container.clientHeight || window.innerHeight;
+        const dpr = this.computeTargetDpr();
         const composer = new EffectComposer(this.renderer);
-        composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        composer.setPixelRatio(dpr);
         composer.setSize(w, h);
         composer.addPass(new RenderPass(this.scene, this.camera));
-        const bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.3, 0.42, 0.86);
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.18, 0.34, 0.92);
+        bloomPass.enabled = this.shouldUseBloom();
         composer.addPass(bloomPass);
         composer.addPass(new OutputPass());
         this.composer = composer;
@@ -1021,7 +1176,14 @@ export class LeonidaEngine {
       shotgun: [0.045, 0.79],
       rifle: [0.038, 0.71],
       sniper: [0.038, 0.98],
+      minigun: [0.03, 0.88],
       rpg: [0.04, 0.9],
+      katta: [0.035, 0.48],
+      taser: [0.028, 0.32],
+      flamethrower: [0.04, 0.84],
+      stinger: [0.04, 0.98],
+      sticky_c4: [0.02, 0.25],
+      molotov: [0.02, 0.28],
     };
     const [my, mz] = muzzleOffsets[this.equippedWeapon] ?? [0.03, 0.32];
     const hasLootBag = this.heistCooldown > 0 || this.cash >= 15000;
@@ -1069,6 +1231,21 @@ export class LeonidaEngine {
     e.preventDefault();
   };
 
+  private computeTargetDpr(): number {
+    if (this.isSoftwareGl || this.graphicsQuality === 'low') return 1;
+    const raw = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    if (this.graphicsQuality === 'high') {
+      return Math.min(raw, this.isTouchDevice ? 1.25 : 1.5);
+    }
+    return Math.min(Math.max(raw, 1.25), this.isTouchDevice ? 1.6 : 2.0);
+  }
+
+  private shouldUseBloom(): boolean {
+    if (this.isSoftwareGl || this.graphicsQuality === 'low') return false;
+    if (this.isTouchDevice && this.graphicsQuality === 'high') return false;
+    return true;
+  }
+
   private handleResize = () => {
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
@@ -1076,7 +1253,7 @@ export class LeonidaEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    const dpr = this.isSoftwareGl || this.graphicsQuality === 'low' ? 1 : Math.min(window.devicePixelRatio, 2);
+    const dpr = this.computeTargetDpr();
     this.renderer.setPixelRatio(dpr);
     if (this.composer) {
       this.composer.setPixelRatio(dpr);
@@ -1094,6 +1271,7 @@ export class LeonidaEngine {
     this.virtualInput.gas = false;
     this.virtualInput.brake = false;
     this.virtualInput.action = false;
+    this.virtualInput.nitro = false;
     this.virtualInput.ascend = false;
     this.virtualInput.descend = false;
   };
@@ -1148,7 +1326,13 @@ export class LeonidaEngine {
       else if (code === 'KeyC') this.cycleCameraMode();
       else if (code === 'KeyM') this.toggleMute();
       else if (code === 'KeyB') this.cycleRadioStation();
-      else if (code === 'KeyR') this.reloadWeapon();
+      else if (code === 'KeyR') {
+        if (this.equippedWeapon === 'sticky_c4' && this.plantedC4.length > 0) {
+          this.detonateStickyC4();
+        } else {
+          this.reloadWeapon();
+        }
+      }
       else if (code === 'KeyQ') this.cycleWeapon();
       else if (code === 'KeyX' || code === 'ControlLeft') this.toggleCrouch();
       else if (code === 'KeyV') this.triggerDodgeRoll();
@@ -1156,13 +1340,15 @@ export class LeonidaEngine {
       else if (code === 'Digit1') this.selectWeapon('fists');
       else if (code === 'Digit2') this.selectWeapon('bat');
       else if (code === 'Digit3') this.selectWeapon('katana');
-      else if (code === 'Digit4') this.selectWeapon('pistol');
-      else if (code === 'Digit5') this.selectWeapon('smg');
-      else if (code === 'Digit6') this.selectWeapon('shotgun');
-      else if (code === 'Digit7') this.selectWeapon('rifle');
-      else if (code === 'Digit8') this.selectWeapon('sniper');
-      else if (code === 'Digit9') this.selectWeapon('rpg');
-      else if (code === 'Digit0') this.selectWeapon('grenade');
+      else if (code === 'Digit4') this.selectWeapon('chainsaw');
+      else if (code === 'Digit5') this.selectWeapon('pistol');
+      else if (code === 'Digit6') this.selectWeapon('smg');
+      else if (code === 'Digit7') this.selectWeapon('shotgun');
+      else if (code === 'Digit8') this.selectWeapon('rifle');
+      else if (code === 'Digit9') this.selectWeapon('sniper');
+      else if (code === 'Digit0') this.selectWeapon('minigun');
+      else if (code === 'Minus') this.selectWeapon('rpg');
+      else if (code === 'Equal') this.selectWeapon('grenade');
       else if (code === 'KeyY') this.useInventoryItem('chai');
       else if (code === 'KeyU') this.useInventoryItem('lassi');
       else if (code === 'KeyI') this.useInventoryItem('medkit');
@@ -1225,6 +1411,7 @@ export class LeonidaEngine {
       const payload = {
         protagonist: this.protagonist,
         gameMode: this.gameMode,
+        maxHealth: this.maxHealth,
         cash: this.cash,
         respect: this.respect,
         kills: this.kills,
@@ -1238,6 +1425,10 @@ export class LeonidaEngine {
         completedChapters: Array.from(this.completedChapters),
         ownedProperties: this.world.properties.filter((p) => p.owned).map((p) => p.id),
         capturedTurfs: this.world.turfs.filter((t) => t.captured).map((t) => t.id),
+        importExportDelivered: this.importExportDelivered,
+        completedStunts: this.world.stuntRamps.filter((r) => r.completed).map((r) => r.name),
+        completedRampages: this.world.rampages.filter((r) => r.completed).map((r) => r.id),
+        pendingEmpireCash: this.pendingEmpireCash,
       };
       window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -1257,7 +1448,12 @@ export class LeonidaEngine {
         if (data.gameMode === 'story' || data.gameMode === 'sandbox') {
           this.gameMode = data.gameMode;
         }
+        if (typeof data.maxHealth === 'number') {
+          this.maxHealth = THREE.MathUtils.clamp(data.maxHealth, 100, 150);
+          this.health = this.maxHealth;
+        }
         if (typeof data.cash === 'number') this.cash = data.cash;
+        if (typeof data.pendingEmpireCash === 'number') this.pendingEmpireCash = data.pendingEmpireCash;
         if (typeof data.respect === 'number') this.respect = data.respect;
         if (typeof data.kills === 'number') this.kills = data.kills;
         if (typeof data.fitnessLevel === 'number') this.fitnessLevel = data.fitnessLevel;
@@ -1283,6 +1479,24 @@ export class LeonidaEngine {
             if (data.capturedTurfs.includes(t.id)) {
               t.captured = true;
               t.ringMat.color.setHex(0x10b981);
+            }
+          }
+        }
+        if (Array.isArray(data.importExportDelivered)) {
+          this.importExportDelivered = data.importExportDelivered.filter((k: VehicleKind) =>
+            this.importExportTargets.includes(k),
+          );
+        }
+        if (Array.isArray(data.completedStunts)) {
+          for (const r of this.world.stuntRamps) {
+            if (data.completedStunts.includes(r.name)) r.completed = true;
+          }
+        }
+        if (Array.isArray(data.completedRampages)) {
+          for (const rp of this.world.rampages) {
+            if (data.completedRampages.includes(rp.id)) {
+              rp.completed = true;
+              rp.mesh.visible = false;
             }
           }
         }
@@ -1314,13 +1528,223 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
+  public setNitroControl(pressed: boolean): void {
+    this.virtualInput.nitro = pressed;
+  }
+
+  public openCasinoModal(): void {
+    gameAudio.init();
+    this.activeModal = 'casino';
+    this.emitHud();
+  }
+
+  public applyCasinoOutcome(
+    netCashDelta: number,
+    respectDelta: number,
+    title: string,
+    subtitle: string,
+  ): void {
+    gameAudio.init();
+    this.cash = Math.max(0, this.cash + netCashDelta);
+    this.respect += respectDelta;
+    if (netCashDelta > 0) {
+      gameAudio.playCasinoWin();
+      this.spawnBurst(this.playerX, 1.5, this.playerZ, 16, 0xfacc15, 5.4);
+      this.showBanner(title, subtitle, 'neon');
+    } else {
+      gameAudio.playImpact(0.35);
+      this.showBanner(title, subtitle, netCashDelta < 0 ? 'alert' : 'sunset');
+    }
+    this.saveCareer();
+    this.emitHud();
+  }
+
+  public collectEmpireIncome(): void {
+    gameAudio.init();
+    if (this.pendingEmpireCash <= 0) {
+      this.showBanner('Empire Safe Empty', 'Buy properties or capture Gang Turfs to earn passive cash!', 'sunset');
+      this.emitHud();
+      return;
+    }
+    const collected = this.pendingEmpireCash;
+    this.pendingEmpireCash = 0;
+    this.cash += collected;
+    this.respect += 35;
+    gameAudio.playStashPickup();
+    this.spawnBurst(this.playerX, 1.4, this.playerZ, 18, 0x34d399, 5.2);
+    this.showBanner('Empire Vault Collected!', `+$${collected.toLocaleString()} added to wallet · +35 Respect`, 'neon');
+    this.saveCareer();
+    this.emitHud();
+  }
+
+  private emitNpcChatter(speaker: string, line: string, duration = 3.2): void {
+    this.npcChatter = { speaker, line };
+    this.npcChatterTimer = duration;
+  }
+
+  public executeCheatCode(rawCode: string): void {
+    gameAudio.init();
+    const code = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!code) return;
+
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+
+    if (code === 'PANZER') {
+      const tank = this.world.vehicles.find((v) => v.spec.kind === 'rhino');
+      if (tank) {
+        tank.wrecked = false;
+        tank.hp = tank.maxHp;
+        tank.speed = 0;
+        tank.x = THREE.MathUtils.clamp(px + 5.5, -165, 275);
+        tank.z = THREE.MathUtils.clamp(pz + 3.5, -135, 210);
+        tank.y = this.world.getSurfaceHeight(tank.x, tank.z);
+        tank.rig.paintMat.color.setHex(tank.baseColor);
+        tank.rig.group.position.set(tank.x, tank.y, tank.z);
+        this.spawnBurst(tank.x, tank.y + 1.4, tank.z, 18, 0xfacc15, 6.2);
+        gameAudio.playCheatUnlock();
+        this.showBanner('CHEAT: PANZER ACTIVATED!', 'Rhino Battle Tank dropped right beside you!', 'neon');
+      }
+    } else if (code === 'DESIRIDE') {
+      const ride =
+        this.world.vehicles.find((v) => v.spec.kind === 'rickshaw' && !v.isTraffic) ??
+        this.world.vehicles.find((v) => v.spec.kind === 'pegassi' && !v.isTraffic);
+      if (ride) {
+        ride.wrecked = false;
+        ride.hp = ride.maxHp;
+        ride.turbo = true;
+        ride.neon = true;
+        if (ride.rig.neonStrip) ride.rig.neonStrip.visible = true;
+        ride.x = THREE.MathUtils.clamp(px + 4.2, -165, 275);
+        ride.z = THREE.MathUtils.clamp(pz + 2.5, -135, 210);
+        ride.y = this.world.getSurfaceHeight(ride.x, ride.z);
+        ride.speed = 0;
+        ride.rig.group.position.set(ride.x, ride.y, ride.z);
+        this.nitroFuel = 100;
+        this.spawnBurst(ride.x, ride.y + 1.0, ride.z, 16, 0x22d3ee, 5.2);
+        gameAudio.playCheatUnlock();
+        this.showBanner('CHEAT: DESI RIDE!', `Turbo + Neon ${ride.spec.name} delivered with 100% NOS!`, 'neon');
+      }
+    } else if (code === 'LEAVEMEALONE') {
+      this.wantedStars = 0;
+      this.wantedCooldown = 0;
+      gameAudio.playCheatUnlock();
+      this.showBanner('CHEAT: LEAVEMEALONE', 'Police Heat cleared across Leonida!', 'neon');
+    } else if (code === 'HESOYAM') {
+      this.cash += 2500;
+      this.health = this.maxHealth;
+      this.armor = 100;
+      this.stamina = 100;
+      this.nitroFuel = 100;
+      if (this.currentVehicle) {
+        this.currentVehicle.hp = this.currentVehicle.maxHp;
+        this.currentVehicle.wrecked = false;
+        this.vehiclePuncturedTimer = 0;
+      }
+      gameAudio.playCheatUnlock();
+      this.spawnBurst(px, 1.3, pz, 18, 0x34d399, 5.0);
+      this.showBanner('CHEAT: HESOYAM!', '+$2,500 · Full HP, 100 Armor & Vehicle Repaired!', 'neon');
+    } else if (code === 'NUTTERTOOLS') {
+      for (const w of this.weapons) {
+        w.unlocked = true;
+        if (!w.isMelee) {
+          w.ammo = w.maxMag;
+          w.reserveAmmo = Math.max(w.reserveAmmo, w.maxMag * 6);
+        }
+      }
+      this.syncEquippedWeaponMesh();
+      gameAudio.playCheatUnlock();
+      this.showBanner('CHEAT: NUTTERTOOLS!', 'All 18 Heavy Weapons & Max Ammo unlocked!', 'neon');
+    } else if (code === 'FIGHTERJET') {
+      const jet = this.world.vehicles.find((v) => v.spec.kind === 'fighter_jet');
+      if (jet) {
+        jet.wrecked = false;
+        jet.hp = jet.maxHp;
+        jet.speed = 0;
+        jet.x = THREE.MathUtils.clamp(px + 6.5, -165, 275);
+        jet.z = THREE.MathUtils.clamp(pz + 3.5, -135, 210);
+        jet.y = this.world.getSurfaceHeight(jet.x, jet.z);
+        jet.rig.paintMat.color.setHex(jet.baseColor);
+        jet.rig.group.position.set(jet.x, jet.y, jet.z);
+        this.spawnBurst(jet.x, jet.y + 1.5, jet.z, 18, 0x38bdf8, 6.2);
+        gameAudio.playCheatUnlock();
+        this.showBanner('CHEAT: FIGHTERJET!', 'Tejas Supersonic Fighter Jet dropped nearby!', 'neon');
+      }
+    } else if (code === 'SUBMARINE') {
+      const sub = this.world.vehicles.find((v) => v.spec.kind === 'submarine');
+      if (sub) {
+        sub.wrecked = false;
+        sub.hp = sub.maxHp;
+        sub.speed = 0;
+        sub.x = 124;
+        sub.z = 66;
+        sub.y = -0.25;
+        sub.rig.group.position.set(sub.x, sub.y, sub.z);
+        this.spawnBurst(sub.x, 0.5, sub.z, 14, 0x22d3ee, 5.2);
+        gameAudio.playCheatUnlock();
+        this.showBanner('CHEAT: SUBMARINE!', 'Kraken Deep-Sea Sub ready at Marina Docks (124, 66)!', 'neon');
+      }
+    } else if (code === 'MONSTER') {
+      const mt = this.world.vehicles.find((v) => v.spec.kind === 'monster_truck');
+      if (mt) {
+        mt.wrecked = false;
+        mt.hp = mt.maxHp;
+        mt.speed = 0;
+        mt.x = THREE.MathUtils.clamp(px + 5.5, -165, 275);
+        mt.z = THREE.MathUtils.clamp(pz + 3.5, -135, 210);
+        mt.y = this.world.getSurfaceHeight(mt.x, mt.z);
+        mt.rig.paintMat.color.setHex(mt.baseColor);
+        mt.rig.group.position.set(mt.x, mt.y, mt.z);
+        this.spawnBurst(mt.x, mt.y + 1.5, mt.z, 18, 0xf97316, 6.2);
+        gameAudio.playCheatUnlock();
+        this.showBanner('CHEAT: MONSTER TRUCK!', 'Dabangg Crusher dropped beside you — crush cars!', 'neon');
+      }
+    } else if (code === 'SUPERJUMP') {
+      this.superJumpCheat = !this.superJumpCheat;
+      gameAudio.playCheatUnlock();
+      this.showBanner(
+        `CHEAT: SUPER JUMP ${this.superJumpCheat ? 'ON' : 'OFF'}`,
+        this.superJumpCheat ? 'Rooftop-high street leaps enabled!' : 'Normal jump physics restored.',
+        'neon',
+      );
+    } else if (code === 'MOONWALK') {
+      this.lowGravityCheat = !this.lowGravityCheat;
+      gameAudio.playCheatUnlock();
+      this.showBanner(
+        `CHEAT: MOON GRAVITY ${this.lowGravityCheat ? 'ON' : 'OFF'}`,
+        this.lowGravityCheat ? 'Low-gravity hangtime active!' : 'Standard gravity restored.',
+        'neon',
+      );
+    } else if (code === 'FULLNOS') {
+      this.nitroFuel = 100;
+      this.respect += 50;
+      gameAudio.playCheatUnlock();
+      this.showBanner('CHEAT: FULL NOS!', 'Nitro tank 100% charged (+50 Respect)!', 'neon');
+    } else {
+      this.showBanner('Invalid Cheat Code', 'Try FIGHTERJET, SUBMARINE, MONSTER, PANZER, DESIRIDE, HESOYAM, NUTTERTOOLS', 'alert');
+    }
+    this.emitHud();
+  }
+
   public setGraphicsQuality(q: GraphicsQuality): void {
     this.graphicsQuality = q;
     const isLow = q === 'low' || this.isSoftwareGl;
+    const dpr = this.computeTargetDpr();
     this.renderer.shadowMap.enabled = !isLow;
-    this.renderer.setPixelRatio(isLow ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.setPixelRatio(dpr);
+    this.scene.environmentIntensity = q === 'ultra_8k' ? 0.34 : q === 'high' ? 0.26 : 0.18;
+    const targetShadow = q === 'ultra_8k' ? 2048 : 1024;
+    if (this.keyLight.shadow.mapSize.width !== targetShadow) {
+      this.keyLight.shadow.mapSize.set(targetShadow, targetShadow);
+      this.keyLight.shadow.map?.dispose();
+      this.keyLight.shadow.map = null;
+    }
+    if (this.composer) {
+      this.composer.setPixelRatio(dpr);
+    }
     if (this.bloomPass) {
-      this.bloomPass.enabled = !isLow;
+      this.bloomPass.enabled = this.shouldUseBloom();
     }
     this.emitHud();
   }
@@ -1387,8 +1811,8 @@ export class LeonidaEngine {
     this.showBanner(
       this.protagonist === 'lucia' ? 'Lucia Caminos · Vice City' : 'Jason Duval · Vice City',
       this.gameMode === 'sandbox'
-        ? 'FREE-ROAM SANDBOX · All 10 Weapons Unlocked · Right-Click Aim · X Crouch · V Dodge · G Partner!'
-        : 'Right-Click Aim · 1-0 Weapons · X Crouch · V Roll · G Partner Follow · Explore Hills, Tunnel & Islands!',
+        ? 'FREE-ROAM SANDBOX · All 12 Weapons Unlocked · Rhino Tank, Vice Mall, Golf & Rampages!'
+        : 'Right-Click Aim · 1-= All 12 Weapons · Sunshine Import/Export · Mall, Golf & Rampages!',
       'sunset',
     );
     this.emitHud();
@@ -1498,13 +1922,21 @@ export class LeonidaEngine {
       fists: 0,
       bat: 0,
       katana: 450,
+      chainsaw: 900,
       pistol: 80,
       smg: 650,
       shotgun: 850,
       rifle: 1400,
       sniper: 2400,
+      minigun: 6500,
       rpg: 4200,
       grenade: 550,
+      katta: 420,
+      taser: 380,
+      flamethrower: 3200,
+      stinger: 5400,
+      sticky_c4: 1800,
+      molotov: 480,
     };
     const cost = this.gameMode === 'sandbox' ? 0 : w.unlocked ? Math.max(80, Math.round(priceTable[id] * 0.25)) : priceTable[id];
     if (this.cash < cost) {
@@ -1580,7 +2012,7 @@ export class LeonidaEngine {
       const it = this.inventory.find((x) => x.id === 'vest');
       if (it) it.count += 1;
     } else {
-      this.health = 100;
+      this.health = this.maxHealth;
       const it = this.inventory.find((x) => x.id === 'medkit');
       if (it) it.count += 1;
     }
@@ -1638,21 +2070,21 @@ export class LeonidaEngine {
     }
     item.count -= 1;
     if (id === 'chai') {
-      this.health = Math.min(100, this.health + 15);
+      this.health = Math.min(this.maxHealth, this.health + 15);
       this.stamina = Math.min(100, this.stamina + 40);
       this.hunger = Math.min(100, this.hunger + 25);
       gameAudio.playStashPickup();
       this.spawnBurst(this.playerX, 1.3, this.playerZ, 8, 0xfde047, 3.6);
       this.showBanner('Drank Masala Chai', '+15 HP · +40 Stam · +25 Hunger', 'sunset');
     } else if (id === 'lassi') {
-      this.health = Math.min(100, this.health + 35);
+      this.health = Math.min(this.maxHealth, this.health + 35);
       this.stamina = 100;
       this.hunger = Math.min(100, this.hunger + 65);
       gameAudio.playStashPickup();
       this.spawnBurst(this.playerX, 1.3, this.playerZ, 10, 0x22c55e, 4.0);
       this.showBanner('Cold Lassi & Snacks', '+35 HP · +65 Hunger · Full Stamina', 'neon');
     } else if (id === 'medkit') {
-      this.health = Math.min(100, this.health + 75);
+      this.health = Math.min(this.maxHealth, this.health + 75);
       gameAudio.playCheckpoint();
       this.spawnBurst(this.playerX, 1.3, this.playerZ, 14, 0x38bdf8, 4.4);
       this.showBanner('First Aid Medkit Applied', '+75 Health restored!', 'neon');
@@ -1672,7 +2104,7 @@ export class LeonidaEngine {
 
   public cycleRadioStation(): void {
     gameAudio.init();
-    const order: RadioStationId[] = ['off', 'flash_fm', 'fever_105', 'vice_rock'];
+    const order: RadioStationId[] = ['off', 'flash_fm', 'fever_105', 'vice_rock', 'desi_mirchi'];
     const next = order[(order.indexOf(this.radioStation) + 1) % order.length];
     this.radioStation = next;
     if (next !== 'off') {
@@ -1684,6 +2116,7 @@ export class LeonidaEngine {
       flash_fm: 'FLASH FM · 80s Vice Synthpop',
       fever_105: 'FEVER 105 · Neon Club Disco',
       vice_rock: 'V-ROCK · Sunset Drive Rock',
+      desi_mirchi: 'DESI MIRCHI FM · Bollywood & Bhangra Beats',
     };
     this.showBanner('Vice FM Tuner', labels[next], next === 'off' ? 'sunset' : 'neon');
     this.emitHud();
@@ -1700,7 +2133,7 @@ export class LeonidaEngine {
     gameAudio.init();
     this.gameTimeHours = (this.gameTimeHours + 8) % 24;
     this.updateDayNightLighting();
-    this.health = 100;
+    this.health = this.maxHealth;
     this.stamina = 100;
     this.hunger = 100;
     this.wantedStars = 0;
@@ -1843,6 +2276,85 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
+  public spawnSunshineVehicle(kind: VehicleKind): void {
+    gameAudio.init();
+    const target = this.world.vehicles.find((veh) => veh.spec.kind === kind && !veh.isTraffic && !veh.isPatrol);
+    if (!target) {
+      this.showBanner('Sunshine Autos', 'Showroom model is currently out on the streets!', 'alert');
+      this.emitHud();
+      return;
+    }
+    if (this.currentVehicle === target) {
+      this.activeModal = null;
+      this.emitHud();
+      return;
+    }
+    target.x = -92.5;
+    target.z = -58;
+    target.y = this.world.getSurfaceHeight(target.x, target.z);
+    target.speed = 0;
+    target.vx = 0;
+    target.vz = 0;
+    target.wrecked = false;
+    target.hp = target.maxHp;
+    target.heading = Math.PI / 2;
+    target.rig.group.position.set(target.x, target.y, target.z);
+    target.rig.group.rotation.y = target.heading;
+    target.rig.bodyTilt.rotation.set(0, 0, 0);
+    this.activeModal = null;
+    gameAudio.playDoorClunk();
+    this.spawnBurst(target.x, target.y + 1.0, target.z, 14, 0x22d3ee, 4.5);
+    this.showBanner('Sunshine Autos', `${target.spec.name} pulled onto the forecourt!`, 'neon');
+    this.emitHud();
+  }
+
+  public deliverImportExportVehicle(veh?: WorldVehicle | null): boolean {
+    gameAudio.init();
+    const candidate = veh ?? this.currentVehicle ?? this.findNearestDrivableVehicle(10);
+    if (!candidate) {
+      this.showBanner('Import/Export Bay', 'Park one of the wanted cars at Sunshine Autos bay (-92.5, -64)!', 'alert');
+      this.emitHud();
+      return false;
+    }
+    const kind = candidate.spec.kind;
+    if (!this.importExportTargets.includes(kind)) {
+      this.showBanner('Wrong Vehicle', `${candidate.spec.name} is not on the Import/Export wishlist.`, 'alert');
+      this.emitHud();
+      return false;
+    }
+    if (this.importExportDelivered.includes(kind)) {
+      this.showBanner('Already Delivered', `${candidate.spec.name} already checked off!`, 'sunset');
+      this.emitHud();
+      return false;
+    }
+    this.importExportDelivered.push(kind);
+    let bonus = 3500;
+    let subtitle = `${candidate.spec.name} logged (${this.importExportDelivered.length}/${this.importExportTargets.length}) · +$3,500`;
+    if (this.importExportDelivered.length >= this.importExportTargets.length) {
+      bonus += 10000;
+      subtitle = 'ALL 4 IMPORTS DELIVERED! +$13,500 Vice Collector Bonus!';
+    }
+    this.cash += bonus;
+    this.respect += 250;
+    if (this.currentVehicle === candidate) {
+      this.toggleEnterExitVehicle();
+    }
+    candidate.x = candidate.spawnX;
+    candidate.z = candidate.spawnZ;
+    candidate.y = this.world.getSurfaceHeight(candidate.spawnX, candidate.spawnZ);
+    candidate.speed = 0;
+    candidate.heading = candidate.spawnHeading;
+    candidate.rig.group.position.set(candidate.x, candidate.y, candidate.z);
+    candidate.rig.group.rotation.y = candidate.heading;
+    this.activeModal = null;
+    gameAudio.playMissionComplete();
+    this.spawnBurst(-92.5, 1.5, -64, 22, 0xfacc15, 6.2);
+    this.showBanner('Sunshine Import/Export!', subtitle, 'neon');
+    this.saveCareer();
+    this.emitHud();
+    return true;
+  }
+
   public startBankHeist(): void {
     gameAudio.init();
     if (this.heistCooldown > 0) {
@@ -1882,6 +2394,7 @@ export class LeonidaEngine {
       this.world.npcs.push({
         id: `bank_cop_${Date.now()}_${i}`,
         role: 'police',
+        archetype: 'police',
         rig,
         x: gx,
         z: gz,
@@ -1894,6 +2407,9 @@ export class LeonidaEngine {
         hp: 95,
         maxHp: 95,
         state: 'fighting',
+        reactionState: 'none',
+        reactionTimer: 0,
+        chatterCooldown: 4,
         weapon: 'pistol',
         downedTimer: 0,
         attackCooldown: 0.7 + i * 0.2,
@@ -1906,19 +2422,108 @@ export class LeonidaEngine {
 
   public startSideJob(kind: SideJobKind): void {
     gameAudio.init();
-    const p1 = SIDE_JOB_POINTS[Math.floor(Math.random() * SIDE_JOB_POINTS.length)];
-    let p2 = SIDE_JOB_POINTS[Math.floor(Math.random() * SIDE_JOB_POINTS.length)];
-    if (p2.label === p1.label) {
-      p2 = SIDE_JOB_POINTS[(SIDE_JOB_POINTS.indexOf(p1) + 2) % SIDE_JOB_POINTS.length];
+    this.vigilanteNpcId = null;
+
+    if (kind === 'vigilante') {
+      const pt = SIDE_JOB_POINTS[Math.floor(Math.random() * SIDE_JOB_POINTS.length)];
+      const rig = createNpcCharacter(0xdc2626, 0x111827, 0xb47b56, false, this.textures, 'rifle', 'gang');
+      rig.group.position.set(pt.x, this.world.getSurfaceHeight(pt.x, pt.z), pt.z);
+      this.scene.add(rig.group);
+      const vId = `vigilante_target_${Date.now()}`;
+      this.world.npcs.push({
+        id: vId,
+        role: 'gang',
+        archetype: 'gang',
+        rig,
+        x: pt.x,
+        z: pt.z,
+        homeX: pt.x,
+        homeZ: pt.z,
+        heading: 0,
+        lookYaw: 0,
+        walkCycle: 0,
+        speed: 3.1,
+        hp: 150,
+        maxHp: 150,
+        state: 'fighting',
+        reactionState: 'none',
+        reactionTimer: 0,
+        chatterCooldown: 4,
+        weapon: 'rifle',
+        downedTimer: 0,
+        attackCooldown: 0.75,
+        missionEnemy: true,
+        waypoints: [{ x: pt.x, z: pt.z }],
+        wpIndex: 0,
+        pauseTimer: 0,
+      });
+      this.vigilanteNpcId = vId;
+      this.activeJob = {
+        kind: 'vigilante',
+        title: 'Vigilante Most Wanted',
+        targetLabel: `Eliminate armed fugitive near ${pt.label}`,
+        targetX: pt.x,
+        targetZ: pt.z,
+        rewardCash: 1600,
+        timeLeft: 95,
+        stage: 'pickup',
+      };
+      this.world.jobBeaconGroup.position.set(pt.x, 0, pt.z);
+      this.world.jobBeaconGroup.visible = true;
+      gameAudio.playMissionStart();
+      this.showBanner(this.activeJob.title, this.activeJob.targetLabel, 'alert');
+      this.emitHud();
+      return;
     }
+
+    const p1 = SIDE_JOB_POINTS[Math.floor(Math.random() * SIDE_JOB_POINTS.length)];
+    if (kind === 'firefighter') {
+      this.activeJob = {
+        kind: 'firefighter',
+        title: 'Vice Fire Rescue',
+        targetLabel: `Blast Firetruck Water Cannon at fire near ${p1.label}!`,
+        targetX: p1.x,
+        targetZ: p1.z,
+        rewardCash: 1400,
+        timeLeft: 95,
+        stage: 'dropoff',
+      };
+      this.world.jobBeaconGroup.position.set(p1.x, 0, p1.z);
+      this.world.jobBeaconGroup.visible = true;
+      gameAudio.playMissionStart();
+      this.showBanner(this.activeJob.title, this.activeJob.targetLabel, 'alert');
+      this.emitHud();
+      return;
+    }
+
+    let title = 'Auto / Cab Passenger';
+    let targetLabel = `Pick up passenger at ${p1.label}`;
+    let rewardCash = 750;
+    let timeLeft = 75;
+    if (kind === 'delivery') {
+      title = 'Kirana Express Delivery';
+      targetLabel = `Collect parcel at ${p1.label}`;
+      rewardCash = 600;
+    } else if (kind === 'pizza') {
+      title = 'Well Stacked Pizza Run';
+      targetLabel = `Grab hot pizzas near ${p1.label} (+$450 on Pizza Boy!)`;
+      rewardCash = 750;
+      timeLeft = 80;
+    } else if (kind === 'paramedic') {
+      title = 'Paramedic Trauma Rescue';
+      targetLabel = `Stabilize patient at ${p1.label} -> City Medical (+25 Max HP!)`;
+      rewardCash = 1200;
+      timeLeft = 95;
+    }
+
     this.activeJob = {
       kind,
-      title: kind === 'taxi' ? 'Auto / Cab Passenger' : 'Kirana Express Delivery',
-      targetLabel: kind === 'taxi' ? `Pick up passenger at ${p1.label}` : `Collect parcel at ${p1.label}`,
+      title,
+      targetLabel,
       targetX: p1.x,
       targetZ: p1.z,
-      rewardCash: kind === 'taxi' ? 750 : 600,
-      timeLeft: 75,
+      rewardCash,
+      timeLeft,
       stage: 'pickup',
     };
     this.world.jobBeaconGroup.position.set(p1.x, 0, p1.z);
@@ -1933,11 +2538,12 @@ export class LeonidaEngine {
     if (contact === 'brian') {
       const target = this.world.vehicles.find((v) => v.spec.kind === 'bike' && !v.isTraffic);
       if (target) {
-        target.x = THREE.MathUtils.clamp(this.playerX + 3.5, -90, 90);
-        target.z = THREE.MathUtils.clamp(this.playerZ + 2.5, -90, 90);
+        target.x = THREE.MathUtils.clamp(this.playerX + 3.5, -165, 275);
+        target.z = THREE.MathUtils.clamp(this.playerZ + 2.5, -140, 210);
+        target.y = this.world.getSurfaceHeight(target.x, target.z);
         target.speed = 0;
-        target.rig.group.position.set(target.x, 0, target.z);
-        this.spawnBurst(target.x, 1.0, target.z, 10, 0x22d3ee, 4.0);
+        target.rig.group.position.set(target.x, target.y, target.z);
+        this.spawnBurst(target.x, target.y + 1.0, target.z, 10, 0x22d3ee, 4.0);
         this.showBanner('Brian Heer', '"Sent my Nagasaki Bullet Bike right next to you!"', 'neon');
       }
     } else if (contact === 'cal') {
@@ -1966,7 +2572,7 @@ export class LeonidaEngine {
         this.showBanner('Dr. Verma', '"Need $100 for emergency ambulance kit!"', 'alert');
       } else {
         this.cash -= 100;
-        this.health = Math.min(100, this.health + 55);
+        this.health = Math.min(this.maxHealth, this.health + 55);
         this.hunger = Math.min(100, this.hunger + 30);
         this.showBanner('Dr. Verma', '+55 Health & Energy restored (-$100)', 'neon');
       }
@@ -1996,6 +2602,7 @@ export class LeonidaEngine {
     );
     this.emitHud();
   }
+
 
   public async loadCustomGlbForActive(file: File): Promise<void> {
     try {
@@ -2145,6 +2752,7 @@ export class LeonidaEngine {
       this.world.npcs.push({
         id: `mission_enemy_${Date.now()}_${i}`,
         role: 'gang',
+        archetype: 'gang',
         rig,
         x: ex,
         z: ez,
@@ -2157,6 +2765,9 @@ export class LeonidaEngine {
         hp: 85,
         maxHp: 85,
         state: 'fighting',
+        reactionState: 'none',
+        reactionTimer: 0,
+        chatterCooldown: 4,
         weapon: wId,
         downedTimer: 0,
         attackCooldown: 0.6 + i * 0.25,
@@ -2263,15 +2874,37 @@ export class LeonidaEngine {
       return;
     }
     if (!this.playerGrounded) return;
-    this.playerVy = 8.4;
+    this.playerVy = this.superJumpCheat ? 14.8 : 8.4;
     this.playerGrounded = false;
     gameAudio.playJump();
-    this.spawnBurst(this.playerX, 0.2, this.playerZ, 6, 0x22d3ee, 2.5);
+    this.spawnBurst(this.playerX, 0.2, this.playerZ, this.superJumpCheat ? 12 : 6, 0x22d3ee, this.superJumpCheat ? 4.2 : 2.5);
   }
 
   public honkHorn(): void {
     gameAudio.init();
-    if (this.currentVehicle) gameAudio.playHorn();
+    if (!this.currentVehicle) return;
+    const v = this.currentVehicle;
+    gameAudio.playHorn(v.spec.kind);
+    const hornLines = [
+      'Arre bhai side toh dekh ke chala!',
+      'Oye! Horn baja diya toh kya road kharid li?',
+      'Watch the paint, superstar!',
+      'Chacha side ho jao, rocket aa raha hai!',
+    ];
+    for (const npc of this.world.npcs) {
+      if (npc.state === 'downed' || npc.state === 'fighting') continue;
+      if (Math.hypot(npc.x - v.x, npc.z - v.z) < 11) {
+        npc.pauseTimer = 0.6;
+        if (npc.role === 'civilian' && npc.chatterCooldown <= 0) {
+          npc.chatterCooldown = 7;
+          this.emitNpcChatter(
+            npc.archetype === 'tourist' ? 'Beach Tourist' : 'Street Local',
+            hornLines[Math.floor(Math.random() * hornLines.length)],
+          );
+          break;
+        }
+      }
+    }
   }
 
   private getTimeOfDayBand(): TimeOfDay {
@@ -2325,17 +2958,26 @@ export class LeonidaEngine {
         THREE.MathUtils.lerp(kfA.fogDensity, kfB.fogDensity, t) * (1 + overcastFactor * 0.35);
     }
 
+    const outdoorScale = this.activeInterior !== null ? 0 : 1;
+    if (this.scene.environmentIntensity !== undefined) {
+      const hNight = h >= 19.5 || h < 5.5 ? 1 : 0;
+      this.scene.environmentIntensity =
+        this.activeInterior !== null ? 0.06 : THREE.MathUtils.lerp(0.22, 0.09, hNight);
+    }
+
     this.keyLight.color.copy(_keyColor);
     this.keyLight.intensity =
-      THREE.MathUtils.lerp(kfA.keyIntensity, kfB.keyIntensity, t) * (1 - overcastFactor * 0.45) +
-      this.lightningFlash * 2.4;
+      (THREE.MathUtils.lerp(kfA.keyIntensity, kfB.keyIntensity, t) * (1 - overcastFactor * 0.45) +
+        this.lightningFlash * 2.0) *
+      outdoorScale;
     this.hemiLight.color.copy(_hemiSky);
     this.hemiLight.groundColor.copy(_hemiGround);
     this.hemiLight.intensity =
-      THREE.MathUtils.lerp(kfA.hemiIntensity, kfB.hemiIntensity, t) * (1 - overcastFactor * 0.18) +
-      this.lightningFlash * 0.65;
+      (THREE.MathUtils.lerp(kfA.hemiIntensity, kfB.hemiIntensity, t) * (1 - overcastFactor * 0.18) +
+        this.lightningFlash * 0.5) *
+      outdoorScale;
     this.rimLight.color.copy(_rimColor);
-    this.rimLight.intensity = THREE.MathUtils.lerp(kfA.rimIntensity, kfB.rimIntensity, t);
+    this.rimLight.intensity = THREE.MathUtils.lerp(kfA.rimIntensity, kfB.rimIntensity, t) * outdoorScale;
 
     const isDayArc = h >= 6.0 && h <= 18.5;
     if (isDayArc) {
@@ -2359,7 +3001,7 @@ export class LeonidaEngine {
       Math.max(18, this.sunOffsetY * 0.92),
       this.sunOffsetZ - 145,
     );
-    this.world.celestialOrb.visible = this.weather !== 'storm';
+    this.world.celestialOrb.visible = this.weather !== 'storm' && this.activeInterior === null;
     this.world.celestialMat.color.setHex(
       isDayArc ? (h < 8 || h > 16.5 ? 0xfdba74 : 0xfff3c4) : 0xdbeafe,
     );
@@ -2370,16 +3012,20 @@ export class LeonidaEngine {
     const bulbPower = THREE.MathUtils.lerp(kfA.bulbPower, kfB.bulbPower, t);
     const headlights = THREE.MathUtils.lerp(kfA.headlights, kfB.headlights, t);
 
-    const weatherGlowBoost = this.weather === 'storm' ? 0.5 : this.weather === 'rain' ? 0.25 : 0;
-    this.world.hotelEmissiveMat.emissiveIntensity = emissivePower + weatherGlowBoost * 0.6;
-    this.world.glassTowerMat.emissiveIntensity = emissivePower + weatherGlowBoost * 0.45;
-    this.world.storeBulbMat.emissiveIntensity = bulbPower + weatherGlowBoost * 0.5;
-    this.world.streetLampMat.emissiveIntensity = bulbPower * 0.95 + weatherGlowBoost * 0.6;
+    const weatherGlowBoost = this.weather === 'storm' ? 0.25 : this.weather === 'rain' ? 0.12 : 0;
+    this.world.hotelEmissiveMat.emissiveIntensity = emissivePower + weatherGlowBoost * 0.4;
+    this.world.glassTowerMat.emissiveIntensity = emissivePower + weatherGlowBoost * 0.35;
+    this.world.storeBulbMat.emissiveIntensity = bulbPower + weatherGlowBoost * 0.35;
+    this.world.streetLampMat.emissiveIntensity = bulbPower * 0.85 + weatherGlowBoost * 0.35;
     for (const v of this.world.vehicles) {
-      const hlIntensity = v.wrecked ? 0 : Math.max(headlights, this.wetness * 3.5);
-      if (v.rig.headlightSpot) v.rig.headlightSpot.intensity = hlIntensity;
+      const hlIntensity =
+        v.wrecked || this.activeInterior !== null ? 0 : Math.max(headlights, this.wetness * 1.45);
+      // Only cast live GPU SpotLight for player's active vehicle to prevent multi-light glare & over-brightening
+      if (v.rig.headlightSpot) {
+        v.rig.headlightSpot.intensity = v === this.currentVehicle ? hlIntensity : 0;
+      }
       if (v.rig.headlightBeamGroup && v.rig.headlightBeamMat) {
-        const beamAlpha = v.wrecked ? 0 : THREE.MathUtils.clamp((hlIntensity / 3.8) * 0.13, 0, 0.14);
+        const beamAlpha = v.wrecked ? 0 : THREE.MathUtils.clamp((hlIntensity / 3.8) * 0.1, 0, 0.1);
         v.rig.headlightBeamGroup.visible = beamAlpha > 0.012;
         v.rig.headlightBeamMat.opacity = beamAlpha;
       }
@@ -2393,12 +3039,14 @@ export class LeonidaEngine {
           : h < 8.0
             ? 1.0 - (h - 5.5) / 2.5
             : 0.08;
-    const poolStrength = Math.max(nightWeight, this.weather === 'storm' ? 0.72 : this.weather === 'rain' ? 0.45 : 0);
+    const poolStrength =
+      outdoorScale *
+      Math.max(nightWeight, this.weather === 'storm' ? 0.55 : this.weather === 'rain' ? 0.35 : 0);
     for (const np of this.world.nightPointLights) {
       np.light.intensity = np.baseIntensity * poolStrength;
     }
     if (this.bloomPass) {
-      this.bloomPass.strength = 0.24 + nightWeight * 0.16 + this.wetness * 0.07;
+      this.bloomPass.strength = 0.14 + nightWeight * 0.12 + this.wetness * 0.04;
     }
   }
 
@@ -2503,11 +3151,13 @@ export class LeonidaEngine {
   }
 
   private spawnExplosiveProjectile(
-    kind: 'grenade' | 'rpg',
+    kind: 'grenade' | 'rpg' | 'stinger' | 'molotov',
     x: number,
     y: number,
     z: number,
     heading: number,
+    targetVehicle?: WorldVehicle | null,
+    targetChopper = false,
   ): void {
     const p = this.explosivePool[this.explosiveCursor];
     this.explosiveCursor = (this.explosiveCursor + 1) % this.explosivePool.length;
@@ -2516,14 +3166,36 @@ export class LeonidaEngine {
     p.x = x;
     p.y = y;
     p.z = z;
-    const speed = kind === 'rpg' ? 42 : 16.5;
+    p.targetVehicle = targetVehicle ?? null;
+    p.targetChopper = targetChopper;
+    const isRocket = kind === 'rpg' || kind === 'stinger';
+    const speed = kind === 'stinger' ? 46 : kind === 'rpg' ? 42 : kind === 'molotov' ? 18.5 : 16.5;
     p.vx = Math.sin(heading) * speed;
     p.vz = Math.cos(heading) * speed;
-    p.vy = kind === 'rpg' ? 0.6 : 6.4;
-    p.fuse = kind === 'rpg' ? 3.5 : 1.55;
+    p.vy = isRocket ? 0.6 : 6.4;
+    p.fuse = isRocket ? 4.2 : kind === 'molotov' ? 2.4 : 1.55;
+    const fm = p.mesh.userData.fragMesh as THREE.Mesh | undefined;
+    const rm = p.mesh.userData.rocketMesh as THREE.Mesh | undefined;
+    const mm = p.mesh.userData.molotovMesh as THREE.Mesh | undefined;
+    if (fm) fm.visible = kind === 'grenade';
+    if (rm) rm.visible = isRocket;
+    if (mm) mm.visible = kind === 'molotov';
     p.mesh.position.set(x, y, z);
     p.mesh.rotation.set(0, heading, 0);
     p.mesh.visible = true;
+  }
+
+  public detonateStickyC4(): void {
+    if (this.plantedC4.length === 0) return;
+    gameAudio.init();
+    const list = [...this.plantedC4];
+    this.plantedC4 = [];
+    for (const c4 of list) {
+      this.scene.remove(c4.mesh);
+      this.detonateAreaExplosion(c4.x, c4.y, c4.z, 11.5, 240, true);
+    }
+    this.showBanner('C4 DETONATED!', `${list.length} Sticky Charge${list.length > 1 ? 's' : ''} blown sky high!`, 'alert');
+    this.emitHud();
   }
 
   private detonateAreaExplosion(
@@ -2599,16 +3271,81 @@ export class LeonidaEngine {
       return;
     }
 
-    // Drive-by shooting: allow Pistol, SMG, or Grenade while driving non-flying vehicles
+    // Rhino Tank 120mm Cannon & Firetruck High-Pressure Water Cannon
     const inVehicle = this.currentVehicle !== null;
     if (inVehicle) {
-      const kind = this.currentVehicle!.spec.kind;
+      const veh = this.currentVehicle!;
+      const kind = veh.spec.kind;
+      if (kind === 'rhino') {
+        if (this.tankCooldown > 0) return;
+        this.tankCooldown = 1.1;
+        this.fireCooldown = 0.35;
+        const turretYaw = veh.heading + (veh.rig.mainRotor?.rotation.y ?? 0);
+        const floorY = this.activeInterior ? -40 : this.world.getSurfaceHeight(veh.x, veh.z);
+        gameAudio.playTankCannon();
+        this.cameraShake = Math.max(this.cameraShake, 0.48);
+        this.gunfireAlertTimer = 3.0;
+        const mx = veh.x + Math.sin(turretYaw) * 4.4;
+        const mz = veh.z + Math.cos(turretYaw) * 4.4;
+        this.spawnExplosiveProjectile('rpg', mx, floorY + 1.85, mz, turretYaw);
+        this.spawnBurst(mx, floorY + 1.85, mz, 14, 0xfbbf24, 6.2);
+        this.emitHud();
+        return;
+      }
+      if (kind === 'firetruck') {
+        this.fireCooldown = 0.09;
+        const turretYaw = veh.heading;
+        const floorY = this.activeInterior ? -40 : this.world.getSurfaceHeight(veh.x, veh.z);
+        gameAudio.playWaterSpray();
+        const wx = veh.x + Math.sin(turretYaw) * 3.6;
+        const wz = veh.z + Math.cos(turretYaw) * 3.6;
+        for (let step = 0; step < 3; step++) {
+          this.spawnBurst(
+            wx + Math.sin(turretYaw) * (2.5 + step * 3.2),
+            floorY + 2.2 - step * 0.25,
+            wz + Math.cos(turretYaw) * (2.5 + step * 3.2),
+            4,
+            0xbae6fd,
+            5.8,
+          );
+        }
+        if (
+          this.activeJob?.kind === 'firefighter' &&
+          Math.hypot(veh.x - this.activeJob.targetX, veh.z - this.activeJob.targetZ) < 19
+        ) {
+          this.completeSideJobSuccess();
+        }
+        this.emitHud();
+        return;
+      }
+
+      if (kind === 'fighter_jet') {
+        if (this.tankCooldown > 0) return;
+        this.tankCooldown = 0.55;
+        this.fireCooldown = 0.25;
+        const aimYaw = veh.heading;
+        gameAudio.playRocketLaunch();
+        this.cameraShake = Math.max(this.cameraShake, 0.28);
+        this.gunfireAlertTimer = 3.0;
+        const mx = veh.x + Math.sin(aimYaw) * 5.2;
+        const mz = veh.z + Math.cos(aimYaw) * 5.2;
+        this.spawnExplosiveProjectile('rpg', mx, Math.max(veh.y + 0.5, 1.5), mz, aimYaw);
+        this.spawnBurst(mx, veh.y + 0.5, mz, 10, 0x38bdf8, 5.2);
+        this.emitHud();
+        return;
+      }
+
       const canDriveBy =
         kind !== 'helicopter' &&
         kind !== 'seaplane' &&
+        kind !== 'submarine' &&
         (this.equippedWeapon === 'pistol' ||
+          this.equippedWeapon === 'katta' ||
+          this.equippedWeapon === 'taser' ||
           this.equippedWeapon === 'smg' ||
-          this.equippedWeapon === 'grenade');
+          this.equippedWeapon === 'grenade' ||
+          this.equippedWeapon === 'sticky_c4' ||
+          this.equippedWeapon === 'molotov');
       if (!canDriveBy) return;
     }
 
@@ -2617,6 +3354,10 @@ export class LeonidaEngine {
 
     if (!w.isMelee) {
       if (w.ammo <= 0) {
+        if (w.id === 'sticky_c4' && this.plantedC4.length > 0) {
+          this.detonateStickyC4();
+          return;
+        }
         if (w.reserveAmmo > 0) {
           this.reloadWeapon();
         } else {
@@ -2648,25 +3389,111 @@ export class LeonidaEngine {
     }
 
     if (w.isMelee) {
-      if (w.id === 'katana') gameAudio.playKatanaSlash();
+      if (w.id === 'chainsaw') gameAudio.playChainsawBuzz();
+      else if (w.id === 'katana') gameAudio.playKatanaSlash();
       else if (w.id === 'bat') gameAudio.playBatHit();
       else gameAudio.playPunch();
       const hitNpc = this.findAimTargetNpc(w.range, 0.2);
       if (hitNpc) {
         const dmg = w.damage + (this.fitnessLevel - 1) * 7;
         this.damageNpc(hitNpc, dmg, aimYaw, true);
+        if (w.id === 'chainsaw') {
+          this.spawnBurst(hitNpc.x, 1.2, hitNpc.z, 8, 0xf97316, 4.2);
+        }
       } else {
         this.spawnBurst(
           this.playerX + Math.sin(aimYaw) * 1.1,
           1.2,
           this.playerZ + Math.cos(aimYaw) * 1.1,
           4,
-          w.id === 'katana' ? 0x22d3ee : 0xf8fafc,
+          w.id === 'chainsaw' ? 0xf97316 : w.id === 'katana' ? 0x22d3ee : 0xf8fafc,
           2.2,
         );
       }
-    } else if (w.id === 'rpg' || w.id === 'grenade') {
-      if (w.id === 'rpg') {
+    } else if (w.id === 'taser') {
+      gameAudio.playTaser();
+      const floorY = this.activeInterior ? -40 : this.world.getSurfaceHeight(originX, originZ);
+      for (let step = 1; step <= 4; step++) {
+        this.spawnBurst(
+          originX + Math.sin(aimYaw) * (step * 2.8),
+          floorY + 1.25,
+          originZ + Math.cos(aimYaw) * (step * 2.8),
+          3,
+          0x22d3ee,
+          3.4,
+        );
+      }
+      const target = this.findAimTargetNpc(w.range, 0.58);
+      if (target) {
+        target.stunnedTimer = 6.0;
+        target.state = 'walking';
+        target.reactionState = 'none';
+        target.rig.group.rotation.x = -Math.PI / 2;
+        target.rig.group.position.y = this.world.getSurfaceHeight(target.x, target.z) + 0.22;
+        this.spawnBurst(target.x, 0.9, target.z, 12, 0x38bdf8, 5.2);
+        this.showBanner('TASER SHOCK!', 'Target neutralized non-lethally for 6 seconds!', 'neon');
+      }
+    } else if (w.id === 'flamethrower') {
+      gameAudio.playFlamethrower();
+      this.gunfireAlertTimer = 1.4;
+      const floorY = this.activeInterior ? -40 : this.world.getSurfaceHeight(originX, originZ);
+      const fwdX = Math.sin(aimYaw);
+      const fwdZ = Math.cos(aimYaw);
+      for (let s = 1; s <= 4; s++) {
+        this.spawnBurst(
+          originX + fwdX * (s * 2.5),
+          floorY + 1.25,
+          originZ + fwdZ * (s * 2.5),
+          3,
+          s % 2 === 0 ? 0xf97316 : 0xfacc15,
+          4.2,
+        );
+      }
+      for (const npc of this.world.npcs) {
+        if (npc.state === 'downed') continue;
+        const dx = npc.x - originX;
+        const dz = npc.z - originZ;
+        const d = Math.hypot(dx, dz);
+        if (d < w.range && d > 0.2 && (dx / d) * fwdX + (dz / d) * fwdZ > 0.65) {
+          this.damageNpc(npc, w.damage, aimYaw, true);
+        }
+      }
+      for (const v of this.world.vehicles) {
+        if (v === this.currentVehicle || v.wrecked) continue;
+        const dx = v.x - originX;
+        const dz = v.z - originZ;
+        const d = Math.hypot(dx, dz);
+        if (d < w.range && d > 0.2 && (dx / d) * fwdX + (dz / d) * fwdZ > 0.65) {
+          this.damageVehicle(v, w.damage * 0.85, true);
+        }
+      }
+      for (const prop of this.world.destructibleProps) {
+        if (prop.intact && prop.kind === 'barrel' && Math.hypot(prop.x - originX, prop.z - originZ) < w.range) {
+          this.explodeFuelBarrel(prop, true);
+        }
+      }
+    } else if (w.id === 'sticky_c4') {
+      gameAudio.playC4Beep();
+      const dropX = THREE.MathUtils.clamp(originX + Math.sin(aimYaw) * 2.8, -168, 285);
+      const dropZ = THREE.MathUtils.clamp(originZ + Math.cos(aimYaw) * 2.8, -142, 215);
+      const dropY = (this.activeInterior ? -40 : this.world.getSurfaceHeight(dropX, dropZ)) + 0.14;
+      const g = new THREE.Group();
+      const pack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.12, 0.22),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 }),
+      );
+      const led = new THREE.Mesh(
+        new THREE.SphereGeometry(0.05, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+      );
+      led.position.y = 0.08;
+      g.add(pack, led);
+      g.position.set(dropX, dropY, dropZ);
+      this.scene.add(g);
+      this.plantedC4.push({ x: dropX, y: dropY, z: dropZ, mesh: g });
+      this.showBanner('C4 Satchel Planted!', `Press [R] or BOOM button to detonate (${this.plantedC4.length} armed)`, 'neon');
+    } else if (w.id === 'rpg' || w.id === 'grenade' || w.id === 'stinger' || w.id === 'molotov') {
+      if (w.id === 'rpg' || w.id === 'stinger') {
         gameAudio.playRocketLaunch();
         this.cameraShake = Math.max(this.cameraShake, 0.34);
         this.gunfireAlertTimer = 2.0;
@@ -2674,51 +3501,84 @@ export class LeonidaEngine {
         gameAudio.playJump();
       }
       const floorY = this.activeInterior ? -40 : this.world.getSurfaceHeight(originX, originZ);
+      let lockVeh: WorldVehicle | null = null;
+      let lockChopper = false;
+      if (w.id === 'stinger') {
+        if (this.chopperActive && Math.hypot(this.chopperX - originX, this.chopperZ - originZ) < 115) {
+          lockChopper = true;
+        } else {
+          let bestDist = 85;
+          for (const v of this.world.vehicles) {
+            if (v === this.currentVehicle || v.wrecked) continue;
+            const d = Math.hypot(v.x - originX, v.z - originZ);
+            if (d < bestDist) {
+              bestDist = d;
+              lockVeh = v;
+            }
+          }
+        }
+      }
       this.spawnExplosiveProjectile(
         w.id,
         originX + Math.sin(aimYaw) * 0.95,
         floorY + 1.45,
         originZ + Math.cos(aimYaw) * 0.95,
         aimYaw,
+        lockVeh,
+        lockChopper,
       );
     } else {
-      const silenced = this.weaponMods.suppressor && (w.id === 'pistol' || w.id === 'smg' || w.id === 'rifle' || w.id === 'sniper');
+      const silenced =
+        this.weaponMods.suppressor &&
+        (w.id === 'pistol' || w.id === 'smg' || w.id === 'rifle' || w.id === 'sniper');
       if (!silenced) {
         this.gunfireAlertTimer = 1.6;
       }
       this.muzzleFlashTimer = silenced ? 0.03 : 0.06;
       this.cameraShake = Math.max(
         this.cameraShake,
-        w.id === 'shotgun' || w.id === 'sniper' ? 0.26 : w.id === 'smg' ? 0.08 : 0.12,
+        w.id === 'shotgun' || w.id === 'katta' || w.id === 'sniper'
+          ? 0.26
+          : w.id === 'minigun'
+            ? 0.1
+            : w.id === 'smg'
+              ? 0.08
+              : 0.12,
       );
       this.cameraPitchOffset = THREE.MathUtils.clamp(
-        this.cameraPitchOffset + (w.id === 'shotgun' || w.id === 'sniper' ? 0.022 : 0.008),
+        this.cameraPitchOffset + (w.id === 'shotgun' || w.id === 'katta' || w.id === 'sniper' ? 0.022 : 0.008),
         -0.22,
         0.45,
       );
       gameAudio.playGunshot(
         silenced
           ? 'suppressed'
-          : (w.id as 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper'),
+          : w.id === 'katta'
+            ? 'shotgun'
+            : (w.id as 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'minigun'),
       );
 
-      const pellets = w.id === 'shotgun' ? 5 : 1;
+      const pellets = w.id === 'katta' ? 8 : w.id === 'shotgun' ? 5 : 1;
       const redDotTight = this.weaponMods.redDot ? 0.55 : 1.0;
       const spread =
-        (w.id === 'shotgun'
-          ? 0.14
-          : w.id === 'smg'
-            ? 0.048
-            : w.id === 'rifle'
-              ? 0.026
-              : w.id === 'sniper'
-                ? 0.002
-                : 0.018) * redDotTight;
+        (w.id === 'katta'
+          ? 0.22
+          : w.id === 'shotgun'
+            ? 0.14
+            : w.id === 'smg'
+              ? 0.048
+              : w.id === 'minigun'
+                ? 0.038
+                : w.id === 'rifle'
+                  ? 0.026
+                  : w.id === 'sniper'
+                    ? 0.002
+                    : 0.018) * redDotTight;
       const floorY = this.activeInterior ? -40 : this.world.getSurfaceHeight(originX, originZ);
       const startX = originX + Math.sin(aimYaw) * 0.85;
       const startY = floorY + (this.isCrouching ? 1.05 : 1.38);
       const startZ = originZ + Math.cos(aimYaw) * 0.85;
-      const bSpeed = w.id === 'sniper' ? 128 : 82;
+      const bSpeed = w.id === 'sniper' ? 128 : w.id === 'minigun' ? 92 : 82;
 
       for (let p = 0; p < pellets; p++) {
         const yaw = aimYaw + (Math.random() - 0.5) * spread * 2;
@@ -2821,17 +3681,8 @@ export class LeonidaEngine {
   ): void {
     if (npc.state === 'downed') return;
     npc.hp -= damage;
-    const onStarfish = npc.x > 140;
-    npc.x = THREE.MathUtils.clamp(
-      npc.x + Math.sin(hitHeading) * 0.55,
-      onStarfish ? 179 : -93,
-      onStarfish ? 277 : 93,
-    );
-    npc.z = THREE.MathUtils.clamp(
-      npc.z + Math.cos(hitHeading) * 0.55,
-      onStarfish ? -70 : -93,
-      onStarfish ? 70 : 93,
-    );
+    npc.x = THREE.MathUtils.clamp(npc.x + Math.sin(hitHeading) * 0.55, -168, 278);
+    npc.z = THREE.MathUtils.clamp(npc.z + Math.cos(hitHeading) * 0.55, -145, 215);
     npc.rig.group.position.set(npc.x, this.world.getSurfaceHeight(npc.x, npc.z), npc.z);
     npc.rig.bodyPivot.scale.set(1.14, 0.88, 1.14);
 
@@ -2843,12 +3694,34 @@ export class LeonidaEngine {
       npc.state = 'downed';
       npc.downedTimer = npc.missionEnemy ? 9999 : 18;
       npc.rig.group.rotation.x = -Math.PI / 2;
-      npc.rig.group.position.set(npc.x, 0.22, npc.z);
+      npc.rig.group.position.set(npc.x, this.world.getSurfaceHeight(npc.x, npc.z) + 0.22, npc.z);
       npc.rig.shadow.visible = false;
 
       if (byPlayer) {
         this.kills += 1;
         this.respect += npc.role === 'gang' ? 40 : 10;
+        if (this.vigilanteNpcId === npc.id && this.activeJob?.kind === 'vigilante') {
+          this.vigilanteNpcId = null;
+          this.completeSideJobSuccess();
+        }
+        if (this.activeRampage) {
+          this.activeRampage.kills += 1;
+          if (this.activeRampage.kills >= this.activeRampage.targetKills) {
+            const doneRp = this.world.rampages.find((r) => r.id === this.activeRampage?.id);
+            if (doneRp) {
+              doneRp.completed = true;
+              doneRp.active = false;
+            }
+            const title = this.activeRampage.name;
+            this.activeRampage = null;
+            this.cash += 2500;
+            this.respect += 250;
+            gameAudio.playMissionComplete();
+            this.spawnBurst(npc.x, 1.5, npc.z, 20, 0xfacc15, 6.2);
+            this.showBanner('RAMPAGE PASSED!', `${title} Cleared! +$2,500 · +250 Respect!`, 'neon');
+            this.saveCareer();
+          }
+        }
         if (npc.role === 'police') this.raiseWanted(2);
         else if (npc.role === 'civilian') this.raiseWanted(1);
         else if (Math.random() < 0.35) this.raiseWanted(1);
@@ -2889,7 +3762,7 @@ export class LeonidaEngine {
 
     if (this.health <= 0) {
       // Respawn cleanly outside City Medical Store
-      this.health = 100;
+      this.health = this.maxHealth;
       this.stamina = 100;
       this.wantedStars = 0;
       this.wantedCooldown = 0;
@@ -2937,10 +3810,23 @@ export class LeonidaEngine {
     }
   }
 
+  private explodeFuelBarrel(
+    prop: BuiltWorld['destructibleProps'][number],
+    byPlayer: boolean,
+  ): void {
+    if (!prop.intact) return;
+    prop.intact = false;
+    prop.respawnTimer = 32;
+    prop.mesh.visible = false;
+    this.detonateAreaExplosion(prop.x, 0.9, prop.z, 9.5, 175, byPlayer);
+  }
+
   private damageVehicle(v: WorldVehicle, amount: number, byPlayer = false): void {
     if (v.wrecked || amount <= 0) return;
+    const armorFactor = v.spec.kind === 'mafia_suv' && v === this.currentVehicle ? 0.32 : 1.0;
+    const finalDmg = amount * armorFactor;
     const prevRatio = v.hp / v.maxHp;
-    v.hp = Math.max(0, v.hp - amount);
+    v.hp = Math.max(0, v.hp - finalDmg);
     const newRatio = v.hp / v.maxHp;
 
     if (byPlayer && v.isPatrol) {
@@ -3047,6 +3933,11 @@ export class LeonidaEngine {
       this.emitHud();
       return;
     }
+    if (spot.kind === 'sunshine') {
+      this.activeModal = 'sunshine';
+      this.emitHud();
+      return;
+    }
     if (spot.kind === 'malibu') {
       this.enterInterior('malibu');
       return;
@@ -3063,9 +3954,13 @@ export class LeonidaEngine {
       this.enterInterior('airport_terminal');
       return;
     }
+    if (spot.kind === 'vice_mall') {
+      this.enterInterior('vice_mall');
+      return;
+    }
     if (spot.kind === 'mansion_lounge') {
       this.spotCooldown = 1.6;
-      this.health = 100;
+      this.health = this.maxHealth;
       this.stamina = 100;
       this.hunger = 100;
       this.respect += spot.rewardRespect;
@@ -3136,6 +4031,11 @@ export class LeonidaEngine {
       this.emitHud();
       return;
     }
+    if (spot.kind === 'casino') {
+      this.activeModal = 'casino';
+      this.emitHud();
+      return;
+    }
 
     if (this.currentVehicle) {
       this.currentVehicle.speed = 0;
@@ -3186,7 +4086,7 @@ export class LeonidaEngine {
 
     if (spot.kind === 'chai') {
       addItem('chai', 1);
-      this.health = Math.min(100, this.health + 15);
+      this.health = Math.min(this.maxHealth, this.health + 15);
       this.hunger = Math.min(100, this.hunger + 30);
       gameAudio.playStashPickup();
       this.spawnBurst(spot.x, 1.2, spot.z, 12, 0xfde047, 4.2);
@@ -3197,7 +4097,7 @@ export class LeonidaEngine {
       );
     } else if (spot.kind === 'kirana' || spot.kind === 'dhaba') {
       addItem('lassi', 1);
-      this.health = Math.min(100, this.health + 30);
+      this.health = Math.min(this.maxHealth, this.health + 30);
       this.hunger = Math.min(100, this.hunger + 65);
       gameAudio.playStashPickup();
       this.spawnBurst(spot.x, 1.2, spot.z, 12, 0x22c55e, 4.4);
@@ -3208,7 +4108,7 @@ export class LeonidaEngine {
       );
     } else if (spot.kind === 'medical') {
       addItem('medkit', 1);
-      this.health = 100;
+      this.health = this.maxHealth;
       gameAudio.playStashPickup();
       this.spawnBurst(spot.x, 1.2, spot.z, 14, 0x38bdf8, 4.8);
       this.showBanner(
@@ -3272,7 +4172,12 @@ export class LeonidaEngine {
       v.speed *= 0.4;
       this.vehicleAirTime = 0;
       if (v.rig.exhaustFlames) v.rig.exhaustFlames.visible = false;
-      if (v.spec.kind === 'boat' || v.spec.kind === 'jetski' || v.spec.kind === 'airboat') {
+      if (
+        v.spec.kind === 'boat' ||
+        v.spec.kind === 'jetski' ||
+        v.spec.kind === 'airboat' ||
+        v.spec.kind === 'submarine'
+      ) {
         const rawExitX = v.x - Math.cos(v.heading) * 2.4;
         const rawExitZ = v.z + Math.sin(v.heading) * 2.4;
         const safeExit = this.resolveCollisions(rawExitX, rawExitZ, 0.68, this.world.colliders, true, 0, true);
@@ -3288,7 +4193,10 @@ export class LeonidaEngine {
         const exitX = v.x - Math.cos(v.heading) * 2.5;
         const exitZ = v.z + Math.sin(v.heading) * 2.5;
         const exitGroundY = this.isWaterAt(exitX, exitZ) ? 0 : this.world.getSurfaceHeight(exitX, exitZ);
-        if ((v.spec.kind === 'helicopter' || v.spec.kind === 'seaplane') && v.y > exitGroundY + 4.5) {
+        if (
+          (v.spec.kind === 'helicopter' || v.spec.kind === 'seaplane' || v.spec.kind === 'fighter_jet') &&
+          v.y > exitGroundY + 3.5
+        ) {
           this.playerX = exitX;
           this.playerZ = exitZ;
           this.playerY = v.y - exitGroundY;
@@ -3299,6 +4207,7 @@ export class LeonidaEngine {
           this.isSwimming = false;
           this.isParachuting = true;
           this.parachuteOpen = false;
+          this.freefallTimer = 0;
           if (this.activeRig.parachuteGroup) {
             this.activeRig.parachuteGroup.visible = false;
           }
@@ -3313,7 +4222,7 @@ export class LeonidaEngine {
           gameAudio.updateDrivingAudio(false, 0, false);
           this.showBanner(
             'Skydiving Freefall!',
-            'Press SPACE (or Jump) to deploy your Parachute Canopy!',
+            'Parachute auto-opens near ground — or press SPACE early!',
             'neon',
           );
           this.emitHud();
@@ -3355,8 +4264,12 @@ export class LeonidaEngine {
       const kind = nearest.spec.kind;
       this.activeRig.group.visible =
         kind === 'bike' ||
+        kind === 'superbike' ||
+        kind === 'pizza_boy' ||
+        kind === 'golf_caddy' ||
         kind === 'boat' ||
         kind === 'jetski' ||
+        kind === 'airboat' ||
         kind === 'convertible' ||
         kind === 'helicopter';
       this.radioStation = this.savedCarStation;
@@ -3364,16 +4277,34 @@ export class LeonidaEngine {
       gameAudio.playDoorClunk();
       this.showBanner(
         nearest.spec.name,
-        kind === 'seaplane'
-          ? 'Amphibious Flight · Space Climb · Shift Dive · Land on Ocean or Escobar Runway!'
-          : kind === 'helicopter'
-            ? 'Skyline Flight · Space Ascend · Shift Descend · Press B for Radio!'
-            : kind === 'boat' || kind === 'jetski'
-              ? 'Sailing Atlantic Vice Bay · Press F to Dive/Exit · B for Radio'
-              : kind === 'convertible'
-                ? 'Open-Top Cruise · Space Drift · H Horn · B Radio'
-                : 'Cruising Vice City · Space Drift · H Horn · B Radio',
-        kind === 'helicopter' || kind === 'seaplane' ? 'neon' : 'sunset',
+        kind === 'fighter_jet'
+          ? 'Tejas Supersonic Jet · Space Climb · Shift Dive · LMB Missiles · F Eject Skydive!'
+          : kind === 'submarine'
+            ? 'Kraken Submarine · Space Surface · Shift Dive Underwater · Explore Shipwreck!'
+            : kind === 'monster_truck'
+              ? 'Dabangg Monster Truck · Smash & Crush Cars on Impact!'
+              : kind === 'mafia_suv'
+                ? 'Armored Mafia SUV · 68% Bullet & Explosion Resistance!'
+                : kind === 'superbike'
+                  ? 'Hayabusa 1300RR · Hold W/NOS for Wheelie Launch!'
+                  : kind === 'rhino'
+                    ? '120mm Battle Tank · Aim Mouse & LMB Fire Cannon · Crush Traffic!'
+                    : kind === 'firetruck'
+                      ? 'Vice Fire Truck · LMB High-Pressure Water Cannon · Open Phone for Fire Rescue!'
+                      : kind === 'ambulance'
+                        ? 'Vice Rescue Ambulance · Open Phone -> Paramedic Job for +Max HP!'
+                        : kind === 'seaplane'
+                          ? 'Amphibious Flight · Space Climb · Shift Dive · F Eject Skydive!'
+                          : kind === 'helicopter'
+                            ? 'Skyline Flight · Space Ascend · Shift Descend · F Eject Skydive!'
+                            : kind === 'boat' || kind === 'jetski' || kind === 'airboat'
+                              ? 'Sailing Atlantic Vice Bay · Press F to Dive/Exit · B for Radio'
+                              : kind === 'convertible'
+                                ? 'Open-Top Cruise · Space Drift · H Horn · B Radio'
+                                : 'Cruising Vice City · Space Drift · H Horn · B Radio',
+        kind === 'helicopter' || kind === 'seaplane' || kind === 'fighter_jet' || kind === 'submarine' || kind === 'rhino'
+          ? 'neon'
+          : 'sunset',
       );
       this.emitHud();
     }
@@ -3444,6 +4375,17 @@ export class LeonidaEngine {
         'Leonida Flight Lounge · Duty-Free supplies & departure board!',
         'neon',
       );
+    } else if (id === 'vice_mall') {
+      this.playerX = -180;
+      this.playerZ = 8.4;
+      this.playerHeading = Math.PI;
+      gameAudio.setRadioStation('flash_fm');
+      this.camera.position.set(-180, -37.2, 10.6);
+      this.showBanner(
+        'North Point Vice Mall',
+        '80s Atrium Promenade · Food Court snacks, Tool Shop & neon escalators!',
+        'neon',
+      );
     } else {
       this.playerX = -60;
       this.playerZ = 9.4;
@@ -3494,6 +4436,11 @@ export class LeonidaEngine {
       this.playerZ = -2.5;
       this.playerHeading = Math.PI / 2;
       this.camera.position.set(-138, 3.8, -2.5);
+    } else if (prev === 'vice_mall') {
+      this.playerX = 104;
+      this.playerZ = -86.5;
+      this.playerHeading = 0;
+      this.camera.position.set(104, 3.8, -80.0);
     } else {
       this.playerX = 227.5;
       this.playerZ = -14;
@@ -3537,7 +4484,11 @@ export class LeonidaEngine {
   private isWaterAt(x: number, z: number): boolean {
     if (this.activeInterior !== null) return false;
     if (this.world.getSurfaceHeight(x, z) > 0.2) return false;
-    // Vice Port Container Docks & South Keys Island/Dock are dry land
+    // Vice Port Container Docks, South Keys Island, Sunshine Autos, North Point Mall & Leaf Links Golf Island are dry land
+    if (x >= -116 && x <= -90 && z >= -76 && z <= -52) return false;
+    if (x >= 90 && x <= 126 && z >= -124 && z <= -82) return false;
+    if (x >= 122 && x <= 146 && z >= -119 && z <= -109) return false;
+    if (x >= 142 && x <= 204 && z >= -146 && z <= -88) return false;
     if (x >= 51 && x <= 120 && z >= 95 && z <= 163) return false;
     if (x >= 142 && x <= 236 && z >= 156 && z <= 216) return false;
     if (x >= 131 && x <= 147 && z >= 184 && z <= 192) return false;
@@ -3693,6 +4644,8 @@ export class LeonidaEngine {
     if (this.activeInterior) activeColliders = this.world.interiorColliders[this.activeInterior];
 
     for (const c of activeColliders) {
+      if (c.minY !== undefined && prevGroundY < c.minY) continue;
+      if (c.maxY !== undefined && prevGroundY > c.maxY) continue;
       const bx = (c.minX + c.maxX) * 0.5;
       const bz = (c.minZ + c.maxZ) * 0.5;
       const bHalfX = (c.maxX - c.minX) * 0.5;
@@ -3808,11 +4761,19 @@ export class LeonidaEngine {
       nz = clampedZ;
       colliders = this.world.interiorColliders.airport_terminal;
       regionClamp = false;
+    } else if (this.activeInterior === 'vice_mall') {
+      const clampedX = THREE.MathUtils.clamp(nx, -197.0 + radius, -163.0 - radius);
+      const clampedZ = THREE.MathUtils.clamp(nz, -12.5 + radius, 12.5 - radius);
+      if (clampedX !== nx || clampedZ !== nz) hit = true;
+      nx = clampedX;
+      nz = clampedZ;
+      colliders = this.world.interiorColliders.vice_mall;
+      regionClamp = false;
     }
 
     if (regionClamp && allowWater) {
       const clampedX = THREE.MathUtils.clamp(nx, -169 + radius, 308 - radius);
-      const clampedZ = THREE.MathUtils.clamp(nz, -122 + radius, 218 - radius);
+      const clampedZ = THREE.MathUtils.clamp(nz, -148 + radius, 218 - radius);
       if (clampedX !== nx || clampedZ !== nz) hit = true;
       nx = clampedX;
       nz = clampedZ;
@@ -3829,10 +4790,14 @@ export class LeonidaEngine {
         hit = true;
       }
     } else if (regionClamp) {
-      // Valid walkable/drivable land, bridges, piers, Grassrivers boardwalks, Vicewood Hills/Tunnel, Vice Port & South Keys
+      // Valid walkable/drivable land, bridges, piers, Grassrivers boardwalks, Vicewood Hills/Tunnel, Sunshine Autos, Mall, Golf & Vice Port
       const regions: Array<[number, number, number, number]> = [
         [-94 + radius, 93 - radius, -94 + radius, 94 - radius], // Mainland
         [-78 + radius, 78 - radius, -122 + radius, -82], // Vicewood Hills Switchback & Express Tunnel
+        [-116 + radius, -90, -76 + radius, -52 - radius], // Sunshine Autos Forecourt
+        [90, 126 - radius, -124 + radius, -82], // North Point Vice Mall
+        [122, 146, -119 + radius, -109 - radius], // Leaf Links Timber Bridge
+        [142 + radius, 204 - radius, -146 + radius, -88 - radius], // Leaf Links Golf Island
         [-169 + radius, -92, -47 + radius, 75 - radius], // Escobar Runway & Airfield Apron
         [179 + radius, 277 - radius, -71 + radius, 71 - radius], // Starfish Island
         [83, 189, -59.2 + radius, -48.8 - radius], // North Sea Bridge
@@ -3892,6 +4857,8 @@ export class LeonidaEngine {
     }
 
     for (const c of colliders) {
+      if (c.minY !== undefined && prevGroundY < c.minY) continue;
+      if (c.maxY !== undefined && prevGroundY > c.maxY) continue;
       const closestX = THREE.MathUtils.clamp(nx, c.minX, c.maxX);
       const closestZ = THREE.MathUtils.clamp(nz, c.minZ, c.maxZ);
       const dx = nx - closestX;
@@ -3974,6 +4941,7 @@ export class LeonidaEngine {
 
     if (this.spotCooldown > 0) this.spotCooldown = Math.max(0, this.spotCooldown - dt);
     if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    if (this.tankCooldown > 0) this.tankCooldown = Math.max(0, this.tankCooldown - dt);
     if (this.attackAnimTimer > 0) this.attackAnimTimer = Math.max(0, this.attackAnimTimer - dt);
     if (this.gunfireAlertTimer > 0) this.gunfireAlertTimer = Math.max(0, this.gunfireAlertTimer - dt);
     if (this.heistCooldown > 0) this.heistCooldown = Math.max(0, this.heistCooldown - dt);
@@ -4015,6 +4983,14 @@ export class LeonidaEngine {
       this.performPlayerAttack();
     }
 
+    if (this.equippedWeapon === 'minigun' && (this.firingHeld || this.attackAnimTimer > 0)) {
+      this.minigunSpinAngle += dt * 28;
+      const mg = this.activeRig.weapons?.minigun;
+      mg?.traverse((ch) => {
+        if (ch.userData.isMinigunBarrels) ch.rotation.z = this.minigunSpinAngle;
+      });
+    }
+
     const waveAmp = this.weather === 'storm' ? 0.28 : 0.16;
     for (const b of this.world.boats) {
       b.group.position.y = b.baseY + Math.sin(this.elapsed * 1.45 + b.phase) * waveAmp;
@@ -4027,6 +5003,14 @@ export class LeonidaEngine {
     this.world.ferrisWheel.rotation.z += dt * 0.26;
     this.world.radarDish.rotation.y += dt * 1.35;
     this.world.lighthouseBeacon.rotation.y += dt * 0.9;
+
+    // Animated 3-car Elevated Metro Rail Train looping around Mainland ring (radius 58)
+    const metroAngle = this.elapsed * 0.24;
+    const mx = Math.cos(metroAngle) * 58;
+    const mz = Math.sin(metroAngle) * 58;
+    const mHeading = Math.atan2(-Math.sin(metroAngle), Math.cos(metroAngle));
+    this.world.metroTrain.position.set(mx, 7.45, mz);
+    this.world.metroTrain.rotation.y = mHeading;
 
     // Cycle 4-way city traffic signals (14s loop)
     const sigT = this.elapsed % 14;
@@ -4063,6 +5047,12 @@ export class LeonidaEngine {
         s.mesh.position.y = 1.4 + Math.sin(this.elapsed * 2.4 + s.x) * 0.25;
       }
     }
+    for (const rp of this.world.rampages) {
+      if (!rp.completed && !rp.active) {
+        rp.mesh.rotation.y += dt * 2.2;
+        rp.mesh.position.y = 1.45 + Math.sin(this.elapsed * 2.8 + rp.x) * 0.22;
+      }
+    }
     for (const ld of this.world.lootDrops) {
       if (!ld.collected) {
         ld.mesh.rotation.y += dt * 2.0;
@@ -4073,6 +5063,10 @@ export class LeonidaEngine {
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) this.storyBanner = null;
+    }
+    if (this.npcChatterTimer > 0) {
+      this.npcChatterTimer -= dt;
+      if (this.npcChatterTimer <= 0) this.npcChatter = null;
     }
 
     this.updateTrafficAndPatrols(dt);
@@ -4222,18 +5216,24 @@ export class LeonidaEngine {
     this.textures.oceanWater.offset.y = (this.elapsed * 0.022 * speedFactor) % 1;
 
     this.oceanWaveTimer += dt;
-    if (this.oceanWaveTimer < 0.045) return;
+    if (this.oceanWaveTimer < 0.095) return;
     this.oceanWaveTimer = 0;
 
     const pos = this.world.oceanMesh.geometry.attributes.position as THREE.BufferAttribute;
-    const amp = this.weather === 'storm' ? 0.55 : this.weather === 'rain' ? 0.38 : 0.28;
+    const dryMask = this.world.oceanDryMask;
+    const amp = this.weather === 'storm' ? 0.24 : this.weather === 'rain' ? 0.18 : 0.13;
     const t = this.elapsed * (this.weather === 'storm' ? 2.1 : 1.45);
     for (let i = 0; i < pos.count; i++) {
+      if (dryMask[i]) {
+        pos.setZ(i, -0.95);
+        continue;
+      }
       const vx = pos.getX(i);
       const vy = pos.getY(i);
       const wave =
         Math.sin(vx * 0.08 + t) * amp + Math.cos(vy * 0.065 + t * 0.85) * (amp * 0.72);
-      pos.setZ(i, wave);
+      // Keep open-ocean crest <= +0.26 relative to -0.52 base (world Y <= -0.26, never reaches roads!)
+      pos.setZ(i, Math.min(0.26, wave));
     }
     pos.needsUpdate = true;
     this.world.oceanMesh.geometry.computeVertexNormals();
@@ -4258,8 +5258,9 @@ export class LeonidaEngine {
       const nextX = b.x + b.vx * dt;
       const nextY = b.y + b.vy * dt;
       const nextZ = b.z + b.vz * dt;
+      const floorY = this.activeInterior !== null ? -40 : this.world.getSurfaceHeight(nextX, nextZ);
 
-      if (nextY < this.world.getSurfaceHeight(nextX, nextZ) + 0.1) {
+      if (nextY < floorY + 0.1) {
         this.spawnBurst(nextX, nextY + 0.15, nextZ, 3, 0xfef08a, 2.6);
         b.active = false;
         _dummyScale.set(0, 0, 0);
@@ -4269,10 +5270,13 @@ export class LeonidaEngine {
         continue;
       }
 
-      // Hit building or perimeter (only below rooftop level)
+      // Hit building or interior wall (only below rooftop level)
+      const activeColliders = this.activeInterior
+        ? this.world.interiorColliders[this.activeInterior]
+        : this.world.colliders;
       const wallCol =
-        nextY < 16
-          ? this.resolveCollisions(nextX, nextZ, 0.16, this.world.colliders, false)
+        this.activeInterior !== null || nextY < 16
+          ? this.resolveCollisions(nextX, nextZ, 0.16, activeColliders, false)
           : { x: nextX, z: nextZ, hit: false };
       if (wallCol.hit) {
         this.spawnBurst(wallCol.x, nextY, wallCol.z, 4, 0xfef08a, 3.0);
@@ -4314,6 +5318,15 @@ export class LeonidaEngine {
               }
             }
             if (hitSomething) break;
+          }
+        }
+        if (!hitSomething) {
+          for (const prop of this.world.destructibleProps) {
+            if (prop.intact && prop.kind === 'barrel' && Math.hypot(prop.x - b.x, prop.z - b.z) < 1.15) {
+              this.explodeFuelBarrel(prop, true);
+              hitSomething = true;
+              break;
+            }
           }
         }
         if (!hitSomething) {
@@ -4372,12 +5385,40 @@ export class LeonidaEngine {
   }
 
   private updateExplosiveProjectilesAndHazards(dt: number): void {
-    // 1. Update Grenades & RPG Rockets
+    // 1. Update Grenades, Molotovs, RPG & Homing Stinger Missiles
     for (const p of this.explosivePool) {
       if (!p.active) continue;
       p.fuse -= dt;
-      if (p.kind === 'grenade') {
+      if (p.kind === 'grenade' || p.kind === 'molotov') {
         p.vy -= 18 * dt;
+      } else if (p.kind === 'stinger') {
+        let tx = 0;
+        let ty = 0;
+        let tz = 0;
+        let hasTarget = false;
+        if (p.targetChopper && this.chopperActive) {
+          tx = this.chopperX;
+          ty = this.chopperY;
+          tz = this.chopperZ;
+          hasTarget = true;
+        } else if (p.targetVehicle && !p.targetVehicle.wrecked) {
+          tx = p.targetVehicle.x;
+          ty = p.targetVehicle.y + 1.0;
+          tz = p.targetVehicle.z;
+          hasTarget = true;
+        }
+        if (hasTarget) {
+          const dx = tx - p.x;
+          const dy = ty - p.y;
+          const dz = tz - p.z;
+          const dist = Math.hypot(dx, dy, dz) || 1;
+          const spd = 48;
+          const steer = 1 - Math.exp(-8.5 * dt);
+          p.vx += ((dx / dist) * spd - p.vx) * steer;
+          p.vy += ((dy / dist) * spd - p.vy) * steer;
+          p.vz += ((dz / dist) * spd - p.vz) * steer;
+          p.mesh.rotation.y = Math.atan2(p.vx, p.vz);
+        }
       }
       const nextX = p.x + p.vx * dt;
       const nextY = p.y + p.vy * dt;
@@ -4388,11 +5429,21 @@ export class LeonidaEngine {
           ? this.resolveCollisions(nextX, nextZ, 0.25, this.world.colliders, false)
           : { x: nextX, z: nextZ, hit: false };
 
-      if (p.kind === 'rpg') {
-        if (Math.random() < 0.8) {
-          this.spawnBurst(p.x, p.y, p.z, 1, 0xe2e8f0, 1.4);
+      if (p.kind === 'rpg' || p.kind === 'stinger') {
+        if (Math.random() < 0.75) {
+          this.spawnBurst(p.x, p.y, p.z, 1, p.kind === 'stinger' ? 0x38bdf8 : 0xe2e8f0, 1.5);
         }
         let hitTarget = wallCol.hit || nextY <= groundY + 0.15 || p.fuse <= 0;
+        if (!hitTarget && p.kind === 'stinger' && p.targetChopper && this.chopperActive) {
+          if (Math.hypot(this.chopperX - nextX, this.chopperY - nextY, this.chopperZ - nextZ) < 4.5) {
+            hitTarget = true;
+            this.wantedCooldown = 2;
+            this.chopperActive = false;
+            this.policeChopper.group.visible = false;
+            this.respect += 200;
+            this.showBanner('POLICE CHOPPER SHOT DOWN!', 'Direct Stinger Homing Hit! +200 Respect', 'neon');
+          }
+        }
         if (!hitTarget) {
           for (const npc of this.world.npcs) {
             if (npc.state !== 'downed' && Math.hypot(npc.x - nextX, npc.z - nextZ) < 1.3) {
@@ -4403,7 +5454,7 @@ export class LeonidaEngine {
         }
         if (!hitTarget) {
           for (const v of this.world.vehicles) {
-            if (v !== this.currentVehicle && !v.wrecked && Math.hypot(v.x - nextX, v.z - nextZ) < 2.2) {
+            if (v !== this.currentVehicle && !v.wrecked && Math.hypot(v.x - nextX, v.z - nextZ) < 2.4) {
               hitTarget = true;
               break;
             }
@@ -4412,12 +5463,33 @@ export class LeonidaEngine {
         if (hitTarget) {
           p.active = false;
           p.mesh.visible = false;
-          this.detonateAreaExplosion(nextX, Math.max(groundY + 0.4, nextY), nextZ, 11.0, 220, true);
+          this.detonateAreaExplosion(
+            nextX,
+            Math.max(groundY + 0.4, nextY),
+            nextZ,
+            p.kind === 'stinger' ? 12.5 : 11.0,
+            p.kind === 'stinger' ? 250 : 220,
+            true,
+          );
           continue;
         }
         p.x = nextX;
         p.y = nextY;
         p.z = nextZ;
+      } else if (p.kind === 'molotov') {
+        p.x = nextX;
+        p.y = nextY;
+        p.z = nextZ;
+        p.mesh.rotation.x += dt * 11;
+        if (wallCol.hit || p.y <= groundY + 0.14 || p.fuse <= 0) {
+          p.active = false;
+          p.mesh.visible = false;
+          const fy = Math.max(groundY + 0.1, p.y);
+          gameAudio.playFlamethrower();
+          this.spawnBurst(p.x, fy + 0.3, p.z, 18, 0xf97316, 6.2);
+          this.molotovFires.push({ x: p.x, y: fy, z: p.z, timer: 8.0, tickTimer: 0 });
+          continue;
+        }
       } else {
         if (wallCol.hit) {
           p.vx *= -0.45;
@@ -4442,6 +5514,37 @@ export class LeonidaEngine {
         }
       }
       p.mesh.position.set(p.x, p.y, p.z);
+    }
+
+    // 1b. Update Active Molotov Fire Pools
+    for (let i = this.molotovFires.length - 1; i >= 0; i--) {
+      const f = this.molotovFires[i];
+      f.timer -= dt;
+      f.tickTimer -= dt;
+      if (Math.random() < 0.45) {
+        this.spawnBurst(f.x + (Math.random() - 0.5) * 3.2, f.y + 0.35, f.z + (Math.random() - 0.5) * 3.2, 1, 0xf97316, 4.2);
+      }
+      if (f.tickTimer <= 0) {
+        f.tickTimer = 0.45;
+        for (const npc of this.world.npcs) {
+          if (npc.state !== 'downed' && Math.hypot(npc.x - f.x, npc.z - f.z) < 4.2) {
+            this.damageNpc(npc, 22, 0, true);
+          }
+        }
+        for (const v of this.world.vehicles) {
+          if (!v.wrecked && Math.hypot(v.x - f.x, v.z - f.z) < 4.5) {
+            this.damageVehicle(v, 18, true);
+          }
+        }
+        for (const prop of this.world.destructibleProps) {
+          if (prop.intact && prop.kind === 'barrel' && Math.hypot(prop.x - f.x, prop.z - f.z) < 4.5) {
+            this.explodeFuelBarrel(prop, true);
+          }
+        }
+      }
+      if (f.timer <= 0) {
+        this.molotovFires.splice(i, 1);
+      }
     }
 
     // 2. RON Gas Station Pump Respawns & Vehicle Ram Explosions
@@ -4508,35 +5611,6 @@ export class LeonidaEngine {
       return;
     }
 
-    const hideInClosedVehicle =
-      this.currentVehicle !== null &&
-      this.currentVehicle.spec.kind !== 'convertible';
-    if (hideInClosedVehicle) {
-      rig.group.visible = false;
-      this.partnerX = this.currentVehicle!.x;
-      this.partnerZ = this.currentVehicle!.z;
-      return;
-    }
-    rig.group.visible = true;
-
-    if (this.currentVehicle && this.currentVehicle.spec.kind === 'convertible') {
-      const v = this.currentVehicle;
-      const rightX = Math.cos(v.heading);
-      const rightZ = -Math.sin(v.heading);
-      const sinH = Math.sin(v.heading);
-      const cosH = Math.cos(v.heading);
-      this.partnerX = v.x + rightX * 0.42 - sinH * 0.12;
-      this.partnerZ = v.z - rightZ * 0.42 - cosH * 0.12;
-      this.partnerHeading = v.heading;
-      rig.group.position.set(this.partnerX, v.y + 0.32, this.partnerZ);
-      rig.group.rotation.y = v.heading;
-      rig.leftThigh.rotation.x = -0.82;
-      rig.rightThigh.rotation.x = -0.82;
-      rig.leftShin.rotation.x = 0.85;
-      rig.rightShin.rotation.x = 0.85;
-      return;
-    }
-
     if (this.partnerAttackCooldown > 0) {
       this.partnerAttackCooldown = Math.max(0, this.partnerAttackCooldown - dt);
     }
@@ -4545,16 +5619,86 @@ export class LeonidaEngine {
     }
 
     // Look for hostile NPC near partner or player
+    const searchX = this.currentVehicle ? this.currentVehicle.x : this.partnerX;
+    const searchZ = this.currentVehicle ? this.currentVehicle.z : this.partnerZ;
     let targetNpc: WorldNpc | null = null;
-    let bestNpcDist = 26;
+    let bestNpcDist = 28;
     for (const npc of this.world.npcs) {
       if (npc.state !== 'fighting') continue;
-      const d = Math.hypot(npc.x - this.partnerX, npc.z - this.partnerZ);
+      const d = Math.hypot(npc.x - searchX, npc.z - searchZ);
       if (d < bestNpcDist) {
         bestNpcDist = d;
         targetNpc = npc;
       }
     }
+
+    if (this.currentVehicle !== null) {
+      const v = this.currentVehicle;
+      const vk = v.spec.kind;
+      const openSeat =
+        vk === 'convertible' ||
+        vk === 'rickshaw' ||
+        vk === 'golf_caddy' ||
+        vk === 'bike' ||
+        vk === 'pizza_boy' ||
+        vk === 'boat' ||
+        vk === 'airboat' ||
+        vk === 'helicopter';
+
+      if (!openSeat) {
+        rig.group.visible = false;
+        this.partnerX = v.x;
+        this.partnerZ = v.z;
+      } else {
+        rig.group.visible = true;
+        const rightX = Math.cos(v.heading);
+        const rightZ = -Math.sin(v.heading);
+        const sinH = Math.sin(v.heading);
+        const cosH = Math.cos(v.heading);
+        const seatSide = vk === 'bike' || vk === 'pizza_boy' ? 0 : vk === 'rickshaw' ? 0.28 : 0.42;
+        const seatBack = vk === 'bike' || vk === 'pizza_boy' ? -0.58 : vk === 'rickshaw' ? -0.45 : vk === 'helicopter' ? 0.45 : -0.14;
+        const seatY = vk === 'helicopter' ? 0.88 : vk === 'airboat' ? 0.82 : vk === 'boat' ? 0.56 : vk === 'golf_caddy' ? 0.48 : 0.32;
+        this.partnerX = v.x + rightX * seatSide + sinH * seatBack;
+        this.partnerZ = v.z + rightZ * seatSide + cosH * seatBack;
+        this.partnerHeading = v.heading;
+        rig.group.position.set(this.partnerX, v.y + seatY, this.partnerZ);
+        rig.group.rotation.y = v.heading;
+        rig.leftThigh.rotation.x = -0.82;
+        rig.rightThigh.rotation.x = -0.82;
+        rig.leftShin.rotation.x = 0.85;
+        rig.rightShin.rotation.x = 0.85;
+        if (!targetNpc) {
+          rig.leftShoulder.rotation.set(-0.35, 0, 0);
+          rig.rightShoulder.rotation.set(-0.35, 0, 0);
+        }
+      }
+
+      // Co-op Drive-By: Partner lays down suppressing bursts on hostiles while you drive!
+      if (targetNpc && this.partnerAttackCooldown <= 0) {
+        this.partnerAttackCooldown = 0.68;
+        const shotHeading = Math.atan2(targetNpc.x - this.partnerX, targetNpc.z - this.partnerZ);
+        if (openSeat) {
+          rig.rightShoulder.rotation.set(-1.3, 0.12, 0);
+          rig.rightForearm.rotation.x = -0.2;
+          if (rig.muzzleFlash) rig.muzzleFlash.visible = true;
+        }
+        gameAudio.playGunshot('smg');
+        const floorY = this.world.getSurfaceHeight(this.partnerX, this.partnerZ);
+        this.spawnBullet(
+          this.partnerX + Math.sin(shotHeading) * 0.9,
+          Math.max(floorY, v.y) + 1.28,
+          this.partnerZ + Math.cos(shotHeading) * 0.9,
+          shotHeading + (Math.random() - 0.5) * 0.08,
+          78,
+          24,
+          true,
+          0.6,
+        );
+      }
+      return;
+    }
+
+    rig.group.visible = true;
 
     const followTargetX = this.playerX - Math.cos(this.playerHeading) * 2.1 - Math.sin(this.playerHeading) * 1.4;
     const followTargetZ = this.playerZ + Math.sin(this.playerHeading) * 2.1 - Math.cos(this.playerHeading) * 1.4;
@@ -4588,7 +5732,7 @@ export class LeonidaEngine {
       rig.leftShoulder.rotation.set(-1.12, 0.45, 0.2);
       rig.leftForearm.rotation.x = -0.6;
       if (this.partnerAttackCooldown <= 0) {
-        this.partnerAttackCooldown = 0.85;
+        this.partnerAttackCooldown = 0.82;
         if (rig.muzzleFlash) rig.muzzleFlash.visible = true;
         gameAudio.playGunshot('pistol');
         const floorY = this.world.getSurfaceHeight(this.partnerX, this.partnerZ);
@@ -4643,9 +5787,9 @@ export class LeonidaEngine {
 
     const canSprint = sprint && !this.isAiming && !this.isCrouching && this.stamina > 3;
     const maxSprintSpeed = swimming
-      ? 7.2
-      : 11.8 + Math.min(3.5, (this.fitnessLevel - 1) * 0.45);
-    const walkBaseSpeed = swimming ? 4.8 : this.isCrouching ? 3.9 : this.isAiming ? 4.4 : 7.2;
+      ? 11.2
+      : 15.5 + Math.min(4.5, (this.fitnessLevel - 1) * 0.45);
+    const walkBaseSpeed = swimming ? 7.2 : this.isCrouching ? 5.0 : this.isAiming ? 5.8 : 9.5;
     const targetSpeed = (canSprint ? maxSprintSpeed : walkBaseSpeed) * (inputMag > 0.08 ? inputMag : 0);
 
     if (canSprint && inputMag > 0.08) {
@@ -4731,8 +5875,16 @@ export class LeonidaEngine {
     }
 
     if (!this.playerGrounded) {
-      this.playerVy -= 22 * dt;
+      this.playerVy -= (this.lowGravityCheat ? 9.5 : 22) * dt;
       this.playerY += this.playerVy * dt;
+      // Jumping from tall rooftops triggers Skydiving + Auto-Deploying Parachute!
+      if (!this.activeInterior && this.playerVy < -10.5 && this.playerY > 8.5) {
+        this.isParachuting = true;
+        this.parachuteOpen = false;
+        this.freefallTimer = 0;
+        this.showBanner('Rooftop Skydiving!', 'Parachute auto-opens before landing — or press SPACE!', 'neon');
+        return;
+      }
       if (this.playerY <= 0) {
         this.playerY = 0;
         this.playerVy = 0;
@@ -4831,7 +5983,8 @@ export class LeonidaEngine {
       this.equippedWeapon === 'shotgun' ||
       this.equippedWeapon === 'rifle' ||
       this.equippedWeapon === 'sniper' ||
-      this.equippedWeapon === 'rpg';
+      this.equippedWeapon === 'rpg' ||
+      this.equippedWeapon === 'minigun';
     const poseDamp = 1 - Math.exp(-14 * dt);
 
     // Reset arm side offsets unless overridden by gun pose
@@ -4982,10 +6135,14 @@ export class LeonidaEngine {
         rig.rightForearm.rotation.x = -0.55 + swing * 0.35;
         rig.handGripPivot?.rotation.set(Math.PI * 0.34, 0, 0);
         rig.hipGroup.rotation.y = swing * 0.48;
-      } else if (this.equippedWeapon === 'bat' || this.equippedWeapon === 'katana') {
-        rig.rightShoulder.rotation.set(-0.28, 0.06, -0.08);
-        rig.rightForearm.rotation.x = -0.42;
+      } else if (this.equippedWeapon === 'bat' || this.equippedWeapon === 'katana' || this.equippedWeapon === 'chainsaw') {
+        rig.rightShoulder.rotation.set(this.equippedWeapon === 'chainsaw' ? -0.62 : -0.28, 0.06, -0.08);
+        rig.rightForearm.rotation.x = this.equippedWeapon === 'chainsaw' ? -0.78 : -0.42;
         rig.handGripPivot?.rotation.set(Math.PI * 0.38, 0, 0);
+        if (this.equippedWeapon === 'chainsaw') {
+          rig.leftShoulder.rotation.set(-0.68, 0.45, 0.14);
+          rig.leftForearm.rotation.x = -0.75;
+        }
       }
     }
 
@@ -5021,7 +6178,7 @@ export class LeonidaEngine {
       this.fitnessLevel += 1;
       this.respect += 45;
       this.stamina = 100;
-      this.health = Math.min(100, this.health + 20);
+      this.health = Math.min(this.maxHealth, this.health + 20);
       rig.bodyPivot.scale.set(1.16, 0.86, 1.16);
       gameAudio.playCheckpoint();
       this.spawnBurst(this.playerX, 1.3, this.playerZ, 18, 0xf97316, 5.8);
@@ -5165,7 +6322,23 @@ export class LeonidaEngine {
     if (this.parachuteOpen) {
       this.playerVy += (-4.8 - this.playerVy) * (1 - Math.exp(-5.0 * dt));
     } else {
+      this.freefallTimer += dt;
       this.playerVy = Math.max(-15.5, this.playerVy - 13.5 * dt);
+      // Auto-deploy parachute in freefall before landing or after 1.8s hangtime!
+      if (this.playerY <= 15 || this.freefallTimer >= 1.8) {
+        this.parachuteOpen = true;
+        this.playerVy = Math.max(this.playerVy, -4.8);
+        if (rig.parachuteGroup) {
+          rig.parachuteGroup.visible = true;
+        }
+        gameAudio.playJump();
+        this.spawnBurst(this.playerX, this.playerY + 1.8, this.playerZ, 12, 0x22d3ee, 4.5);
+        this.showBanner(
+          'Parachute Auto-Deployed!',
+          'Steer with WASD / Stick for a smooth touchdown!',
+          'neon',
+        );
+      }
     }
 
     const curSurface = this.isWaterAt(this.playerX, this.playerZ)
@@ -5226,6 +6399,7 @@ export class LeonidaEngine {
       const hadOpenChute = this.parachuteOpen;
       this.isParachuting = false;
       this.parachuteOpen = false;
+      this.freefallTimer = 0;
       if (rig.parachuteGroup) rig.parachuteGroup.visible = false;
       this.playerY = 0;
       this.playerVy = 0;
@@ -5272,15 +6446,24 @@ export class LeonidaEngine {
     const isBoat = spec.kind === 'boat';
     const isJetski = spec.kind === 'jetski';
     const isAirboat = spec.kind === 'airboat';
-    const isWaterCraft = isBoat || isJetski || isAirboat;
-    const isBike = spec.kind === 'bike';
+    const isSubmarine = spec.kind === 'submarine';
+    const isWaterCraft = isBoat || isJetski || isAirboat || isSubmarine;
+    const isBike = spec.kind === 'bike' || spec.kind === 'superbike';
     const isHeli = spec.kind === 'helicopter';
     const isSeaplane = spec.kind === 'seaplane';
-    const isAirCraft = isHeli || isSeaplane;
+    const isJet = spec.kind === 'fighter_jet';
+    const isAirCraft = isHeli || isSeaplane || isJet;
     const isCabrio = spec.kind === 'convertible';
     const punctured = !isWaterCraft && !isAirCraft && this.vehiclePuncturedTimer > 0;
-    const accelMul = (v.turbo ? 1.28 : 1.0) * (punctured ? 0.65 : 1.0);
-    const maxSpd = spec.maxSpeed * (v.turbo ? 1.25 : 1.0) * (punctured ? 0.56 : 1.0);
+    const nitroWanted = (this.heldKeys.has('KeyN') || this.virtualInput.nitro) && accelInput >= 0 && !punctured;
+    this.nitroActive = nitroWanted && this.nitroFuel > 2;
+    if (this.nitroActive) {
+      this.nitroFuel = Math.max(0, this.nitroFuel - 28 * dt);
+    } else {
+      this.nitroFuel = Math.min(100, this.nitroFuel + 9.5 * dt);
+    }
+    const accelMul = (v.turbo ? 1.28 : 1.0) * (this.nitroActive ? 1.55 : 1.0) * (punctured ? 0.65 : 1.0);
+    const maxSpd = spec.maxSpeed * (v.turbo ? 1.25 : 1.0) * (this.nitroActive ? 1.28 : 1.0) * (punctured ? 0.56 : 1.0);
 
     if (accelInput > 0.05) {
       v.speed += spec.acceleration * accelMul * accelInput * dt;
@@ -5358,22 +6541,22 @@ export class LeonidaEngine {
         this.heldKeys.has('ShiftLeft') ||
         this.heldKeys.has('ShiftRight') ||
         this.virtualInput.descend;
-      if (isSeaplane && ascendHeld && v.speed < 18) {
-        v.speed += 24 * dt;
+      if ((isSeaplane || isJet) && ascendHeld && v.speed < 22) {
+        v.speed += (isJet ? 38 : 24) * dt;
       }
       const floorY = this.isWaterAt(v.x, v.z) ? -0.08 : this.world.getSurfaceHeight(v.x, v.z);
       const isFlyingHigh = v.y > floorY + 0.6;
-      if (isSeaplane && isFlyingHigh && v.speed < 13 && accelInput >= 0) {
-        v.speed = THREE.MathUtils.lerp(v.speed, 14, dt * 2.5);
+      if ((isSeaplane || isJet) && isFlyingHigh && v.speed < 16 && accelInput >= 0) {
+        v.speed = THREE.MathUtils.lerp(v.speed, isJet ? 28 : 14, dt * 2.5);
       }
-      const targetVy = ascendHeld ? (isSeaplane ? 15 : 16) : descendHeld ? -14 : 0;
+      const targetVy = ascendHeld ? (isJet ? 22 : isSeaplane ? 15 : 16) : descendHeld ? (isJet ? -18 : -14) : 0;
       v.vy += (targetVy - v.vy) * (1 - Math.exp(-5.5 * dt));
-      v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, floorY, 84);
+      v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, floorY, isJet ? 110 : 84);
 
       nx = THREE.MathUtils.clamp(nx, -188, 305);
       nz = THREE.MathUtils.clamp(nz, -135, 225);
       if (v.y < floorY + 14) {
-        const res = this.resolveCollisions(nx, nz, isSeaplane ? 2.5 : 2.2, this.world.colliders, false);
+        const res = this.resolveCollisions(nx, nz, isJet ? 2.6 : isSeaplane ? 2.5 : 2.2, this.world.colliders, false);
         nx = THREE.MathUtils.clamp(res.x, -188, 305);
         nz = THREE.MathUtils.clamp(res.z, -135, 225);
       }
@@ -5389,6 +6572,13 @@ export class LeonidaEngine {
         if (v.rig.mainRotor) v.rig.mainRotor.rotation.z = v.rotorSpin * 1.4;
         if (v.y <= floorY + 0.35 && this.isWaterAt(v.x, v.z) && Math.abs(v.speed) > 4 && Math.random() < 0.45) {
           this.spawnBurst(v.x - Math.sin(v.heading) * 2.5, 0.12, v.z - Math.cos(v.heading) * 2.5, 1, 0xe0f2fe, 2.2);
+        }
+      }
+      if (isJet && (accelInput > 0.2 || this.nitroActive) && Math.random() < 0.5) {
+        this.spawnBurst(v.x - Math.sin(v.heading) * 3.8, v.y + 0.6, v.z - Math.cos(v.heading) * 3.8, 1, 0x38bdf8, 3.0);
+        if (this.nitroWhooshCooldown <= 0) {
+          this.nitroWhooshCooldown = 2.4;
+          gameAudio.playAfterburner();
         }
       }
       if (isHeli && v.y < floorY + 3.5 && Math.random() < 0.35) {
@@ -5415,8 +6605,9 @@ export class LeonidaEngine {
       };
 
       if (isAirboat) {
-        // Airboat glides across Grassrivers Swamp + South Bay + Atlantic Ocean, staying off urban slabs
         pushOutBox(-94.5, 92.5, -94.5, 94.5, 0.45);
+        pushOutBox(90, 126, -124, -82, 0.45);
+        pushOutBox(142, 204, -146, -88, 0.45);
         pushOutBox(51, 119, 94.5, 162.5, 0.45);
         pushOutBox(177, 279, -73, 73, 0.45);
         pushOutBox(143, 235, 157, 215, 0.45);
@@ -5434,10 +6625,24 @@ export class LeonidaEngine {
         v.rotorSpin += dt * (11 + Math.abs(v.speed) * 0.72);
         if (v.rig.mainRotor) v.rig.mainRotor.rotation.z = v.rotorSpin;
       } else {
-        // Keep boats/jetskis outside Starfish Island, Vice Port & South Keys landmass
+        pushOutBox(90, 126, -124, -82, 0.45);
+        pushOutBox(142, 204, -146, -88, 0.45);
         pushOutBox(175, 281, -75, 75, 0.45);
         pushOutBox(51, 120, 94, 163, 0.45);
         pushOutBox(143, 235, 157, 215, 0.45);
+      }
+
+      if (isSubmarine) {
+        const ascendHeld = this.heldKeys.has('Space') || this.virtualInput.ascend;
+        const descendHeld =
+          this.heldKeys.has('ShiftLeft') ||
+          this.heldKeys.has('ShiftRight') ||
+          this.virtualInput.descend;
+        const targetVy = ascendHeld ? 3.2 : descendHeld ? -3.2 : 0;
+        v.vy += (targetVy - v.vy) * (1 - Math.exp(-4.5 * dt));
+        v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, -4.8, 0.05);
+        v.rotorSpin += dt * (8 + Math.abs(v.speed) * 1.1);
+        if (v.rig.mainRotor) v.rig.mainRotor.rotation.z = v.rotorSpin;
       }
 
       v.x = nx;
@@ -5445,7 +6650,7 @@ export class LeonidaEngine {
       if (Math.abs(v.speed) > 3.5 && Math.random() < 0.48) {
         this.spawnBurst(
           v.x - Math.sin(v.heading) * (isJetski ? 1.5 : 3.0),
-          0.15,
+          Math.max(0.15, v.y + 0.3),
           v.z - Math.cos(v.heading) * (isJetski ? 1.5 : 3.0),
           1,
           isAirboat ? 0xa7f3d0 : 0xe0f2fe,
@@ -5456,7 +6661,30 @@ export class LeonidaEngine {
       const curGroundY = this.world.getSurfaceHeight(v.x, v.z);
       const vHalfW = spec.width * 0.48;
       const vHalfL = spec.length * 0.48;
-      const res = this.resolveVehicleObbVsColliders(nx, nz, v.heading, vHalfW, vHalfL, this.world.colliders, true, curGroundY);
+      const stepDist = Math.hypot(nx - v.x, nz - v.z);
+      const substeps = stepDist > 0.85 ? Math.min(4, Math.ceil(stepDist / 0.85)) : 1;
+      let res = { x: v.x, z: v.z, hit: false };
+      for (let s = 1; s <= substeps; s++) {
+        const tx = res.x + (nx - v.x) / substeps;
+        const tz = res.z + (nz - v.z) / substeps;
+        const stepGroundY = this.world.getSurfaceHeight(res.x, res.z);
+        const stepRes = this.resolveVehicleObbVsColliders(
+          tx,
+          tz,
+          v.heading,
+          vHalfW,
+          vHalfL,
+          this.world.colliders,
+          true,
+          stepGroundY,
+        );
+        res.x = stepRes.x;
+        res.z = stepRes.z;
+        if (stepRes.hit) {
+          res.hit = true;
+          break;
+        }
+      }
       if (res.hit && Math.abs(v.speed) > 10) {
         const impactSpd = Math.abs(v.speed);
         this.cameraShake = Math.min(0.8, impactSpd * 0.024);
@@ -5468,7 +6696,7 @@ export class LeonidaEngine {
         this.spawnBurst(res.x, curGroundY + 0.8, res.z, 8, 0xf43f5e, 5.5);
         this.damageVehicle(v, impactSpd * 1.15);
       } else if (res.hit) {
-        v.speed *= 0.5;
+        v.speed *= 0.45;
       }
 
       if (Math.abs(v.speed) > 8.5) {
@@ -5487,7 +6715,7 @@ export class LeonidaEngine {
       }
 
       for (const other of this.world.vehicles) {
-        if (other === v || other.spec.kind === 'boat' || other.spec.kind === 'jetski' || other.spec.kind === 'airboat' || other.spec.kind === 'helicopter' || other.spec.kind === 'seaplane') continue;
+        if (other === v || other.spec.kind === 'boat' || other.spec.kind === 'jetski' || other.spec.kind === 'airboat' || other.spec.kind === 'submarine' || other.spec.kind === 'helicopter' || other.spec.kind === 'seaplane' || other.spec.kind === 'fighter_jet') continue;
         if (Math.abs(other.y - curGroundY) > 2.2) continue;
         const obbCol = this.resolveVehicleObbVsVehicleObb(
           res.x,
@@ -5504,20 +6732,55 @@ export class LeonidaEngine {
         if (obbCol.hit) {
           res.x += obbCol.pushX * 0.58;
           res.z += obbCol.pushZ * 0.58;
-          other.x -= obbCol.pushX * 0.42;
-          other.z -= obbCol.pushZ * 0.42;
+          const otherCol = this.resolveVehicleObbVsColliders(
+            other.x - obbCol.pushX * 0.42,
+            other.z - obbCol.pushZ * 0.42,
+            other.heading,
+            other.spec.width * 0.48,
+            other.spec.length * 0.48,
+            this.world.colliders,
+            true,
+            other.y,
+          );
+          other.x = otherCol.x;
+          other.z = otherCol.z;
+          other.speed *= 0.25;
           other.rig.group.position.set(other.x, other.y, other.z);
-          if (Math.abs(v.speed) > 13.5) {
+          if (spec.kind === 'monster_truck' && Math.abs(v.speed) > 6) {
+            this.cameraShake = 0.48;
+            gameAudio.playImpact(0.95);
+            v.speed *= 0.92;
+            this.raiseWanted(1);
+            this.damageVehicle(other, 165, true);
+          } else if (Math.abs(v.speed) > 13.5) {
             this.cameraShake = 0.45;
             gameAudio.playImpact(0.8);
-            v.speed *= 0.45;
-            this.raiseWanted(1);
-            this.damageVehicle(other, 20, true);
-            this.damageVehicle(v, 14);
+            if (spec.kind === 'rhino') {
+              v.speed *= 0.92;
+              this.raiseWanted(1);
+              this.damageVehicle(other, 140, true);
+            } else {
+              v.speed *= 0.45;
+              this.raiseWanted(1);
+              this.damageVehicle(other, 20, true);
+              this.damageVehicle(v, 14);
+            }
           } else {
-            v.speed *= 0.72;
+            v.speed *= spec.kind === 'rhino' || spec.kind === 'monster_truck' ? 0.95 : 0.72;
           }
         }
+      }
+
+      if (spec.kind === 'rhino' && v.rig.mainRotor) {
+        const aimWorldYaw = Math.atan2(_camTarget.x - this.camera.position.x, _camTarget.z - this.camera.position.z);
+        let targetLocal = aimWorldYaw - v.heading;
+        while (targetLocal > Math.PI) targetLocal -= Math.PI * 2;
+        while (targetLocal < -Math.PI) targetLocal += Math.PI * 2;
+        let curTurret = v.rig.mainRotor.rotation.y;
+        let tDiff = targetLocal - curTurret;
+        while (tDiff > Math.PI) tDiff -= Math.PI * 2;
+        while (tDiff < -Math.PI) tDiff += Math.PI * 2;
+        v.rig.mainRotor.rotation.y = curTurret + tDiff * (1 - Math.exp(-5 * dt));
       }
 
       v.x = res.x;
@@ -5526,29 +6789,54 @@ export class LeonidaEngine {
       if (curGroundY > 0.55 && nextGroundY < curGroundY - 0.45 && Math.abs(v.speed) > 10 && v.vy <= 0.1) {
         v.vy = Math.min(13.5, Math.abs(v.speed) * 0.36);
         this.spawnBurst(v.x, curGroundY + 0.2, v.z, 10, 0x22d3ee, 5.2);
+        const rampIdx = this.world.stuntRamps.findIndex((sr) => Math.hypot(v.x - sr.x, v.z - sr.z) < 9.5);
+        if (rampIdx >= 0) {
+          this.activeStuntRampIdx = rampIdx;
+          this.slowMoTimer = 1.65;
+        }
       }
       if (v.y > nextGroundY || v.vy > 0) {
         v.vy -= 21 * dt;
         v.y += v.vy * dt;
         if (v.y <= nextGroundY) {
           v.y = nextGroundY;
-          if (this.vehicleAirTime > 0.68) {
-            const bonus = Math.min(950, 250 + Math.round(this.vehicleAirTime * 320));
-            const rep = Math.min(120, 45 + Math.round(this.vehicleAirTime * 45));
-            this.cash += bonus;
-            this.respect += rep;
-            this.cameraShake = Math.max(this.cameraShake, 0.38);
-            gameAudio.playCheckpoint();
-            this.spawnBurst(v.x, nextGroundY + 0.3, v.z, 14, 0xfacc15, 6.2);
-            this.showBanner(
-              'STUNT JUMP COMPLETED!',
-              `Airtime ${this.vehicleAirTime.toFixed(1)}s · +$${bonus} · +${rep} Respect`,
-              'neon',
-            );
+          this.slowMoTimer = 0;
+          if (this.vehicleAirTime > 0.54) {
+            const ramp = this.activeStuntRampIdx >= 0 ? this.world.stuntRamps[this.activeStuntRampIdx] : null;
+            this.activeStuntRampIdx = -1;
+            if (ramp && !ramp.completed) {
+              ramp.completed = true;
+              const doneStunts = this.world.stuntRamps.filter((r) => r.completed).length;
+              this.cash += 1250;
+              this.respect += 150;
+              this.cameraShake = Math.max(this.cameraShake, 0.45);
+              gameAudio.playMissionComplete();
+              this.spawnBurst(v.x, nextGroundY + 0.4, v.z, 20, 0xfacc15, 7.0);
+              this.showBanner(
+                `UNIQUE STUNT BONUS (${doneStunts}/${this.world.stuntRamps.length})`,
+                `${ramp.name} · +$1,250 · +150 Respect!`,
+                'neon',
+              );
+              this.saveCareer();
+            } else {
+              const bonus = Math.min(950, 250 + Math.round(this.vehicleAirTime * 320));
+              const rep = Math.min(120, 45 + Math.round(this.vehicleAirTime * 45));
+              this.cash += bonus;
+              this.respect += rep;
+              this.cameraShake = Math.max(this.cameraShake, 0.38);
+              gameAudio.playCheckpoint();
+              this.spawnBurst(v.x, nextGroundY + 0.3, v.z, 14, 0xfacc15, 6.2);
+              this.showBanner(
+                'STUNT JUMP COMPLETED!',
+                `Airtime ${this.vehicleAirTime.toFixed(1)}s · +$${bonus} · +${rep} Respect`,
+                'neon',
+              );
+            }
           } else if (v.vy < -6) {
             this.cameraShake = Math.max(this.cameraShake, 0.18);
             this.spawnBurst(v.x, nextGroundY + 0.2, v.z, 6, 0xe2e8f0, 3.2);
           }
+          this.activeStuntRampIdx = -1;
           v.vy = 0;
           this.vehicleAirTime = 0;
         } else if (v.y > nextGroundY + 0.35) {
@@ -5563,50 +6851,90 @@ export class LeonidaEngine {
       if (this.payNSprayCooldown <= 0 && Math.hypot(v.x - 50, v.z - 38) < 4.5) {
         this.triggerPayNSpray(v);
       }
+      if (
+        this.spotCooldown <= 0 &&
+        Math.hypot(v.x - -92.5, v.z - -64) < 5.5 &&
+        this.importExportTargets.includes(v.spec.kind) &&
+        !this.importExportDelivered.includes(v.spec.kind)
+      ) {
+        this.spotCooldown = 2.0;
+        this.deliverImportExportVehicle(v);
+      }
     }
 
     this.playerX = v.x;
     this.playerZ = v.z;
     this.playerHeading = v.heading;
 
-    const vehicleBaseY = isAirCraft ? v.y : isWaterCraft ? -0.12 + Math.sin(this.elapsed * 2.2) * 0.14 : v.y;
+    const vehicleBaseY = isAirCraft
+      ? v.y
+      : isSubmarine
+        ? v.y
+        : isWaterCraft
+          ? -0.12 + Math.sin(this.elapsed * 2.2) * 0.14
+          : v.y;
     v.rig.group.position.set(v.x, vehicleBaseY, v.z);
     v.rig.group.rotation.y = v.heading;
     const isAirborne = !isAirCraft && !isWaterCraft && v.y > this.world.getSurfaceHeight(v.x, v.z) + 0.35;
     const targetRoll = isAirCraft
-      ? -steerInput * 0.24
-      : -steerInput * Math.min(isBike || isJetski ? 0.34 : 0.08, Math.abs(v.speed) * (isBike || isJetski ? 0.011 : 0.0028)) +
+      ? -steerInput * (isJet ? 0.42 : 0.24)
+      : -steerInput * Math.min(isBike || isJetski || spec.kind === 'pizza_boy' ? 0.34 : 0.08, Math.abs(v.speed) * (isBike || isJetski || spec.kind === 'pizza_boy' ? 0.011 : 0.0028)) +
         (punctured ? Math.sin(this.elapsed * 26) * 0.05 : 0);
+    const wheeliePitch =
+      spec.kind === 'superbike' && (accelInput > 0.4 || this.nitroActive) && Math.abs(v.speed) > 12
+        ? -0.22
+        : 0;
     const targetPitch = isHeli
       ? (v.speed / maxSpd) * 0.18 + accelInput * 0.08
-      : isSeaplane
+      : isSeaplane || isJet
         ? THREE.MathUtils.clamp(-v.vy * 0.032, -0.35, 0.28)
-        : isAirborne
-          ? THREE.MathUtils.clamp(-v.vy * 0.036, -0.32, 0.26)
-          : -accelInput * (isWaterCraft ? 0.06 : 0.03);
+        : isSubmarine
+          ? THREE.MathUtils.clamp(-v.vy * 0.08, -0.28, 0.28)
+          : isAirborne
+            ? THREE.MathUtils.clamp(-v.vy * 0.036, -0.32, 0.26)
+            : wheeliePitch !== 0
+              ? wheeliePitch
+              : -accelInput * (isWaterCraft ? 0.06 : 0.03);
     v.rig.bodyTilt.rotation.z += (targetRoll - v.rig.bodyTilt.rotation.z) * (1 - Math.exp(-10 * dt));
     v.rig.bodyTilt.rotation.x += (targetPitch - v.rig.bodyTilt.rotation.x) * (1 - Math.exp(-10 * dt));
 
-    // Part 12: Turbo Nitro Exhaust Flames & Audio Whoosh
-    const flameHot = Math.abs(v.speed) > maxSpd * 0.72 || (v.turbo && Math.abs(v.speed) > 16);
+    // Part 12: Active NOS / Turbo Nitro Exhaust Flames & Audio Whoosh + Low-HP Engine Sparks
+    const flameHot = this.nitroActive || Math.abs(v.speed) > maxSpd * 0.72 || (v.turbo && Math.abs(v.speed) > 16);
+    if (v.rig.exhaustOuterMat) {
+      v.rig.exhaustOuterMat.color.setHex(this.nitroActive ? 0x22d3ee : 0xf97316);
+    }
     if (v.rig.exhaustFlames) {
       v.rig.exhaustFlames.visible = flameHot;
       if (flameHot) {
-        const pulse = 0.85 + Math.sin(this.elapsed * 42) * 0.22;
-        v.rig.exhaustFlames.scale.set(1, 1, pulse);
+        const baseScale = this.nitroActive ? 1.65 : 0.85;
+        const pulse = baseScale + Math.sin(this.elapsed * 42) * 0.26;
+        v.rig.exhaustFlames.scale.set(this.nitroActive ? 1.25 : 1, this.nitroActive ? 1.25 : 1, pulse);
       }
     }
-    if (flameHot && accelInput > 0.2 && this.nitroWhooshCooldown <= 0 && !isAirCraft) {
-      this.nitroWhooshCooldown = 2.6;
+    if (this.nitroActive && Math.random() < 0.45 && !isAirCraft) {
+      this.spawnBurst(
+        v.x - Math.sin(v.heading) * (spec.length * 0.52),
+        v.y + 0.35,
+        v.z - Math.cos(v.heading) * (spec.length * 0.52),
+        1,
+        0x38bdf8,
+        2.6,
+      );
+    }
+    if (v.hp < v.maxHp * 0.25 && Math.random() < 0.32) {
+      this.spawnBurst(v.x + Math.sin(v.heading) * 1.2, v.y + 0.9, v.z + Math.cos(v.heading) * 1.2, 1, 0xfacc15, 3.0);
+    }
+    if (flameHot && (accelInput > 0.2 || this.nitroActive) && this.nitroWhooshCooldown <= 0 && !isAirCraft) {
+      this.nitroWhooshCooldown = this.nitroActive ? 1.4 : 2.6;
       gameAudio.playNitroWhoosh();
     }
 
-    // Keep protagonist seated visibly on Bike, Speedboat, Jet Ski, Airboat, Open-Top Convertible, or Helicopter Cockpit
-    if (isBike || isWaterCraft || isCabrio || isHeli) {
+    // Keep protagonist seated visibly on Bike, Superbike, Pizza Boy, Golf Caddy, Speedboat, Jet Ski, Airboat, Open-Top Convertible, or Helicopter Cockpit
+    if (isBike || (isWaterCraft && !isSubmarine) || isCabrio || isHeli || spec.kind === 'pizza_boy' || spec.kind === 'golf_caddy') {
       const rig = this.activeRig;
       rig.group.visible = true;
-      const fwdSeatOffset = isHeli ? 0.65 : isAirboat ? 0.25 : isCabrio ? -0.15 : isJetski ? -0.18 : 0;
-      const seatY = isHeli ? 0.88 : isAirboat ? 0.82 : isCabrio ? 0.32 : isJetski ? 0.62 : isBoat ? 0.58 : 0.32;
+      const fwdSeatOffset = isHeli ? 0.65 : isAirboat ? 0.25 : isCabrio ? -0.15 : isJetski ? -0.18 : spec.kind === 'golf_caddy' ? -0.12 : 0;
+      const seatY = isHeli ? 0.88 : isAirboat ? 0.82 : spec.kind === 'golf_caddy' ? 0.48 : isCabrio ? 0.32 : isJetski ? 0.62 : isBoat ? 0.58 : 0.32;
       rig.group.position.set(
         v.x + Math.sin(v.heading) * fwdSeatOffset,
         vehicleBaseY + seatY,
@@ -5641,8 +6969,16 @@ export class LeonidaEngine {
   }
 
   private raiseWanted(amount: number): void {
-    this.wantedStars = Math.min(5, this.wantedStars + amount);
+    const prev = this.wantedStars;
+    this.wantedStars = Math.min(6, this.wantedStars + amount);
     this.wantedCooldown = 14;
+    if (prev < 6 && this.wantedStars === 6) {
+      this.showBanner(
+        '6-STAR MILITARY ALERT!',
+        'National Guard & Army Rhino Tanks mobilized across Vice City!',
+        'alert',
+      );
+    }
   }
 
   private updateTrafficAndPatrols(dt: number): void {
@@ -5650,8 +6986,9 @@ export class LeonidaEngine {
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
 
-    // Spawn backup police officers on 3-5 Star Wanted Level
+    // Spawn backup police officers on 3-5 Stars & Army Soldiers at 6 Stars
     if (this.wantedStars >= 3 && this.extraPatrolTimer <= 0 && this.phase === 'playing') {
+      const isArmy = this.wantedStars >= 6;
       const activeCops = this.world.npcs.filter((n) => n.role === 'police' && n.state !== 'downed').length;
       if (activeCops < this.wantedStars + 2) {
         const ang = Math.random() * Math.PI * 2;
@@ -5662,12 +6999,21 @@ export class LeonidaEngine {
         const sz = onStarfish
           ? THREE.MathUtils.clamp(pz + Math.sin(ang) * 24, -68, 68)
           : THREE.MathUtils.clamp(pz + Math.sin(ang) * 26, -90, 90);
-        const rig = createNpcCharacter(0x1d4ed8, 0x0f172a, 0xb97d56, false, this.textures, 'rifle', 'police');
+        const rig = createNpcCharacter(
+          isArmy ? 0x3f6212 : 0x1d4ed8,
+          isArmy ? 0x365314 : 0x0f172a,
+          0xb97d56,
+          false,
+          this.textures,
+          'rifle',
+          'police',
+        );
         rig.group.position.set(sx, 0, sz);
         this.scene.add(rig.group);
         this.world.npcs.push({
-          id: `swat_${Date.now()}`,
+          id: `${isArmy ? 'army' : 'swat'}_${Date.now()}`,
           role: 'police',
+          archetype: 'police',
           rig,
           x: sx,
           z: sz,
@@ -5676,19 +7022,22 @@ export class LeonidaEngine {
           heading: 0,
           lookYaw: 0,
           walkCycle: 0,
-          speed: 3.0,
-          hp: 110,
-          maxHp: 110,
+          speed: isArmy ? 3.25 : 3.0,
+          hp: isArmy ? 145 : 110,
+          maxHp: isArmy ? 145 : 110,
           state: 'fighting',
+          reactionState: 'none',
+          reactionTimer: 0,
+          chatterCooldown: 4,
           weapon: 'rifle',
           downedTimer: 0,
-          attackCooldown: 0.9,
+          attackCooldown: isArmy ? 0.65 : 0.9,
           waypoints: [{ x: sx, z: sz }],
           wpIndex: 0,
           pauseTimer: 0,
         });
       }
-      this.extraPatrolTimer = 7.5;
+      this.extraPatrolTimer = isArmy ? 5.0 : 7.5;
     }
 
     this.smokeSpawnTimer += dt;
@@ -5866,25 +7215,51 @@ export class LeonidaEngine {
 
         const minBound = v.trafficMin ?? -84;
         const maxBound = v.trafficMax ?? 84;
+        let nextTx = v.x;
+        let nextTz = v.z;
         if (v.trafficLaneAxis === 'z') {
-          v.z += v.speed * v.trafficDir * dt;
-          if (v.z > maxBound) v.z = minBound;
-          if (v.z < minBound) v.z = maxBound;
+          nextTz += v.speed * v.trafficDir * dt;
+          if (nextTz > maxBound) nextTz = minBound;
+          if (nextTz < minBound) nextTz = maxBound;
           v.heading = v.trafficDir > 0 ? 0 : Math.PI;
         } else {
-          v.x += v.speed * v.trafficDir * dt;
-          if (v.x > maxBound) v.x = minBound;
-          if (v.x < minBound) v.x = maxBound;
+          nextTx += v.speed * v.trafficDir * dt;
+          if (nextTx > maxBound) nextTx = minBound;
+          if (nextTx < minBound) nextTx = maxBound;
           v.heading = v.trafficDir > 0 ? Math.PI / 2 : -Math.PI / 2;
         }
+        // Prevent AI traffic from clipping into player's vehicle when player stops across their lane
+        if (this.currentVehicle && this.currentVehicle !== v && Math.abs(this.currentVehicle.y - v.y) < 2.2) {
+          const obb = this.resolveVehicleObbVsVehicleObb(
+            nextTx,
+            nextTz,
+            v.heading,
+            v.spec.width * 0.48,
+            v.spec.length * 0.48,
+            this.currentVehicle.x,
+            this.currentVehicle.z,
+            this.currentVehicle.heading,
+            this.currentVehicle.spec.width * 0.48,
+            this.currentVehicle.spec.length * 0.48,
+          );
+          if (obb.hit) {
+            nextTx += obb.pushX;
+            nextTz += obb.pushZ;
+            v.speed = 0;
+          }
+        }
+        v.x = nextTx;
+        v.z = nextTz;
         v.y = this.world.getSurfaceHeight(v.x, v.z);
         v.rig.group.position.set(v.x, v.y, v.z);
         v.rig.group.rotation.y = v.heading;
-        v.wheelSpin += v.speed * dt * 2.4;
-        if (v.rig.frontLeftWheel.children[0]) v.rig.frontLeftWheel.children[0].rotation.x = v.wheelSpin;
-        if (v.rig.frontRightWheel.children[0]) v.rig.frontRightWheel.children[0].rotation.x = v.wheelSpin;
-        if (v.rig.rearLeftWheel.children[0]) v.rig.rearLeftWheel.children[0].rotation.x = v.wheelSpin;
-        if (v.rig.rearRightWheel.children[0]) v.rig.rearRightWheel.children[0].rotation.x = v.wheelSpin;
+        if (Math.abs(v.x - px) < 95 && Math.abs(v.z - pz) < 95) {
+          v.wheelSpin += v.speed * dt * 2.4;
+          if (v.rig.frontLeftWheel.children[0]) v.rig.frontLeftWheel.children[0].rotation.x = v.wheelSpin;
+          if (v.rig.frontRightWheel.children[0]) v.rig.frontRightWheel.children[0].rotation.x = v.wheelSpin;
+          if (v.rig.rearLeftWheel.children[0]) v.rig.rearLeftWheel.children[0].rotation.x = v.wheelSpin;
+          if (v.rig.rearRightWheel.children[0]) v.rig.rearRightWheel.children[0].rotation.x = v.wheelSpin;
+        }
       }
     }
   }
@@ -5961,23 +7336,25 @@ export class LeonidaEngine {
   private updateInteriors(dt: number): void {
     // Animate Malibu Club Disco Ball, Neon Tiles, Club Lights & Dancers
     const club = this.world.malibuInterior;
-    club.discoBall.rotation.y += dt * 1.45;
-    const beat = (Math.sin(this.elapsed * 8.2) + 1) * 0.5;
-    club.clubLightPink.intensity = 18 + beat * 16;
-    club.clubLightCyan.intensity = 18 + (1 - beat) * 16;
-    for (let i = 0; i < club.danceMats.length; i++) {
-      club.danceMats[i].emissiveIntensity =
-        0.35 + ((Math.sin(this.elapsed * 6.5 + i * 0.7) + 1) * 0.5) * 0.85;
-    }
-    for (let i = 0; i < club.dancers.length; i++) {
-      const d = club.dancers[i];
-      const groove = Math.sin(this.elapsed * 6.2 + i * 1.5);
-      d.hipGroup.position.y = 0.9 + Math.abs(groove) * 0.08;
-      d.leftShoulder.rotation.x = -0.75 + groove * 0.55;
-      d.rightShoulder.rotation.x = -0.75 - groove * 0.55;
-      d.leftForearm.rotation.x = -0.9;
-      d.rightForearm.rotation.x = -0.9;
-      d.headGroup.rotation.y = Math.sin(this.elapsed * 3.1 + i) * 0.28;
+    if (this.activeInterior === 'malibu') {
+      club.discoBall.rotation.y += dt * 1.45;
+      const beat = (Math.sin(this.elapsed * 8.2) + 1) * 0.5;
+      club.clubLightPink.intensity = 6.5 + beat * 5.5;
+      club.clubLightCyan.intensity = 6.5 + (1 - beat) * 5.5;
+      for (let i = 0; i < club.danceMats.length; i++) {
+        club.danceMats[i].emissiveIntensity =
+          0.32 + ((Math.sin(this.elapsed * 6.5 + i * 0.7) + 1) * 0.5) * 0.55;
+      }
+      for (let i = 0; i < club.dancers.length; i++) {
+        const d = club.dancers[i];
+        const groove = Math.sin(this.elapsed * 6.2 + i * 1.5);
+        d.hipGroup.position.y = 0.9 + Math.abs(groove) * 0.08;
+        d.leftShoulder.rotation.x = -0.75 + groove * 0.55;
+        d.rightShoulder.rotation.x = -0.75 - groove * 0.55;
+        d.leftForearm.rotation.x = -0.9;
+        d.rightForearm.rotation.x = -0.9;
+        d.headGroup.rotation.y = Math.sin(this.elapsed * 3.1 + i) * 0.28;
+      }
     }
 
     // Animate Leonida Reserve Bank Titanium Vault Door & Heist Alarm Beacon
@@ -5986,10 +7363,10 @@ export class LeonidaEngine {
     this.vaultDoorAngle += (targetDoorAngle - this.vaultDoorAngle) * (1 - Math.exp(-3.4 * dt));
     bank.vaultDoorPivot.rotation.y = this.vaultDoorAngle;
 
-    const alarmActive = this.heistCooldown > 0 && this.wantedStars > 0;
+    const alarmActive = this.heistCooldown > 0 && this.wantedStars > 0 && this.activeInterior === 'bank';
     const alarmFlash = alarmActive && Math.sin(this.elapsed * 14) > 0;
-    bank.alarmLight.intensity = alarmFlash ? 28 : 0;
-    bank.alarmBeaconMat.emissiveIntensity = alarmFlash ? 3.2 : 0.25;
+    bank.alarmLight.intensity = alarmFlash ? 14 : 0;
+    bank.alarmBeaconMat.emissiveIntensity = alarmFlash ? 2.4 : 0.25;
 
     // Gentle sparkle rotation on Vercetti Mansion Chandeliers when inside
     if (this.activeInterior === 'mansion') {
@@ -6047,6 +7424,10 @@ export class LeonidaEngine {
         }
 
         if (hitTriggered) {
+          if (prop.kind === 'barrel') {
+            this.explodeFuelBarrel(prop, true);
+            continue;
+          }
           prop.intact = false;
           prop.respawnTimer = 26;
           const dx = prop.x - hitterX;
@@ -6063,6 +7444,10 @@ export class LeonidaEngine {
             this.spawnBurst(prop.x, 0.5, prop.z, 12, 0x7dd3fc, 5.5);
           } else if (prop.kind === 'lamp') {
             this.spawnBurst(prop.x, 2.2, prop.z, 12, 0xfbbf24, 5.2);
+          } else if (prop.kind === 'cone') {
+            this.spawnBurst(prop.x, 0.4, prop.z, 7, 0xf97316, 4.0);
+          } else if (prop.kind === 'barrier') {
+            this.spawnBurst(prop.x, 0.5, prop.z, 10, 0xcbd5e1, 4.6);
           } else {
             this.spawnBurst(prop.x, 0.7, prop.z, 9, 0xb45309, 4.2);
           }
@@ -6260,7 +7645,7 @@ export class LeonidaEngine {
             gameAudio.playImpact(0.75);
             this.spawnBurst(rb.x, rbY + 0.9, rb.z, 14, 0xfacc15, 5.8);
             if (v === this.currentVehicle) {
-              v.speed *= 0.84;
+              v.speed *= v.spec.kind === 'rhino' ? 0.98 : 0.84;
               this.cameraShake = Math.max(this.cameraShake, 0.35);
               this.respect += 35;
               this.showBanner('LCPD Roadblock Smashed!', '+35 Respect · Keep moving!', 'alert');
@@ -6414,6 +7799,23 @@ export class LeonidaEngine {
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const playerSpeed = this.currentVehicle ? Math.abs(this.currentVehicle.speed) : 0;
+    const aimFwdX = Math.sin(this.playerHeading);
+    const aimFwdZ = Math.cos(this.playerHeading);
+    const playerAimingGun =
+      this.isAiming && !this.currentVehicle && !this.getWeaponSpec(this.equippedWeapon).isMelee;
+
+    const idleChatterLines = [
+      'Aaj Ocean Drive pe full vibe hai boss!',
+      'Desi Mirchi FM suna kya? Mast beat baj rahi hai!',
+      'Malibu Club ke bahar VIP line lagi hai.',
+      'Bhai Vice City mein naya don kaun banega?',
+      'Chai Tapri ki cutting chai try kar!',
+    ];
+    const filmingLines = [
+      'YO! Recording this for Leonida Reels right now!',
+      'Viral video ban gaya bhai! Crazy scene!',
+      'No way, camera on! Look at this madness!',
+    ];
 
     for (const npc of this.world.npcs) {
       // Smooth elastic recovery after hit
@@ -6422,13 +7824,24 @@ export class LeonidaEngine {
       npc.rig.bodyPivot.scale.y += (1 - npc.rig.bodyPivot.scale.y) * rec;
       npc.rig.bodyPivot.scale.z += (1 - npc.rig.bodyPivot.scale.z) * rec;
 
+      if (npc.chatterCooldown > 0) npc.chatterCooldown = Math.max(0, npc.chatterCooldown - dt);
+      if (npc.reactionTimer > 0) {
+        npc.reactionTimer = Math.max(0, npc.reactionTimer - dt);
+        if (npc.reactionTimer <= 0) {
+          npc.reactionState = 'none';
+          if (npc.rig.phoneMesh) npc.rig.phoneMesh.visible = false;
+        }
+      }
+
       if (npc.state === 'downed') {
+        if (npc.rig.phoneMesh) npc.rig.phoneMesh.visible = false;
         npc.downedTimer -= dt;
         if (npc.downedTimer <= 0 && !npc.missionEnemy) {
           npc.hp = npc.maxHp;
           npc.x = npc.homeX;
           npc.z = npc.homeZ;
           npc.state = 'walking';
+          npc.reactionState = 'none';
           npc.rig.group.rotation.x = 0;
           npc.rig.group.position.set(npc.x, 0, npc.z);
           npc.rig.shadow.visible = true;
@@ -6447,21 +7860,102 @@ export class LeonidaEngine {
       const dzToPlayer = pz - npc.z;
       const distToPlayer = Math.hypot(dxToPlayer, dzToPlayer);
 
+      if (npc.stunnedTimer && npc.stunnedTimer > 0) {
+        npc.stunnedTimer -= dt;
+        npc.rig.group.rotation.x = -Math.PI / 2;
+        npc.rig.group.rotation.z = Math.sin(this.elapsed * 32) * 0.06;
+        if (Math.random() < 0.14) {
+          this.spawnBurst(npc.x, 0.45, npc.z, 1, 0x38bdf8, 2.4);
+        }
+        if (npc.stunnedTimer <= 0) {
+          npc.stunnedTimer = 0;
+          npc.rig.group.rotation.set(0, npc.heading, 0);
+          npc.rig.group.position.set(npc.x, this.world.getSurfaceHeight(npc.x, npc.z), npc.z);
+        }
+        continue;
+      }
+
+      if (!npc.missionEnemy && distToPlayer > 95) {
+        continue;
+      }
+
       // State transitions based on real-life threats & police response
       if (npc.role === 'police' && this.wantedStars > 0 && distToPlayer < 40 && this.phase === 'playing') {
         npc.state = 'fighting';
+        npc.reactionState = 'none';
       } else if (npc.role === 'gang' && (npc.missionEnemy || (this.gunfireAlertTimer > 0 && distToPlayer < 22))) {
         npc.state = 'fighting';
-      } else if (npc.role === 'civilian' && this.gunfireAlertTimer > 0 && distToPlayer < 24) {
-        npc.state = 'fleeing';
+        npc.reactionState = 'none';
+      } else if (npc.role === 'civilian' && this.gunfireAlertTimer > 0 && distToPlayer < 26) {
+        // GTA 6 Signature: Influencers & Tourists pull out phones and film nearby chaos before running!
+        if ((npc.archetype === 'influencer' || npc.archetype === 'tourist') && distToPlayer > 7.5) {
+          if (npc.reactionState !== 'filming') {
+            npc.reactionState = 'filming';
+            npc.reactionTimer = 4.2;
+            if (npc.chatterCooldown <= 0) {
+              npc.chatterCooldown = 9;
+              this.emitNpcChatter(
+                npc.archetype === 'influencer' ? 'Vice Influencer' : 'Tourist',
+                filmingLines[Math.floor(Math.random() * filmingLines.length)],
+              );
+            }
+          }
+        } else {
+          npc.state = 'fleeing';
+          npc.reactionState = 'none';
+        }
       } else if (npc.state === 'fleeing' && this.gunfireAlertTimer <= 0 && distToPlayer > 28) {
         npc.state = 'walking';
       } else if (npc.role === 'police' && this.wantedStars === 0 && npc.state === 'fighting') {
         npc.state = 'walking';
       }
 
+      // Check Hands-Up surrender if player aims a gun directly at civilian within 9.5m
+      if (npc.role === 'civilian' && npc.state !== 'fleeing' && playerAimingGun && distToPlayer < 9.5) {
+        const dot =
+          ((-dxToPlayer / (distToPlayer || 1)) * aimFwdX) +
+          ((-dzToPlayer / (distToPlayer || 1)) * aimFwdZ);
+        if (dot > 0.65) {
+          if (npc.reactionState !== 'hands_up' && npc.chatterCooldown <= 0) {
+            npc.chatterCooldown = 8;
+            this.emitNpcChatter('Citizen', 'Whoa! Hands up! Mat maaro bhai, take anything!');
+          }
+          npc.reactionState = 'hands_up';
+          npc.reactionTimer = 1.6;
+        }
+      }
+
+      // Passive Hinglish/Vice chatter when strolling close to lively NPCs
+      if (
+        npc.role === 'civilian' &&
+        npc.reactionState === 'none' &&
+        npc.state === 'walking' &&
+        distToPlayer < 4.5 &&
+        !this.currentVehicle &&
+        this.npcChatterTimer <= 0 &&
+        npc.chatterCooldown <= 0 &&
+        Math.random() < 0.012
+      ) {
+        npc.chatterCooldown = 14;
+        const speakerLabel =
+          npc.archetype === 'influencer'
+            ? 'Influencer'
+            : npc.archetype === 'jogger'
+              ? 'Beach Jogger'
+              : npc.archetype === 'dancer'
+                ? 'Club Dancer'
+                : npc.archetype === 'shopper'
+                  ? 'Chowk Shopper'
+                  : 'Vice Local';
+        this.emitNpcChatter(
+          speakerLabel,
+          idleChatterLines[Math.floor(Math.random() * idleChatterLines.length)],
+        );
+      }
+
       // Fighting Behavior (Gang & Police shoot or swing back!)
       if (npc.state === 'fighting' && this.phase === 'playing') {
+        if (npc.rig.phoneMesh) npc.rig.phoneMesh.visible = false;
         const targetHeading = Math.atan2(dxToPlayer, dzToPlayer);
         let diff = targetHeading - npc.heading;
         while (diff > Math.PI) diff -= Math.PI * 2;
@@ -6492,7 +7986,6 @@ export class LeonidaEngine {
           npc.rig.rightShin.rotation.x = Math.max(0, s * 0.5);
         }
 
-        // Realistic NPC Aim & Fire Pose (uses handGripPivot + two-handed support on long guns)
         const npcTwoHanded = npc.weapon === 'rifle' || npc.weapon === 'shotgun' || npc.weapon === 'smg' || npc.weapon === 'sniper';
         npc.rig.rightShoulder.rotation.set(-1.32, 0.08, 0);
         npc.rig.rightForearm.rotation.x = -0.24;
@@ -6532,8 +8025,41 @@ export class LeonidaEngine {
         continue;
       }
 
+      // GTA 6 Hands-Up Surrender Pose
+      if (npc.reactionState === 'hands_up') {
+        if (npc.rig.phoneMesh) npc.rig.phoneMesh.visible = false;
+        npc.heading = Math.atan2(dxToPlayer, dzToPlayer);
+        npc.rig.leftThigh.rotation.x = 0;
+        npc.rig.rightThigh.rotation.x = 0;
+        npc.rig.leftShin.rotation.x = 0;
+        npc.rig.rightShin.rotation.x = 0;
+        npc.rig.leftShoulder.rotation.set(-2.7, 0, 0.25);
+        npc.rig.rightShoulder.rotation.set(-2.7, 0, -0.25);
+        npc.rig.leftForearm.rotation.x = -0.35;
+        npc.rig.rightForearm.rotation.x = -0.35;
+        npc.rig.group.position.set(npc.x, this.world.getSurfaceHeight(npc.x, npc.z), npc.z);
+        npc.rig.group.rotation.y = npc.heading;
+        continue;
+      }
+
+      // GTA 6 Influencer / Tourist Filming Pose (Phone out, pointing toward player/chaos!)
+      if (npc.reactionState === 'filming') {
+        if (npc.rig.phoneMesh) npc.rig.phoneMesh.visible = true;
+        npc.heading = Math.atan2(dxToPlayer, dzToPlayer);
+        npc.rig.leftThigh.rotation.x = 0;
+        npc.rig.rightThigh.rotation.x = 0;
+        npc.rig.leftShoulder.rotation.set(-0.2, 0, 0);
+        npc.rig.rightShoulder.rotation.set(-1.35, -0.1, 0);
+        npc.rig.rightForearm.rotation.x = -0.55;
+        npc.rig.headGroup.rotation.y = Math.sin(this.elapsed * 3.5) * 0.12;
+        npc.rig.group.position.set(npc.x, this.world.getSurfaceHeight(npc.x, npc.z), npc.z);
+        npc.rig.group.rotation.y = npc.heading;
+        continue;
+      }
+
       // Fleeing Behavior (Civilians sprint away from gunfire!)
       if (npc.state === 'fleeing') {
+        if (npc.rig.phoneMesh) npc.rig.phoneMesh.visible = false;
         const awayX = npc.x - px;
         const awayZ = npc.z - pz;
         const awayDist = Math.hypot(awayX, awayZ) || 1;
@@ -6559,8 +8085,11 @@ export class LeonidaEngine {
         continue;
       }
 
-      // Normal Realistic Sidewalk Behaviour
+      // Normal Realistic Sidewalk Behaviour + Archetype Flavor
       if (npc.waypoints.length < 2) continue;
+      if (npc.rig.phoneMesh) {
+        npc.rig.phoneMesh.visible = npc.archetype === 'influencer' && npc.pauseTimer > 0;
+      }
 
       if (this.currentVehicle && playerSpeed > 3.2 && distToPlayer < 7.2) {
         const vehFwdX = Math.sin(this.currentVehicle.heading);
@@ -6617,8 +8146,23 @@ export class LeonidaEngine {
         npc.rig.rightThigh.rotation.x *= 1 - damp;
         npc.rig.leftShin.rotation.x *= 1 - damp;
         npc.rig.rightShin.rotation.x *= 1 - damp;
-        npc.rig.leftShoulder.rotation.set(0, 0, 0);
-        npc.rig.rightShoulder.rotation.set(0, 0, 0);
+        if (npc.archetype === 'dancer') {
+          const groove = Math.sin(this.elapsed * 6.5 + npc.homeX);
+          npc.rig.hipGroup.position.y = 0.88 + Math.abs(groove) * 0.045;
+          npc.rig.hipGroup.rotation.y = groove * 0.25;
+          npc.rig.leftShoulder.rotation.set(-0.9 + groove * 0.45, 0, -0.2);
+          npc.rig.rightShoulder.rotation.set(-0.9 - groove * 0.45, 0, 0.2);
+          npc.rig.leftForearm.rotation.x = -0.8;
+          npc.rig.rightForearm.rotation.x = -0.8;
+        } else if (npc.archetype === 'influencer') {
+          // Casual selfie check while paused
+          npc.rig.leftShoulder.rotation.set(0, 0, 0);
+          npc.rig.rightShoulder.rotation.set(-1.3, -0.15, 0);
+          npc.rig.rightForearm.rotation.x = -0.6;
+        } else {
+          npc.rig.leftShoulder.rotation.set(0, 0, 0);
+          npc.rig.rightShoulder.rotation.set(0, 0, 0);
+        }
         npc.rig.headGroup.rotation.y = Math.sin(this.elapsed * 2.1 + npc.homeX) * 0.48;
         continue;
       }
@@ -6630,7 +8174,12 @@ export class LeonidaEngine {
 
       if (dist < 0.85) {
         npc.wpIndex = (npc.wpIndex + 1) % npc.waypoints.length;
-        npc.pauseTimer = 0.8 + Math.random() * 1.6;
+        npc.pauseTimer =
+          npc.archetype === 'jogger'
+            ? 0.2
+            : npc.archetype === 'dancer'
+              ? 2.8 + Math.random() * 1.8
+              : 0.8 + Math.random() * 1.6;
         continue;
       }
 
@@ -6663,20 +8212,22 @@ export class LeonidaEngine {
       while (diff < -Math.PI) diff += Math.PI * 2;
       npc.heading += diff * (1 - Math.exp(-8 * dt));
 
-      npc.walkCycle += dt * npc.speed * 3.4;
+      const isJogger = npc.archetype === 'jogger';
+      npc.walkCycle += dt * npc.speed * (isJogger ? 2.9 : 3.4);
       const s = Math.sin(npc.walkCycle);
-      npc.rig.leftThigh.rotation.x = s * 0.44;
-      npc.rig.rightThigh.rotation.x = -s * 0.44;
-      npc.rig.leftShin.rotation.x = Math.max(0.05, -s * 0.42 + 0.1);
-      npc.rig.rightShin.rotation.x = Math.max(0.05, s * 0.42 + 0.1);
-      npc.rig.leftShoulder.rotation.set(-s * 0.34, 0, 0);
-      npc.rig.rightShoulder.rotation.set(s * 0.34, 0, 0);
-      npc.rig.leftForearm.rotation.x = -0.25 - Math.max(0, -s * 0.25);
-      npc.rig.rightForearm.rotation.x = -0.25 - Math.max(0, s * 0.25);
+      const legAmp = isJogger ? 0.65 : 0.44;
+      npc.rig.leftThigh.rotation.x = s * legAmp;
+      npc.rig.rightThigh.rotation.x = -s * legAmp;
+      npc.rig.leftShin.rotation.x = Math.max(0.05, -s * legAmp + 0.1);
+      npc.rig.rightShin.rotation.x = Math.max(0.05, s * legAmp + 0.1);
+      npc.rig.leftShoulder.rotation.set(-s * (isJogger ? 0.65 : 0.34), 0, 0);
+      npc.rig.rightShoulder.rotation.set(s * (isJogger ? 0.65 : 0.34), 0, 0);
+      npc.rig.leftForearm.rotation.x = isJogger ? -1.15 : -0.25 - Math.max(0, -s * 0.25);
+      npc.rig.rightForearm.rotation.x = isJogger ? -1.15 : -0.25 - Math.max(0, s * 0.25);
       npc.rig.handGripPivot?.rotation.set(Math.PI * 0.36, 0.15, 0);
       npc.rig.hipGroup.rotation.y = s * 0.08;
       npc.rig.headGroup.rotation.y = Math.sin(this.elapsed * 0.9 + npc.homeZ) * 0.16;
-      npc.rig.hipGroup.position.y = 0.9 + Math.abs(Math.cos(npc.walkCycle)) * 0.025;
+      npc.rig.hipGroup.position.y = 0.9 + Math.abs(Math.cos(npc.walkCycle)) * (isJogger ? 0.045 : 0.025);
 
       npc.rig.group.position.set(npc.x, this.world.getSurfaceHeight(npc.x, npc.z), npc.z);
       npc.rig.group.rotation.y = npc.heading;
@@ -6734,11 +8285,39 @@ export class LeonidaEngine {
     return count;
   }
 
+  private completeSideJobSuccess(): void {
+    if (!this.activeJob) return;
+    const job = this.activeJob;
+    let earned = job.rewardCash;
+    let extraNote = '+75 Respect';
+    if (job.kind === 'pizza' && this.currentVehicle?.spec.kind === 'pizza_boy') {
+      earned += 450;
+      extraNote = '+$450 Pizza Boy Speed Tip · +75 Respect';
+    } else if (job.kind === 'paramedic') {
+      if (this.maxHealth < 150) {
+        this.maxHealth = Math.min(150, this.maxHealth + 25);
+        this.health = this.maxHealth;
+        extraNote = `Max Health permanently raised to ${this.maxHealth}!`;
+      } else {
+        this.health = this.maxHealth;
+        extraNote = 'Full Medical Recovery + Bonus!';
+      }
+    }
+    this.cash += earned;
+    this.respect += 75;
+    this.activeJob = null;
+    this.world.jobBeaconGroup.visible = false;
+    gameAudio.playMissionComplete();
+    this.spawnBurst(this.playerX, 1.4, this.playerZ, 18, 0xfacc15, 5.6);
+    this.showBanner(`${job.title} Complete!`, `+$${earned.toLocaleString()} · ${extraNote}`, 'sunset');
+    this.saveCareer();
+  }
+
   private updateObjectivesAndWanted(dt: number): void {
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
 
-    // Collectible Stashes
+    // Collectible Jade Tiki Statues (Hidden Packages w/ Weapon Milestones!)
     for (const s of this.world.stashes) {
       if (s.collected) continue;
       if (Math.hypot(px - s.x, pz - s.z) < 3.2) {
@@ -6746,9 +8325,97 @@ export class LeonidaEngine {
         s.mesh.visible = false;
         this.cash += 1200;
         this.respect += 80;
+        const tikiTotal = this.world.stashes.filter((x) => x.collected).length;
         gameAudio.playStashPickup();
-        this.spawnBurst(s.x, 1.5, s.z, 14, 0x22d3ee, 6.2);
-        this.showBanner('Vice Stash Recovered', '+$1,200 · +80 Respect', 'neon');
+        this.spawnBurst(s.x, 1.5, s.z, 14, 0x10b981, 6.2);
+        if (tikiTotal === 3 || tikiTotal === 6 || tikiTotal === 10) {
+          const giftId: WeaponId = tikiTotal === 3 ? 'shotgun' : tikiTotal === 6 ? 'chainsaw' : 'minigun';
+          const gw = this.weapons.find((x) => x.id === giftId);
+          if (gw) {
+            gw.unlocked = true;
+            if (!gw.isMelee) gw.reserveAmmo += gw.maxMag * 2;
+          }
+          if (tikiTotal === 10) this.cash += 5000;
+          this.showBanner(
+            `Jade Tiki Milestone (${tikiTotal}/${this.world.stashes.length})!`,
+            `Unlocked ${gw?.name ?? giftId.toUpperCase()} at Safehouse + +$1,200!`,
+            'neon',
+          );
+          this.saveCareer();
+        } else {
+          this.showBanner(
+            `Jade Tiki Collected (${tikiTotal}/${this.world.stashes.length})`,
+            '+$1,200 · +80 Respect · Unlock Weapons at 3, 6 & 10!',
+            'neon',
+          );
+        }
+      }
+    }
+
+    // Sunken Shipwreck $5,000 Underwater Treasure Chest (142, 92)
+    const chest = this.world.treasureChest;
+    if (chest && !chest.collected) {
+      chest.mesh.rotation.y += dt * 1.1;
+      if (Math.hypot(px - chest.x, pz - chest.z) < 6.5) {
+        const chestReward = 5000;
+        chest.collected = true;
+        chest.mesh.visible = false;
+        this.cash += chestReward;
+        this.respect += 300;
+        gameAudio.playMissionComplete();
+        this.spawnBurst(chest.x, -3.2, chest.z, 24, 0xfacc15, 7.2);
+        this.showBanner(
+          'SUNKEN SHIPWRECK TREASURE FOUND!',
+          `+$${chestReward.toLocaleString()} Pirate Gold & +300 Respect!`,
+          'neon',
+        );
+        this.saveCareer();
+      }
+    }
+
+    // Crimson Rampage Skull Pickups
+    for (const rp of this.world.rampages) {
+      if (rp.completed || rp.active || this.activeRampage) continue;
+      if (Math.hypot(px - rp.x, pz - rp.z) < 3.2) {
+        rp.active = true;
+        rp.mesh.visible = false;
+        const rw = this.weapons.find((x) => x.id === rp.weapon);
+        if (rw) {
+          rw.unlocked = true;
+          if (!rw.isMelee) {
+            rw.ammo = rw.maxMag;
+            rw.reserveAmmo += rw.maxMag * 3;
+          }
+          this.selectWeapon(rp.weapon);
+        }
+        this.activeRampage = {
+          id: rp.id,
+          name: rp.name,
+          weapon: rp.weapon,
+          kills: 0,
+          targetKills: rp.targetKills,
+          timeLeft: 45,
+        };
+        gameAudio.playMissionStart();
+        this.spawnBurst(rp.x, 1.4, rp.z, 18, 0xf43f5e, 6.0);
+        this.showBanner(
+          `RAMPAGE: ${rp.name}!`,
+          `Drop ${rp.targetKills} targets in 45s using ${rw?.name ?? rp.weapon}! ($2,500 Reward)`,
+          'alert',
+        );
+      }
+    }
+
+    if (this.activeRampage) {
+      this.activeRampage.timeLeft -= dt;
+      if (this.activeRampage.timeLeft <= 0) {
+        const failed = this.world.rampages.find((r) => r.id === this.activeRampage?.id);
+        if (failed) {
+          failed.active = false;
+          failed.mesh.visible = true;
+        }
+        this.showBanner('Rampage Failed!', 'Skull respawned on street — try again!', 'alert');
+        this.activeRampage = null;
       }
     }
 
@@ -6772,7 +8439,7 @@ export class LeonidaEngine {
         } else if (ld.kind === 'medkit') {
           const item = this.inventory.find((i) => i.id === 'medkit');
           if (item) item.count += 1;
-          this.health = Math.min(100, this.health + 25);
+          this.health = Math.min(this.maxHealth, this.health + 25);
           this.spawnBurst(ld.x, 0.9, ld.z, 10, 0x38bdf8, 4.0);
           this.showBanner('Medkit Picked Up', '+25 HP & +1 Medkit in Bag', 'neon');
         } else if (ld.kind === 'vest') {
@@ -6780,6 +8447,24 @@ export class LeonidaEngine {
           this.syncEquippedWeaponMesh();
           this.spawnBurst(ld.x, 0.9, ld.z, 10, 0x3b82f6, 4.0);
           this.showBanner('Armor Vest Picked Up', `+${ld.amount} Kevlar Armor`, 'neon');
+        } else if (ld.kind === 'repair_nitro') {
+          this.nitroFuel = 100;
+          this.armor = Math.min(100, this.armor + 15);
+          if (this.currentVehicle) {
+            this.currentVehicle.hp = this.currentVehicle.maxHp;
+            this.vehiclePuncturedTimer = 0;
+          }
+          this.spawnBurst(ld.x, 0.9, ld.z, 14, 0x22d3ee, 5.2);
+          this.showBanner('Nitro + Repair Kit!', '100% NOS Refilled, Vehicle Repaired & +15 Armor!', 'neon');
+        } else if (ld.kind === 'repair_nitro') {
+          this.nitroFuel = 100;
+          this.armor = Math.min(100, this.armor + 15);
+          if (this.currentVehicle) {
+            this.currentVehicle.hp = this.currentVehicle.maxHp;
+            this.vehiclePuncturedTimer = 0;
+          }
+          this.spawnBurst(ld.x, 0.9, ld.z, 14, 0x22d3ee, 5.2);
+          this.showBanner('Nitro + Repair Kit!', '100% NOS Refilled, Vehicle Repaired & +15 Armor!', 'neon');
         } else if (
           ld.kind === 'shotgun' ||
           ld.kind === 'rifle' ||
@@ -6787,7 +8472,15 @@ export class LeonidaEngine {
           ld.kind === 'smg' ||
           ld.kind === 'sniper' ||
           ld.kind === 'rpg' ||
-          ld.kind === 'grenade'
+          ld.kind === 'grenade' ||
+          ld.kind === 'chainsaw' ||
+          ld.kind === 'minigun' ||
+          ld.kind === 'katta' ||
+          ld.kind === 'taser' ||
+          ld.kind === 'flamethrower' ||
+          ld.kind === 'stinger' ||
+          ld.kind === 'sticky_c4' ||
+          ld.kind === 'molotov'
         ) {
           const w = this.weapons.find((x) => x.id === ld.kind);
           if (w) {
@@ -6801,7 +8494,7 @@ export class LeonidaEngine {
           this.spawnBurst(ld.x, 0.9, ld.z, 14, 0xf43f5e, 5.0);
           this.showBanner(
             `${w ? w.name : ld.kind.toUpperCase()} Unlocked!`,
-            w && w.isMelee ? 'Equipped melee weapon!' : `Equipped with full mag + ${ld.amount} reserve ammo`,
+            w && w.isMelee ? 'Equipped weapon!' : `Equipped with full mag + ${ld.amount} reserve ammo`,
             'neon',
           );
         }
@@ -6848,48 +8541,52 @@ export class LeonidaEngine {
       this.turfIncomeTimer -= dt;
       if (this.turfIncomeTimer <= 0) {
         this.turfIncomeTimer = 25;
-        this.cash += totalPassive;
+        this.pendingEmpireCash += totalPassive;
         this.showBanner(
-          'Empire Passive Income',
-          `Collected +$${totalPassive.toLocaleString()} (${capturedCount} turfs · ${ownedPropertiesCount} properties)`,
+          'Empire Vault Ready!',
+          `+$${totalPassive.toLocaleString()} banked (${capturedCount} turfs · ${ownedPropertiesCount} businesses) — Collect in Phone!`,
           'sunset',
         );
       }
     }
 
-    // Side Job (Taxi / Delivery)
+    // Side Jobs (Taxi / Delivery / Pizza / Paramedic / Firefighter / Vigilante)
     if (this.activeJob) {
       this.activeJob.timeLeft -= dt;
+      if (this.activeJob.kind === 'firefighter' && Math.random() < 0.45) {
+        this.spawnBurst(this.activeJob.targetX, 0.9, this.activeJob.targetZ, 1, 0xf97316, 4.2);
+      }
       if (this.activeJob.timeLeft <= 0) {
         this.showBanner('Side Job Expired', 'Time ran out — open Phone to start another job!', 'alert');
         this.activeJob = null;
+        this.vigilanteNpcId = null;
         this.world.jobBeaconGroup.visible = false;
-      } else if (Math.hypot(px - this.activeJob.targetX, pz - this.activeJob.targetZ) < 5.6) {
+      } else if (
+        this.activeJob.kind !== 'vigilante' &&
+        Math.hypot(px - this.activeJob.targetX, pz - this.activeJob.targetZ) < 6.2
+      ) {
         if (this.activeJob.stage === 'pickup') {
           const drop =
-            SIDE_JOB_POINTS.find(
-              (pt) => Math.hypot(pt.x - this.activeJob!.targetX, pt.z - this.activeJob!.targetZ) > 25,
-            ) ?? SIDE_JOB_POINTS[0];
+            this.activeJob.kind === 'paramedic'
+              ? { label: 'City Medical Hospital', x: -46, z: 19 }
+              : SIDE_JOB_POINTS.find(
+                  (pt) => Math.hypot(pt.x - this.activeJob!.targetX, pt.z - this.activeJob!.targetZ) > 25,
+                ) ?? SIDE_JOB_POINTS[0];
           this.activeJob.stage = 'dropoff';
           this.activeJob.targetX = drop.x;
           this.activeJob.targetZ = drop.z;
           this.activeJob.targetLabel =
-            this.activeJob.kind === 'taxi'
-              ? `Drop passenger at ${drop.label}`
-              : `Deliver parcel to ${drop.label}`;
+            this.activeJob.kind === 'paramedic'
+              ? 'Rush patient to City Medical Hospital!'
+              : this.activeJob.kind === 'taxi'
+                ? `Drop passenger at ${drop.label}`
+                : `Deliver parcel to ${drop.label}`;
           this.activeJob.timeLeft += 35;
           this.world.jobBeaconGroup.position.set(drop.x, 0, drop.z);
           gameAudio.playCheckpoint();
           this.showBanner(this.activeJob.title, this.activeJob.targetLabel, 'neon');
         } else {
-          const earned = this.activeJob.rewardCash;
-          this.cash += earned;
-          this.respect += 75;
-          this.activeJob = null;
-          this.world.jobBeaconGroup.visible = false;
-          gameAudio.playMissionComplete();
-          this.spawnBurst(px, 1.4, pz, 16, 0xfacc15, 5.2);
-          this.showBanner('Side Job Complete!', `Earned +$${earned.toLocaleString()} · +75 Respect`, 'sunset');
+          this.completeSideJobSuccess();
         }
       }
     }
@@ -7139,7 +8836,9 @@ export class LeonidaEngine {
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const isAirCraft =
-      this.currentVehicle?.spec.kind === 'helicopter' || this.currentVehicle?.spec.kind === 'seaplane';
+      this.currentVehicle?.spec.kind === 'helicopter' ||
+      this.currentVehicle?.spec.kind === 'seaplane' ||
+      this.currentVehicle?.spec.kind === 'fighter_jet';
     const baseFloor = this.activeInterior ? -40 : this.world.getSurfaceHeight(px, pz);
     const py = this.currentVehicle
       ? this.currentVehicle.y + (isAirCraft ? 2.2 : 1.1)
@@ -7256,7 +8955,7 @@ export class LeonidaEngine {
       : this.isAiming && !this.currentVehicle
         ? 44
         : this.currentVehicle
-          ? 58 + Math.min(14, Math.abs(this.currentVehicle.speed) * 0.36)
+          ? 58 + Math.min(14, Math.abs(this.currentVehicle.speed) * 0.36) + (this.nitroActive ? 6.5 : 0)
           : 56 + Math.min(5, Math.max(0, footSpeed - 6) * 0.65);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-9 * dt));
@@ -7451,6 +9150,9 @@ export class LeonidaEngine {
     for (const s of this.world.stashes) {
       if (!s.collected) blips.push({ x: s.x, z: s.z, type: 'stash' });
     }
+    for (const rp of this.world.rampages) {
+      if (!rp.completed && !rp.active) blips.push({ x: rp.x, z: rp.z, type: 'rampage' });
+    }
     for (const trap of this.world.speedTraps) {
       blips.push({ x: trap.x, z: trap.z, type: 'speedtrap' });
     }
@@ -7515,7 +9217,9 @@ export class LeonidaEngine {
               ? -68
               : this.activeInterior === 'airport_terminal'
                 ? -142
-                : px;
+                : this.activeInterior === 'vice_mall'
+                  ? 104
+                  : px;
     const mapPz =
       this.activeInterior === 'malibu'
         ? 46
@@ -7527,7 +9231,9 @@ export class LeonidaEngine {
               ? 152
               : this.activeInterior === 'airport_terminal'
                 ? -2
-                : pz;
+                : this.activeInterior === 'vice_mall'
+                  ? -100
+                  : pz;
     const districtLabel =
       this.activeInterior === 'malibu'
         ? 'Malibu Club Interior'
@@ -7539,7 +9245,9 @@ export class LeonidaEngine {
               ? 'Grassrivers Gator Bar'
               : this.activeInterior === 'airport_terminal'
                 ? 'Escobar Intl Terminal'
-                : this.world.getDistrictAt(px, pz);
+                : this.activeInterior === 'vice_mall'
+                  ? 'North Point Vice Mall'
+                  : this.world.getDistrictAt(px, pz);
 
     this.onHudUpdate({
       phase: this.phase,
@@ -7561,6 +9269,7 @@ export class LeonidaEngine {
       vehiclePunctured: this.vehiclePuncturedTimer > 0,
       speedKmh: this.currentVehicle ? Math.round(Math.abs(this.currentVehicle.speed) * 4.4) : 0,
       health: Math.round(this.health),
+      maxHealth: this.maxHealth,
       armor: Math.round(this.armor),
       hunger: Math.round(this.hunger),
       cash: this.cash,
@@ -7592,6 +9301,18 @@ export class LeonidaEngine {
       customGlbName: { ...this.customGlbName },
       activeJob: this.activeJob ? { ...this.activeJob } : null,
       activeRace: this.activeRace ? { ...this.activeRace } : null,
+      rampageActive: this.activeRampage
+        ? {
+            name: this.activeRampage.name,
+            kills: this.activeRampage.kills,
+            targetKills: this.activeRampage.targetKills,
+            timeLeft: Math.ceil(this.activeRampage.timeLeft),
+          }
+        : null,
+      importExportDelivered: [...this.importExportDelivered],
+      importExportTargets: [...this.importExportTargets],
+      uniqueStuntsCompleted: this.world.stuntRamps.filter((r) => r.completed).length,
+      totalUniqueStunts: this.world.stuntRamps.length,
       turfs,
       properties: this.world.properties.map((p) => ({ ...p })),
       heistCooldownSec: Math.ceil(this.heistCooldown),
@@ -7636,9 +9357,19 @@ export class LeonidaEngine {
       gameMode: this.gameMode,
       hasSavedCareer: this.hasSavedCareer(),
       lobbyStarterVehicle: this.lobbyStarterVehicle,
+      nitroFuel: Math.round(this.nitroFuel),
+      nitroActive: this.nitroActive,
+      npcChatter: this.npcChatter,
+      pendingEmpireCash: this.pendingEmpireCash,
+      cheatsActive: { superJump: this.superJumpCheat, lowGravity: this.lowGravityCheat },
       driftCombo: this.driftCombo,
       workoutActive: this.workoutTimer > 0,
       selectedEnding: this.selectedEnding,
+      plantedC4Count: this.plantedC4.length,
+      depthMeters:
+        this.currentVehicle?.spec.kind === 'submarine'
+          ? Math.max(0, Number((-this.currentVehicle.y).toFixed(1)))
+          : 0,
     });
   }
 
@@ -7664,17 +9395,22 @@ export class LeonidaEngine {
     const now = performance.now();
     const rawDt = (now - this.lastTimestamp) / 1000;
     this.lastTimestamp = now;
-    const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+    const rawClampedDt = Math.min(Math.max(rawDt, 0.001), 0.05);
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer = Math.max(0, this.slowMoTimer - rawClampedDt);
+    }
+    const timeScale = this.slowMoTimer > 0 ? 0.45 : 1.0;
+    const dt = rawClampedDt * timeScale;
 
     this.updateSimulation(dt);
-    if (this.composer) {
+    if (this.composer && this.bloomPass?.enabled) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
     }
 
-    this.hudEmitTimer += dt;
-    if (this.hudEmitTimer >= 0.055) {
+    this.hudEmitTimer += rawClampedDt;
+    if (this.hudEmitTimer >= 0.11) {
       this.hudEmitTimer = 0;
       this.emitHud();
     }

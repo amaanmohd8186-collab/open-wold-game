@@ -178,7 +178,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 }`}
               >
                 <span className="text-xs font-bold whitespace-nowrap">Free-Roam Sandbox</span>
-                <span className="text-[10px] text-[#cbd5e1]/80">All 10 Guns &amp; $50k Free</span>
+                <span className="text-[10px] text-[#cbd5e1]/80">All 12 Guns &amp; $50k Free</span>
               </button>
             </div>
           </div>
@@ -355,18 +355,24 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <span>Graphics</span>
               </span>
               <div className="flex gap-1">
-                {(['high', 'low'] as const).map((q) => (
+                {(
+                  [
+                    { id: 'ultra_8k', label: '8K ULTRA' },
+                    { id: 'high', label: '4K HIGH' },
+                    { id: 'low', label: 'LOW' },
+                  ] as const
+                ).map((q) => (
                   <button
-                    key={q}
+                    key={q.id}
                     type="button"
-                    onClick={() => onSetGraphicsQuality(q)}
-                    className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-bold uppercase whitespace-nowrap ${
-                      hud.graphicsQuality === q
+                    onClick={() => onSetGraphicsQuality(q.id)}
+                    className={`cursor-pointer rounded-lg border px-2 py-1 text-[10px] font-bold uppercase whitespace-nowrap ${
+                      hud.graphicsQuality === q.id
                         ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-white'
                         : 'border-white/10 bg-[#141c2b] text-[#94a3b8]'
                     }`}
                   >
-                    {q}
+                    {q.label}
                   </button>
                 ))}
               </div>
@@ -415,7 +421,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           Stick Move/Steer · Aim/Scope · Crouch · Dodge Roll · Partner Follow/Hold · Arms Bench
         </span>
         <span className="hidden lg:inline">
-          WASD Move/Drive · LMB Fire / RMB Aim &amp; Scope · 1–0 All 10 Guns · X Crouch · V Dodge Roll · G Partner Follow/Hold · E Shop/Interior · F Drive
+          WASD Move/Drive · LMB Fire / RMB Aim &amp; Scope · 1–= All 12 Guns · X Crouch · V Dodge Roll · G Partner Follow/Hold · E Shop/Interior · F Drive
         </span>
       </div>
     </div>
