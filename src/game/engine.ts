@@ -8456,15 +8456,6 @@ export class LeonidaEngine {
           }
           this.spawnBurst(ld.x, 0.9, ld.z, 14, 0x22d3ee, 5.2);
           this.showBanner('Nitro + Repair Kit!', '100% NOS Refilled, Vehicle Repaired & +15 Armor!', 'neon');
-        } else if (ld.kind === 'repair_nitro') {
-          this.nitroFuel = 100;
-          this.armor = Math.min(100, this.armor + 15);
-          if (this.currentVehicle) {
-            this.currentVehicle.hp = this.currentVehicle.maxHp;
-            this.vehiclePuncturedTimer = 0;
-          }
-          this.spawnBurst(ld.x, 0.9, ld.z, 14, 0x22d3ee, 5.2);
-          this.showBanner('Nitro + Repair Kit!', '100% NOS Refilled, Vehicle Repaired & +15 Armor!', 'neon');
         } else if (
           ld.kind === 'shotgun' ||
           ld.kind === 'rifle' ||

@@ -9,11 +9,13 @@ import {
   createBankVaultInterior,
   createBeachLoungeSet,
   createBeachUmbrellaSet,
+  createBoathouseBuilding,
   createBollywoodStudioBuilding,
   createBusStopShelter,
   createChaiTapri,
   createChorBazaarArena,
   createCypressTree,
+  createDowntownSkyscraper,
   createEscobarTowerAndHangar,
   createExplosiveBarrelMesh,
   createFerrisWheelPier,
@@ -45,6 +47,7 @@ import {
   createParkBench,
   createPayNSprayArch,
   createPegassiTower,
+  createPenitentiaryComplex,
   createPoliceRoadblock,
   createRaceStartArch,
   createRampageSkullMesh,
@@ -1067,21 +1070,25 @@ export function buildLeonidaWorld(
   const hotelEmissiveMat = new THREE.MeshStandardMaterial({
     map: textures.artDecoFacade,
     normalMap: textures.facadeNormal,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     emissiveMap: textures.artDecoEmissive,
     emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.2,
-    roughness: 0.45,
-    metalness: 0.25,
+    emissiveIntensity: 0.24,
+    roughness: 0.48,
+    metalness: 0.22,
   });
 
   const glassTowerMat = new THREE.MeshStandardMaterial({
     map: textures.glassTower,
+    normalMap: textures.glassTowerNormal,
+    normalScale: new THREE.Vector2(0.72, 0.72),
+    roughnessMap: textures.glassTowerRoughness,
     emissiveMap: textures.glassTowerEmissive,
     emissive: new THREE.Color(0xffe6b3),
-    emissiveIntensity: 0.22,
-    roughness: 0.2,
-    metalness: 0.68,
+    emissiveIntensity: 0.24,
+    roughness: 0.72,
+    metalness: 0.78,
+    envMapIntensity: 1.45,
   });
 
   const storeBulbMat = new THREE.MeshStandardMaterial({
@@ -2140,18 +2147,16 @@ export function buildLeonidaWorld(
   scene.add(pegassiTower);
   colliders.push({ minX: -12, maxX: 12, minZ: -69, maxZ: -45, label: 'Pegassi Tower' });
 
-  // Surrounding Downtown Glass Skyscrapers
-  const towerSpots = [
-    [-22, -57, 14, 14, 38],
-    [22, -57, 14, 14, 42],
-    [57, -57, 15, 15, 36],
+  // Surrounding Downtown Architectural Glass Skyscrapers (Multi-Tier Setbacks, Exoskeleton Ribs & Spires)
+  const towerSpots: Array<[number, number, number, number, number, number, number]> = [
+    [-22, -57, 14, 14, 38, 0x22d3ee, 0],
+    [22, -57, 14, 14, 42, 0xf43f5e, 1],
+    [57, -57, 15, 15, 36, 0xfbbf24, 2],
   ];
-  for (const [tx, tz, tw, td, th] of towerSpots) {
-    const tMesh = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), glassTowerMat);
-    tMesh.position.set(tx, th * 0.5, tz);
-    tMesh.castShadow = true;
-    tMesh.receiveShadow = true;
-    scene.add(tMesh);
+  for (const [tx, tz, tw, td, th, neonHex, styleIdx] of towerSpots) {
+    const tGroup = createDowntownSkyscraper(tw, td, th, neonHex, styleIdx, textures, glassTowerMat);
+    tGroup.position.set(tx, 0, tz);
+    scene.add(tGroup);
     colliders.push({
       minX: tx - tw * 0.52,
       maxX: tx + tw * 0.52,
@@ -2181,14 +2186,9 @@ export function buildLeonidaWorld(
   }
 
   // 6. Leonida Penitentiary (North-West: x=-57, z=-57)
-  const concMat = new THREE.MeshStandardMaterial({
-    map: textures.concreteWall,
-    roughness: 0.9,
-  });
-  const prisonBlock = new THREE.Mesh(new THREE.BoxGeometry(20, 10, 18), concMat);
-  prisonBlock.position.set(-57, 5, -57);
-  prisonBlock.castShadow = true;
-  scene.add(prisonBlock);
+  const prisonComplex = createPenitentiaryComplex(textures);
+  prisonComplex.position.set(-57, 0, -57);
+  scene.add(prisonComplex);
   colliders.push({ minX: -67.5, maxX: -46.5, minZ: -66.5, maxZ: -47.5, label: 'Leonida Penitentiary' });
 
   for (const [wx, wz] of [[-67, -45], [-47, -45]]) {
@@ -2572,12 +2572,8 @@ export function buildLeonidaWorld(
     colliders.push({ minX: ux - 0.55, maxX: ux + 0.55, minZ: uz - 0.55, maxZ: uz + 0.55, label: 'Beach Umbrella' });
   });
 
-  const boatHouse = new THREE.Mesh(
-    new THREE.BoxGeometry(10, 6.5, 10),
-    new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.65 }),
-  );
-  boatHouse.position.set(96, 3.25, 62);
-  boatHouse.castShadow = true;
+  const boatHouse = createBoathouseBuilding(textures);
+  boatHouse.position.set(96, 0, 62);
   scene.add(boatHouse);
   colliders.push({ minX: 90.8, maxX: 101.2, minZ: 56.8, maxZ: 67.2, label: "Brian's Boat Works" });
 

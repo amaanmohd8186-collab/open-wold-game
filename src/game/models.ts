@@ -2923,37 +2923,100 @@ export function createVehicleMesh(
   };
 }
 
-// 3. Real-Life Indian Fitness Gym ("IRON GYM · AKHAADA") with Glass Front & Outdoor Squat/Dumbbell Rig
+// 3. Real-Life Indian Fitness Gym ("IRON GYM · AKHAADA") with Structural Columns, Recessed Glass Entry & Rooftop HVAC
 export function createGymBuilding(
   textures: ProceduralTextureSet,
   interiorGlowMat: THREE.MeshStandardMaterial,
 ): THREE.Group {
   const group = new THREE.Group();
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.2 });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    normalMap: textures.concreteWallNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.72,
+    metalness: 0.22,
+  });
+  const plinthMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65, metalness: 0.3 });
   const accentMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35, metalness: 0.6 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.88 });
   const plateMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55, metalness: 0.5 });
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(15, 7.5, 13), wallMat);
-  body.position.y = 3.75;
+  // Stone Plinth & Main Facade Core
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.65, 13.4), plinthMat);
+  plinth.position.y = 0.325;
+  plinth.receiveShadow = true;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(14.8, 7.2, 12.6), wallMat);
+  body.position.y = 3.9;
   body.castShadow = true;
   body.receiveShadow = true;
-  group.add(body);
+  group.add(plinth, body);
 
-  // Illuminated Gym Glass Front Window
-  const windowPane = new THREE.Mesh(new THREE.BoxGeometry(11.5, 4.2, 0.3), interiorGlowMat);
-  windowPane.position.set(0, 2.5, 6.52);
-  group.add(windowPane);
+  // Corner & Mid-Bay Structural Concrete Pilasters + Top Cornice Parapet
+  for (const px of [-7.35, -3.9, 3.9, 7.35]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 7.8, 0.75), plinthMat);
+    col.position.set(px, 3.9, 6.32);
+    col.castShadow = true;
+    group.add(col);
+  }
+  for (const px of [-7.35, 7.35]) {
+    const colBack = new THREE.Mesh(new THREE.BoxGeometry(0.7, 7.8, 0.7), plinthMat);
+    colBack.position.set(px, 3.9, -6.28);
+    group.add(colBack);
+  }
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.48, 13.4), accentMat);
+  cornice.position.y = 7.72;
+  cornice.castShadow = true;
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.55, 13.0), plinthMat);
+  parapet.position.y = 8.22;
+  group.add(cornice, parapet);
 
-  // Signboard: IRON GYM AKHAADA
+  // Recessed Illuminated Gym Glass Front Window + Steel Mullion Grid + Entrance Canopy
+  const glassBay = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.3, 0.26), interiorGlowMat);
+  glassBay.position.set(0, 2.55, 6.26);
+  const entranceCanopy = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.32, 1.85), plinthMat);
+  entranceCanopy.position.set(0, 4.78, 7.05);
+  entranceCanopy.castShadow = true;
+  const canopyTrim = new THREE.Mesh(new THREE.BoxGeometry(8.48, 0.14, 1.92), accentMat);
+  canopyTrim.position.set(0, 4.96, 7.05);
+  group.add(glassBay, entranceCanopy, canopyTrim);
+
+  for (const mx of [-2.2, 0, 2.2]) {
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.4, 0.36), steelMat);
+    mullion.position.set(mx, 2.55, 6.35);
+    group.add(mullion);
+  }
+
+  // Side Clerestory Louver Windows
+  for (const sx of [-7.42, 7.42]) {
+    for (const sz of [-3.2, 0, 3.2]) {
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.6, 2.2), interiorGlowMat);
+      sideWin.position.set(sx, 5.2, sz);
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 2.5), plinthMat);
+      hood.position.set(sx + (sx > 0 ? 0.2 : -0.2), 6.08, sz);
+      group.add(sideWin, hood);
+    }
+  }
+
+  // Rooftop HVAC Chiller Unit & Exhaust Ducts
+  const hvacBase = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 2.4), steelMat);
+  hvacBase.position.set(-3.2, 8.95, -1.6);
+  const fanHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.28, 12), plinthMat);
+  fanHousing.position.set(-3.2, 9.6, -1.6);
+  const duct = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.45, 0.55), steelMat);
+  duct.position.set(0.6, 8.65, -1.6);
+  group.add(hvacBase, fanHousing, duct);
+
+  // Signboard: IRON GYM AKHAADA on Steel Mounting Frame
   const signTex = textures.createShopSignTexture('IRON GYM', 'AKHAADA · 24HR FITNESS', '#111827', '#f97316');
+  const signFrame = new THREE.Mesh(new THREE.BoxGeometry(11.0, 2.65, 0.42), plinthMat);
+  signFrame.position.set(0, 6.45, 6.62);
   const sign = new THREE.Mesh(
-    new THREE.BoxGeometry(10.5, 2.4, 0.35),
-    new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.55 }),
+    new THREE.BoxGeometry(10.5, 2.35, 0.48),
+    new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.62 }),
   );
-  sign.position.set(0, 6.1, 6.65);
-  group.add(sign);
+  sign.position.set(0, 6.45, 6.66);
+  group.add(signFrame, sign);
 
   // Outdoor Barbell Squat Rack + Dumbbell Bench in front of Gym
   for (const px of [-2.4, 0.4]) {
@@ -2974,10 +3037,7 @@ export function createGymBuilding(
   }
 
   // Glowing Workout Marker Ring
-  const pad = new THREE.Mesh(
-    new THREE.RingGeometry(1.1, 1.45, 24),
-    accentMat,
-  );
+  const pad = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 24), accentMat);
   pad.rotation.x = -Math.PI / 2;
   pad.position.set(2.8, 0.04, 8.3);
   group.add(pad);
@@ -2985,7 +3045,7 @@ export function createGymBuilding(
   return group;
 }
 
-// 4. Real-Life Indian City Stores (Kirana Store, Medical Store, Garments Store)
+// 4. Real-Life Multi-Story Indian Commercial & Residential Building (Kirana, Medical, Garments, Arms, Barber, Garage, Bank)
 export function createIndianStoreBuilding(
   title: string,
   subtitle: string,
@@ -2998,21 +3058,132 @@ export function createIndianStoreBuilding(
 ): THREE.Group {
   const group = new THREE.Group();
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.85, metalness: 0.04 });
-  const awningMat = new THREE.MeshStandardMaterial({ color: awningHex, roughness: 0.78 });
-  const shutterMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.55 });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: wallHex,
+    normalMap: textures.facadeNormal,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughness: 0.78,
+    metalness: 0.06,
+  });
+  const plinthMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75, metalness: 0.18 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.55 });
+  const awningMat = new THREE.MeshStandardMaterial({ color: awningHex, roughness: 0.68 });
+  const shutterMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.65 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    map: textures.glassTower,
+    emissiveMap: textures.glassTowerEmissive,
+    emissive: 0xffe6b3,
+    emissiveIntensity: 0.45,
+    roughness: 0.14,
+    metalness: 0.65,
+  });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.78 });
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(13.5, 6.8, 11.5), wallMat);
-  body.position.y = 3.4;
+  // Granite Base Step Plinth + Main 2-Story Structure
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.48, 12.2), plinthMat);
+  plinth.position.y = 0.24;
+  plinth.receiveShadow = true;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(13.4, 7.6, 11.4), wallMat);
+  body.position.y = 3.8;
   body.castShadow = true;
   body.receiveShadow = true;
-  group.add(body);
+  group.add(plinth, body);
 
+  // 4 Corner Concrete Pillars & Mid-Floor Stringcourse Cornice
+  for (const px of [-6.65, 6.65]) {
+    for (const pz of [-5.65, 5.65]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.68, 7.8, 0.68), trimMat);
+      col.position.set(px, 3.9, pz);
+      col.castShadow = true;
+      group.add(col);
+    }
+  }
+  const midLedge = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.34, 12.0), trimMat);
+  midLedge.position.y = 4.05;
+  const roofCornice = new THREE.Mesh(new THREE.BoxGeometry(14.3, 0.38, 12.3), trimMat);
+  roofCornice.position.y = 7.75;
+  // Rooftop Parapet Wall (4 sides)
+  const parapetN = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.72, 0.36), wallMat);
+  parapetN.position.set(0, 8.26, -5.65);
+  const parapetS = parapetN.clone();
+  parapetS.position.z = 5.65;
+  const parapetW = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.72, 11.6), wallMat);
+  parapetW.position.set(-6.72, 8.26, 0);
+  const parapetE = parapetW.clone();
+  parapetE.position.x = 6.72;
+  group.add(midLedge, roofCornice, parapetN, parapetS, parapetW, parapetE);
+
+  // Recessed Ground-Floor Glazed Shopfront + Rolling Shutter Drum Box
+  const shopWindow = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.9, 0.28), glassMat);
+  shopWindow.position.set(0, 1.7, 5.64);
+  const shutterBox = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.56, 0.48), shutterMat);
+  shutterBox.position.set(0, 3.38, 5.76);
+  group.add(shopWindow, shutterBox);
+
+  // Protruding 2nd-Story Indian Balcony / Terrace above Shopfront with Grille Railing & Windows
+  const balconySlab = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.28, 1.85), trimMat);
+  balconySlab.position.set(0, 4.18, 6.45);
+  balconySlab.castShadow = true;
+  const railTop = new THREE.Mesh(new THREE.BoxGeometry(11.1, 0.1, 0.1), ironMat);
+  railTop.position.set(0, 5.1, 7.28);
+  for (let rx = -5.4; rx <= 5.4; rx += 1.35) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), ironMat);
+    post.position.set(rx, 4.65, 7.28);
+    group.add(post);
+  }
+  // Upper-Floor Windows behind the balcony
+  for (const wx of [-3.6, 0, 3.6]) {
+    const upWin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.75, 0.25), glassMat);
+    upWin.position.set(wx, 5.9, 5.66);
+    const chajja = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.62), trimMat);
+    chajja.position.set(wx, 6.85, 5.88);
+    group.add(upWin, chajja);
+  }
+  group.add(balconySlab, railTop);
+
+  // Side Wall Windows with Sunshade Chajjas & Outdoor AC Condenser Units
+  for (const sx of [-6.74, 6.74]) {
+    for (const sz of [-2.6, 2.2]) {
+      const sWin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.65, 2.1), glassMat);
+      sWin.position.set(sx, 5.7, sz);
+      const sChajja = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 2.45), trimMat);
+      sChajja.position.set(sx + (sx > 0 ? 0.2 : -0.2), 6.58, sz);
+      group.add(sWin, sChajja);
+    }
+    const acUnit = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.72, 1.05), trimMat);
+    acUnit.position.set(sx + (sx > 0 ? 0.22 : -0.22), 4.6, -2.6);
+    const acFan = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 10), ironMat);
+    acFan.rotation.z = Math.PI / 2;
+    acFan.position.set(sx + (sx > 0 ? 0.46 : -0.46), 4.6, -2.6);
+    group.add(acUnit, acFan);
+  }
+
+  // Authentic Rooftop Features: Overhead Ribbed Water Tank + Brick Stand + Stairhead Barsati + Dish Antenna
+  const tankStand = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.6, 1.9), plinthMat);
+  tankStand.position.set(-3.8, 8.2, -2.8);
+  const waterTank = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.88, 0.92, 1.75, 14),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.1 }),
+  );
+  waterTank.position.set(-3.8, 9.35, -2.8);
+  waterTank.castShadow = true;
+  const tankLid = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 0.16, 12), awningMat);
+  tankLid.position.set(-3.8, 10.28, -2.8);
+  const barsati = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.1, 3.4), wallMat);
+  barsati.position.set(3.4, 8.95, -2.6);
+  barsati.castShadow = true;
+  const dishMast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.1, 6), ironMat);
+  dishMast.position.set(4.5, 10.5, -2.6);
+  const dishPlate = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.22, 12, 1, true), trimMat);
+  dishPlate.position.set(4.5, 11.0, -2.6);
+  dishPlate.rotation.x = Math.PI * 0.72;
+  group.add(tankStand, waterTank, tankLid, barsati, dishMast, dishPlate);
+
+  // Front Shop Counter & Real Store Merchandise
   const counter = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.05, 1.15), shutterMat);
   counter.position.set(0, 0.525, 7.15);
   group.add(counter);
 
-  // Real store merchandise on the counter (jars, bottles, display boxes)
   const itemColors = [0xef4444, 0x22c55e, 0xfacc15, 0x38bdf8, 0xf97316];
   for (let i = 0; i < 6; i++) {
     const item = new THREE.Mesh(
@@ -3023,24 +3194,27 @@ export function createIndianStoreBuilding(
     group.add(item);
   }
 
-  const awning = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.16, 3.0), awningMat);
-  awning.position.set(0, 3.25, 7.1);
-  awning.rotation.x = 0.24;
+  // Corrugated Canopy Awning + Framed Backlit Signboard
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.16, 2.9), awningMat);
+  awning.position.set(0, 3.15, 7.05);
+  awning.rotation.x = 0.22;
   awning.castShadow = true;
   group.add(awning);
 
   const signTex = textures.createShopSignTexture(title, subtitle, signBgHex, signAccentHex);
+  const signHousing = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.4, 0.32), ironMat);
+  signHousing.position.set(0, 7.2, 6.02);
   const sign = new THREE.Mesh(
-    new THREE.BoxGeometry(11.2, 2.2, 0.35),
-    new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.55 }),
+    new THREE.BoxGeometry(11.2, 2.1, 0.38),
+    new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.62 }),
   );
-  sign.position.set(0, 5.2, 5.9);
-  group.add(sign);
+  sign.position.set(0, 7.2, 6.06);
+  group.add(signHousing, sign);
 
-  // Hanging warm store bulbs
+  // Hanging warm store bulbs under awning
   for (const bx of [-4.2, 0, 4.2]) {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), bulbMat);
-    bulb.position.set(bx, 2.85, 7.9);
+    bulb.position.set(bx, 2.75, 7.85);
     group.add(bulb);
   }
 
@@ -3107,7 +3281,7 @@ export function createChaiTapri(
   return group;
 }
 
-// 6. Vice City Art Deco Hotel
+// 6. Vice City Ocean Drive Art Deco Hotel (Stepped Pilasters, Eyebrow Canopies, 3D Balconies & Neon Ziggurat Crown)
 export function createArtDecoHotel(
   width: number,
   depth: number,
@@ -3117,71 +3291,341 @@ export function createArtDecoHotel(
   emissiveMat: THREE.MeshStandardMaterial,
 ): THREE.Group {
   const group = new THREE.Group();
-  void textures;
 
+  const stuccoTrimMat = new THREE.MeshStandardMaterial({ color: 0xf5ebe0, roughness: 0.58, metalness: 0.08 });
+  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.72 });
+  const lobbyGlassMat = new THREE.MeshStandardMaterial({
+    map: textures.glassTower,
+    emissiveMap: textures.glassTowerEmissive,
+    emissive: 0xffe4a0,
+    emissiveIntensity: 0.65,
+    roughness: 0.12,
+    metalness: 0.7,
+  });
+  const neonMat = new THREE.MeshStandardMaterial({
+    color: neonHex,
+    emissive: neonHex,
+    emissiveIntensity: 1.55,
+    roughness: 0.2,
+  });
+
+  // Raised Terrazzo Entry Plinth + Main Hotel Tower Body
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(width + 1.2, 0.55, depth + 1.2), stuccoTrimMat);
+  plinth.position.y = 0.275;
+  plinth.receiveShadow = true;
   const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), emissiveMat);
   body.position.y = height * 0.5;
   body.castShadow = true;
   body.receiveShadow = true;
-  group.add(body);
+  group.add(plinth, body);
 
-  const crown = new THREE.Mesh(
-    new THREE.BoxGeometry(width * 0.72, 2.8, depth * 0.72),
-    new THREE.MeshStandardMaterial({ color: 0xf5ebe0, roughness: 0.6 }),
-  );
-  crown.position.y = height + 1.4;
-  group.add(crown);
+  // Vertical Fluted Corner & Center Art Deco Pilasters (breaking the box silhouette!)
+  const hw = width * 0.5;
+  const hd = depth * 0.5;
+  for (const px of [-hw, hw]) {
+    for (const pz of [-hd, hd]) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.85, height + 1.2, 0.85), stuccoTrimMat);
+      fin.position.set(px, (height + 1.2) * 0.5, pz);
+      fin.castShadow = true;
+      group.add(fin);
+    }
+  }
+  // Center vertical Art Deco tower spine fin + vertical neon tube on Ocean Drive & street side
+  for (const side of [-1, 1]) {
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(2.2, height + 3.4, 0.9), stuccoTrimMat);
+    spine.position.set(0, (height + 3.4) * 0.5, side * (hd + 0.15));
+    spine.castShadow = true;
+    const vNeon = new THREE.Mesh(new THREE.BoxGeometry(0.28, height + 1.8, 0.28), neonMat);
+    vNeon.position.set(0, (height + 1.8) * 0.5 + 1.4, side * (hd + 0.64));
+    group.add(spine, vNeon);
+  }
 
-  const neonMat = new THREE.MeshStandardMaterial({
-    color: neonHex,
-    emissive: neonHex,
-    emissiveIntensity: 1.4,
-    roughness: 0.2,
-  });
-  const neonStrip = new THREE.Mesh(new THREE.BoxGeometry(width + 0.3, 0.45, depth + 0.3), neonMat);
-  neonStrip.position.y = height - 0.6;
-  group.add(neonStrip);
+  // Horizontal Wrap-Around Art Deco Eyebrow Canopies + Oceanfront 3D Balconies
+  const floors = Math.max(2, Math.floor(height / 4.2));
+  for (let f = 1; f <= floors; f++) {
+    const fy = f * 3.8;
+    if (fy >= height - 0.8) break;
+    const ledge = new THREE.Mesh(new THREE.BoxGeometry(width + 0.9, 0.26, depth + 0.9), stuccoTrimMat);
+    ledge.position.y = fy;
+    ledge.castShadow = true;
+    group.add(ledge);
+
+    // Protruding Left & Right Front Balconies with Iron Railings
+    for (const bx of [-width * 0.27, width * 0.27]) {
+      const balcFloor = new THREE.Mesh(new THREE.BoxGeometry(width * 0.28, 0.22, 1.35), stuccoTrimMat);
+      balcFloor.position.set(bx, fy, hd + 0.65);
+      const balcRail = new THREE.Mesh(new THREE.BoxGeometry(width * 0.28, 0.72, 0.1), darkMetalMat);
+      balcRail.position.set(bx, fy + 0.45, hd + 1.25);
+      group.add(balcFloor, balcRail);
+    }
+  }
+
+  // Ground-Floor Illuminated Lobby Glass + Portico Canopy + Entrance Neon Strip
+  for (const side of [-1, 1]) {
+    const lobby = new THREE.Mesh(new THREE.BoxGeometry(width * 0.52, 3.0, 0.3), lobbyGlassMat);
+    lobby.position.set(0, 1.75, side * (hd + 0.04));
+    const portico = new THREE.Mesh(new THREE.BoxGeometry(width * 0.58, 0.35, 2.2), stuccoTrimMat);
+    portico.position.set(0, 3.35, side * (hd + 0.95));
+    portico.castShadow = true;
+    const porticoNeon = new THREE.Mesh(new THREE.BoxGeometry(width * 0.6, 0.14, 2.28), neonMat);
+    porticoNeon.position.set(0, 3.55, side * (hd + 0.95));
+    group.add(lobby, portico, porticoNeon);
+  }
+
+  // Stepped Ziggurat Art Deco Roofline Crown, Neon Collar & Rooftop Chillers
+  const roofParapet = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5, 0.75, depth + 0.5), stuccoTrimMat);
+  roofParapet.position.y = height + 0.37;
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(width * 0.68, 2.4, depth * 0.68), stuccoTrimMat);
+  crown.position.y = height + 1.5;
+  crown.castShadow = true;
+  const upperCrown = new THREE.Mesh(new THREE.BoxGeometry(width * 0.4, 1.6, depth * 0.4), stuccoTrimMat);
+  upperCrown.position.y = height + 3.4;
+  const neonStrip = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.4, depth + 0.6), neonMat);
+  neonStrip.position.y = height - 0.35;
+  const topNeon = new THREE.Mesh(new THREE.BoxGeometry(width * 0.7, 0.28, depth * 0.7), neonMat);
+  topNeon.position.y = height + 2.75;
+  const acUnit = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 1.8), darkMetalMat);
+  acUnit.position.set(-width * 0.25, height + 0.9, -depth * 0.2);
+  group.add(roofParapet, crown, upperCrown, neonStrip, topNeon, acUnit);
 
   return group;
 }
 
-// 7. Pegassi Tower
+// 7. Pegassi Tower (Iconic Flared Granite Podium, Gold Exoskeleton Ribs, Sky-Terrace Setback, Helipad Truss & Twin Spires)
 export function createPegassiTower(
   textures: ProceduralTextureSet,
   glassMat: THREE.MeshStandardMaterial,
 ): THREE.Group {
   const group = new THREE.Group();
 
-  const podiumMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.38, metalness: 0.6 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.9 });
+  const podiumMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    normalMap: textures.concreteWallNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.38,
+    metalness: 0.62,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.92 });
+  const cyanNeon = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.4 });
+  const magentaNeon = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 1.4 });
 
-  const podium = new THREE.Mesh(new THREE.BoxGeometry(24, 6, 24), podiumMat);
-  podium.position.y = 3;
+  // Double-Height Colonnade Lobby Podium + Overhanging Entrance Canopy + PEGASSI Sign
+  const podium = new THREE.Mesh(new THREE.BoxGeometry(24, 6.5, 24), podiumMat);
+  podium.position.y = 3.25;
   podium.castShadow = true;
-  group.add(podium);
+  podium.receiveShadow = true;
+  const podiumCollar = new THREE.Mesh(new THREE.BoxGeometry(25.2, 0.55, 25.2), goldMat);
+  podiumCollar.position.y = 6.6;
+  const lobbyGlass = new THREE.Mesh(new THREE.BoxGeometry(16, 4.4, 24.3), glassMat);
+  lobbyGlass.position.y = 2.4;
+  const entranceCanopy = new THREE.Mesh(new THREE.BoxGeometry(14, 0.45, 4.2), podiumMat);
+  entranceCanopy.position.set(0, 4.7, 13.4);
+  const canopyGlow = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.16, 4.3), cyanNeon);
+  canopyGlow.position.set(0, 4.95, 13.4);
+  const pegassiTex = textures.createShopSignTexture('PEGASSI TOWER', 'CORPORATE HQ · SKY HELIPAD', '#090d16', '#fbbf24');
+  const pegassiSign = new THREE.Mesh(
+    new THREE.BoxGeometry(11.6, 2.2, 0.35),
+    new THREE.MeshStandardMaterial({ map: pegassiTex, emissiveMap: pegassiTex, emissive: 0xffffff, emissiveIntensity: 0.72 }),
+  );
+  pegassiSign.position.set(0, 5.7, 12.2);
+  group.add(podium, podiumCollar, lobbyGlass, entranceCanopy, canopyGlow, pegassiSign);
 
+  // Lower Curtain-Wall Shaft + Vertical Gold Exoskeleton Corner Columns + Mid Mechanical Louver Band
   const lowerShaft = new THREE.Mesh(new THREE.BoxGeometry(19, 36, 19), glassMat);
-  lowerShaft.position.y = 24;
+  lowerShaft.position.y = 24.5;
   lowerShaft.castShadow = true;
+  lowerShaft.receiveShadow = true;
   group.add(lowerShaft);
 
-  const penthouse = new THREE.Mesh(new THREE.BoxGeometry(15, 16, 15), glassMat);
-  penthouse.position.y = 50;
+  for (const cx of [-9.65, 9.65]) {
+    for (const cz of [-9.65, 9.65]) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.95, 36.8, 0.95), goldMat);
+      rib.position.set(cx, 24.8, cz);
+      group.add(rib);
+    }
+  }
+  for (const mx of [-4.6, 4.6]) {
+    const finFront = new THREE.Mesh(new THREE.BoxGeometry(0.42, 36, 19.6), podiumMat);
+    finFront.position.set(mx, 24.5, 0);
+    const finSide = new THREE.Mesh(new THREE.BoxGeometry(19.6, 36, 0.42), podiumMat);
+    finSide.position.set(0, 24.5, mx);
+    group.add(finFront, finSide);
+  }
+
+  // Mid-Tower Sky Terrace Setback + Glowing Neon Collar
+  const mechBand = new THREE.Mesh(new THREE.BoxGeometry(20.0, 2.2, 20.0), podiumMat);
+  mechBand.position.y = 42.2;
+  const midNeon = new THREE.Mesh(new THREE.BoxGeometry(20.2, 0.35, 20.2), magentaNeon);
+  midNeon.position.y = 43.35;
+  group.add(mechBand, midNeon);
+
+  // Upper Penthouse Shaft + Corner Ribs
+  const penthouse = new THREE.Mesh(new THREE.BoxGeometry(14.6, 15.5, 14.6), glassMat);
+  penthouse.position.y = 51.0;
   penthouse.castShadow = true;
-  group.add(penthouse);
+  const crownCollar = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.9, 15.4), podiumMat);
+  crownCollar.position.y = 58.9;
+  const crownNeon = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.35, 15.6), cyanNeon);
+  crownNeon.position.y = 59.4;
+  group.add(penthouse, crownCollar, crownNeon);
 
-  const helipad = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 0.5, 24), podiumMat);
-  helipad.position.y = 58.3;
-  group.add(helipad);
-
-  const heliRing = new THREE.Mesh(new THREE.TorusGeometry(5.5, 0.22, 8, 28), goldMat);
+  // Cantilevered Helipad Deck + Illuminated Gold Ring + Twin Broadcast Spires
+  const helipad = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.0, 0.65, 24), podiumMat);
+  helipad.position.y = 59.8;
+  const heliRing = new THREE.Mesh(new THREE.TorusGeometry(5.8, 0.24, 8, 28), goldMat);
   heliRing.rotation.x = Math.PI / 2;
-  heliRing.position.y = 58.6;
-  group.add(heliRing);
+  heliRing.position.y = 60.15;
+  for (const sx of [-5.2, 5.2]) {
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.24, 11.5, 8), goldMat);
+    spire.position.set(sx, 65.2, -5.2);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), magentaNeon);
+    beacon.position.set(sx, 71.0, -5.2);
+    group.add(spire, beacon);
+  }
+  group.add(helipad, heliRing);
 
   const shadow = createContactShadow(textures.contactShadow, 28, 28, 0.35);
   group.add(shadow);
 
+  return group;
+}
+
+// 7B. Multi-Tier Architectural Downtown Glass Skyscrapers (Replaces Plain Box Towers!)
+export function createDowntownSkyscraper(
+  width: number,
+  depth: number,
+  height: number,
+  accentHex: number,
+  styleIndex: number,
+  textures: ProceduralTextureSet,
+  glassMat: THREE.MeshStandardMaterial,
+): THREE.Group {
+  const group = new THREE.Group();
+
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: styleIndex === 1 ? 0x334155 : 0x1e293b,
+    normalMap: textures.concreteWallNormal,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+    roughness: 0.42,
+    metalness: 0.58,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: styleIndex === 2 ? 0xe2e8f0 : 0x94a3b8,
+    roughness: 0.28,
+    metalness: 0.78,
+  });
+  const neonMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 1.35,
+    roughness: 0.2,
+  });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+  // Tier 1: Street-Level Granite Lobby Podium + Glowing Entrance Canopy
+  const podiumH = 5.4;
+  const podium = new THREE.Mesh(new THREE.BoxGeometry(width + 0.8, podiumH, depth + 0.8), frameMat);
+  podium.position.y = podiumH * 0.5;
+  podium.castShadow = true;
+  podium.receiveShadow = true;
+  const lobbyCanopy = new THREE.Mesh(new THREE.BoxGeometry(width * 0.62, 0.36, 2.8), trimMat);
+  lobbyCanopy.position.set(0, 3.8, depth * 0.5 + 1.45);
+  const canopyGlow = new THREE.Mesh(new THREE.BoxGeometry(width * 0.64, 0.14, 2.9), neonMat);
+  canopyGlow.position.set(0, 4.0, depth * 0.5 + 1.45);
+  group.add(podium, lobbyCanopy, canopyGlow);
+
+  // Tier 2: Main Curtain-Wall Tower Shaft + External Vertical Structural Fins
+  const lowerH = height * 0.58;
+  const lowerShaft = new THREE.Mesh(new THREE.BoxGeometry(width * 0.92, lowerH, depth * 0.92), glassMat);
+  lowerShaft.position.y = podiumH + lowerH * 0.5;
+  lowerShaft.castShadow = true;
+  lowerShaft.receiveShadow = true;
+  group.add(lowerShaft);
+
+  // Protruding Corner Columns + Mid-Facade Exoskeleton Ribs
+  const lw = width * 0.46;
+  const ld = depth * 0.46;
+  for (const cx of [-lw, lw]) {
+    for (const cz of [-ld, ld]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.82, lowerH + 0.6, 0.82), trimMat);
+      col.position.set(cx, podiumH + lowerH * 0.5, cz);
+      group.add(col);
+    }
+  }
+  for (const off of [-width * 0.22, width * 0.22]) {
+    const ribZ = new THREE.Mesh(new THREE.BoxGeometry(0.38, lowerH, depth * 0.95), frameMat);
+    ribZ.position.set(off, podiumH + lowerH * 0.5, 0);
+    const ribX = new THREE.Mesh(new THREE.BoxGeometry(width * 0.95, lowerH, 0.38), frameMat);
+    ribX.position.set(0, podiumH + lowerH * 0.5, off);
+    group.add(ribZ, ribX);
+  }
+
+  // Dark Louvered Mechanical Floor Band + Neon Setback Collar
+  const mechY = podiumH + lowerH;
+  const mechFloor = new THREE.Mesh(new THREE.BoxGeometry(width * 0.96, 1.8, depth * 0.96), frameMat);
+  mechFloor.position.y = mechY + 0.9;
+  const setbackNeon = new THREE.Mesh(new THREE.BoxGeometry(width * 0.98, 0.28, depth * 0.98), neonMat);
+  setbackNeon.position.y = mechY + 1.9;
+  group.add(mechFloor, setbackNeon);
+
+  // Tier 3: Tapered Upper Tower Shaft + Stepped Crown
+  const upperBaseY = mechY + 1.8;
+  const upperH = Math.max(8, height - upperBaseY);
+  const upperScale = styleIndex === 1 ? 0.72 : 0.78;
+  const upperShaft = new THREE.Mesh(
+    new THREE.BoxGeometry(width * upperScale, upperH, depth * upperScale),
+    glassMat,
+  );
+  upperShaft.position.y = upperBaseY + upperH * 0.5;
+  upperShaft.castShadow = true;
+  upperShaft.receiveShadow = true;
+  group.add(upperShaft);
+
+  // Penthouse Crown Frame + Neon Trim + Rooftop HVAC Units + Broadcast Spire
+  const crownY = upperBaseY + upperH;
+  const crown = new THREE.Mesh(
+    new THREE.BoxGeometry(width * (upperScale + 0.04), 1.4, depth * (upperScale + 0.04)),
+    frameMat,
+  );
+  crown.position.y = crownY + 0.7;
+  const topNeon = new THREE.Mesh(
+    new THREE.BoxGeometry(width * (upperScale + 0.06), 0.34, depth * (upperScale + 0.06)),
+    neonMat,
+  );
+  topNeon.position.y = crownY + 1.5;
+
+  if (styleIndex === 0) {
+    // Slanted Penthouse Wedge + Tall Spire
+    const peak = new THREE.Mesh(new THREE.BoxGeometry(width * 0.52, 3.6, depth * 0.52), glassMat);
+    peak.position.y = crownY + 3.2;
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.26, 9.5, 8), trimMat);
+    spire.position.y = crownY + 9.4;
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), beaconMat);
+    beacon.position.y = crownY + 14.2;
+    group.add(peak, spire, beacon);
+  } else if (styleIndex === 1) {
+    // Twin Rooftop Mechanical Cooling Towers + Antenna Mast
+    for (const ax of [-width * 0.18, width * 0.18]) {
+      const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.5, 2.4), trimMat);
+      hvac.position.set(ax, crownY + 2.2, 0);
+      group.add(hvac);
+    }
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.24, 7.5, 8), trimMat);
+    mast.position.y = crownY + 5.2;
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), beaconMat);
+    beacon.position.y = crownY + 9.0;
+    group.add(mast, beacon);
+  } else {
+    // Glass Pyramid Atrium Crown
+    const pyramid = new THREE.Mesh(new THREE.ConeGeometry(width * 0.48, 5.2, 4), glassMat);
+    pyramid.rotation.y = Math.PI / 4;
+    pyramid.position.y = crownY + 4.1;
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), beaconMat);
+    beacon.position.y = crownY + 6.8;
+    group.add(pyramid, beacon);
+  }
+
+  group.add(crown, topNeon);
   return group;
 }
 
@@ -3977,16 +4421,22 @@ export function createVercettiMansion(
   mainRoof.castShadow = true;
   group.add(mainRoof);
 
-  // Glowing Front Glass Facade & Colonnade Pillars (Facing +z or rotated in world)
+  // Glowing Front Glass Facade & Colonnade Pillars + 2nd-Story Balustrade Balcony
   const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(0.3, 8.5, 10.5), glassMat);
   frontGlass.position.set(-6.05, 5.8, 0);
-  group.add(frontGlass);
+  const midTrim = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.36, 18.6), trimMat);
+  midTrim.position.set(1.5, 6.2, 0);
+  const terraceBalcony = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 13.8), stuccoMat);
+  terraceBalcony.position.set(-7.4, 5.2, 0);
+  group.add(frontGlass, midTrim, terraceBalcony);
 
   for (const pz of [-6.2, -2.5, 2.5, 6.2]) {
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.45, 7.6, 12), stuccoMat);
     col.position.set(-8.6, 4.8, pz);
     col.castShadow = true;
-    group.add(col);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.32, 1.1), trimMat);
+    cap.position.set(-8.6, 8.48, pz);
+    group.add(col, cap);
   }
   const porticoRoof = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.65, 14.8), trimMat);
   porticoRoof.position.set(-7.6, 8.8, 0);
@@ -4022,13 +4472,20 @@ export function createVercettiMansion(
   return group;
 }
 
-// 23. Part 2: Neon Malibu Club Exterior (Starfish Island Nightlife Hub)
+// 23. Part 2: Neon Malibu Club Exterior (Architectural Pilasters, Rooftop Lounge Parapet & VIP Canopy)
 export function createMalibuClubBuilding(
   textures: ProceduralTextureSet,
   bulbMat: THREE.MeshStandardMaterial,
 ): THREE.Group {
   const group = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.55, metalness: 0.25 });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0x1e1b4b,
+    normalMap: textures.facadeNormal,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+    roughness: 0.55,
+    metalness: 0.25,
+  });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.72 });
   const trimMat = new THREE.MeshStandardMaterial({
     color: 0xf43f5e,
     emissive: 0xe11d48,
@@ -4042,11 +4499,25 @@ export function createMalibuClubBuilding(
     roughness: 0.25,
   });
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(18, 9.5, 14), wallMat);
-  body.position.set(0, 4.75, 0);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(18.8, 0.45, 14.8), steelMat);
+  plinth.position.y = 0.225;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(17.8, 9.4, 13.8), wallMat);
+  body.position.set(0, 4.7, 0);
   body.castShadow = true;
   body.receiveShadow = true;
-  group.add(body);
+  group.add(plinth, body);
+
+  // Corner & Front Pilasters + Rooftop Parapet & VIP HVAC Deck
+  for (const px of [-8.85, -4.6, 4.6, 8.85]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.68, 9.8, 0.65), steelMat);
+    pil.position.set(px, 4.9, 6.95);
+    group.add(pil);
+  }
+  const roofParapet = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.75, 14.2), steelMat);
+  roofParapet.position.set(0, 9.75, 0);
+  const rooftopAc = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.2, 2.4), steelMat);
+  rooftopAc.position.set(-4.2, 10.6, -2.0);
+  group.add(roofParapet, rooftopAc);
 
   const marqueeTex = textures.createShopSignTexture(
     'MALIBU CLUB',
@@ -4067,12 +4538,16 @@ export function createMalibuClubBuilding(
   sign.position.set(0, 7.6, 7.25);
   group.add(sign);
 
-  const neonTop = new THREE.Mesh(new THREE.BoxGeometry(18.4, 0.35, 14.4), trimMat);
-  neonTop.position.set(0, 9.55, 0);
+  const neonTop = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.35, 14.6), trimMat);
+  neonTop.position.set(0, 10.15, 0);
   const neonMid = new THREE.Mesh(new THREE.BoxGeometry(18.3, 0.28, 14.3), cyanMat);
   neonMid.position.set(0, 4.6, 0);
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.45, 3.2), wallMat);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.45, 3.4), steelMat);
   canopy.position.set(0, 3.4, 8.4);
+  const velvetRopeL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 3.6), trimMat);
+  velvetRopeL.position.set(-2.1, 0.45, 8.8);
+  const velvetRopeR = velvetRopeL.clone();
+  velvetRopeR.position.x = 2.1;
   const carpet = new THREE.Mesh(
     new THREE.BoxGeometry(3.6, 0.06, 4.2),
     new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.8 }),
@@ -4080,7 +4555,7 @@ export function createMalibuClubBuilding(
   carpet.position.set(0, 0.04, 8.8);
   const doorGlow = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.8, 0.2), bulbMat);
   doorGlow.position.set(0, 1.4, 7.08);
-  group.add(neonTop, neonMid, canopy, carpet, doorGlow);
+  group.add(neonTop, neonMid, canopy, velvetRopeL, velvetRopeR, carpet, doorGlow);
 
   return group;
 }
@@ -5929,67 +6404,124 @@ export function createRampageSkullMesh(): THREE.Group {
   return g;
 }
 
-// 53. Sunshine Autos Import/Export Car Dealership & Showroom
+// 53. Sunshine Autos Import/Export Car Dealership & Showroom (2-Tier Glass Showroom, Columns, Rooftop Billboard & Service Bays)
 export function createSunshineAutosBuilding(textures: ProceduralTextureSet): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.3 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.35,
-    roughness: 0.08,
-    metalness: 0.15,
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    normalMap: textures.concreteWallNormal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.55,
   });
-  const showroom = new THREE.Mesh(new THREE.BoxGeometry(16, 6.2, 12), wallMat);
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.32, metalness: 0.35 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.65 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    map: textures.glassTower,
+    emissiveMap: textures.glassTowerEmissive,
+    emissive: 0xbae6fd,
+    emissiveIntensity: 0.55,
+    roughness: 0.1,
+    metalness: 0.72,
+  });
+
+  const showroom = new THREE.Mesh(new THREE.BoxGeometry(15.6, 6.2, 11.8), wallMat);
   showroom.position.set(0, 3.1, 0);
   showroom.castShadow = true;
   showroom.receiveShadow = true;
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.65, 13.2), trimMat);
-  canopy.position.set(0, 6.3, 0);
-  const windowFront = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.4, 10.6), glassMat);
-  windowFront.position.set(8.05, 2.3, 0);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(17.6, 0.68, 13.4), trimMat);
+  canopy.position.set(0.4, 6.4, 0);
+  canopy.castShadow = true;
+
+  // Steel Showroom Front Columns + Mullioned Curtain-Wall Glass
+  for (const cz of [-5.8, -2.0, 2.0, 5.8]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.4, 0.6), darkMat);
+    col.position.set(8.0, 3.2, cz);
+    g.add(col);
+  }
+  const windowFront = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.3, 11.2), glassMat);
+  windowFront.position.set(7.88, 2.35, 0);
+  // Service Garage Roll-Up Bay Doors on Side
+  for (const gx of [-3.5, 2.5]) {
+    const bayDoor = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.4, 0.24), darkMat);
+    bayDoor.position.set(gx, 1.75, 5.95);
+    g.add(bayDoor);
+  }
+  // Rooftop HVAC & Sign Frame
+  const roofHvac = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 2.2), darkMat);
+  roofHvac.position.set(-4.0, 7.2, -2.5);
   const signTex = textures.createShopSignTexture('SUNSHINE AUTOS', 'IMPORT · EXPORT · SHOWROOM', '#0c4a6e', '#38bdf8');
   const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(10.8, 2.2),
+    new THREE.BoxGeometry(0.32, 2.3, 11.0),
     new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.65 }),
   );
-  sign.rotation.y = Math.PI / 2;
-  sign.position.set(8.18, 5.2, 0);
-  g.add(showroom, canopy, windowFront, sign);
+  sign.position.set(8.18, 7.6, 0);
+  g.add(showroom, canopy, windowFront, roofHvac, sign);
   return g;
 }
 
-// 54. North Point Vice Mall Exterior
+// 54. North Point Vice Mall Exterior (Colonaded Arcade, Skylight Atrium Dome, Side Wings & Neon Cornice)
 export function createViceMallBuilding(textures: ProceduralTextureSet): THREE.Group {
   const g = new THREE.Group();
-  const stuccoMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.68 });
+  const stuccoMat = new THREE.MeshStandardMaterial({
+    color: 0xfde68a,
+    normalMap: textures.facadeNormal,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughness: 0.65,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
   const neonTrim = new THREE.MeshStandardMaterial({
     color: 0xf472b6,
     emissive: 0xdb2777,
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.85,
   });
-  const mainHall = new THREE.Mesh(new THREE.BoxGeometry(34, 10.5, 22), stuccoMat);
-  mainHall.position.set(0, 5.25, 0);
+  const glassMat = new THREE.MeshStandardMaterial({
+    map: textures.glassTower,
+    emissiveMap: textures.glassTowerEmissive,
+    emissive: 0xfde68a,
+    emissiveIntensity: 0.55,
+    roughness: 0.1,
+    metalness: 0.72,
+  });
+
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(35.2, 0.5, 23.2), trimMat);
+  plinth.position.y = 0.25;
+  const mainHall = new THREE.Mesh(new THREE.BoxGeometry(33.4, 10.4, 21.4), stuccoMat);
+  mainHall.position.set(0, 5.2, 0);
   mainHall.castShadow = true;
   mainHall.receiveShadow = true;
+
+  // Front Colonnade Pillars + Glass Mezzanine Windows
+  for (const px of [-16.6, -11.2, -5.8, 5.8, 11.2, 16.6]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.95, 10.8, 0.95), trimMat);
+    col.position.set(px, 5.4, 10.8);
+    col.castShadow = true;
+    g.add(col);
+  }
+  const glassGallery = new THREE.Mesh(new THREE.BoxGeometry(28.5, 4.2, 0.25), glassMat);
+  glassGallery.position.set(0, 2.8, 10.75);
+
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(8.5, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.48, roughness: 0.1 }),
+    new THREE.SphereGeometry(8.5, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, roughness: 0.08, clearcoat: 1 }),
   );
   dome.scale.set(1.4, 0.65, 1.0);
-  dome.position.set(0, 10.4, 0);
+  dome.position.set(0, 10.5, 0);
   const band = new THREE.Mesh(new THREE.BoxGeometry(34.6, 0.45, 22.6), neonTrim);
   band.position.set(0, 10.3, 0);
+  const midBand = new THREE.Mesh(new THREE.BoxGeometry(34.2, 0.3, 22.2), trimMat);
+  midBand.position.set(0, 5.4, 0);
+
   const signTex = textures.createShopSignTexture('NORTH POINT MALL', 'FASHION · TECH · VICE PLAZA', '#500724', '#f472b6');
   const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 3.0),
-    new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.65 }),
+    new THREE.BoxGeometry(14.2, 3.0, 0.35),
+    new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.7 }),
   );
-  sign.position.set(0, 7.6, 11.15);
-  const entry = new THREE.Mesh(new THREE.BoxGeometry(5.5, 4.2, 0.4), neonTrim);
-  entry.position.set(0, 2.1, 11.05);
-  g.add(mainHall, dome, band, sign, entry);
+  sign.position.set(0, 7.9, 11.15);
+  const portico = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.45, 3.2), trimMat);
+  portico.position.set(0, 4.3, 12.1);
+  const entry = new THREE.Mesh(new THREE.BoxGeometry(5.5, 4.1, 0.4), glassMat);
+  entry.position.set(0, 2.05, 10.95);
+  g.add(plinth, mainHall, glassGallery, dome, band, midBand, sign, portico, entry);
   return g;
 }
 
@@ -6058,25 +6590,51 @@ export function createViceMallInterior(textures: ProceduralTextureSet): THREE.Gr
   return group;
 }
 
-// 56. Leaf Links Golf Club Clubhouse Building
+// 56. Leaf Links Golf Club Clubhouse Building (Veranda Columns, Pitched Roof Overhang & Chimney)
 export function createGolfClubhouse(textures: ProceduralTextureSet): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.68 });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    normalMap: textures.facadeNormal,
+    normalScale: new THREE.Vector2(0.26, 0.26),
+    roughness: 0.68,
+  });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.72 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    map: textures.glassTower,
+    emissiveMap: textures.glassTowerEmissive,
+    emissive: 0xfef08a,
+    emissiveIntensity: 0.45,
+    roughness: 0.14,
+    metalness: 0.65,
+  });
+
+  const veranda = new THREE.Mesh(new THREE.BoxGeometry(15.8, 0.42, 12.2), woodMat);
+  veranda.position.y = 0.21;
   const main = new THREE.Mesh(new THREE.BoxGeometry(14, 5.2, 10), wallMat);
   main.position.set(0, 2.6, 0);
   main.castShadow = true;
   main.receiveShadow = true;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(10.5, 3.2, 4), roofMat);
+  for (const vx of [-6.4, -2.2, 2.2, 6.4]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 4.8, 8), wallMat);
+    post.position.set(vx, 2.4, 5.7);
+    g.add(post);
+  }
+  const eave = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.3, 12.0), roofMat);
+  eave.position.y = 5.15;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(10.8, 3.4, 4), roofMat);
   roof.rotation.y = Math.PI / 4;
-  roof.position.set(0, 6.8, 0);
+  roof.position.set(0, 6.9, 0);
+  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(8.8, 2.6, 0.24), glassMat);
+  frontGlass.position.set(0, 1.8, 5.02);
   const signTex = textures.createShopSignTexture('LEAF LINKS', 'COUNTRY & GOLF CLUB · CADDIES', '#14532d', '#fde047');
   const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.5, 1.8),
+    new THREE.BoxGeometry(8.5, 1.8, 0.24),
     new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.55 }),
   );
-  sign.position.set(0, 4.1, 5.1);
-  g.add(main, roof, sign);
+  sign.position.set(0, 4.1, 5.22);
+  g.add(veranda, main, eave, roof, frontGlass, sign);
   return g;
 }
 
@@ -6163,11 +6721,19 @@ export function createMetroLoopAndTrain(): {
   return { trackGroup, trainGroup, pillarPositions };
 }
 
-// 59. Bollywood / Vice Film Studio
+// 59. Bollywood / Vice Film Studio (Arch Hangar Soundstage, Studio Columns, Red-Carpet Canopy & Rooftop Trusses)
 export function createBollywoodStudioBuilding(textures: ProceduralTextureSet): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.65 });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f4f5,
+    normalMap: textures.concreteWallNormal,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughness: 0.65,
+  });
   const domeMat = new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.42, metalness: 0.35 });
+  const neonPink = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 1.1 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.75 });
+
   const stage = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 8.5, 20, 1, false, 0, Math.PI), wallMat);
   stage.rotation.z = Math.PI / 2;
   stage.rotation.y = Math.PI / 2;
@@ -6177,13 +6743,26 @@ export function createBollywoodStudioBuilding(textures: ProceduralTextureSet): T
   hall.position.set(0, 3.9, 0);
   hall.castShadow = true;
   hall.receiveShadow = true;
+
+  for (const bx of [-8.8, -4.4, 4.4, 8.8]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 8.2, 0.65), steelMat);
+    col.position.set(bx, 4.1, 8.08);
+    g.add(col);
+  }
+  const marqueeCanopy = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.42, 2.8), steelMat);
+  marqueeCanopy.position.set(0, 4.0, 9.2);
+  const neonStrip = new THREE.Mesh(new THREE.BoxGeometry(18.4, 0.32, 16.4), neonPink);
+  neonStrip.position.set(0, 7.9, 0);
+  const acBox = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.2, 2.4), steelMat);
+  acBox.position.set(5.2, 8.6, -4.2);
+
   const signTex = textures.createShopSignTexture('BOLLYWOOD STUDIO', 'VICE FILM CITY · SOUNDSTAGE 7', '#1e1b4b', '#f43f5e');
   const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(12, 2.6),
+    new THREE.BoxGeometry(12, 2.6, 0.32),
     new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.7 }),
   );
-  sign.position.set(0, 6.2, 8.12);
-  g.add(stage, hall, sign);
+  sign.position.set(0, 6.2, 8.18);
+  g.add(stage, hall, marqueeCanopy, neonStrip, acBox, sign);
   return g;
 }
 
@@ -6332,59 +6911,125 @@ export function createMarketStall(awningColor: number): THREE.Group {
   return g;
 }
 
-
-// 63. Destructible Traffic Cone, Highway Jersey Barrier & Chor Bazaar Market Stall
-export function createTrafficCone(): THREE.Group {
+// 64. Fortified Leonida Penitentiary Complex (Concrete Buttress Ribs, Barred Cell Windows, Sally-Port Gatehouse & Roof Razor Parapet)
+export function createPenitentiaryComplex(textures: ProceduralTextureSet): THREE.Group {
   const g = new THREE.Group();
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
-  const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.42 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xe2e8f0, emissiveIntensity: 0.18, roughness: 0.3 });
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.55), baseMat);
-  base.position.y = 0.04;
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.78, 12), orangeMat);
-  cone.position.y = 0.44;
-  cone.castShadow = true;
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.145, 0.16, 12), whiteMat);
-  band.position.y = 0.46;
-  g.add(base, cone, band);
-  return g;
-}
+  const concMat = new THREE.MeshStandardMaterial({
+    map: textures.concreteWall,
+    normalMap: textures.concreteWallNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.88,
+  });
+  const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.72 });
+  const hazardMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 });
+  const cellGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.45,
+    roughness: 0.3,
+  });
 
-export function createJerseyBarrier(): THREE.Group {
-  const g = new THREE.Group();
-  const concMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.22, roughness: 0.5 });
-  const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.92, 0.62), concMat);
-  base.position.y = 0.46;
-  base.castShadow = true;
-  base.receiveShadow = true;
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.18, 0.64), stripeMat);
-  stripe.position.y = 0.78;
-  g.add(base, stripe);
-  return g;
-}
+  // Main Cellblock + Raised Upper Tier
+  const mainBlock = new THREE.Mesh(new THREE.BoxGeometry(19.4, 9.8, 17.4), concMat);
+  mainBlock.position.y = 4.9;
+  mainBlock.castShadow = true;
+  mainBlock.receiveShadow = true;
+  const upperBlock = new THREE.Mesh(new THREE.BoxGeometry(13.6, 2.4, 11.6), concMat);
+  upperBlock.position.y = 11.0;
+  upperBlock.castShadow = true;
+  g.add(mainBlock, upperBlock);
 
-export function createMarketStall(awningColor: number): THREE.Group {
-  const g = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.88 });
-  const clothMat = new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.78 });
-  const counter = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.92, 1.3), woodMat);
-  counter.position.y = 0.46;
-  counter.castShadow = true;
-  for (const px of [-1.25, 1.25]) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.3, 6), woodMat);
-    pole.position.set(px, 1.15, -0.5);
-    g.add(pole);
+  // Heavy Concrete Structural Buttress Ribs along All 4 Walls
+  for (const bx of [-8.8, -4.4, 0, 4.4, 8.8]) {
+    const ribF = new THREE.Mesh(new THREE.BoxGeometry(0.95, 10.2, 0.85), concMat);
+    ribF.position.set(bx, 5.1, 8.78);
+    const ribB = ribF.clone();
+    ribB.position.z = -8.78;
+    g.add(ribF, ribB);
   }
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.14, 1.65), clothMat);
-  canopy.position.set(0, 2.32, 0.08);
-  canopy.rotation.x = 0.18;
-  canopy.castShadow = true;
-  const crate1 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.35, 0.45), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 }));
-  crate1.position.set(-0.65, 1.08, 0.1);
-  const crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.35, 0.45), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 }));
-  crate2.position.set(0.55, 1.08, 0.1);
-  g.add(counter, canopy, crate1, crate2);
+  for (const bz of [-7.4, -3.2, 3.2, 7.4]) {
+    const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.85, 10.2, 0.95), concMat);
+    ribL.position.set(-9.78, 5.1, bz);
+    const ribR = ribL.clone();
+    ribR.position.x = 9.78;
+    g.add(ribL, ribR);
+  }
+
+  // Barred Recessed Cellblock Slit Windows
+  for (const wy of [4.2, 7.4]) {
+    for (const wx of [-6.6, -2.2, 2.2, 6.6]) {
+      const slit = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.85, 0.25), cellGlowMat);
+      slit.position.set(wx, wy, 8.74);
+      const grate = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.14, 0.34), darkSteelMat);
+      grate.position.set(wx, wy, 8.76);
+      g.add(slit, grate);
+    }
+  }
+
+  // Armored Sally-Port Entrance Gatehouse + Hazard Trim + Rooftop Razor Parapet & HVAC
+  const gatehouse = new THREE.Mesh(new THREE.BoxGeometry(6.2, 4.4, 1.8), darkSteelMat);
+  gatehouse.position.set(0, 2.2, 9.2);
+  const hazardTrim = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.38, 1.9), hazardMat);
+  hazardTrim.position.set(0, 4.45, 9.2);
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(20.0, 0.8, 18.0), darkSteelMat);
+  parapet.position.y = 10.1;
+  const ventTower = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.6, 2.6), darkSteelMat);
+  ventTower.position.set(-3.4, 13.0, -2.2);
+  const signTex = textures.createShopSignTexture('LEONIDA PENITENTIARY', 'MAXIMUM SECURITY · SECTOR 4', '#090d16', '#f59e0b');
+  const sign = new THREE.Mesh(
+    new THREE.BoxGeometry(9.6, 1.75, 0.28),
+    new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.5 }),
+  );
+  sign.position.set(0, 6.2, 9.05);
+  g.add(gatehouse, hazardTrim, parapet, ventTower, sign);
+
+  return g;
+}
+
+// 65. Brian's Marina Timber & Corrugated Steel Boathouse (Gable Roof, Boat-Bay Door, Dock Overhang & Lifebuoy)
+export function createBoathouseBuilding(textures: ProceduralTextureSet): THREE.Group {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0x0284c7,
+    normalMap: textures.concreteWallNormal,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughness: 0.58,
+    metalness: 0.18,
+  });
+  const woodMat = new THREE.MeshStandardMaterial({ map: textures.woodDeck, roughness: 0.82 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.48, metalness: 0.25 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.6 });
+  const buoyMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.45, 11.4), woodMat);
+  deck.position.y = 0.225;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(9.8, 5.8, 9.8), wallMat);
+  body.position.y = 3.1;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  for (const cx of [-4.9, 4.9]) {
+    for (const cz of [-4.9, 4.9]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 6.1, 0.45), woodMat);
+      post.position.set(cx, 3.05, cz);
+      g.add(post);
+    }
+  }
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(8.2, 3.0, 4), roofMat);
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = 7.4;
+  roof.castShadow = true;
+  const bayDoor = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4.2, 5.6), doorMat);
+  bayDoor.position.set(4.95, 2.3, 0);
+  const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.14, 8, 16), buoyMat);
+  buoy.rotation.y = Math.PI / 2;
+  buoy.position.set(5.05, 3.1, -3.5);
+  const signTex = textures.createShopSignTexture("BRIAN'S BOAT WORKS", 'MARINA · CHARTERS · REPAIRS', '#0c4a6e', '#38bdf8');
+  const sign = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 1.45, 7.2),
+    new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.55 }),
+  );
+  sign.position.set(5.08, 5.1, 0);
+  g.add(deck, body, roof, bayDoor, buoy, sign);
   return g;
 }
 

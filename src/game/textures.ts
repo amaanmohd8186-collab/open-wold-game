@@ -11,6 +11,8 @@ export interface ProceduralTextureSet {
   facadeNormal: THREE.CanvasTexture;
   glassTower: THREE.CanvasTexture;
   glassTowerEmissive: THREE.CanvasTexture;
+  glassTowerNormal: THREE.CanvasTexture;
+  glassTowerRoughness: THREE.CanvasTexture;
   sidewalkTile: THREE.CanvasTexture;
   sidewalkNormal: THREE.CanvasTexture;
   parkGrass: THREE.CanvasTexture;
@@ -18,6 +20,7 @@ export interface ProceduralTextureSet {
   oceanWater: THREE.CanvasTexture;
   oceanNormal: THREE.CanvasTexture;
   concreteWall: THREE.CanvasTexture;
+  concreteWallNormal: THREE.CanvasTexture;
   woodDeck: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   createShopSignTexture: (title: string, subtitle: string, bgHex: string, accentHex: string) => THREE.CanvasTexture;
@@ -241,94 +244,234 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   crosswalk.wrapS = THREE.ClampToEdgeWrapping;
   crosswalk.wrapT = THREE.ClampToEdgeWrapping;
 
-  // 2. Urban Pastel & Indian Commercial Facade (1024px) + Warm Interior Windows + Normal Map
-  const [decoCanvas, dCtx] = makeCanvas(1024);
-  const [decoEmCanvas, deCtx] = makeCanvas(1024);
-  dCtx.fillStyle = '#f2dfd3';
-  dCtx.fillRect(0, 0, 1024, 1024);
+  // 2. Ultra-HD 2048px Urban Pastel & Indian Commercial Facade (4K Resolution) + Architectural Cornices & Normal Map
+  const [decoCanvas, dCtx] = makeCanvas(2048);
+  const [decoEmCanvas, deCtx] = makeCanvas(2048);
+  dCtx.fillStyle = '#efe0d4';
+  dCtx.fillRect(0, 0, 2048, 2048);
   deCtx.fillStyle = '#030408';
-  deCtx.fillRect(0, 0, 1024, 1024);
+  deCtx.fillRect(0, 0, 2048, 2048);
 
-  // Plaster texture grain
-  for (let i = 0; i < 14000; i++) {
-    const x = (i * 173) % 1024;
-    const y = (i * 257) % 1024;
-    dCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(120,90,75,0.08)';
+  // Subtle horizontal stucco & masonry block courses
+  for (let row = 0; row < 12; row++) {
+    const ry = row * 170;
+    const tone = row % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(130,102,86,0.06)';
+    dCtx.fillStyle = tone;
+    dCtx.fillRect(0, ry, 2048, 170);
+    // Floor slab concrete stringcourse ledge + shadow underneath
+    dCtx.fillStyle = '#d6c6b8';
+    dCtx.fillRect(0, ry, 2048, 14);
+    dCtx.fillStyle = 'rgba(20,16,14,0.22)';
+    dCtx.fillRect(0, ry + 14, 2048, 8);
+  }
+
+  // Fine weathered plaster & travertine grain
+  for (let i = 0; i < 84000; i++) {
+    const x = (i * 173 + (i % 7) * 29) % 2048;
+    const y = (i * 257 + (i % 11) * 31) % 2048;
+    dCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(110,84,70,0.09)';
     dCtx.fillRect(x, y, 3, 2);
   }
 
-  // Architectural trim bands
-  dCtx.fillStyle = '#5eead4';
-  dCtx.fillRect(0, 48, 1024, 24);
-  dCtx.fillStyle = '#fb7185';
-  dCtx.fillRect(0, 84, 1024, 16);
-  deCtx.fillStyle = '#22d3ee';
-  deCtx.fillRect(0, 52, 1024, 16);
-  deCtx.fillStyle = '#f43f5e';
-  deCtx.fillRect(0, 86, 1024, 12);
+  // Art Deco frieze & turquoise/coral glazed tile trim band at upper floor
+  dCtx.fillStyle = '#2dd4bf';
+  dCtx.fillRect(0, 68, 2048, 44);
+  dCtx.fillStyle = '#f43f5e';
+  dCtx.fillRect(0, 122, 2048, 26);
+  deCtx.fillStyle = '#14b8a6';
+  deCtx.fillRect(0, 74, 2048, 32);
+  deCtx.fillStyle = '#fb7185';
+  deCtx.fillRect(0, 126, 2048, 18);
 
-  for (let row = 1; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      const px = col * 128 + 20;
-      const py = row * 128 + 20;
+  // Granite ground-level plinth band at bottom of texture
+  dCtx.fillStyle = '#475569';
+  dCtx.fillRect(0, 1930, 2048, 118);
+  dCtx.fillStyle = '#334155';
+  for (let gx = 0; gx < 2048; gx += 128) {
+    dCtx.fillRect(gx, 1930, 4, 118);
+  }
+
+  for (let row = 1; row < 11; row++) {
+    for (let col = 0; col < 12; col++) {
+      const px = col * 170 + 26;
+      const py = row * 170 + 28;
       const lit = ((row * 5 + col * 9) % 4) !== 0;
-      dCtx.fillStyle = lit ? '#2b4865' : '#162436';
-      dCtx.fillRect(px, py, 88, 88);
-      // Window mullions & blinds detail
-      dCtx.strokeStyle = '#ffffff';
-      dCtx.lineWidth = 4;
-      dCtx.strokeRect(px, py, 88, 88);
-      dCtx.fillStyle = 'rgba(255,255,255,0.22)';
-      dCtx.fillRect(px + 42, py, 4, 88);
-      dCtx.fillRect(px, py + 42, 88, 4);
-      // Window sill shadow
-      dCtx.fillStyle = 'rgba(0,0,0,0.22)';
-      dCtx.fillRect(px - 4, py + 88, 96, 10);
+      const warmTint = (row + col) % 2 === 0;
+
+      // Outer stone reveal / recessed shadow box
+      dCtx.fillStyle = '#cab7a6';
+      dCtx.fillRect(px - 8, py - 8, 134, 134);
+      dCtx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+      dCtx.fillRect(px - 4, py - 4, 126, 126);
+
+      // Glass interior gradient + venetian blinds / curtains
+      const wg = dCtx.createLinearGradient(px, py, px, py + 118);
       if (lit) {
-        deCtx.fillStyle = (row + col) % 2 === 0 ? '#fde68a' : '#67e8f9';
-        deCtx.fillRect(px + 8, py + 8, 72, 72);
+        wg.addColorStop(0, warmTint ? '#3c5a78' : '#2c536e');
+        wg.addColorStop(0.55, '#1e354d');
+        wg.addColorStop(1, '#102033');
+      } else {
+        wg.addColorStop(0, '#182638');
+        wg.addColorStop(1, '#0c1522');
+      }
+      dCtx.fillStyle = wg;
+      dCtx.fillRect(px, py, 118, 118);
+
+      // Venetian blinds slats inside upper 40% of windows
+      dCtx.fillStyle = lit ? 'rgba(254, 243, 199, 0.22)' : 'rgba(148, 163, 184, 0.14)';
+      for (let b = 8; b < 46; b += 9) {
+        dCtx.fillRect(px + 6, py + b, 106, 4);
+      }
+
+      // Diagonal sky reflection highlight on glass
+      dCtx.fillStyle = 'rgba(186, 230, 253, 0.18)';
+      dCtx.beginPath();
+      dCtx.moveTo(px + 8, py + 8);
+      dCtx.lineTo(px + 68, py + 8);
+      dCtx.lineTo(px + 22, py + 95);
+      dCtx.lineTo(px + 8, py + 95);
+      dCtx.closePath();
+      dCtx.fill();
+
+      // Crisp dark-bronze & cream window frame + cross mullions
+      dCtx.strokeStyle = '#f8fafc';
+      dCtx.lineWidth = 6;
+      dCtx.strokeRect(px, py, 118, 118);
+      dCtx.fillStyle = '#e2e8f0';
+      dCtx.fillRect(px + 56, py, 6, 118);
+      dCtx.fillRect(px, py + 56, 118, 6);
+
+      // Protruding stone window sill + drop shadow
+      dCtx.fillStyle = '#e7dcd2';
+      dCtx.fillRect(px - 10, py + 118, 138, 12);
+      dCtx.fillStyle = 'rgba(0,0,0,0.28)';
+      dCtx.fillRect(px - 10, py + 130, 138, 10);
+
+      // Occasional outdoor AC compressor grille beneath window
+      if ((row * 7 + col * 3) % 7 === 0) {
+        dCtx.fillStyle = '#cbd5e1';
+        dCtx.fillRect(px + 18, py + 130, 62, 30);
+        dCtx.fillStyle = '#334155';
+        dCtx.beginPath();
+        dCtx.arc(px + 38, py + 145, 10, 0, Math.PI * 2);
+        dCtx.fill();
+        dCtx.fillStyle = '#475569';
+        dCtx.fillRect(px + 54, py + 135, 20, 20);
+      }
+
+      if (lit) {
+        deCtx.fillStyle = warmTint ? '#fde68a' : '#67e8f9';
+        deCtx.fillRect(px + 10, py + 44, 42, 62);
+        deCtx.fillRect(px + 66, py + 44, 42, 62);
+        deCtx.fillStyle = warmTint ? 'rgba(253, 224, 71, 0.45)' : 'rgba(103, 232, 249, 0.4)';
+        deCtx.fillRect(px + 10, py + 10, 98, 34);
       }
     }
   }
   const artDecoFacade = finalizeColorTexture(decoCanvas, anisotropy, 2, 2);
   const artDecoEmissive = finalizeColorTexture(decoEmCanvas, anisotropy, 2, 2);
 
-  const facadeNormalCanvas = buildNormalMapCanvas(512, 2.4, (x, y) => {
-    const gx = x % 64;
-    const gy = y % 64;
-    const inWin = y >= 64 && gx >= 10 && gx <= 54 && gy >= 10 && gy <= 54;
-    return (inWin ? 0.2 : 0.8) + hash2(x, y) * 0.08;
+  // True 2048px Architectural Facade Normal Map (deep recessed windows + sills + cornice bands)
+  const facadeNormalCanvas = buildNormalMapCanvas(2048, 3.1, (x, y) => {
+    const row = Math.floor(y / 170);
+    const gx = x % 170;
+    const gy = y % 170;
+    // Concrete floor cornice band protruding out
+    if (gy < 15) return 0.98;
+    if (row >= 1 && row < 11) {
+      // Protruding sill below window
+      if (gx >= 16 && gx <= 154 && gy >= 146 && gy <= 160) return 1.05;
+      // Window frame & mullions
+      const inOuter = gx >= 26 && gx <= 144 && gy >= 28 && gy <= 146;
+      if (inOuter) {
+        const onMullion = Math.abs(gx - 85) < 4 || Math.abs(gy - 87) < 4 || gx < 32 || gx > 138 || gy < 34 || gy > 140;
+        return onMullion ? 0.62 : 0.14;
+      }
+    }
+    return 0.78 + hash2(x >> 1, y >> 1) * 0.06;
   });
   const facadeNormal = finalizeDataTexture(facadeNormalCanvas, anisotropy, 2, 2);
 
-  // 3. Pegassi Tower & Downtown Glass Skyscraper (1024px)
-  const [glassCanvas, gCtx] = makeCanvas(1024);
-  const [glassEmCanvas, geCtx] = makeCanvas(1024);
-  gCtx.fillStyle = '#0f172a';
-  gCtx.fillRect(0, 0, 1024, 1024);
-  geCtx.fillStyle = '#03050a';
-  geCtx.fillRect(0, 0, 1024, 1024);
+  // 3. Ultra-HD 2048px Curtain-Wall Glass Skyscraper (4K Resolution + Normal + Roughness Maps)
+  const [glassCanvas, gCtx] = makeCanvas(2048);
+  const [glassEmCanvas, geCtx] = makeCanvas(2048);
+  const [glassRoughCanvas, grgCtx] = makeCanvas(1024);
 
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 8; x++) {
-      const px = x * 128;
-      const py = y * 64;
+  // Metallic dark titanium structural spandrel frame background
+  gCtx.fillStyle = '#141e2e';
+  gCtx.fillRect(0, 0, 2048, 2048);
+  geCtx.fillStyle = '#03050a';
+  geCtx.fillRect(0, 0, 2048, 2048);
+  grgCtx.fillStyle = '#787878'; // 0.47 roughness on anodized metal frames
+  grgCtx.fillRect(0, 0, 1024, 1024);
+
+  for (let y = 0; y < 24; y++) {
+    const py = y * 85;
+    // Brushed aluminum horizontal floor spandrel beam between stories
+    const spandrelGrad = gCtx.createLinearGradient(0, py, 0, py + 16);
+    spandrelGrad.addColorStop(0, '#334155');
+    spandrelGrad.addColorStop(0.5, '#1e293b');
+    spandrelGrad.addColorStop(1, '#0f172a');
+    gCtx.fillStyle = spandrelGrad;
+    gCtx.fillRect(0, py, 2048, 16);
+
+    for (let x = 0; x < 12; x++) {
+      const px = x * 170;
       const lit = ((x * 7 + y * 11) % 3) !== 0;
-      const wg = gCtx.createLinearGradient(px, py, px + 128, py + 64);
-      wg.addColorStop(0, lit ? '#33608f' : '#182b44');
-      wg.addColorStop(1, lit ? '#1e3a5f' : '#0f1c2e');
+      const paneX = px + 8;
+      const paneY = py + 16;
+      const paneW = 154;
+      const paneH = 64;
+
+      // Sky & ocean reflection tint varied slightly per glass panel for real facade wave look
+      const panelShift = ((x * 13 + y * 5) % 5) * 6;
+      const wg = gCtx.createLinearGradient(paneX, paneY, paneX + paneW, paneY + paneH);
+      wg.addColorStop(0, lit ? `rgb(${54 + panelShift},${106 + panelShift},${158 + panelShift})` : `rgb(${24 + panelShift},${48 + panelShift},${76 + panelShift})`);
+      wg.addColorStop(0.6, lit ? '#1e4268' : '#102136');
+      wg.addColorStop(1, lit ? '#132a45' : '#0a1626');
       gCtx.fillStyle = wg;
-      gCtx.fillRect(px + 6, py + 6, 116, 52);
-      gCtx.fillStyle = 'rgba(186, 230, 253, 0.16)';
-      gCtx.fillRect(px + 10, py + 10, 44, 14);
+      gCtx.fillRect(paneX, paneY, paneW, paneH);
+
+      // Subtle interior floor ceiling glow & blinds inside glass
+      gCtx.fillStyle = 'rgba(186, 230, 253, 0.22)';
+      gCtx.beginPath();
+      gCtx.moveTo(paneX + 4, paneY + 4);
+      gCtx.lineTo(paneX + 78, paneY + 4);
+      gCtx.lineTo(paneX + 34, paneY + paneH - 4);
+      gCtx.lineTo(paneX + 4, paneY + paneH - 4);
+      gCtx.closePath();
+      gCtx.fill();
+
+      // Center double-pane divider fin
+      gCtx.fillStyle = '#0f172a';
+      gCtx.fillRect(paneX + 75, paneY, 4, paneH);
+
+      // Mirror-smooth roughness on glass panes (~0.08) vs brushed frames
+      grgCtx.fillStyle = '#161616';
+      grgCtx.fillRect(Math.floor(paneX * 0.5), Math.floor(paneY * 0.5), Math.floor(paneW * 0.5), Math.floor(paneH * 0.5));
+
       if (lit) {
-        geCtx.fillStyle = (x + y) % 5 === 0 ? '#fb7185' : '#fef08a';
-        geCtx.fillRect(px + 10, py + 10, 108, 44);
+        const officeHue = (x + y) % 5 === 0 ? '#fb7185' : (x * 3 + y) % 4 === 0 ? '#67e8f9' : '#fef08a';
+        geCtx.fillStyle = officeHue;
+        // Interior fluorescent ceiling strips + desk glow
+        geCtx.fillRect(paneX + 10, paneY + 8, 60, 14);
+        geCtx.fillRect(paneX + 84, paneY + 8, 60, 14);
+        geCtx.fillStyle = 'rgba(254, 240, 138, 0.48)';
+        geCtx.fillRect(paneX + 10, paneY + 24, 134, 34);
       }
     }
   }
   const glassTower = finalizeColorTexture(glassCanvas, anisotropy, 2, 4);
   const glassTowerEmissive = finalizeColorTexture(glassEmCanvas, anisotropy, 2, 4);
+  const glassTowerRoughness = finalizeDataTexture(glassRoughCanvas, anisotropy, 2, 4);
+
+  const glassNormalCanvas = buildNormalMapCanvas(1024, 2.8, (x, y) => {
+    const gx = x % 85;
+    const gy = y % 42;
+    const inGlass = gx >= 4 && gx <= 81 && gy >= 8 && gy <= 39 && Math.abs(gx - 42) > 2;
+    return inGlass ? 0.16 : 0.92;
+  });
+  const glassTowerNormal = finalizeDataTexture(glassNormalCanvas, anisotropy, 2, 4);
 
   // 4. Terrazzo & Concrete Paving Sidewalk (1024px + Normal Map)
   const [tileCanvas, tCtx] = makeCanvas(1024);
@@ -418,7 +561,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   });
   const oceanNormal = finalizeDataTexture(oceanNormalCanvas, anisotropy, 10, 16);
 
-  // 6. Concrete Wall (1024px)
+  // 6. Concrete Wall (1024px) + Formwork Normal Map
   const [concCanvas, cCtx] = makeCanvas(1024);
   cCtx.fillStyle = '#8b9098';
   cCtx.fillRect(0, 0, 1024, 1024);
@@ -426,12 +569,23 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     cCtx.strokeStyle = 'rgba(40,44,52,0.28)';
     cCtx.lineWidth = 4;
     cCtx.strokeRect(0, y * 128, 1024, 128);
+    for (let x = 64; x < 1024; x += 256) {
+      cCtx.fillStyle = 'rgba(30,34,40,0.45)';
+      cCtx.beginPath();
+      cCtx.arc(x, y * 128 + 64, 5, 0, Math.PI * 2);
+      cCtx.fill();
+    }
   }
   for (let i = 0; i < 8000; i++) {
     cCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(20,24,30,0.08)';
     cCtx.fillRect((i * 149) % 1024, (i * 263) % 1024, 3, 2);
   }
   const concreteWall = finalizeColorTexture(concCanvas, anisotropy, 3, 2);
+  const concreteNormalCanvas = buildNormalMapCanvas(512, 2.0, (x, y) => {
+    const seam = y % 64 < 3 ? 0.25 : 0.78;
+    return seam + hash2(x, y) * 0.14;
+  });
+  const concreteWallNormal = finalizeDataTexture(concreteNormalCanvas, anisotropy, 3, 2);
 
   // 7. Marina Timber Deck (1024px)
   const [woodCanvas, wCtx] = makeCanvas(1024);
@@ -500,6 +654,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     facadeNormal,
     glassTower,
     glassTowerEmissive,
+    glassTowerNormal,
+    glassTowerRoughness,
     sidewalkTile,
     sidewalkNormal,
     parkGrass,
@@ -507,6 +663,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     oceanWater,
     oceanNormal,
     concreteWall,
+    concreteWallNormal,
     woodDeck,
     contactShadow,
     createShopSignTexture,
@@ -521,6 +678,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       facadeNormal.dispose();
       glassTower.dispose();
       glassTowerEmissive.dispose();
+      glassTowerNormal.dispose();
+      glassTowerRoughness.dispose();
       sidewalkTile.dispose();
       sidewalkNormal.dispose();
       parkGrass.dispose();
@@ -528,6 +687,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       oceanWater.dispose();
       oceanNormal.dispose();
       concreteWall.dispose();
+      concreteWallNormal.dispose();
       woodDeck.dispose();
       contactShadow.dispose();
       dynamicTextures.forEach((t) => t.dispose());
