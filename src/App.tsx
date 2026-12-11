@@ -12,12 +12,17 @@ const INITIAL_HUD: HudSnapshot = {
   protagonist: 'lucia',
   mode: 'foot',
   isSwimming: false,
+  isDiving: false,
+  oxygen: 100,
   isParachuting: false,
   parachuteOpen: false,
   isRidingFerris: false,
+  isZiplining: false,
+  nearbyZiplineLabel: null,
   vehicleName: null,
   vehicleKind: null,
   vehicleHp: null,
+  vehicleFuel: null,
   vehiclePunctured: false,
   policeChopperActive: false,
   activeInterior: null,
@@ -108,6 +113,14 @@ const INITIAL_HUD: HudSnapshot = {
   },
   plantedC4Count: 0,
   depthMeters: 0,
+  followers: 1420,
+  socialFeed: [],
+  outcomeOverlay: null,
+  isRidingMetro: false,
+  vehicleSteerAngle: 0,
+  activeBoxingMatch: null,
+  robberyState: null,
+  stealthTargetReady: false,
 };
 
 const checkPortraitMobile = () => {
@@ -294,6 +307,7 @@ export default function App() {
           onCollectEmpireCash={() => engineRef.current?.collectEmpireIncome()}
           onExecuteCheat={(code) => engineRef.current?.executeCheatCode(code)}
           onDetonateC4={() => engineRef.current?.detonateStickyC4()}
+          onPostSocialReel={() => engineRef.current?.postPlayerSocialReel()}
         />
       )}
 

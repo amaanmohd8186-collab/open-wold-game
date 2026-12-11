@@ -6,7 +6,7 @@ export type TimeOfDay = 'dawn' | 'day' | 'golden' | 'night';
 
 export type WeatherType = 'clear' | 'rain' | 'storm';
 
-export type CameraMode = 'chase' | 'wide' | 'hood';
+export type CameraMode = 'chase' | 'wide' | 'hood' | 'cockpit';
 
 export type VehicleKind =
   | 'pegassi'
@@ -14,6 +14,7 @@ export type VehicleKind =
   | 'convertible'
   | 'truck'
   | 'patrol'
+  | 'swat_van'
   | 'ambulance'
   | 'firetruck'
   | 'rhino'
@@ -217,6 +218,10 @@ export interface InteractiveSpot {
     | 'pay_n_spray'
     | 'street_race'
     | 'casino'
+    | 'atm'
+    | 'boxing'
+    | 'yacht_heist'
+    | 'metro_station'
     | 'interior_exit';
   name: string;
   actionLabel: string;
@@ -295,17 +300,32 @@ export interface FinaleChoice {
   endingSummary: string;
 }
 
+export interface SocialPost {
+  id: string;
+  author: string;
+  handle: string;
+  caption: string;
+  likes: number;
+  tag: string;
+  timeStr: string;
+}
+
 export interface HudSnapshot {
   phase: GamePhase;
   protagonist: ProtagonistId;
   mode: 'foot' | 'driving';
   isSwimming: boolean;
+  isDiving: boolean;
+  oxygen: number; // 0..100
   isRidingFerris: boolean;
   isParachuting: boolean;
   parachuteOpen: boolean;
+  isZiplining: boolean;
+  nearbyZiplineLabel: string | null;
   vehicleName: string | null;
   vehicleKind: VehicleKind | null;
   vehicleHp: number | null; // 0..100 when driving
+  vehicleFuel: number | null; // 0..100 when driving
   nitroFuel: number; // 0..100
   nitroActive: boolean;
   policeChopperActive: boolean;
@@ -413,5 +433,19 @@ export interface HudSnapshot {
   cheatsActive: { superJump: boolean; lowGravity: boolean };
   plantedC4Count: number;
   depthMeters: number;
+  followers: number;
+  socialFeed: SocialPost[];
   selectedEnding: FinaleChoice | null;
+  outcomeOverlay: { kind: 'wasted' | 'busted'; subtitle: string } | null;
+  isRidingMetro: boolean;
+  vehicleSteerAngle: number;
+  activeBoxingMatch: {
+    opponentName: string;
+    level: number;
+    opponentHp: number;
+    opponentMaxHp: number;
+    prize: number;
+  } | null;
+  robberyState: { storeName: string; progressPct: number } | null;
+  stealthTargetReady: boolean;
 }

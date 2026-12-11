@@ -6,6 +6,7 @@ import {
   createAirportTerminalInterior,
   createAlligatorMesh,
   createArtDecoHotel,
+  createAtmMachineMesh,
   createBankVaultInterior,
   createBeachLoungeSet,
   createBeachUmbrellaSet,
@@ -14,7 +15,9 @@ import {
   createBusStopShelter,
   createChaiTapri,
   createChorBazaarArena,
+  createCoralCluster,
   createCypressTree,
+  createDolphinMesh,
   createDowntownSkyscraper,
   createEscobarTowerAndHangar,
   createExplosiveBarrelMesh,
@@ -41,6 +44,7 @@ import {
   createMansionInterior,
   createMarketStall,
   createMetroLoopAndTrain,
+  createMetroStationPlatform,
   createMountainTunnelShell,
   createNpcCharacter,
   createPalmTree,
@@ -52,6 +56,7 @@ import {
   createRaceStartArch,
   createRampageSkullMesh,
   createSeaBridge,
+  createSharkMesh,
   createSouthKeysLighthouseAndTiki,
   createSpeedboat,
   createSpeedCameraGantry,
@@ -61,6 +66,7 @@ import {
   createStuntRamp,
   createSunkenShipwreckWithChest,
   createSunshineAutosBuilding,
+  createSuperyachtMesh,
   createTrafficCone,
   createTrafficSignalGantry,
   createTrashBin,
@@ -72,11 +78,14 @@ import {
   createVicewoodHillsAndSign,
   createWatchtower,
   createWynwoodNeonArch,
+  createZiplineRig,
   MalibuInteriorRig,
   MansionInteriorRig,
+  MarineCreatureRig,
   PoliceBarricadeRig,
   TrafficSignalRig,
   VehicleRig,
+  ZiplineRig,
 } from './models';
 import { ProceduralTextureSet } from './textures';
 import {
@@ -129,6 +138,12 @@ export interface WorldVehicle {
   neon: boolean;
   hp: number;
   maxHp: number;
+  fuel: number;
+  maxFuel: number;
+  suspY: number;
+  suspVy: number;
+  deformPitch: number;
+  headlightBroken: boolean;
   wrecked: boolean;
   wreckTimer: number;
   spawnX: number;
@@ -183,6 +198,13 @@ export interface WorldNpc {
   waypoints: Array<{ x: number; z: number }>;
   wpIndex: number;
   pauseTimer: number;
+  ragdollActive?: boolean;
+  ragdollVx?: number;
+  ragdollVy?: number;
+  ragdollVz?: number;
+  ragdollY?: number;
+  ragdollSpinX?: number;
+  ragdollSpinZ?: number;
 }
 
 export interface WorldLootDrop {
@@ -343,6 +365,34 @@ export interface SpeedTrapNode {
   flashMat: THREE.MeshBasicMaterial;
 }
 
+export interface WorldMarineLife {
+  id: string;
+  kind: 'shark' | 'dolphin';
+  rig: MarineCreatureRig;
+  centerX: number;
+  centerZ: number;
+  radius: number;
+  angle: number;
+  speed: number;
+  baseY: number;
+  x: number;
+  y: number;
+  z: number;
+  phase: number;
+}
+
+export interface WorldZipline {
+  id: string;
+  label: string;
+  x1: number;
+  y1: number;
+  z1: number;
+  x2: number;
+  y2: number;
+  z2: number;
+  rig: ZiplineRig;
+}
+
 export interface BuiltWorld {
   colliders: ColliderBox[];
   vehicles: WorldVehicle[];
@@ -390,6 +440,8 @@ export interface BuiltWorld {
   raceCheckpoints: typeof RACE_CHECKPOINTS;
   gasStations: WorldGasStation[];
   alligators: WorldAlligator[];
+  marineLife: WorldMarineLife[];
+  ziplines: WorldZipline[];
   malibuInterior: MalibuInteriorRig;
   bankInterior: BankInteriorRig;
   mansionInterior: MansionInteriorRig;
@@ -713,6 +765,19 @@ export const VEHICLE_SPECS: Record<string, VehicleSpec> = {
     mass: 0.55,
     length: 2.25,
     width: 0.82,
+  },
+  swat_van: {
+    kind: 'swat_van',
+    name: 'LCPD SWAT Enforcer',
+    primaryColor: 0x1e293b,
+    accentColor: 0x38bdf8,
+    maxSpeed: 35,
+    acceleration: 23,
+    turnSpeed: 2.35,
+    driftGrip: 0.94,
+    mass: 2.4,
+    length: 5.5,
+    width: 2.25,
   },
 };
 
@@ -3042,25 +3107,35 @@ export function buildLeonidaWorld(
       hp:
         spec.kind === 'rhino'
           ? 480
-          : spec.kind === 'firetruck'
-            ? 220
-            : spec.kind === 'ambulance' || spec.kind === 'helicopter'
-              ? 160
-              : spec.kind === 'truck' || spec.kind === 'patrol'
-                ? 140
-                : 100,
+          : spec.kind === 'swat_van'
+            ? 250
+            : spec.kind === 'firetruck'
+              ? 220
+              : spec.kind === 'ambulance' || spec.kind === 'helicopter'
+                ? 160
+                : spec.kind === 'truck' || spec.kind === 'patrol'
+                  ? 140
+                  : 100,
       maxHp:
         spec.kind === 'rhino'
           ? 480
-          : spec.kind === 'firetruck'
-            ? 220
-            : spec.kind === 'ambulance' || spec.kind === 'helicopter'
-              ? 160
-              : spec.kind === 'truck' || spec.kind === 'patrol'
-                ? 140
-                : 100,
+          : spec.kind === 'swat_van'
+            ? 250
+            : spec.kind === 'firetruck'
+              ? 220
+              : spec.kind === 'ambulance' || spec.kind === 'helicopter'
+                ? 160
+                : spec.kind === 'truck' || spec.kind === 'patrol'
+                  ? 140
+                  : 100,
       wrecked: false,
       wreckTimer: 0,
+      fuel: 100,
+      maxFuel: 100,
+      suspY: 0,
+      suspVy: 0,
+      deformPitch: 0,
+      headlightBroken: false,
       spawnX: x,
       spawnZ: z,
       spawnHeading: heading,
@@ -3137,9 +3212,11 @@ export function buildLeonidaWorld(
   spawnVehicle('traffic_starfish_1', 'convertible', 185, 0, 0, { isTraffic: true, axis: 'z', laneCoord: 185, dir: 1, trafficMin: -54, trafficMax: 54 });
   spawnVehicle('traffic_starfish_2', 'pegassi', 228, -51, Math.PI / 2, { isTraffic: true, axis: 'x', laneCoord: -51, dir: 1, trafficMin: 186, trafficMax: 268 });
 
-  // Roaming Leonida State Patrol
+  // Roaming Leonida State Patrol & SWAT Enforcers
   spawnVehicle('patrol_1', 'patrol', 79, 45, Math.PI, { isPatrol: true, axis: 'z', laneCoord: 79, dir: -1 });
   spawnVehicle('patrol_2', 'patrol', -40, 79, Math.PI / 2, { isPatrol: true, axis: 'x', laneCoord: 79, dir: 1 });
+  spawnVehicle('swat_1', 'swat_van', -45, -45, Math.PI / 2, { isPatrol: true, axis: 'x', laneCoord: -38, dir: 1 });
+  spawnVehicle('yacht_jetski', 'jetski', 232.5, 116, -Math.PI / 2, { spotlight: true });
 
   // Part 10: 3 AI Street Race Rivals (hidden until Vice Midnight Sprint race starts)
   const rivalConfigs: Array<{ id: string; name: string; kind: 'pegassi' | 'convertible'; color: number; maxSpeed: number }> = [
@@ -3618,7 +3695,88 @@ export function buildLeonidaWorld(
   const chorBazaar = createChorBazaarArena(textures);
   chorBazaar.position.set(-58, 0, 24);
   scene.add(chorBazaar);
-  colliders.push({ minX: -63, maxX: -53, minZ: 19, maxZ: 29, label: 'Chor Bazaar Fight Ring' });
+  colliders.push({ minX: -63, maxX: -53, minZ: 19, maxZ: 29, maxY: 0.65, label: 'Chor Bazaar Fight Ring' });
+  spots.push({
+    id: 'spot_boxing',
+    kind: 'boxing',
+    name: 'Chor Bazaar Fight Ring',
+    actionLabel: 'Enter Street Fight ($200 Bet -> $1,500+)',
+    x: -58,
+    z: 17.6,
+    cost: 0,
+    rewardRespect: 85,
+    staminaBoost: 0,
+  });
+
+  // Vice Bay Luxury Superyacht (Helipad + Safe Vault Heist)
+  const superyacht = createSuperyachtMesh(textures);
+  superyacht.position.set(248, 0, 116);
+  scene.add(superyacht);
+  colliders.push(
+    { minX: 235.6, maxX: 261.4, minZ: 111.4, maxZ: 120.6, maxY: 1.65, label: 'Vice Superyacht Hull' },
+    { minX: 243.4, maxX: 254.6, minZ: 112.6, maxZ: 119.4, minY: 1.75, maxY: 4.3, label: 'Vice Superyacht Bridge' },
+  );
+  spots.push({
+    id: 'spot_yacht_heist',
+    kind: 'yacht_heist',
+    name: 'Superyacht Aft Vault',
+    actionLabel: 'Crack Yacht Vault ($12,500)',
+    x: 242.4,
+    z: 116,
+    cost: 0,
+    rewardRespect: 160,
+    staminaBoost: 0,
+  });
+
+  // 2 Elevated Vice Metro Boarding Stations
+  const stationConfigs: Array<[string, number, number, number, number, number, string]> = [
+    ['spot_metro_east', 62.2, 0, -Math.PI / 2, 59.5, 0, 'EAST CENTRAL'],
+    ['spot_metro_west', -62.2, 0, Math.PI / 2, -59.5, 0, 'WYNWOOD WEST'],
+  ];
+  for (const [id, px, pz, rot, sx, sz, lbl] of stationConfigs) {
+    const station = createMetroStationPlatform(textures, lbl);
+    station.position.set(px, 0, pz);
+    station.rotation.y = rot;
+    scene.add(station);
+    colliders.push({ minX: px - 1.75, maxX: px + 1.75, minZ: pz - 1.75, maxZ: pz + 1.75, label: `Metro Station (${lbl})` });
+    spots.push({
+      id,
+      kind: 'metro_station',
+      name: `Vice Metro · ${lbl}`,
+      actionLabel: 'Board Vice Metro Train (Free)',
+      x: sx,
+      z: sz,
+      cost: 0,
+      rewardRespect: 10,
+      staminaBoost: 0,
+    });
+  }
+
+  // 4 Interactive 3D ATMs across Leonida (Hack for quick cash)
+  const atmConfigs: Array<[string, number, number, number, string]> = [
+    ['spot_atm_downtown', -14, -36, 0, 'Downtown Bank ATM'],
+    ['spot_atm_plaza', 22, -21, Math.PI, 'Central Plaza ATM'],
+    ['spot_atm_ocean', 81.5, -4, -Math.PI / 2, 'Ocean Drive ATM'],
+    ['spot_atm_chowk', -8, 43.2, 0, 'Akhaada Chowk ATM'],
+  ];
+  for (const [id, ax, az, rot, name] of atmConfigs) {
+    const atm = createAtmMachineMesh(textures);
+    atm.position.set(ax, 0, az);
+    atm.rotation.y = rot;
+    scene.add(atm);
+    colliders.push({ minX: ax - 0.55, maxX: ax + 0.55, minZ: az - 0.55, maxZ: az + 0.55, label: name });
+    spots.push({
+      id,
+      kind: 'atm',
+      name,
+      actionLabel: 'Hack ATM Terminal (+$850-$1,400)',
+      x: ax + Math.sin(rot) * 1.15,
+      z: az + Math.cos(rot) * 1.15,
+      cost: 0,
+      rewardRespect: 35,
+      staminaBoost: 0,
+    });
+  }
 
   const tollPlaza = createHighwayTollPlaza(textures);
   tollPlaza.position.set(76, 0, -38);
@@ -3638,6 +3796,113 @@ export function buildLeonidaWorld(
   shipwreck.chestMesh.position.set(142, -3.9, 92);
   scene.add(shipwreck.wreckGroup, shipwreck.chestMesh);
   const treasureChest = { x: 142, z: 92, collected: false, mesh: shipwreck.chestMesh };
+
+  // Underwater Vice Bay Coral Reefs, Patrolling Sharks & Leaping Dolphins
+  const coralSpots: Array<[number, number, number]> = [
+    [136, -3.8, 88], [148, -3.9, 95], [139, -3.7, 98], [146, -3.8, 84],
+    [118, -3.6, 48], [126, -3.8, 28], [132, -3.9, 10], [156, -3.7, 54],
+    [154, -3.8, -18], [142, -3.7, -36], [122, -3.6, 122], [136, -3.8, 138],
+    [168, -3.9, 106], [174, -3.7, 132],
+  ];
+  coralSpots.forEach(([cx, cy, cz], i) => {
+    const coral = createCoralCluster(i);
+    coral.position.set(cx, cy, cz);
+    coral.rotation.y = (i * 1.17) % (Math.PI * 2);
+    scene.add(coral);
+  });
+
+  const marineLife: WorldMarineLife[] = [];
+  const sharkRoutes: Array<{ cx: number; cz: number; r: number; y: number; spd: number }> = [
+    { cx: 144, cz: 92, r: 16, y: -2.4, spd: 0.42 },
+    { cx: 138, cz: 14, r: 20, y: -2.1, spd: 0.36 },
+    { cx: 152, cz: -34, r: 18, y: -2.2, spd: 0.38 },
+    { cx: 142, cz: 134, r: 17, y: -2.0, spd: 0.4 },
+  ];
+  sharkRoutes.forEach((sr, idx) => {
+    const rig = createSharkMesh();
+    const ang = idx * 1.6;
+    const sx = sr.cx + Math.cos(ang) * sr.r;
+    const sz = sr.cz + Math.sin(ang) * sr.r;
+    rig.group.position.set(sx, sr.y, sz);
+    scene.add(rig.group);
+    marineLife.push({
+      id: `shark_${idx}`,
+      kind: 'shark',
+      rig,
+      centerX: sr.cx,
+      centerZ: sr.cz,
+      radius: sr.r,
+      angle: ang,
+      speed: sr.spd,
+      baseY: sr.y,
+      x: sx,
+      y: sr.y,
+      z: sz,
+      phase: idx * 1.3,
+    });
+  });
+
+  const dolphinRoutes: Array<{ cx: number; cz: number; r: number; y: number; spd: number }> = [
+    { cx: 130, cz: 58, r: 14, y: -1.1, spd: 0.56 },
+    { cx: 154, cz: 22, r: 15, y: -1.1, spd: 0.52 },
+    { cx: 136, cz: -12, r: 14, y: -1.0, spd: 0.58 },
+    { cx: 156, cz: 118, r: 16, y: -1.1, spd: 0.5 },
+  ];
+  dolphinRoutes.forEach((dr, idx) => {
+    const rig = createDolphinMesh();
+    const ang = idx * 1.9 + 0.5;
+    const dx = dr.cx + Math.cos(ang) * dr.r;
+    const dz = dr.cz + Math.sin(ang) * dr.r;
+    rig.group.position.set(dx, dr.y, dz);
+    scene.add(rig.group);
+    marineLife.push({
+      id: `dolphin_${idx}`,
+      kind: 'dolphin',
+      rig,
+      centerX: dr.cx,
+      centerZ: dr.cz,
+      radius: dr.r,
+      angle: ang,
+      speed: dr.spd,
+      baseY: dr.y,
+      x: dx,
+      y: dr.y,
+      z: dz,
+      phase: idx * 2.1,
+    });
+  });
+
+  // 4 Interactive Skyline Zip-Lines Spanning Plaza, Bay, Airport & Keys
+  const ziplineSpecs: Array<{
+    id: string;
+    label: string;
+    x1: number;
+    z1: number;
+    x2: number;
+    z2: number;
+  }> = [
+    { id: 'zip_plaza_beach', label: 'Vice Plaza ↔ Ocean Pier Zip-Line', x1: 20, z1: -28, x2: 96, z2: -16 },
+    { id: 'zip_marina_starfish', label: 'Marina ↔ Starfish Bay Zip-Line', x1: 116, z1: 34, x2: 182, z2: 28 },
+    { id: 'zip_vicewood_escobar', label: 'Vicewood ↔ Escobar Airfield Zip-Line', x1: -66, z1: -68, x2: -116, z2: -22 },
+    { id: 'zip_keys_port', label: 'South Keys ↔ Vice Port Zip-Line', x1: 156, z1: 174, x2: 100, z2: 144 },
+  ];
+  const ziplines: WorldZipline[] = ziplineSpecs.map((zs) => {
+    const y1 = getSurfaceHeight(zs.x1, zs.z1);
+    const y2 = getSurfaceHeight(zs.x2, zs.z2);
+    const rig = createZiplineRig(zs.x1, y1, zs.z1, zs.x2, y2, zs.z2);
+    scene.add(rig.group);
+    return {
+      id: zs.id,
+      label: zs.label,
+      x1: zs.x1,
+      y1,
+      z1: zs.z1,
+      x2: zs.x2,
+      y2,
+      z2: zs.z2,
+      rig,
+    };
+  });
 
   const barrelCoords: Array<[number, number]> = [
     [-40, 52], [-37, 56], [85, 54], [88, 59],
@@ -3762,6 +4027,9 @@ export function buildLeonidaWorld(
   const landmarks: LandmarkInfo[] = [
     { name: 'Bollywood Studio', x: -96, z: -24 },
     { name: 'Chor Bazaar Ring', x: -58, z: 24 },
+    { name: 'Vice Superyacht', x: 248, z: 116 },
+    { name: 'East Metro Station', x: 60, z: 0 },
+    { name: 'West Metro Station', x: -60, z: 0 },
     { name: 'Highway Toll Plaza', x: 76, z: -38 },
     { name: 'Sunken Shipwreck', x: 142, z: 92 },
     { name: 'Sunshine Autos', x: -101, z: -64 },
@@ -3867,6 +4135,9 @@ export function buildLeonidaWorld(
     if (x > 94 && x <= 148 && z >= -27.5 && z <= -16.5) return 1.2;
     if (x > 94 && x <= 125 && z >= 52 && z <= 64) return 0.75;
     if (x >= 131 && x <= 147 && z >= 184 && z <= 192) return 0.72;
+    // Chor Bazaar Fight Ring Canvas (y = 0.8) & Vice Bay Superyacht Main/Helipad Deck (y = 2.05)
+    if (x >= -62.5 && x <= -53.5 && z >= 19.5 && z <= 28.5) return 0.8;
+    if (x >= 235.5 && x <= 261.5 && z >= 111.5 && z <= 120.5) return 2.05;
     // Neon Stunt Ramps
     for (const r of stuntRamps) {
       const dx = x - r.x;
@@ -4197,6 +4468,8 @@ export function buildLeonidaWorld(
     raceCheckpoints: RACE_CHECKPOINTS,
     gasStations,
     alligators,
+    marineLife,
+    ziplines,
     malibuInterior,
     bankInterior,
     mansionInterior,

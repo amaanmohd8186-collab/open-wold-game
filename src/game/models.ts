@@ -32,6 +32,7 @@ export interface CharacterRig {
   duffelBag?: THREE.Group;
   parachuteGroup?: THREE.Group;
   phoneMesh?: THREE.Group;
+  umbrellaGroup?: THREE.Group;
   customGlbHolder?: THREE.Group;
   shadow: THREE.Mesh;
 }
@@ -1596,6 +1597,27 @@ export function createNpcCharacter(
   phoneMesh.visible = false;
   rightArm.forearmPivot.add(phoneMesh);
 
+  const umbrellaGroup = new THREE.Group();
+  const umbPalette = [0xf43f5e, 0x0ea5e9, 0xf59e0b, 0x8b5cf6, 0x10b981, 0x1e293b];
+  const umbCol = umbPalette[seed % umbPalette.length];
+  const umbHandleMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.65 });
+  const umbCanopyMat = new THREE.MeshStandardMaterial({
+    color: umbCol,
+    roughness: 0.55,
+    side: THREE.DoubleSide,
+  });
+  const umbShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.88, 6), umbHandleMat);
+  umbShaft.position.y = 0.44;
+  const umbCanopy = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.22, 8, 1, true), umbCanopyMat);
+  umbCanopy.position.y = 0.82;
+  const umbTip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.09, 6), umbHandleMat);
+  umbTip.position.y = 0.96;
+  umbrellaGroup.add(umbShaft, umbCanopy, umbTip);
+  umbrellaGroup.position.set(0, -0.22, 0.03);
+  umbrellaGroup.rotation.x = 0.72;
+  umbrellaGroup.visible = false;
+  rightArm.forearmPivot.add(umbrellaGroup);
+
   return {
     group,
     bodyPivot,
@@ -1613,6 +1635,7 @@ export function createNpcCharacter(
     weapons: npcWeapons,
     muzzleFlash: npcMuzzle,
     phoneMesh,
+    umbrellaGroup,
     shadow,
   };
 }
@@ -1699,6 +1722,7 @@ export function createVehicleMesh(
   const len = spec.length;
   const isTruck =
     spec.kind === 'truck' ||
+    spec.kind === 'swat_van' ||
     spec.kind === 'ambulance' ||
     spec.kind === 'firetruck' ||
     spec.kind === 'monster_truck' ||
@@ -1706,7 +1730,11 @@ export function createVehicleMesh(
     spec.kind === 'desi_truck';
   const isPegassi = spec.kind === 'pegassi' || spec.kind === 'cheetah';
   const isConvertible = spec.kind === 'convertible' || spec.kind === 'golf_caddy';
-  const isPatrol = spec.kind === 'patrol' || spec.kind === 'ambulance' || spec.kind === 'firetruck';
+  const isPatrol =
+    spec.kind === 'patrol' ||
+    spec.kind === 'swat_van' ||
+    spec.kind === 'ambulance' ||
+    spec.kind === 'firetruck';
   const isRickshaw = spec.kind === 'rickshaw';
   const isBike = spec.kind === 'bike' || spec.kind === 'pizza_boy' || spec.kind === 'superbike';
   const isBoat = spec.kind === 'boat';
@@ -2750,6 +2778,25 @@ export function createVehicleMesh(
     const roofRack = new THREE.Mesh(new THREE.BoxGeometry(w * 0.74, 0.09, len * 0.45), chassisMat);
     roofRack.position.set(0, 1.7, -0.25);
     bodyTilt.add(bullbar, roofRack);
+  } else if (spec.kind === 'swat_van') {
+    const troopBox = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 1.46, len * 0.64), paintMat);
+    troopBox.position.set(0, 1.56, -0.82);
+    troopBox.castShadow = true;
+    const armorBand = new THREE.Mesh(new THREE.BoxGeometry(w * 0.99, 0.24, len * 0.65), trimMat);
+    armorBand.position.set(0, 1.4, -0.82);
+    const ramBumper = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, 0.5, 0.22), chassisMat);
+    ramBumper.position.set(0, 0.66, halfL + 0.16);
+    const swatTex = textures.createShopSignTexture('LCPD SWAT', 'TACTICAL ENFORCER', '#0f172a', '#38bdf8');
+    const sideSignL = new THREE.Mesh(
+      new THREE.PlaneGeometry(len * 0.44, 0.48),
+      new THREE.MeshBasicMaterial({ map: swatTex }),
+    );
+    sideSignL.position.set(-w * 0.49, 1.42, -0.82);
+    sideSignL.rotation.y = -Math.PI / 2;
+    const sideSignR = sideSignL.clone();
+    sideSignR.position.x = w * 0.49;
+    sideSignR.rotation.y = Math.PI / 2;
+    bodyTilt.add(troopBox, armorBand, ramBumper, sideSignL, sideSignR);
   } else if (spec.kind === 'desi_truck') {
     const cargoBox = new THREE.Mesh(new THREE.BoxGeometry(w * 0.94, 1.48, len * 0.58), paintMat);
     cargoBox.position.set(0, 1.56, -0.82);
@@ -2799,11 +2846,12 @@ export function createVehicleMesh(
       emissiveIntensity: 0.7,
       roughness: 0.2,
     });
-    const by = spec.kind === 'ambulance' || spec.kind === 'firetruck' ? 1.88 : 1.36;
+    const by =
+      spec.kind === 'ambulance' || spec.kind === 'firetruck' || spec.kind === 'swat_van' ? 2.34 : 1.36;
     const bL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.11, 0.22), beaconLeftMat);
-    bL.position.set(-0.28, by, 0.15);
+    bL.position.set(-0.28, by, spec.kind === 'swat_van' ? 0.85 : 0.15);
     const bR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.11, 0.22), beaconRightMat);
-    bR.position.set(0.28, by, 0.15);
+    bR.position.set(0.28, by, spec.kind === 'swat_van' ? 0.85 : 0.15);
     bodyTilt.add(bL, bR);
   }
 
@@ -7032,5 +7080,389 @@ export function createBoathouseBuilding(textures: ProceduralTextureSet): THREE.G
   g.add(deck, body, roof, bayDoor, buoy, sign);
   return g;
 }
+
+export interface MarineCreatureRig {
+  group: THREE.Group;
+  tail: THREE.Group;
+}
+
+// 66. Vice Bay Reef Shark (Dorsal Fin, Sleek Hull & Articulated Swimming Tail)
+export function createSharkMesh(): MarineCreatureRig {
+  const group = new THREE.Group();
+  const topMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.15 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 10), topMat);
+  body.scale.set(0.75, 0.72, 2.55);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.39, 12, 8), bellyMat);
+  belly.scale.set(0.68, 0.45, 2.25);
+  belly.position.y = -0.14;
+
+  const snout = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.95, 10), topMat);
+  snout.rotation.x = Math.PI / 2;
+  snout.position.set(0, 0.02, 1.32);
+
+  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.72, 4), topMat);
+  dorsal.rotation.x = -0.35;
+  dorsal.scale.set(0.35, 1, 1.1);
+  dorsal.position.set(0, 0.52, -0.08);
+
+  for (const side of [-1, 1]) {
+    const pec = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.34), topMat);
+    pec.position.set(side * 0.48, -0.12, 0.25);
+    pec.rotation.y = side * -0.45;
+    pec.rotation.z = side * -0.18;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 6, 6), eyeMat);
+    eye.position.set(side * 0.22, 0.08, 1.02);
+    group.add(pec, eye);
+  }
+
+  const tail = new THREE.Group();
+  tail.position.set(0, 0, -1.08);
+  const tailStem = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.95, 8), topMat);
+  tailStem.rotation.x = -Math.PI / 2;
+  tailStem.position.z = -0.42;
+  const tailFinTop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.28), topMat);
+  tailFinTop.position.set(0, 0.24, -0.92);
+  tailFinTop.rotation.x = -0.45;
+  const tailFinBot = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.44, 0.22), topMat);
+  tailFinBot.position.set(0, -0.18, -0.88);
+  tailFinBot.rotation.x = 0.45;
+  tail.add(tailStem, tailFinTop, tailFinBot);
+
+  group.add(body, belly, snout, dorsal, tail);
+  return { group, tail };
+}
+
+// 67. Vice Bay Friendly Dolphin (Curved Dorsal, Sleek Bottle Snout & Horizontal Fluke)
+export function createDolphinMesh(): MarineCreatureRig {
+  const group = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.25, metalness: 0.22 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xf0f9ff, roughness: 0.3 });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 10), skinMat);
+  body.scale.set(0.75, 0.78, 2.25);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), bellyMat);
+  belly.scale.set(0.68, 0.42, 1.9);
+  belly.position.y = -0.12;
+
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.65, 10), skinMat);
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, -0.02, 0.98);
+
+  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.45, 5), skinMat);
+  dorsal.rotation.x = -0.42;
+  dorsal.scale.set(0.35, 1, 1);
+  dorsal.position.set(0, 0.4, -0.06);
+
+  for (const side of [-1, 1]) {
+    const flipper = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.045, 0.22), skinMat);
+    flipper.position.set(side * 0.34, -0.12, 0.18);
+    flipper.rotation.y = side * -0.5;
+    group.add(flipper);
+  }
+
+  const tail = new THREE.Group();
+  tail.position.set(0, 0, -0.82);
+  const tailStem = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.72, 8), skinMat);
+  tailStem.rotation.x = -Math.PI / 2;
+  tailStem.position.z = -0.32;
+  const fluke = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.26), skinMat);
+  fluke.position.set(0, 0, -0.68);
+  tail.add(tailStem, fluke);
+
+  group.add(body, belly, beak, dorsal, tail);
+  return { group, tail };
+}
+
+// 68. Underwater Vice Bay Coral Reef Cluster (Staghorn, Brain Coral & Sea Grass)
+export function createCoralCluster(variant: number): THREE.Group {
+  const g = new THREE.Group();
+  const palette = [0xf43f5e, 0xf59e0b, 0x10b981, 0xa855f7, 0x06b6d4];
+  const coralMat = new THREE.MeshStandardMaterial({
+    color: palette[variant % palette.length],
+    emissive: palette[variant % palette.length],
+    emissiveIntensity: 0.16,
+    roughness: 0.72,
+  });
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92 });
+
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), rockMat);
+  rock.scale.set(1.3, 0.55, 1.15);
+  rock.position.y = 0.22;
+  g.add(rock);
+
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2 + variant * 0.6;
+    const h = 0.75 + ((variant + i) % 3) * 0.38;
+    const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.15, h, 7), coralMat);
+    branch.position.set(Math.cos(angle) * 0.42, 0.35 + h * 0.45, Math.sin(angle) * 0.42);
+    branch.rotation.z = Math.cos(angle) * 0.32;
+    branch.rotation.x = Math.sin(angle) * 0.32;
+    g.add(branch);
+  }
+  const brain = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), coralMat);
+  brain.position.set(0.18, 0.48, -0.15);
+  brain.scale.set(1.1, 0.75, 1.0);
+  g.add(brain);
+  return g;
+}
+
+export interface ZiplineRig {
+  group: THREE.Group;
+  trolleyGroup: THREE.Group;
+}
+
+// 69. Skyline Zip-Line Steel Pylons, Catenary Cable & Pulley Trolley
+export function createZiplineRig(
+  x1: number,
+  y1: number,
+  z1: number,
+  x2: number,
+  y2: number,
+  z2: number,
+): ZiplineRig {
+  const group = new THREE.Group();
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.32 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 });
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 1.6,
+  });
+  const cableMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
+
+  const buildPylon = (px: number, py: number, pz: number) => {
+    const pylon = new THREE.Group();
+    pylon.position.set(px, py, pz);
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.75, 0.24, 12), steelMat);
+    pad.position.y = 0.12;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.08, 6, 20), beaconMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.25;
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 4.2, 8), steelMat);
+    mast.position.set(0, 2.1, 0);
+    mast.castShadow = true;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.35, 8), accentMat);
+    collar.position.set(0, 3.85, 0);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), beaconMat);
+    beacon.position.set(0, 4.35, 0);
+    pylon.add(pad, ring, mast, collar, beacon);
+    group.add(pylon);
+  };
+
+  buildPylon(x1, y1, z1);
+  buildPylon(x2, y2, z2);
+
+  const pStart = new THREE.Vector3(x1, y1 + 3.9, z1);
+  const pEnd = new THREE.Vector3(x2, y2 + 3.9, z2);
+  const pMid = new THREE.Vector3(
+    (x1 + x2) * 0.5,
+    Math.max(y1, y2) + 8.5,
+    (z1 + z2) * 0.5,
+  );
+  const curve = new THREE.QuadraticBezierCurve3(pStart, pMid, pEnd);
+  const cableGeo = new THREE.TubeGeometry(curve, 24, 0.055, 6, false);
+  const cableMesh = new THREE.Mesh(cableGeo, cableMat);
+  group.add(cableMesh);
+
+  const trolleyGroup = new THREE.Group();
+  const pulley = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.42), accentMat);
+  const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.65, 8), steelMat);
+  handlebar.rotation.z = Math.PI / 2;
+  handlebar.position.y = -0.35;
+  trolleyGroup.add(pulley, handlebar);
+  trolleyGroup.visible = false;
+  group.add(trolleyGroup);
+
+  return { group, trolleyGroup };
+}
+
+// 70. Vice Bay Luxury Superyacht (Helipad, Infinity Pool, Bridge Tower & Safe Vault)
+export function createSuperyachtMesh(textures: ProceduralTextureSet): THREE.Group {
+  const g = new THREE.Group();
+  const hullMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.18,
+    metalness: 0.15,
+    clearcoat: 0.9,
+  });
+  const navyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.35 });
+  const teakMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0ea5e9,
+    metalness: 0.3,
+    roughness: 0.08,
+    transparent: true,
+    opacity: 0.62,
+  });
+  const poolMat = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 0.65,
+    roughness: 0.15,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 });
+
+  // Main stepped yacht hull (X length = 28m, Z width = 9.4m)
+  const lowerHull = new THREE.Mesh(new THREE.BoxGeometry(24, 2.2, 9.2), navyMat);
+  lowerHull.position.set(0, 0.55, 0);
+  lowerHull.castShadow = true;
+  lowerHull.receiveShadow = true;
+
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(4.6, 8.5, 4), hullMat);
+  bow.rotation.z = -Math.PI / 2;
+  bow.rotation.x = Math.PI / 4;
+  bow.scale.set(0.48, 1.0, 1.0);
+  bow.position.set(16.0, 0.95, 0);
+
+  const mainDeck = new THREE.Mesh(new THREE.BoxGeometry(25.2, 0.35, 9.4), teakMat);
+  mainDeck.position.set(-0.2, 1.78, 0);
+  mainDeck.receiveShadow = true;
+
+  // Stern infinity pool
+  const poolBasin = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.18, 4.8), poolMat);
+  poolBasin.position.set(-9.4, 1.94, 0);
+
+  // Midship Luxury Superstructure & Bridge
+  const saloon = new THREE.Mesh(new THREE.BoxGeometry(12.2, 2.5, 6.8), hullMat);
+  saloon.position.set(1.2, 3.15, 0);
+  saloon.castShadow = true;
+
+  const saloonWin = new THREE.Mesh(new THREE.BoxGeometry(11.6, 1.15, 7.0), glassMat);
+  saloonWin.position.set(1.2, 3.25, 0);
+
+  const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.75, 5.4), hullMat);
+  upperDeck.position.set(1.8, 5.2, 0);
+  upperDeck.castShadow = true;
+
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 3.2, 8), navyMat);
+  mast.position.set(3.4, 7.4, 0);
+  const radar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 2.4), goldMat);
+  radar.position.set(3.4, 8.85, 0);
+
+  // Bow Helipad with Glowing H
+  const helipad = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.0, 0.28, 18), navyMat);
+  helipad.position.set(11.5, 1.98, 0);
+  const hGlow = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const hBar1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.04, 0.38), hGlow);
+  hBar1.position.set(11.5, 2.13, -0.75);
+  const hBar2 = hBar1.clone();
+  hBar2.position.z = 0.75;
+  const hCross = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 1.7), hGlow);
+  hCross.position.set(11.5, 2.13, 0);
+
+  // Aft Yacht Vault Terminal
+  const vault = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.45, 1.0), navyMat);
+  vault.position.set(-5.6, 2.6, 0);
+  const vaultSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.6, 0.9),
+    new THREE.MeshBasicMaterial({
+      map: textures.createShopSignTexture('VICE SUPERYACHT', 'HEIST VAULT · HELIPAD', '#0f172a', '#22d3ee'),
+    }),
+  );
+  vaultSign.position.set(-4.95, 3.8, 0);
+  vaultSign.rotation.y = -Math.PI / 2;
+
+  g.add(
+    lowerHull,
+    bow,
+    mainDeck,
+    poolBasin,
+    saloon,
+    saloonWin,
+    upperDeck,
+    mast,
+    radar,
+    helipad,
+    hBar1,
+    hBar2,
+    hCross,
+    vault,
+    vaultSign,
+  );
+  return g;
+}
+
+// 71. Interactive 3D ATM Kiosk (Hackable for Quick Cash)
+export function createAtmMachineMesh(textures: ProceduralTextureSet): THREE.Group {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.65, roughness: 0.32 });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 1.15,
+  });
+  const screenMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+
+  const cabinet = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.88, 0.72), bodyMat);
+  cabinet.position.y = 0.94;
+  cabinet.castShadow = true;
+
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.18, 0.88), accentMat);
+  hood.position.set(0, 1.92, 0.06);
+
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.42), screenMat);
+  screen.position.set(0, 1.38, 0.365);
+
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.76, 0.24),
+    new THREE.MeshBasicMaterial({
+      map: textures.createShopSignTexture('VICE ATM', '24/7 CASH', '#022c22', '#34d399'),
+    }),
+  );
+  sign.position.set(0, 1.72, 0.37);
+
+  g.add(cabinet, hood, screen, sign);
+  return g;
+}
+
+// 72. Elevated Metro Boarding Station Platform & Stair Tower
+export function createMetroStationPlatform(textures: ProceduralTextureSet, label: string): THREE.Group {
+  const g = new THREE.Group();
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.32 });
+  const neonMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 1.35,
+  });
+  const roofMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0f172a,
+    roughness: 0.25,
+    metalness: 0.45,
+    transparent: true,
+    opacity: 0.84,
+  });
+
+  const kiosk = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.7, 3.2), steelMat);
+  kiosk.position.set(0, 1.35, 0);
+  kiosk.castShadow = true;
+
+  const riser = new THREE.Mesh(new THREE.BoxGeometry(1.4, 9.6, 1.4), steelMat);
+  riser.position.set(0, 4.8, 0);
+  riser.castShadow = true;
+
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.18, 3.4), neonMat);
+  trim.position.set(0, 2.75, 0);
+
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.2, 5.2), roofMat);
+  canopy.position.set(0, 12.6, 0);
+
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 0.9),
+    new THREE.MeshBasicMaterial({
+      map: textures.createShopSignTexture('VICE METRO', label, '#0c4a6e', '#38bdf8'),
+    }),
+  );
+  sign.position.set(0, 2.35, 1.63);
+  const signBack = sign.clone();
+  signBack.rotation.y = Math.PI;
+  signBack.position.z = -1.63;
+
+  g.add(kiosk, riser, trim, canopy, sign, signBack);
+  return g;
+}
+
 
 

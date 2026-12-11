@@ -203,7 +203,18 @@ export const Minimap: React.FC<MinimapProps> = ({
             </React.Fragment>
           ))}
 
-          {/* Elevated Metro Rail Loop */}
+          {/* Vice Bay Superyacht (248, 116) */}
+          <ellipse
+            cx={toMapX(248)}
+            cy={toMapY(116)}
+            rx={15 * scale}
+            ry={4.5 * scale}
+            fill="#f8fafc"
+            stroke="#22d3ee"
+            strokeWidth={0.8}
+          />
+
+          {/* Elevated Metro Rail Loop & Boarding Stations */}
           <circle
             cx={toMapX(0)}
             cy={toMapY(0)}
@@ -214,6 +225,8 @@ export const Minimap: React.FC<MinimapProps> = ({
             strokeOpacity={0.8}
             strokeDasharray="3 1.5"
           />
+          <rect x={toMapX(58) - 2} y={toMapY(0) - 2} width={4} height={4} rx={0.8} fill="#38bdf8" />
+          <rect x={toMapX(-58) - 2} y={toMapY(0) - 2} width={4} height={4} rx={0.8} fill="#38bdf8" />
 
           {/* Custom GPS Line */}
           {customWaypoint && (

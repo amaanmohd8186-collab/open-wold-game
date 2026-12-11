@@ -507,6 +507,40 @@ class GameAudioEngine {
     this.playTone(2349, 0.09, 'triangle', 0.08, 0.08);
   }
 
+  public playBoxingBell(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playTone(1174.66, 0.55, 'triangle', 0.16, 0);
+    this.playTone(2349.32, 0.45, 'sine', 0.1, 0);
+    this.playTone(1174.66, 0.5, 'triangle', 0.15, 0.18);
+  }
+
+  public playCashRegister(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playTone(1318.51, 0.12, 'triangle', 0.12, 0);
+    this.playTone(1975.53, 0.28, 'sine', 0.14, 0.07);
+  }
+
+  public playStealthThud(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(640, 0.09, 0.14);
+    this.playTone(68, 0.13, 'sine', 0.2, 0);
+  }
+
+  public playOutcomeSting(busted: boolean): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (busted) {
+      this.playTone(220, 0.4, 'sawtooth', 0.12, 0);
+      this.playTone(164.81, 0.75, 'sawtooth', 0.14, 0.18);
+    } else {
+      this.playTone(146.83, 0.35, 'triangle', 0.16, 0);
+      this.playTone(98, 0.9, 'sine', 0.22, 0.14);
+    }
+  }
+
   public setRadioStation(station: RadioStationId): void {
     if (this.radioStation === station) return;
     this.radioStation = station;

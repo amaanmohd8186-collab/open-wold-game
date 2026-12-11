@@ -35,8 +35,10 @@ interface MobileTouchControlsProps {
   vehicleKind: VehicleKind | null;
   isParachuting: boolean;
   parachuteOpen: boolean;
+  isSwimming: boolean;
   nearbyVehicleName: string | null;
   nearbySpot: InteractiveSpot | null;
+  nearbyZiplineLabel: string | null;
   workoutActive: boolean;
   equippedWeapon: WeaponId;
   weapons: WeaponSlotInfo[];
@@ -75,8 +77,10 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   vehicleKind,
   isParachuting,
   parachuteOpen,
+  isSwimming,
   nearbyVehicleName,
   nearbySpot,
+  nearbyZiplineLabel,
   workoutActive,
   equippedWeapon,
   weapons,
@@ -383,6 +387,15 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
               <span className="max-w-[165px] truncate">{nearbySpot.actionLabel}</span>
             </button>
           )}
+          {!nearbySpot && nearbyZiplineLabel && !workoutActive && (
+            <button
+              type="button"
+              onClick={onInteractSpot}
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full border-2 border-[#67e8f9] bg-[#22d3ee] px-4 text-xs font-bold text-[#0b101a] shadow-lg active:scale-95"
+            >
+              <span className="max-w-[180px] truncate">{nearbyZiplineLabel}</span>
+            </button>
+          )}
 
           {mode === 'driving' ? (
             <>
@@ -535,7 +548,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                       : 'border-white/25 bg-[#0b101a]/88 text-[#e2e8f0]'
                   }`}
                 >
-                  CROUCH
+                  {isSwimming ? (isCrouching ? 'DIVE ON' : 'DIVE') : 'CROUCH'}
                 </button>
                 <button
                   type="button"
@@ -570,7 +583,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                       : 'border-white/30 bg-[#0b101a]/80 text-[#f8fafc]'
                   }`}
                 >
-                  {isParachuting ? (parachuteOpen ? 'GLIDE' : 'CHUTE') : 'JUMP'}
+                  {isParachuting ? (parachuteOpen ? 'GLIDE' : 'CHUTE') : isSwimming ? 'RISE' : 'JUMP'}
                 </button>
                 <button
                   type="button"

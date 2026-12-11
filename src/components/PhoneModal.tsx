@@ -5,7 +5,9 @@ import {
   Car,
   CheckCircle2,
   Dices,
+  Flame,
   Glasses,
+  Heart,
   HeartPulse,
   MapPin,
   Package,
@@ -18,6 +20,7 @@ import {
   Terminal,
   Upload,
   Users,
+  Video,
   Wallet,
   X,
 } from 'lucide-react';
@@ -39,9 +42,10 @@ interface PhoneModalProps {
   onToggleHeistMask: () => void;
   onUploadGlb: (file: File) => void;
   onClearGlb: () => void;
+  onPostSocialReel: () => void;
 }
 
-type PhoneTab = 'contacts' | 'jobs' | 'cheats' | 'character';
+type PhoneTab = 'contacts' | 'jobs' | 'reels' | 'cheats' | 'character';
 
 const QUICK_CHEATS: Array<{ code: string; title: string; desc: string }> = [
   { code: 'PANZER', title: 'PANZER', desc: 'Spawn Rhino Army Tank' },
@@ -87,6 +91,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   onToggleHeistMask,
   onUploadGlb,
   onClearGlb,
+  onPostSocialReel,
 }) => {
   const [tab, setTab] = useState<PhoneTab>('contacts');
   const [cheatInput, setCheatInput] = useState('');
@@ -142,11 +147,12 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
         </div>
 
         {/* Tab Navigation */}
-        <div className="grid grid-cols-4 gap-1 border-b border-white/10 bg-[#0f172a] p-1.5">
+        <div className="grid grid-cols-5 gap-1 border-b border-white/10 bg-[#0f172a] p-1.5">
           {(
             [
               { id: 'contacts', label: 'Calls', icon: Phone },
               { id: 'jobs', label: 'Empire', icon: Briefcase },
+              { id: 'reels', label: 'Reels', icon: Video },
               { id: 'cheats', label: 'Cheats', icon: Terminal },
               { id: 'character', label: 'Style', icon: Sparkles },
             ] as const
@@ -508,6 +514,65 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                   {hud.heistCooldownSec > 0 ? `${hud.heistCooldownSec}s` : 'READY'}
                 </span>
               </div>
+            </div>
+          )}
+
+          {tab === 'reels' && (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between rounded-xl border border-[#f43f5e]/45 bg-gradient-to-r from-[#f43f5e]/20 to-[#22d3ee]/15 px-3.5 py-2.5">
+                <div>
+                  <div className="text-[10px] font-bold tracking-wider text-[#fda4af] uppercase">
+                    Leonida Reels Creator
+                  </div>
+                  <div className="font-mono-num text-lg font-extrabold text-[#f8fafc]">
+                    {hud.followers.toLocaleString()}{' '}
+                    <span className="text-xs font-medium text-[#22d3ee]">Followers</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onPostSocialReel}
+                  className="flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#f43f5e] px-3 py-2 text-xs font-bold text-white shadow-md hover:bg-[#fb7185] active:scale-[0.98]"
+                >
+                  <Flame className="h-3.5 w-3.5" />
+                  <span>Post Reel</span>
+                </button>
+              </div>
+
+              {hud.socialFeed.length === 0 ? (
+                <div className="rounded-xl border border-white/10 bg-[#141c2b] p-4 text-center text-xs text-[#94a3b8]">
+                  Hit jumps, ride zip-lines, or tap Post Reel to trend across Vice City!
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {hud.socialFeed.map((post) => (
+                    <div
+                      key={post.id}
+                      className="rounded-xl border border-white/10 bg-[#141c2b] p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-[#f8fafc]">{post.author}</span>{' '}
+                          <span className="text-[11px] text-[#22d3ee]">{post.handle}</span>
+                        </div>
+                        <span className="shrink-0 rounded bg-[#f43f5e]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#fda4af] uppercase">
+                          {post.tag}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#e2e8f0]/90">
+                        {post.caption}
+                      </p>
+                      <div className="mt-2 flex items-center justify-between text-[10px] text-[#94a3b8]">
+                        <span className="flex items-center gap-1 font-mono-num font-semibold text-[#fb7185]">
+                          <Heart className="h-3 w-3 fill-[#fb7185]" />
+                          {post.likes.toLocaleString()}
+                        </span>
+                        <span className="font-mono-num">{post.timeStr}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

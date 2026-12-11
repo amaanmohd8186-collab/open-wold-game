@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Anchor,
   BedDouble,
   Camera,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   Dumbbell,
   Flag,
   Gamepad2,
+  Landmark,
   Map as MapIcon,
   Maximize2,
   Moon,
@@ -30,6 +32,8 @@ import {
   Sun,
   Sunrise,
   Sunset,
+  Swords,
+  TrainFront,
   Users,
   Volume2,
   VolumeX,
@@ -116,6 +120,7 @@ interface GameHUDProps {
   onCollectEmpireCash: () => void;
   onExecuteCheat: (code: string) => void;
   onDetonateC4: () => void;
+  onPostSocialReel: () => void;
 }
 
 const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
@@ -263,6 +268,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCollectEmpireCash,
   onExecuteCheat,
   onDetonateC4,
+  onPostSocialReel,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -321,9 +327,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         ? Dices
                         : hud.nearbySpot?.kind === 'ferris'
                           ? Compass
-                          : hud.nearbySpot?.kind === 'interior_exit'
-                            ? DoorOpen
-                            : Store;
+                          : hud.nearbySpot?.kind === 'atm'
+                            ? Landmark
+                            : hud.nearbySpot?.kind === 'boxing'
+                              ? Swords
+                              : hud.nearbySpot?.kind === 'yacht_heist'
+                                ? Anchor
+                                : hud.nearbySpot?.kind === 'metro_station'
+                                  ? TrainFront
+                                  : hud.nearbySpot?.kind === 'interior_exit'
+                                    ? DoorOpen
+                                    : Store;
 
   const WeatherIcon =
     hud.weather === 'storm' ? CloudLightning : hud.weather === 'rain' ? CloudRain : Sun;
@@ -341,6 +355,87 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-4 sm:py-3 lg:p-5">
+      {/* WASTED / BUSTED Slow-Motion Cinematic Overlay */}
+      {hud.outcomeOverlay && (
+        <div
+          className={`pointer-events-none fixed inset-0 z-30 flex flex-col items-center justify-center ${
+            hud.outcomeOverlay.kind === 'wasted' ? 'bg-[#450a0a]/60' : 'bg-[#082f49]/60'
+          }`}
+          aria-live="assertive"
+        >
+          <div className="border-y-2 border-white/25 bg-[#090d16]/90 px-10 py-4 text-center shadow-2xl">
+            <div
+              className={`font-display text-5xl font-black tracking-[0.22em] uppercase sm:text-6xl ${
+                hud.outcomeOverlay.kind === 'wasted' ? 'text-[#f43f5e]' : 'text-[#38bdf8]'
+              }`}
+            >
+              {hud.outcomeOverlay.kind === 'wasted' ? 'WASTED' : 'BUSTED'}
+            </div>
+            <div className="mt-1.5 text-xs font-semibold tracking-wider text-[#e2e8f0] uppercase sm:text-sm">
+              {hud.outcomeOverlay.subtitle}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* First-Person Cockpit Steering Wheel & Dashboard Overlay */}
+      {hud.mode === 'driving' && hud.cameraMode === 'cockpit' && !hud.outcomeOverlay && (
+        <div
+          className="pointer-events-none fixed bottom-0 left-1/2 z-0 flex -translate-x-1/2 flex-col items-center"
+          aria-hidden="true"
+        >
+          <div className="mb-[-18px] flex items-center gap-3 rounded-t-2xl border border-b-0 border-white/15 bg-[#090d16]/92 px-4 py-1.5 shadow-xl">
+            <div className="text-center">
+              <div className="font-mono-num text-base font-black leading-none text-[#22d3ee]">
+                {hud.speedKmh}
+              </div>
+              <div className="text-[8px] font-bold tracking-wider text-[#94a3b8]">KM/H</div>
+            </div>
+            <div className="h-5 w-px bg-white/15" />
+            <div className="text-center">
+              <div className="font-mono-num text-xs font-bold leading-none text-[#fbbf24]">
+                {hud.nitroActive ? 'NOS!' : `${Math.round(hud.nitroFuel)}%`}
+              </div>
+              <div className="text-[8px] font-bold tracking-wider text-[#94a3b8]">BOOST</div>
+            </div>
+            {hud.vehicleHp !== null && (
+              <>
+                <div className="h-5 w-px bg-white/15" />
+                <div className="text-center">
+                  <div
+                    className={`font-mono-num text-xs font-bold leading-none ${
+                      hud.vehicleHp < 35 ? 'text-[#f43f5e]' : 'text-[#10b981]'
+                    }`}
+                  >
+                    {hud.vehicleHp}%
+                  </div>
+                  <div className="text-[8px] font-bold tracking-wider text-[#94a3b8]">HULL</div>
+                </div>
+              </>
+            )}
+          </div>
+          <svg
+            width="156"
+            height="92"
+            viewBox="0 0 160 96"
+            className="opacity-95 drop-shadow-2xl"
+          >
+            <g
+              transform={`translate(80 76) rotate(${(-hud.vehicleSteerAngle * 145).toFixed(1)})`}
+            >
+              <circle cx="0" cy="0" r="62" fill="none" stroke="#1e293b" strokeWidth="14" />
+              <circle cx="0" cy="0" r="62" fill="none" stroke="#0f172a" strokeWidth="9" />
+              <path d="M -52,-30 A 60 60 0 0 1 52,-30" fill="none" stroke="#f43f5e" strokeWidth="3.5" />
+              <line x1="-58" y1="0" x2="-16" y2="0" stroke="#334155" strokeWidth="10" strokeLinecap="round" />
+              <line x1="58" y1="0" x2="16" y2="0" stroke="#334155" strokeWidth="10" strokeLinecap="round" />
+              <line x1="0" y1="16" x2="0" y2="58" stroke="#334155" strokeWidth="10" strokeLinecap="round" />
+              <circle cx="0" cy="0" r="18" fill="#0f172a" stroke="#475569" strokeWidth="2.5" />
+              <circle cx="0" cy="0" r="5" fill="#22d3ee" />
+            </g>
+          </svg>
+        </div>
+      )}
+
       {/* Sniper Scope Optical Overlay */}
       {hud.isSniperScoped && (
         <div
@@ -374,6 +469,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           !hud.isSwimming &&
           !hud.isParachuting &&
           !hud.isRidingFerris &&
+          !hud.isRidingMetro &&
           !hud.workoutActive) ||
           (hud.mode === 'driving' &&
             (hud.equippedWeapon === 'pistol' ||
@@ -602,6 +698,68 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <span className="text-[11px] text-[#f8fafc]">{hud.npcChatter.line}</span>
             </div>
           )}
+
+          {hud.robberyState && (
+            <div className="w-[230px] rounded-xl border border-[#f43f5e]/75 bg-[#0b101a]/94 px-3 py-2 text-center shadow-xl">
+              <div className="flex items-center justify-between text-[10px] font-bold tracking-wider text-[#fda4af] uppercase">
+                <span>HOLDING UP · {hud.robberyState.storeName}</span>
+                <span className="font-mono-num text-[#facc15]">
+                  {hud.robberyState.progressPct}%
+                </span>
+              </div>
+              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/15">
+                <div
+                  className="h-full rounded-full bg-[#f43f5e] transition-[width] duration-75"
+                  style={{ width: `${hud.robberyState.progressPct}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {hud.activeBoxingMatch && (
+            <div className="w-[260px] rounded-xl border border-[#f97316]/75 bg-[#0b101a]/94 px-3 py-2 shadow-xl">
+              <div className="flex items-center justify-between text-[10px] font-bold tracking-wider text-[#fdba74] uppercase">
+                <span>CHOR BAZAAR · ROUND {hud.activeBoxingMatch.level}</span>
+                <span className="font-mono-num text-[#22c55e]">
+                  ${hud.activeBoxingMatch.prize.toLocaleString()} PRIZE
+                </span>
+              </div>
+              <div className="mt-1.5 grid grid-cols-2 gap-2 text-[10px]">
+                <div>
+                  <div className="flex justify-between font-semibold text-[#67e8f9]">
+                    <span>YOU</span>
+                    <span className="font-mono-num">{Math.round(hud.health)}</span>
+                  </div>
+                  <div className="mt-0.5 h-1.5 overflow-hidden rounded bg-white/15">
+                    <div
+                      className="h-full bg-[#22d3ee]"
+                      style={{ width: `${Math.min(100, (hud.health / Math.max(100, hud.maxHealth)) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between font-semibold text-[#fda4af]">
+                    <span className="truncate">{hud.activeBoxingMatch.opponentName}</span>
+                    <span className="font-mono-num">{hud.activeBoxingMatch.opponentHp}</span>
+                  </div>
+                  <div className="mt-0.5 h-1.5 overflow-hidden rounded bg-white/15">
+                    <div
+                      className="h-full bg-[#ef4444]"
+                      style={{
+                        width: `${Math.min(100, (hud.activeBoxingMatch.opponentHp / Math.max(1, hud.activeBoxingMatch.opponentMaxHp)) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {hud.stealthTargetReady && !hud.robberyState && (
+            <div className="rounded-lg border border-[#22d3ee]/70 bg-[#0b101a]/92 px-3 py-1 text-[11px] font-bold tracking-wide text-[#67e8f9] shadow-md">
+              [LMB / Melee] SILENT STEALTH TAKEDOWN READY
+            </div>
+          )}
         </div>
 
         {/* Top-Right Compact GTA San Andreas Cluster */}
@@ -698,6 +856,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   />
                 </div>
               </div>
+              {(hud.isSwimming || hud.isDiving || hud.oxygen < 99) && (
+                <div className="flex items-center justify-end gap-1.5">
+                  <span className="font-mono-num text-[9px] font-bold text-[#38bdf8]">
+                    O2 {hud.oxygen}%
+                  </span>
+                  <div className="h-1.5 w-24 overflow-hidden rounded-sm bg-white/15">
+                    <div
+                      className={`h-full transition-[width] duration-100 ${
+                        hud.oxygen < 25 ? 'bg-[#f43f5e]' : 'bg-[#38bdf8]'
+                      }`}
+                      style={{ width: `${hud.oxygen}%` }}
+                    />
+                  </div>
+                </div>
+              )}
               {hud.depthMeters > 0.25 && (
                 <div className="flex items-center justify-end gap-1.5">
                   <span className="font-mono-num text-[9px] font-bold text-[#38bdf8]">
@@ -767,6 +940,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   />
                 </div>
               </div>
+              {hud.vehicleFuel !== null && (
+                <div className="mt-0.5 flex items-center justify-end gap-1.5">
+                  <span className="text-[9px] font-semibold text-[#fbbf24] uppercase">FUEL</span>
+                  <div className="h-1 w-14 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className={`h-full rounded-full transition-[width] duration-100 ${
+                        hud.vehicleFuel < 20 ? 'bg-[#ef4444]' : 'bg-[#f59e0b]'
+                      }`}
+                      style={{ width: `${hud.vehicleFuel}%` }}
+                    />
+                  </div>
+                </div>
+              )}
               {hud.vehiclePunctured && (
                 <div className="mt-0.5 text-[9px] font-bold tracking-wider text-[#fb7185] uppercase">
                   TIRES PUNCTURED
@@ -840,8 +1026,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             vehicleKind={hud.vehicleKind}
             isParachuting={hud.isParachuting}
             parachuteOpen={hud.parachuteOpen}
+            isSwimming={hud.isSwimming}
             nearbyVehicleName={hud.nearbyVehicleName}
             nearbySpot={hud.nearbySpot}
+            nearbyZiplineLabel={hud.nearbyZiplineLabel}
             workoutActive={hud.workoutActive}
             equippedWeapon={hud.equippedWeapon}
             weapons={hud.weapons}
@@ -1214,6 +1402,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </button>
               )}
 
+              {!hud.nearbySpot && hud.nearbyZiplineLabel && !hud.workoutActive && (
+                <button
+                  type="button"
+                  onClick={onInteractSpot}
+                  className="pointer-events-auto flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#22d3ee]/75 bg-[#0b101a]/92 px-3 py-1.5 text-xs font-semibold text-[#cffafe] shadow-md hover:border-[#67e8f9]"
+                >
+                  <Compass className="h-3.5 w-3.5 text-[#22d3ee]" />
+                  <span>Press E · {hud.nearbyZiplineLabel}</span>
+                </button>
+              )}
+
               {(hud.nearbyVehicleName || hud.mode === 'driving') && !hud.workoutActive && (
                 <button
                   type="button"
@@ -1281,6 +1480,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         />
                       </div>
                     </div>
+                    {hud.vehicleFuel !== null && (
+                      <div className="mt-1 flex items-center justify-end gap-1.5">
+                        <span
+                          className={`font-mono-num text-[10px] font-semibold ${
+                            hud.vehicleFuel < 20 ? 'text-[#fb7185]' : 'text-[#fbbf24]'
+                          }`}
+                        >
+                          FUEL {Math.round(hud.vehicleFuel)}%
+                        </span>
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10">
+                          <div
+                            className={`h-full rounded-full transition-[width] duration-100 ${
+                              hud.vehicleFuel < 20 ? 'bg-[#ef4444]' : 'bg-[#f59e0b]'
+                            }`}
+                            style={{ width: `${hud.vehicleFuel}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
                     {hud.vehiclePunctured && (
                       <div className="mt-1 text-[10px] font-bold tracking-wider text-[#fb7185] uppercase">
                         TIRES PUNCTURED · Speed Halved
@@ -1356,6 +1574,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         </div>
                       )}
                   </>
+                ) : hud.isRidingMetro ? (
+                  <>
+                    <div className="font-display text-sm font-bold tracking-wide text-[#22d3ee]">
+                      VICE ELEVATED METRO
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#cbd5e1]/75">
+                      E / F to Hop Off at Nearest Station
+                    </div>
+                  </>
                 ) : hud.isRidingFerris ? (
                   <>
                     <div className="font-display text-sm font-bold tracking-wide text-[#f43f5e]">
@@ -1376,13 +1603,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         : 'Auto-Chute Armed · SPACE to Open Now'}
                     </div>
                   </>
+                ) : hud.isZiplining ? (
+                  <>
+                    <div className="font-display text-sm font-bold tracking-wide text-[#22d3ee]">
+                      SKYLINE ZIP-LINE
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#cbd5e1]/75">
+                      80 KM/H Cable Crossing · Vice Skyline
+                    </div>
+                  </>
                 ) : hud.isSwimming ? (
                   <>
                     <div className="font-display text-sm font-bold tracking-wide text-[#22d3ee]">
-                      SWIMMING
+                      {hud.isDiving ? 'SCUBA DIVING' : 'SWIMMING'}
                     </div>
                     <div className="mt-0.5 text-[11px] text-[#cbd5e1]/75">
-                      Shift Fast Swim · Space Climb Pier · F Boat
+                      X/Ctrl Dive · Space Rise · Shift Fast · F Boat
                     </div>
                   </>
                 ) : (
@@ -1418,6 +1654,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onToggleHeistMask={onToggleHeistMask}
           onUploadGlb={onUploadGlb}
           onClearGlb={onClearGlb}
+          onPostSocialReel={onPostSocialReel}
         />
       )}
 
