@@ -54,29 +54,56 @@ import {
   WorldZipline,
 } from './world';
 
-// Module-scope reusable scratch objects (zero GC in render loop)
-const _camPos = new THREE.Vector3();
-const _camTarget = new THREE.Vector3();
-const _camDesired = new THREE.Vector3();
-const _dummyMatrix = new THREE.Matrix4();
-const _dummyPos = new THREE.Vector3();
-const _dummyScale = new THREE.Vector3();
-const _dummyQuat = new THREE.Quaternion();
-const _bulletDir = new THREE.Vector3();
-const _bulletUp = new THREE.Vector3(0, 1, 0);
-const _skyColor = new THREE.Color();
-const _skyColorB = new THREE.Color();
-const _keyColor = new THREE.Color();
-const _keyColorB = new THREE.Color();
-const _hemiSky = new THREE.Color();
-const _hemiSkyB = new THREE.Color();
-const _hemiGround = new THREE.Color();
-const _hemiGroundB = new THREE.Color();
-const _rimColor = new THREE.Color();
-const _rimColorB = new THREE.Color();
-const _stormSky = new THREE.Color(0x1f2937);
-const _flashSky = new THREE.Color(0xdbeafe);
-const _rainQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08, 0, -0.12));
+// Module-scope reusable scratch objects (lazily initialized on first use to prevent TDZ)
+let _camPos: THREE.Vector3;
+let _camTarget: THREE.Vector3;
+let _camDesired: THREE.Vector3;
+let _dummyMatrix: THREE.Matrix4;
+let _dummyPos: THREE.Vector3;
+let _dummyScale: THREE.Vector3;
+let _dummyQuat: THREE.Quaternion;
+let _bulletDir: THREE.Vector3;
+let _bulletUp: THREE.Vector3;
+let _skyColor: THREE.Color;
+let _skyColorB: THREE.Color;
+let _keyColor: THREE.Color;
+let _keyColorB: THREE.Color;
+let _hemiSky: THREE.Color;
+let _hemiSkyB: THREE.Color;
+let _hemiGround: THREE.Color;
+let _hemiGroundB: THREE.Color;
+let _rimColor: THREE.Color;
+let _rimColorB: THREE.Color;
+let _stormSky: THREE.Color;
+let _flashSky: THREE.Color;
+let _rainQuat: THREE.Quaternion;
+
+function ensureScratchObjects() {
+  if (_camPos) return;
+  _camPos = new THREE.Vector3();
+  _camTarget = new THREE.Vector3();
+  _camDesired = new THREE.Vector3();
+  _dummyMatrix = new THREE.Matrix4();
+  _dummyPos = new THREE.Vector3();
+  _dummyScale = new THREE.Vector3();
+  _dummyQuat = new THREE.Quaternion();
+  _bulletDir = new THREE.Vector3();
+  _bulletUp = new THREE.Vector3(0, 1, 0);
+  _skyColor = new THREE.Color();
+  _skyColorB = new THREE.Color();
+  _keyColor = new THREE.Color();
+  _keyColorB = new THREE.Color();
+  _hemiSky = new THREE.Color();
+  _hemiSkyB = new THREE.Color();
+  _hemiGround = new THREE.Color();
+  _hemiGroundB = new THREE.Color();
+  _rimColor = new THREE.Color();
+  _rimColorB = new THREE.Color();
+  _stormSky = new THREE.Color(0x1f2937);
+  _flashSky = new THREE.Color(0xdbeafe);
+  _rainQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08, 0, -0.12));
+}
+
 
 interface Particle {
   active: boolean;
@@ -928,8 +955,10 @@ export class LeonidaEngine {
   };
 
   constructor(container: HTMLElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
+    ensureScratchObjects();
     this.container = container;
     this.onHudUpdate = onHudUpdate;
+
 
     this.isSoftwareGl = (() => {
       try {
