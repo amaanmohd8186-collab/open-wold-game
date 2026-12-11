@@ -541,6 +541,40 @@ class GameAudioEngine {
     }
   }
 
+  public playHydraulics(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(2900, 0.14, 0.2);
+    this.playTone(76, 0.14, 'triangle', 0.18, 0);
+    this.playTone(132, 0.09, 'sine', 0.12, 0.03);
+  }
+
+  public playWhooshZoom(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(1800, 0.48, 0.18);
+    this.playTone(140, 0.42, 'sine', 0.11, 0);
+    this.playTone(260, 0.36, 'triangle', 0.09, 0.16);
+  }
+
+  public playRangeHit(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playTone(1480, 0.11, 'triangle', 0.14, 0);
+    this.playTone(2217, 0.14, 'sine', 0.12, 0.04);
+  }
+
+  public playDanceBeat(perfect: boolean): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (perfect) {
+      this.playTone(523.25, 0.12, 'triangle', 0.12, 0);
+      this.playTone(783.99, 0.14, 'sine', 0.11, 0.04);
+    } else {
+      this.playTone(130.81, 0.14, 'sawtooth', 0.09, 0);
+    }
+  }
+
   public setRadioStation(station: RadioStationId): void {
     if (this.radioStation === station) return;
     this.radioStation = station;

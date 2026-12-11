@@ -222,6 +222,9 @@ export interface InteractiveSpot {
     | 'boxing'
     | 'yacht_heist'
     | 'metro_station'
+    | 'boat_race'
+    | 'shooting_range'
+    | 'dance'
     | 'interior_exit';
   name: string;
   actionLabel: string;
@@ -448,4 +451,25 @@ export interface HudSnapshot {
   } | null;
   robberyState: { storeName: string; progressPct: number } | null;
   stealthTargetReady: boolean;
+  dualWield: boolean;
+  weaponWheelOpen: boolean;
+  sharpshooterActive: boolean;
+  activeBoatRace: {
+    checkpoint: number;
+    totalCheckpoints: number;
+    timeLeft: number;
+    prize: number;
+  } | null;
+  shootingRangeState: {
+    hits: number;
+    targetGoal: number;
+    timeLeft: number;
+  } | null;
+  danceMiniGame: {
+    score: number;
+    combo: number;
+    timeLeft: number;
+    targetDir: 'up' | 'down' | 'left' | 'right';
+    beatProgress: number;
+  } | null;
 }

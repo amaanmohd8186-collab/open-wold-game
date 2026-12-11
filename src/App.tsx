@@ -121,6 +121,12 @@ const INITIAL_HUD: HudSnapshot = {
   activeBoxingMatch: null,
   robberyState: null,
   stealthTargetReady: false,
+  dualWield: false,
+  weaponWheelOpen: false,
+  sharpshooterActive: false,
+  activeBoatRace: null,
+  shootingRangeState: null,
+  danceMiniGame: null,
 };
 
 const checkPortraitMobile = () => {
@@ -308,6 +314,10 @@ export default function App() {
           onExecuteCheat={(code) => engineRef.current?.executeCheatCode(code)}
           onDetonateC4={() => engineRef.current?.detonateStickyC4()}
           onPostSocialReel={() => engineRef.current?.postPlayerSocialReel()}
+          onToggleWeaponWheel={(open) => engineRef.current?.setWeaponWheelOpen(open)}
+          onToggleDualWield={() => engineRef.current?.toggleDualWield()}
+          onTriggerHydraulics={() => engineRef.current?.triggerHydraulics()}
+          onDanceInput={(dir) => engineRef.current?.handleDanceInput(dir)}
         />
       )}
 

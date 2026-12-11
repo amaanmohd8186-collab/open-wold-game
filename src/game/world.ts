@@ -10,6 +10,7 @@ import {
   createBankVaultInterior,
   createBeachLoungeSet,
   createBeachUmbrellaSet,
+  createBoatRaceBuoy,
   createBoathouseBuilding,
   createBollywoodStudioBuilding,
   createBusStopShelter,
@@ -57,6 +58,7 @@ import {
   createRampageSkullMesh,
   createSeaBridge,
   createSharkMesh,
+  createShootingRangeBooth,
   createSouthKeysLighthouseAndTiki,
   createSpeedboat,
   createSpeedCameraGantry,
@@ -438,6 +440,13 @@ export interface BuiltWorld {
   jobBeaconGroup: THREE.Group;
   raceBeaconGroup: THREE.Group;
   raceCheckpoints: typeof RACE_CHECKPOINTS;
+  boatRaceBeaconGroup: THREE.Group;
+  waterRaceCheckpoints: typeof WATER_RACE_CHECKPOINTS;
+  shootingRangeBooth: {
+    x: number;
+    z: number;
+    targets: THREE.Group[];
+  };
   gasStations: WorldGasStation[];
   alligators: WorldAlligator[];
   marineLife: WorldMarineLife[];
@@ -464,6 +473,14 @@ export const RACE_CHECKPOINTS: Array<{ x: number; z: number; label: string }> = 
   { x: 228, z: -54, label: 'Starfish North Estate' },
   { x: 136, z: -54, label: 'North Causeway Bridge' },
   { x: 76, z: -64, label: 'Ocean Drive Finish Line' },
+];
+
+export const WATER_RACE_CHECKPOINTS: Array<{ x: number; z: number; label: string }> = [
+  { x: 136, z: 72, label: 'Marina Outbound Buoy' },
+  { x: 158, z: 52, label: 'Deep Vice Bay Gate' },
+  { x: 158, z: 10, label: 'Mid-Bay Slalom Buoy' },
+  { x: 146, z: -24, label: 'Lighthouse Harbor Turn' },
+  { x: 124, z: 18, label: 'Vice Harbor Finish Gate' },
 ];
 
 export const VEHICLE_SPECS: Record<string, VehicleSpec> = {
@@ -2466,6 +2483,26 @@ export function buildLeonidaWorld(
   });
   addShopkeeper('spot_arms', 'Kallu Arms Dealer', 0, 50.7, Math.PI, 0x18181b, 0x334155, 0xa66e4c, false, 'medical');
 
+  // 7F-2. AMMU-RANGE SHOOTING CHALLENGE BOOTH beside Bhai Arms at (9.0, 55.5)
+  const shootingRangeBooth = createShootingRangeBooth(textures);
+  shootingRangeBooth.group.position.set(9.0, 0, 55.5);
+  scene.add(shootingRangeBooth.group);
+  colliders.push(
+    { minX: 6.7, maxX: 11.3, minZ: 51.4, maxZ: 52.3, label: 'Shooting Range Bench' },
+    { minX: 6.5, maxX: 11.5, minZ: 59.3, maxZ: 60.1, label: 'Shooting Range Backstop' },
+  );
+  spots.push({
+    id: 'spot_shooting_range',
+    kind: 'shooting_range',
+    name: 'Ammu-Range Target Challenge',
+    actionLabel: 'Start Shooting Range ($1,200 + Sharpshooter)',
+    x: 9.0,
+    z: 48.0,
+    cost: 0,
+    rewardRespect: 100,
+    staminaBoost: 0,
+  });
+
   // 7G. DESI DHABA & LASSI CART at (-20, 23) across Central Plaza
   const dhabaCart = createChaiTapri(textures, storeBulbMat);
   dhabaCart.position.set(-20, 0, 23);
@@ -2641,6 +2678,17 @@ export function buildLeonidaWorld(
   boatHouse.position.set(96, 0, 62);
   scene.add(boatHouse);
   colliders.push({ minX: 90.8, maxX: 101.2, minZ: 56.8, maxZ: 67.2, label: "Brian's Boat Works" });
+  spots.push({
+    id: 'spot_boat_race',
+    kind: 'boat_race',
+    name: 'Vice Bay Boat & Jet-Ski Time Trial',
+    actionLabel: 'Start Water Time Trial ($3,800)',
+    x: 107,
+    z: 56,
+    cost: 0,
+    rewardRespect: 250,
+    staminaBoost: 0,
+  });
 
   // Part 9: Vice Beach Volleyball & Loungers + Glass Bus Stops + ATMs + Soda Kiosks + Trash Bins
   for (const vz of [2, 19]) {
@@ -3659,6 +3707,9 @@ export function buildLeonidaWorld(
   const waypointBeaconGroup = makeBeacon(0x22d3ee);
   const jobBeaconGroup = makeBeacon(0xfacc15);
   const raceBeaconGroup = makeBeacon(0x38bdf8);
+  const boatRaceBeaconGroup = createBoatRaceBuoy();
+  boatRaceBeaconGroup.visible = false;
+  scene.add(boatRaceBeaconGroup);
 
   const gpsGeo = new THREE.CircleGeometry(0.68, 4);
   gpsGeo.rotateX(-Math.PI / 2);
@@ -4258,11 +4309,22 @@ export function buildLeonidaWorld(
         id: 'spot_malibu_casino',
         kind: 'casino',
         name: 'Malibu Teen Patti & Neon Slots Lounge',
-        actionLabel: 'Play Teen Patti, Slots & Dance Floor',
+        actionLabel: 'Play Teen Patti, Slots & Club Lounge',
         x: -6.8,
         z: -2.0,
         cost: 0,
         rewardRespect: 25,
+        staminaBoost: 0,
+      },
+      {
+        id: 'spot_malibu_dance',
+        kind: 'dance',
+        name: 'Malibu Neon Dance Floor',
+        actionLabel: 'Dance Rhythm Challenge ($800)',
+        x: 0,
+        z: -1.5,
+        cost: 0,
+        rewardRespect: 150,
         staminaBoost: 0,
       },
       {
@@ -4466,6 +4528,13 @@ export function buildLeonidaWorld(
     jobBeaconGroup,
     raceBeaconGroup,
     raceCheckpoints: RACE_CHECKPOINTS,
+    boatRaceBeaconGroup,
+    waterRaceCheckpoints: WATER_RACE_CHECKPOINTS,
+    shootingRangeBooth: {
+      x: 9.0,
+      z: 55.5,
+      targets: shootingRangeBooth.targets,
+    },
     gasStations,
     alligators,
     marineLife,

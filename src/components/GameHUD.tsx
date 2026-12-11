@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
   Anchor,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   BedDouble,
   Camera,
   ChevronDown,
@@ -10,6 +14,7 @@ import {
   CloudRain,
   Coffee,
   Compass,
+  Crosshair,
   Dices,
   DoorOpen,
   Dumbbell,
@@ -33,10 +38,12 @@ import {
   Sunrise,
   Sunset,
   Swords,
+  Target,
   TrainFront,
   Users,
   Volume2,
   VolumeX,
+  Waves,
   Wrench,
 } from 'lucide-react';
 import {
@@ -121,6 +128,10 @@ interface GameHUDProps {
   onExecuteCheat: (code: string) => void;
   onDetonateC4: () => void;
   onPostSocialReel: () => void;
+  onToggleWeaponWheel: (open: boolean) => void;
+  onToggleDualWield: () => void;
+  onTriggerHydraulics: () => void;
+  onDanceInput: (dir: 'up' | 'down' | 'left' | 'right') => void;
 }
 
 const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
@@ -269,6 +280,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onExecuteCheat,
   onDetonateC4,
   onPostSocialReel,
+  onToggleWeaponWheel,
+  onToggleDualWield,
+  onTriggerHydraulics,
+  onDanceInput,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -335,9 +350,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                                 ? Anchor
                                 : hud.nearbySpot?.kind === 'metro_station'
                                   ? TrainFront
-                                  : hud.nearbySpot?.kind === 'interior_exit'
-                                    ? DoorOpen
-                                    : Store;
+                                  : hud.nearbySpot?.kind === 'boat_race'
+                                    ? Waves
+                                    : hud.nearbySpot?.kind === 'shooting_range'
+                                      ? Target
+                                      : hud.nearbySpot?.kind === 'dance'
+                                        ? Music
+                                        : hud.nearbySpot?.kind === 'interior_exit'
+                                          ? DoorOpen
+                                          : Store;
 
   const WeatherIcon =
     hud.weather === 'storm' ? CloudLightning : hud.weather === 'rain' ? CloudRain : Sun;
@@ -355,6 +376,127 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-4 sm:py-3 lg:p-5">
+      {/* Slow-Motion Radial Weapon Wheel Overlay (Hold Q or Wheel button) */}
+      {hud.weaponWheelOpen && !hud.outcomeOverlay && (
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#060911]/70">
+          <div className="relative h-[320px] w-[320px] rounded-full border-2 border-[#22d3ee]/45 bg-[#090d16]/90 shadow-2xl sm:h-[360px] sm:w-[360px]">
+            {/* Center Hub Info */}
+            <div className="absolute top-1/2 left-1/2 flex h-[116px] w-[116px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border border-[#f43f5e]/55 bg-[#111827] p-2 text-center shadow-lg">
+              <div className="text-[9px] font-bold tracking-widest text-[#22d3ee] uppercase">
+                SLOW-MO WHEEL
+              </div>
+              <div className="mt-1 truncate text-xs font-bold text-[#f8fafc]">
+                {activeWeapon?.shortName ?? 'FISTS'}
+              </div>
+              {activeWeapon && !activeWeapon.isMelee && (
+                <div className="font-mono-num text-[10px] text-[#fbbf24]">
+                  {activeWeapon.ammo}/{activeWeapon.reserveAmmo}
+                </div>
+              )}
+              {(hud.equippedWeapon === 'pistol' || hud.equippedWeapon === 'smg') && (
+                <button
+                  type="button"
+                  onClick={() => onToggleDualWield()}
+                  className={`mt-1.5 cursor-pointer rounded px-2 py-0.5 text-[9px] font-bold ${
+                    hud.dualWield ? 'bg-[#f43f5e] text-white' : 'bg-[#1e293b] text-[#cbd5e1]'
+                  }`}
+                >
+                  {hud.dualWield ? 'DUAL ON [Z]' : 'DUAL [Z]'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onToggleWeaponWheel(false)}
+                className="mt-1 cursor-pointer text-[9px] font-semibold text-[#94a3b8] hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+
+            {/* Radial Weapon Wedges */}
+            {hud.weapons
+              .filter((w) => w.unlocked)
+              .slice(0, 12)
+              .map((w, idx, arr) => {
+                const angle = (idx / arr.length) * Math.PI * 2 - Math.PI / 2;
+                const radiusPct = 37;
+                const left = 50 + Math.cos(angle) * radiusPct;
+                const top = 50 + Math.sin(angle) * radiusPct;
+                const selected = hud.equippedWeapon === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectWeapon(w.id);
+                      onToggleWeaponWheel(false);
+                    }}
+                    style={{ left: `${left}%`, top: `${top}%` }}
+                    className={`absolute flex h-12 w-16 -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center justify-center rounded-xl border px-1 text-center transition-transform hover:scale-105 ${
+                      selected
+                        ? 'border-[#f43f5e] bg-[#f43f5e] text-white shadow-lg'
+                        : 'border-white/15 bg-[#141c2b] text-[#e2e8f0] hover:border-[#22d3ee]'
+                    }`}
+                  >
+                    <span className="truncate text-[10px] font-bold">{w.shortName}</span>
+                    {!w.isMelee && (
+                      <span className="font-mono-num text-[9px] opacity-85">
+                        {w.ammo + w.reserveAmmo}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
+      {/* Malibu Club Neon Dance Floor Rhythm Overlay */}
+      {hud.danceMiniGame && !hud.outcomeOverlay && (
+        <div className="pointer-events-auto fixed bottom-24 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2 rounded-2xl border border-[#f43f5e]/60 bg-[#090d16]/94 px-5 py-3 shadow-2xl">
+          <div className="flex w-full items-center justify-between gap-4 text-xs font-bold">
+            <span className="text-[#f43f5e]">MALIBU DANCE FLOOR</span>
+            <span className="font-mono-num text-[#22d3ee]">Score: {hud.danceMiniGame.score}</span>
+            <span className="font-mono-num text-[#facc15]">
+              {hud.danceMiniGame.combo}x · {Math.ceil(hud.danceMiniGame.timeLeft)}s
+            </span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full bg-[#f43f5e] transition-[width] duration-75"
+              style={{ width: `${Math.round(hud.danceMiniGame.beatProgress * 100)}%` }}
+            />
+          </div>
+          <div className="flex items-center gap-2 pt-1">
+            {(
+              [
+                { dir: 'left', keyLabel: 'A', Icon: ArrowLeft },
+                { dir: 'up', keyLabel: 'W', Icon: ArrowUp },
+                { dir: 'down', keyLabel: 'S', Icon: ArrowDown },
+                { dir: 'right', keyLabel: 'D', Icon: ArrowRight },
+              ] as const
+            ).map(({ dir, keyLabel, Icon }) => {
+              const active = hud.danceMiniGame?.targetDir === dir;
+              return (
+                <button
+                  key={dir}
+                  type="button"
+                  onClick={() => onDanceInput(dir)}
+                  className={`flex h-12 w-12 cursor-pointer flex-col items-center justify-center rounded-xl border-2 font-bold transition-transform active:scale-95 ${
+                    active
+                      ? 'scale-105 border-[#22d3ee] bg-[#f43f5e] text-white shadow-lg'
+                      : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                  <span className="text-[9px]">{keyLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* WASTED / BUSTED Slow-Motion Cinematic Overlay */}
       {hud.outcomeOverlay && (
         <div
@@ -1015,6 +1157,31 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             </div>
           )}
+
+          {hud.activeBoatRace && (
+            <div className="max-w-[175px] rounded-xl border border-[#22d3ee]/60 bg-[#0b101a]/92 px-2.5 py-1.5 text-right shadow-lg lg:max-w-[260px] lg:px-3 lg:py-2">
+              <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold text-[#22d3ee] lg:text-xs">
+                <span className="truncate">VICE BAY TIME TRIAL</span>
+                <span className="font-mono-num text-[#facc15]">{Math.ceil(hud.activeBoatRace.timeLeft)}s</span>
+              </div>
+              <div className="mt-0.5 font-mono-num text-[10px] text-[#f8fafc]/90 lg:text-xs">
+                Buoy {hud.activeBoatRace.checkpoint + 1}/{hud.activeBoatRace.totalCheckpoints} · $
+                {hud.activeBoatRace.prize.toLocaleString()}
+              </div>
+            </div>
+          )}
+
+          {hud.shootingRangeState && (
+            <div className="max-w-[175px] rounded-xl border border-[#f43f5e]/60 bg-[#0b101a]/92 px-2.5 py-1.5 text-right shadow-lg lg:max-w-[260px] lg:px-3 lg:py-2">
+              <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold text-[#f43f5e] lg:text-xs">
+                <span className="truncate">AMMU-RANGE CHALLENGE</span>
+                <span className="font-mono-num text-[#facc15]">{Math.ceil(hud.shootingRangeState.timeLeft)}s</span>
+              </div>
+              <div className="mt-0.5 font-mono-num text-[10px] text-[#f8fafc]/90 lg:text-xs">
+                Hits {hud.shootingRangeState.hits}/{hud.shootingRangeState.targetGoal} · $1,200 + 15% DMG
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1131,11 +1298,50 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 >
                   [V]
                 </button>
+                <button
+                  type="button"
+                  onClick={onToggleDualWield}
+                  title="Toggle Dual-Wield Akimbo (Z)"
+                  className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                    hud.dualWield
+                      ? 'border-[#f43f5e] bg-[#f43f5e]/25 text-[#fecdd3]'
+                      : 'border-white/12 bg-[#141c2b] text-[#e2e8f0]'
+                  }`}
+                >
+                  [Z] Dual
+                </button>
+                {hud.mode === 'driving' && (
+                  <button
+                    type="button"
+                    onClick={onTriggerHydraulics}
+                    title="Bounce Car Hydraulics (L)"
+                    className="cursor-pointer rounded border border-[#22d3ee]/40 bg-[#141c2b] px-1.5 py-0.5 text-[10px] font-semibold text-[#67e8f9] whitespace-nowrap"
+                  >
+                    [L] Bounce
+                  </button>
+                )}
+                {hud.sharpshooterActive && (
+                  <span className="rounded bg-[#facc15]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#fde047]">
+                    +15% DMG
+                  </span>
+                )}
               </div>
             </div>
 
             <div className="pointer-events-auto flex flex-col items-center">
               <div className="mb-1 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onToggleWeaponWheel(!hud.weaponWheelOpen)}
+                  className={`flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${
+                    hud.weaponWheelOpen
+                      ? 'border-[#f43f5e] bg-[#f43f5e] text-white'
+                      : 'border-[#f43f5e]/40 bg-[#0b101a]/88 text-[#fda4af] hover:border-[#f43f5e]'
+                  }`}
+                >
+                  <Crosshair className="h-3 w-3" />
+                  <span>Wheel [Hold Q]</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setMapOpen(true)}

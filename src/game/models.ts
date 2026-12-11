@@ -15,12 +15,15 @@ export interface CharacterRig {
   rightShoulder: THREE.Group;
   rightForearm: THREE.Group;
   handGripPivot?: THREE.Group;
+  leftHandGripPivot?: THREE.Group;
   headGroup: THREE.Group;
   ponytail?: THREE.Group;
   leftDumbbell?: THREE.Group;
   rightDumbbell?: THREE.Group;
   weapons?: Partial<Record<WeaponId, THREE.Group>>;
+  leftDualWeapons?: Partial<Record<WeaponId, THREE.Group>>;
   muzzleFlash?: THREE.Mesh;
+  leftMuzzleFlash?: THREE.Mesh;
   topMat?: THREE.MeshStandardMaterial;
   innerShirtMat?: THREE.MeshStandardMaterial;
   pantsMat?: THREE.MeshStandardMaterial;
@@ -892,6 +895,29 @@ export function createProtagonistCharacter(
   muzzleFlash.visible = false;
   handGripPivot.add(muzzleFlash);
 
+  const leftHandGripPivot = new THREE.Group();
+  leftHandGripPivot.position.set(0, -0.27, 0.012);
+  leftHandGripPivot.rotation.x = Math.PI / 2;
+  leftArm.forearmPivot.add(leftHandGripPivot);
+
+  const leftDualWeapons: Partial<Record<WeaponId, THREE.Group>> = {
+    pistol: createWeaponMesh('pistol'),
+    smg: createWeaponMesh('smg'),
+  };
+  for (const lwMesh of Object.values(leftDualWeapons)) {
+    if (!lwMesh) continue;
+    lwMesh.position.set(0, 0, 0.015);
+    lwMesh.visible = false;
+    leftHandGripPivot.add(lwMesh);
+  }
+  const leftMuzzleFlash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.085, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+  );
+  leftMuzzleFlash.position.set(0, 0.03, 0.3);
+  leftMuzzleFlash.visible = false;
+  leftHandGripPivot.add(leftMuzzleFlash);
+
   // Tactical Kevlar Armor Vest (shown automatically when armor > 0)
   const vestMesh = new THREE.Group();
   const kevlarMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.72, metalness: 0.25 });
@@ -1200,12 +1226,15 @@ export function createProtagonistCharacter(
     rightShoulder: rightArm.shoulderPivot,
     rightForearm: rightArm.forearmPivot,
     handGripPivot,
+    leftHandGripPivot,
     headGroup,
     ponytail,
     leftDumbbell: leftArm.dumbbell,
     rightDumbbell: rightArm.dumbbell,
     weapons,
+    leftDualWeapons,
     muzzleFlash,
+    leftMuzzleFlash,
     topMat,
     innerShirtMat,
     pantsMat,
@@ -4651,6 +4680,7 @@ export interface PoliceChopperRig {
   searchTarget: THREE.Object3D;
   spotlight: THREE.SpotLight;
   beamGroup: THREE.Group;
+  beamMat: THREE.MeshBasicMaterial;
   beaconLeftMat: THREE.MeshStandardMaterial;
   beaconRightMat: THREE.MeshStandardMaterial;
 }
@@ -4730,7 +4760,7 @@ export function createPoliceChopper(): PoliceChopperRig {
   const beamMat = new THREE.MeshBasicMaterial({
     color: 0xe0f2fe,
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.16,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -4756,6 +4786,7 @@ export function createPoliceChopper(): PoliceChopperRig {
     searchTarget,
     spotlight,
     beamGroup,
+    beamMat,
     beaconLeftMat,
     beaconRightMat,
   };
@@ -7461,6 +7492,97 @@ export function createMetroStationPlatform(textures: ProceduralTextureSet, label
   signBack.position.z = -1.63;
 
   g.add(kiosk, riser, trim, canopy, sign, signBack);
+  return g;
+}
+
+// 73. Bhai Arms Open-Air Shooting Range Booth + 3 Oscillating Bullseye Targets
+export function createShootingRangeBooth(textures: ProceduralTextureSet): {
+  group: THREE.Group;
+  targets: THREE.Group[];
+} {
+  const group = new THREE.Group();
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.4 });
+  const deskMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+  const redMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+  // Shooting bench counter (at z = -3.8 relative to center)
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.0, 0.75), deskMat);
+  desk.position.set(0, 0.5, -3.6);
+  desk.castShadow = true;
+
+  // Backstop steel baffle wall (at z = +4.2)
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(5.0, 3.2, 0.35), steelMat);
+  backWall.position.set(0, 1.6, 4.2);
+  backWall.castShadow = true;
+
+  // Roof frame & sign facing -z
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.22, 8.6), steelMat);
+  canopy.position.set(0, 3.3, 0.2);
+  for (const px of [-2.35, 2.35]) {
+    for (const pz of [-3.6, 4.0]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.3, 8), steelMat);
+      post.position.set(px, 1.65, pz);
+      group.add(post);
+    }
+  }
+
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.4, 0.85),
+    new THREE.MeshBasicMaterial({
+      map: textures.createShopSignTexture('AMMU-RANGE', 'TARGET CHALLENGE', '#090d16', '#f43f5e'),
+    }),
+  );
+  sign.position.set(0, 3.0, -4.12);
+  sign.rotation.y = Math.PI;
+  group.add(desk, backWall, canopy, sign);
+
+  const targets: THREE.Group[] = [];
+  for (let i = 0; i < 3; i++) {
+    const tGroup = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.35, 8), steelMat);
+    pole.position.y = 0.675;
+    const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.07, 18), redMat);
+    outer.rotation.x = Math.PI / 2;
+    outer.position.y = 1.48;
+    const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.085, 18), whiteMat);
+    mid.rotation.x = Math.PI / 2;
+    mid.position.y = 1.48;
+    const bull = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.1, 16), redMat);
+    bull.rotation.x = Math.PI / 2;
+    bull.position.y = 1.48;
+    tGroup.add(pole, outer, mid, bull);
+    tGroup.position.set((i - 1) * 1.45, 0, 2.4 + (i % 2) * 0.9);
+    group.add(tGroup);
+    targets.push(tGroup);
+  }
+
+  return { group, targets };
+}
+
+// 74. Vice Bay Offshore Boat & Jet-Ski Time Trial Floating Buoy Beacon
+export function createBoatRaceBuoy(): THREE.Group {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.05, 1.25, 0.85, 16),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 }),
+  );
+  base.position.y = 0.25;
+  const beaconMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    transparent: true,
+    opacity: 0.38,
+    side: THREE.DoubleSide,
+  });
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 16, 20, 1, true), beaconMat);
+  col.position.y = 8;
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(3.2, 0.18, 10, 28),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.65;
+  g.add(base, col, ring);
   return g;
 }
 
