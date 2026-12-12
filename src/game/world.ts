@@ -24,14 +24,17 @@ import {
   createExplosiveBarrelMesh,
   createFerrisWheelPier,
   createFestiveBunting,
+  createFestivalLanternCluster,
   createFireHydrant,
   createGarageProps,
   createGasStation,
   createGatorBarInterior,
   createGatorShack,
   createGolfClubhouse,
+  createGullyCricketPitch,
   createGymBuilding,
   createHandItemMesh,
+  createHighwayDhabaBuilding,
   createHighwayFlyover,
   createHighwaySignGantry,
   createHighwayTollPlaza,
@@ -55,6 +58,7 @@ import {
   createPenitentiaryComplex,
   createPoliceRoadblock,
   createRaceStartArch,
+  createRailwayPhatakAndTrain,
   createRampageSkullMesh,
   createSeaBridge,
   createSharkMesh,
@@ -62,6 +66,7 @@ import {
   createSouthKeysLighthouseAndTiki,
   createSpeedboat,
   createSpeedCameraGantry,
+  createStrayCowMesh,
   createStreetBillboard,
   createStreetKiosk,
   createStreetLamp,
@@ -85,6 +90,7 @@ import {
   MansionInteriorRig,
   MarineCreatureRig,
   PoliceBarricadeRig,
+  RailwayPhatakAndTrainRig,
   TrafficSignalRig,
   VehicleRig,
   ZiplineRig,
@@ -93,6 +99,7 @@ import { ProceduralTextureSet } from './textures';
 import {
   ChapterMissionDef,
   FinaleChoice,
+  HornStyleId,
   InteractiveSpot,
   InteriorId,
   LandmarkInfo,
@@ -150,10 +157,11 @@ export interface WorldVehicle {
   turbo: boolean;
   neon: boolean;
   spoiler: boolean;
+  truckArt: boolean;
   rimStyle: 'alloy' | 'gold' | 'matte_black' | 'chrome';
   suspensionMode: 'stock' | 'lowered' | 'lifted';
   windowTint: 'clear' | 'smoke' | 'limo';
-  hornStyle: 'stock' | 'la_cucaracha' | 'truck_air' | 'siren_chirp';
+  hornStyle: HornStyleId;
   hp: number;
   maxHp: number;
   fuel: number;
@@ -477,6 +485,12 @@ export interface BuiltWorld {
   interiorColliders: Record<Exclude<InteriorId, null>, ColliderBox[]>;
   interiorSpots: Record<Exclude<InteriorId, null>, InteractiveSpot[]>;
   metroTrain: THREE.Group;
+  expressRail: RailwayPhatakAndTrainRig;
+  festivalLanternCluster: {
+    group: THREE.Group;
+    lanterns: Array<{ mesh: THREE.Group; baseX: number; baseZ: number; baseY: number; phase: number }>;
+  };
+  strayCows: Array<{ mesh: THREE.Group; baseX: number; baseZ: number; phase: number }>;
   treasureChest: { x: number; z: number; collected: boolean; mesh: THREE.Group };
   getDistrictAt: (x: number, z: number) => string;
   getSurfaceHeight: (x: number, z: number) => number;
@@ -2526,6 +2540,7 @@ export function buildLeonidaWorld(
       turbo: false,
       neon: false,
       spoiler: spec.kind === 'pegassi' || spec.kind === 'cheetah',
+      truckArt: false,
       rimStyle: 'alloy',
       suspensionMode: 'stock',
       windowTint: 'clear',
@@ -2643,6 +2658,18 @@ export function buildLeonidaWorld(
   spawnVehicle('patrol_2', 'patrol', -40, 79, Math.PI / 2, { isPatrol: true, axis: 'x', laneCoord: 79, dir: 1 });
   spawnVehicle('swat_1', 'swat_van', -45, -45, Math.PI / 2, { isPatrol: true, axis: 'x', laneCoord: -38, dir: 1 });
   spawnVehicle('yacht_jetski', 'jetski', 232.5, 116, -Math.PI / 2, { spotlight: true });
+
+  // Next-Level India Vehicles Fleet (Kaali-Peeli Taxi, Thar 4x4, Royal Bullet 350, Bharat Police Scorpio, Heavy Tractor)
+  spawnVehicle('india_kaali_peeli_1', 'kaali_peeli', 32, 32, Math.PI / 2, { spotlight: true });
+  spawnVehicle('traffic_kaali_peeli', 'kaali_peeli', -35, -18, Math.PI, { isTraffic: true, axis: 'z', laneCoord: -35, dir: -1 });
+  spawnVehicle('india_thar_1', 'thar_4x4', -92, -46, 0, { spotlight: true });
+  spawnVehicle('india_thar_2', 'thar_4x4', 194, 24, -Math.PI / 2, { spotlight: true });
+  spawnVehicle('india_bullet_1', 'bullet_350', -28, 48, Math.PI, { spotlight: true });
+  spawnVehicle('india_bullet_2', 'bullet_350', -94, 14, Math.PI / 2, { spotlight: true });
+  spawnVehicle('india_scorpio_police', 'scorpio_police', 34, -44, -Math.PI / 2, { spotlight: true });
+  spawnVehicle('patrol_scorpio', 'scorpio_police', 73, 12, 0, { isPatrol: true, axis: 'z', laneCoord: 73, dir: 1 });
+  spawnVehicle('india_tractor_1', 'tractor', -92, -34, Math.PI / 2, { spotlight: true });
+  spawnVehicle('india_tractor_2', 'tractor', 84, 98, 0, { spotlight: true });
 
   // Part 10: 3 AI Street Race Rivals (hidden until Vice Midnight Sprint race starts)
   const rivalConfigs: Array<{ id: string; name: string; kind: 'pegassi' | 'convertible'; color: number; maxSpeed: number }> = [
@@ -3121,6 +3148,68 @@ export function buildLeonidaWorld(
   scene.add(bollywoodStudio);
   colliders.push({ minX: -115, maxX: -97, minZ: -34, maxZ: -14, label: 'Bollywood Film Studio' });
 
+  // Next-Level India Landmarks: Bharat Highway Dhaba, Gully Cricket Maidan, Live Express Railway & Phatak, Stray Cows & Festival Sky Lanterns
+  const dhabaApron = new THREE.Mesh(new THREE.BoxGeometry(20, 0.36, 18), sidewalkMat);
+  dhabaApron.position.set(-103, -0.2, -44);
+  dhabaApron.receiveShadow = true;
+  scene.add(dhabaApron);
+  const highwayDhaba = createHighwayDhabaBuilding(textures, storeBulbMat, storeBulbMat);
+  highwayDhaba.position.set(-105, 0, -44);
+  highwayDhaba.rotation.y = Math.PI / 2;
+  scene.add(highwayDhaba);
+  colliders.push({ minX: -110.5, maxX: -101, minZ: -50, maxZ: -38, label: 'Bharat Highway Dhaba' });
+  spots.push({
+    id: 'spot_highway_dhaba',
+    kind: 'dhaba',
+    name: 'Bharat Highway Dhaba',
+    actionLabel: 'Aloo Paratha & Kulhad Chai ($30)',
+    x: -97.5,
+    z: -44,
+    cost: 30,
+    rewardRespect: 35,
+    staminaBoost: 100,
+  });
+
+  const gullyCricketPitch = createGullyCricketPitch(textures);
+  gullyCricketPitch.position.set(-105, 0.02, 8);
+  gullyCricketPitch.rotation.y = Math.PI / 2;
+  scene.add(gullyCricketPitch);
+  spots.push({
+    id: 'spot_gully_cricket',
+    kind: 'gully_cricket',
+    name: 'Gully Cricket Maidan',
+    actionLabel: 'Play Gully Cricket ($1,500 Prize)',
+    x: -96,
+    z: 8,
+    cost: 0,
+    rewardRespect: 90,
+    staminaBoost: 0,
+  });
+
+  const expressRail = createRailwayPhatakAndTrain(textures);
+  expressRail.group.position.set(-1, 0, 81.5);
+  scene.add(expressRail.group);
+
+  const cowSpots: Array<[number, number, number]> = [
+    [30, 46, 0.4],
+    [12, 46, -0.6],
+    [-96, -38, 1.2],
+    [-32, 62, 0.8],
+    [-26, 18, -1.1],
+    [88, 22, -2.0],
+  ];
+  const strayCows = cowSpots.map(([cx, cz, rot], idx) => {
+    const cow = createStrayCowMesh(idx);
+    cow.position.set(cx, 0, cz);
+    cow.rotation.y = rot;
+    scene.add(cow);
+    cullableProps.push({ obj: cow, x: cx, z: cz, maxDistSq: 170 * 170 });
+    return { mesh: cow, baseX: cx, baseZ: cz, phase: idx * 1.4 };
+  });
+
+  const festivalLanternCluster = createFestivalLanternCluster(28);
+  scene.add(festivalLanternCluster.group);
+
   const chorBazaar = createChorBazaarArena(textures);
   chorBazaar.position.set(-58, 0, 24);
   scene.add(chorBazaar);
@@ -3455,6 +3544,9 @@ export function buildLeonidaWorld(
 
   const landmarks: LandmarkInfo[] = [
     { name: 'Bollywood Studio', x: -96, z: -24 },
+    { name: 'Bharat Dhaba', x: -98, z: -44 },
+    { name: 'Gully Cricket', x: -96, z: 8 },
+    { name: 'Rail Phatak', x: 76, z: 81.5 },
     { name: 'Chor Bazaar Ring', x: -58, z: 24 },
     { name: 'Vice Superyacht', x: 248, z: 116 },
     { name: 'East Metro Station', x: 60, z: 0 },
@@ -3973,6 +4065,9 @@ export function buildLeonidaWorld(
     interiorColliders,
     interiorSpots,
     metroTrain: metro.trainGroup,
+    expressRail,
+    festivalLanternCluster,
+    strayCows,
     treasureChest,
     getDistrictAt,
     getSurfaceHeight,

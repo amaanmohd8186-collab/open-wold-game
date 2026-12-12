@@ -55,6 +55,7 @@ export interface VehicleRig {
   rimMat?: THREE.MeshStandardMaterial;
   glassMat?: THREE.MeshPhysicalMaterial;
   spoilerMesh?: THREE.Group;
+  truckArtGroup?: THREE.Group;
   taillightMat: THREE.MeshStandardMaterial;
   headlightMat: THREE.MeshStandardMaterial;
   neonStrip?: THREE.Mesh;
@@ -1759,16 +1760,24 @@ export function createVehicleMesh(
     spec.kind === 'firetruck' ||
     spec.kind === 'monster_truck' ||
     spec.kind === 'mafia_suv' ||
-    spec.kind === 'desi_truck';
+    spec.kind === 'desi_truck' ||
+    spec.kind === 'thar_4x4' ||
+    spec.kind === 'scorpio_police' ||
+    spec.kind === 'tractor';
   const isPegassi = spec.kind === 'pegassi' || spec.kind === 'cheetah';
   const isConvertible = spec.kind === 'convertible' || spec.kind === 'golf_caddy';
   const isPatrol =
     spec.kind === 'patrol' ||
     spec.kind === 'swat_van' ||
     spec.kind === 'ambulance' ||
-    spec.kind === 'firetruck';
+    spec.kind === 'firetruck' ||
+    spec.kind === 'scorpio_police';
   const isRickshaw = spec.kind === 'rickshaw';
-  const isBike = spec.kind === 'bike' || spec.kind === 'pizza_boy' || spec.kind === 'superbike';
+  const isBike =
+    spec.kind === 'bike' ||
+    spec.kind === 'pizza_boy' ||
+    spec.kind === 'superbike' ||
+    spec.kind === 'bullet_350';
   const isBoat = spec.kind === 'boat';
   const isJetski = spec.kind === 'jetski';
   const isAirboat = spec.kind === 'airboat';
@@ -1938,16 +1947,28 @@ export function createVehicleMesh(
     seat.rotation.x = 0.08;
     bodyTilt.add(seat);
 
-    const fairing = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.45), paintMat);
-    fairing.position.set(0, 0.86, 0.74);
-    fairing.rotation.x = -0.35;
-    fairing.castShadow = true;
-    bodyTilt.add(fairing);
+    if (spec.kind === 'bullet_350') {
+      const roundLampHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.16, 12), chromeMat);
+      roundLampHousing.rotation.x = Math.PI / 2;
+      roundLampHousing.position.set(0, 0.86, 0.88);
+      const tankBadge = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.36), trimMat);
+      tankBadge.position.set(0, 0.9, 0.25);
+      const longSilencer = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.25, 8), chromeMat);
+      longSilencer.rotation.x = Math.PI / 2;
+      longSilencer.position.set(0.22, 0.36, -0.35);
+      bodyTilt.add(roundLampHousing, tankBadge, longSilencer);
+    } else {
+      const fairing = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.45), paintMat);
+      fairing.position.set(0, 0.86, 0.74);
+      fairing.rotation.x = -0.35;
+      fairing.castShadow = true;
+      bodyTilt.add(fairing);
 
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.05), glassMat);
-    visor.position.set(0, 1.04, 0.72);
-    visor.rotation.x = -0.55;
-    bodyTilt.add(visor);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.05), glassMat);
+      visor.position.set(0, 1.04, 0.72);
+      visor.rotation.x = -0.55;
+      bodyTilt.add(visor);
+    }
 
     const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.72, 8), chromeMat);
     handleBar.rotation.z = Math.PI / 2;
@@ -2843,7 +2864,93 @@ export function createVehicleMesh(
     backSign.position.set(0, 1.52, -halfL - 0.16);
     backSign.rotation.y = Math.PI;
     bodyTilt.add(cargoBox, marigoldBand, backSign);
+  } else if (spec.kind === 'kaali_peeli') {
+    const yellowRoof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.82, 0.14, len * 0.38), trimMat);
+    yellowRoof.position.set(0, 1.29, -0.2);
+    const taxiSign = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.22), trimMat);
+    taxiSign.position.set(0, 1.44, 0.02);
+    const taxiLabel = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.5, 0.12),
+      new THREE.MeshBasicMaterial({
+        map: textures.createShopSignTexture('TAXI', 'MUMBAI KAALI-PEELI', '#facc15', '#111827'),
+      }),
+    );
+    taxiLabel.position.set(0, 1.44, 0.14);
+    bodyTilt.add(yellowRoof, taxiSign, taxiLabel);
+  } else if (spec.kind === 'thar_4x4') {
+    const rollCage = new THREE.Mesh(new THREE.BoxGeometry(w * 0.82, 0.12, len * 0.42), chassisMat);
+    rollCage.position.set(0, 1.68, -0.26);
+    const spareTire = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.12, 8, 14), tireMat);
+    spareTire.position.set(0, 0.96, -halfL - 0.12);
+    const fenderL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, len * 0.78), chassisMat);
+    fenderL.position.set(-w * 0.51, 0.68, 0);
+    const fenderR = fenderL.clone();
+    fenderR.position.x = w * 0.51;
+    bodyTilt.add(rollCage, spareTire, fenderL, fenderR);
+  } else if (spec.kind === 'scorpio_police') {
+    const bullbar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.82, 0.44, 0.14), chromeMat);
+    bullbar.position.set(0, 0.72, halfL + 0.14);
+    const policeTex = textures.createShopSignTexture('POLICE', 'BHARAT PATROL', '#1e3a8a', '#f8fafc');
+    const doorSignL = new THREE.Mesh(
+      new THREE.PlaneGeometry(len * 0.38, 0.36),
+      new THREE.MeshBasicMaterial({ map: policeTex }),
+    );
+    doorSignL.position.set(-w * 0.49, 0.86, 0);
+    doorSignL.rotation.y = -Math.PI / 2;
+    const doorSignR = doorSignL.clone();
+    doorSignR.position.x = w * 0.49;
+    doorSignR.rotation.y = Math.PI / 2;
+    bodyTilt.add(bullbar, doorSignL, doorSignR);
+  } else if (spec.kind === 'tractor') {
+    const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.15, 8), chassisMat);
+    chimney.position.set(0.38, 1.56, halfL * 0.48);
+    const canopyRoof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.09, len * 0.38), trimMat);
+    canopyRoof.position.set(0, 1.98, -0.35);
+    for (const px of [-w * 0.34, w * 0.34]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.85, 6), chassisMat);
+      post.position.set(px, 1.56, -0.35);
+      bodyTilt.add(post);
+    }
+    const hitch = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.18, 0.35), chassisMat);
+    hitch.position.set(0, 0.56, -halfL - 0.12);
+    bodyTilt.add(chimney, canopyRoof, hitch);
   }
+
+  // Toggleable Desi Truck Art & Marigold Garland for Mod Garage
+  const truckArtGroup = new THREE.Group();
+  const marigoldMat = new THREE.MeshStandardMaterial({
+    color: 0xf97316,
+    emissive: 0xea580c,
+    emissiveIntensity: 0.25,
+    roughness: 0.45,
+  });
+  const yellowMalaMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xeab308,
+    emissiveIntensity: 0.22,
+    roughness: 0.45,
+  });
+  const malaCount = 7;
+  for (let mi = 0; mi < malaCount; mi++) {
+    const t = (mi / (malaCount - 1)) * 2 - 1;
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.085, 8, 6),
+      mi % 2 === 0 ? marigoldMat : yellowMalaMat,
+    );
+    const dip = Math.cos(t * Math.PI * 0.45) * 0.12;
+    puff.position.set(t * w * 0.38, (isTruck ? 0.72 : 0.48) - dip, halfL + 0.12);
+    truckArtGroup.add(puff);
+  }
+  const hornOkMiniTex = textures.createShopSignTexture('HORN OK', 'PLEASE · DESI EDITION', '#9a3412', '#fde047');
+  const hornOkMini = new THREE.Mesh(
+    new THREE.PlaneGeometry(Math.min(w * 0.58, 1.15), 0.28),
+    new THREE.MeshBasicMaterial({ map: hornOkMiniTex }),
+  );
+  hornOkMini.position.set(0, isTruck ? 0.88 : 0.68, -halfL - 0.08);
+  hornOkMini.rotation.y = Math.PI;
+  truckArtGroup.add(hornOkMini);
+  truckArtGroup.visible = false;
+  bodyTilt.add(truckArtGroup);
 
   // Toggleable Neon Underglow for Mod Garage
   neonStrip = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.18, len * 0.92), neonMat);
@@ -2936,6 +3043,16 @@ export function createVehicleMesh(
   if (isRickshaw) frontRightWheel.visible = false;
   const rearLeftWheel = makeWheel(-trackX, -axleZ);
   const rearRightWheel = makeWheel(trackX, -axleZ);
+  if (spec.kind === 'tractor') {
+    frontLeftWheel.scale.setScalar(0.75);
+    frontLeftWheel.position.y = wheelRadius * 0.75;
+    frontRightWheel.scale.setScalar(0.75);
+    frontRightWheel.position.y = wheelRadius * 0.75;
+    rearLeftWheel.scale.set(1.25, 1.55, 1.55);
+    rearLeftWheel.position.y = wheelRadius * 1.55;
+    rearRightWheel.scale.set(1.25, 1.55, 1.55);
+    rearRightWheel.position.y = wheelRadius * 1.55;
+  }
 
   let headlightSpot: THREE.SpotLight | undefined;
   if (attachSpotlight) {
@@ -3012,6 +3129,7 @@ export function createVehicleMesh(
     rimMat,
     glassMat,
     spoilerMesh,
+    truckArtGroup,
     taillightMat,
     headlightMat,
     neonStrip,
@@ -7707,6 +7825,317 @@ export function createK9DogMesh(textures: ProceduralTextureSet): K9DogRig {
   group.add(shadow);
 
   return { group, bodyGroup, headGroup, tailGroup, legFL, legFR, legBL, legBR };
+}
+
+export function createHighwayDhabaBuilding(
+  textures: ProceduralTextureSet,
+  interiorGlowMat: THREE.MeshStandardMaterial,
+  bulbMat: THREE.MeshStandardMaterial,
+): THREE.Group {
+  const group = new THREE.Group();
+  const mudWallMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.85 });
+  const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.72 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+  const ropeMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.9 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.35 });
+
+  // Main Dhaba Kitchen + Canopy Porch
+  const hall = new THREE.Mesh(new THREE.BoxGeometry(10.5, 4.2, 6.4), mudWallMat);
+  hall.position.set(0, 2.1, -1.2);
+  hall.castShadow = true;
+  hall.receiveShadow = true;
+
+  const tinRoof = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.25, 10.6), terracottaMat);
+  tinRoof.position.set(0, 4.35, 0.4);
+  tinRoof.rotation.x = 0.08;
+  tinRoof.castShadow = true;
+
+  const frontWindow = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.8, 0.14), interiorGlowMat);
+  frontWindow.position.set(0, 2.15, 2.02);
+
+  // Bamboo Porch Pillars
+  for (const px of [-5.2, -1.8, 1.8, 5.2]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 4.1, 8), woodMat);
+    post.position.set(px, 2.05, 5.2);
+    post.castShadow = true;
+    group.add(post);
+  }
+
+  // Tandoor Clay Oven + Chimney Pipe
+  const tandoor = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.78, 1.15, 12), terracottaMat);
+  tandoor.position.set(-4.2, 0.58, 3.6);
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 4.8, 8), metalMat);
+  chimney.position.set(-4.2, 3.0, -3.2);
+
+  // 2 Classic Charpai Woven Cots Outside
+  for (const cx of [-0.9, 2.6]) {
+    const cotFrame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 1.15), woodMat);
+    cotFrame.position.set(cx, 0.48, 3.8);
+    const cotWeave = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.08, 0.96), ropeMat);
+    cotWeave.position.set(cx, 0.52, 3.8);
+    for (const lx of [-0.96, 0.96]) {
+      for (const lz of [-0.46, 0.46]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.48, 6), woodMat);
+        leg.position.set(cx + lx, 0.24, 3.8 + lz);
+        group.add(leg);
+      }
+    }
+    group.add(cotFrame, cotWeave);
+  }
+
+  // Hanging Fairy Light Bulbs along the Porch
+  for (let i = -4; i <= 4; i++) {
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), bulbMat);
+    bulb.position.set(i * 1.15, 3.92, 5.2);
+    group.add(bulb);
+  }
+
+  // Neon Dhaba Signboard
+  const signTex = textures.createShopSignTexture('BHARAT DHABA', 'TANDOOR · CHAI · 24 HRS', '#9a3412', '#fde047');
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.2, 1.65),
+    new THREE.MeshBasicMaterial({ map: signTex }),
+  );
+  sign.position.set(0, 5.15, 5.15);
+
+  group.add(hall, tinRoof, frontWindow, tandoor, chimney, sign);
+  return group;
+}
+
+export interface RailwayPhatakAndTrainRig {
+  group: THREE.Group;
+  trainGroup: THREE.Group;
+  gates: THREE.Group[];
+  lampRedMat: THREE.MeshStandardMaterial;
+}
+
+export function createRailwayPhatakAndTrain(textures: ProceduralTextureSet): RailwayPhatakAndTrainRig {
+  const group = new THREE.Group();
+  const railSteelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.3 });
+  const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 });
+  const ballastMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.95 });
+
+  // Straight scenic East-West Railway Corridor along z = 81.5 (crossing Ocean Drive at local x = 77 -> world x = 76)
+  const trackLen = 182;
+  const ballast = new THREE.Mesh(new THREE.BoxGeometry(trackLen, 0.14, 3.4), ballastMat);
+  ballast.position.y = 0.05;
+  group.add(ballast);
+
+  for (const rz of [-0.72, 0.72]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(trackLen, 0.12, 0.14), railSteelMat);
+    rail.position.set(0, 0.16, rz);
+    group.add(rail);
+  }
+
+  const sleeperCount = 88;
+  const sleeperGeo = new THREE.BoxGeometry(0.32, 0.09, 2.2);
+  const sleepers = new THREE.InstancedMesh(sleeperGeo, sleeperMat, sleeperCount);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < sleeperCount; i++) {
+    dummy.position.set(-trackLen * 0.5 + (i / (sleeperCount - 1)) * trackLen, 0.11, 0);
+    dummy.updateMatrix();
+    sleepers.setMatrixAt(i, dummy.matrix);
+  }
+  sleepers.instanceMatrix.needsUpdate = true;
+  group.add(sleepers);
+
+  // Railway Level Crossing Phatak Gates & Red Warning Signals at local x = 77
+  const gateYellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+  const gateBlackMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+  const lampRedMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xef4444,
+    emissiveIntensity: 0.15,
+    roughness: 0.25,
+  });
+
+  const gates: THREE.Group[] = [];
+  for (const gz of [-3.4, 3.4]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 2.6, 8), gateBlackMat);
+    post.position.set(77 - 4.8, 1.3, gz);
+    group.add(post);
+
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), lampRedMat);
+    lamp.position.set(77 - 4.8, 2.75, gz);
+    group.add(lamp);
+
+    const boomPivot = new THREE.Group();
+    boomPivot.position.set(77 - 4.8, 1.15, gz);
+    for (let s = 0; s < 6; s++) {
+      const seg = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 0.14, 0.14),
+        s % 2 === 0 ? gateYellowMat : gateBlackMat,
+      );
+      seg.position.set(0.8 + s * 1.5, 0, 0);
+      boomPivot.add(seg);
+    }
+    boomPivot.rotation.z = Math.PI * 0.42; // Raised upright by default
+    group.add(boomPivot);
+    gates.push(boomPivot);
+  }
+
+  // Vande Bharat Express Train (Locomotive + 2 Passenger Coaches)
+  const trainGroup = new THREE.Group();
+  const bodyWhiteMat = new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, clearcoat: 0.8, roughness: 0.2 });
+  const saffronMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35 });
+  const blueStripeMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35 });
+  const winMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.7 });
+
+  const makeCoach = (ox: number, isEngine: boolean) => {
+    const c = new THREE.Group();
+    c.position.x = ox;
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(11.5, 2.85, 2.45), bodyWhiteMat);
+    hull.position.y = 1.85;
+    hull.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(11.56, 0.48, 2.5), isEngine ? saffronMat : blueStripeMat);
+    stripe.position.y = 1.35;
+    const winBand = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.72, 2.5), winMat);
+    winBand.position.y = 2.25;
+    const bogie = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.55, 1.85), gateBlackMat);
+    bogie.position.y = 0.45;
+    c.add(hull, stripe, winBand, bogie);
+    if (isEngine) {
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.35, 2.42), saffronMat);
+      nose.position.set(6.35, 1.62, 0);
+      nose.rotation.z = -0.35;
+      const headBeam = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfef9c3 }),
+      );
+      headBeam.position.set(7.15, 1.55, 0);
+      c.add(nose, headBeam);
+    }
+    return c;
+  };
+
+  trainGroup.add(makeCoach(0, true), makeCoach(-12.4, false), makeCoach(-24.8, false));
+  trainGroup.position.y = 0.12;
+  group.add(trainGroup);
+
+  const railSignTex = textures.createShopSignTexture('PHATAK', 'RAILWAY CROSSING', '#facc15', '#111827');
+  const railSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.2, 1.0),
+    new THREE.MeshBasicMaterial({ map: railSignTex }),
+  );
+  railSign.position.set(77 + 5.2, 2.6, 3.6);
+  group.add(railSign);
+
+  return { group, trainGroup, gates, lampRedMat };
+}
+
+export function createStrayCowMesh(seed: number): THREE.Group {
+  const group = new THREE.Group();
+  const coatColor = seed % 3 === 0 ? 0xf8fafc : seed % 3 === 1 ? 0xd97706 : 0x475569;
+  const coatMat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.85 });
+  const hornMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.7 });
+
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.85, 6, 10), coatMat);
+  body.rotation.x = Math.PI / 2;
+  body.position.set(0, 0.78, 0);
+  body.castShadow = true;
+
+  const hump = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), coatMat);
+  hump.position.set(0, 1.12, 0.28);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.44), coatMat);
+  head.position.set(0, 0.96, 0.76);
+  head.rotation.x = 0.28;
+
+  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.16), noseMat);
+  muzzle.position.set(0, 0.86, 0.96);
+
+  for (const sx of [-0.15, 0.15]) {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.24, 6), hornMat);
+    horn.position.set(sx, 1.2, 0.68);
+    horn.rotation.z = sx < 0 ? 0.55 : -0.55;
+    group.add(horn);
+  }
+
+  for (const lx of [-0.2, 0.2]) {
+    for (const lz of [-0.42, 0.42]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.05, 0.62, 6), coatMat);
+      leg.position.set(lx, 0.31, lz);
+      leg.castShadow = true;
+      group.add(leg);
+    }
+  }
+
+  group.add(body, hump, head, muzzle);
+  return group;
+}
+
+export function createFestivalLanternCluster(count = 28): {
+  group: THREE.Group;
+  lanterns: Array<{ mesh: THREE.Group; baseX: number; baseZ: number; baseY: number; phase: number }>;
+} {
+  const group = new THREE.Group();
+  const lanterns: Array<{ mesh: THREE.Group; baseX: number; baseZ: number; baseY: number; phase: number }> = [];
+  const palette = [0xf97316, 0xfacc15, 0xf43f5e, 0xfb923c];
+  const geo = new THREE.CylinderGeometry(0.34, 0.22, 0.72, 8);
+  const flameGeo = new THREE.SphereGeometry(0.14, 6, 6);
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2;
+    const rad = 28 + (i % 4) * 26;
+    const bx = Math.cos(ang) * rad;
+    const bz = Math.sin(ang) * rad;
+    const by = 11 + (i % 5) * 3.8;
+    const mat = new THREE.MeshBasicMaterial({
+      color: palette[i % palette.length],
+      transparent: true,
+      opacity: 0.92,
+    });
+    const lm = new THREE.Group();
+    const shell = new THREE.Mesh(geo, mat);
+    const flame = new THREE.Mesh(flameGeo, flameMat);
+    flame.position.y = -0.25;
+    lm.add(shell, flame);
+    lm.position.set(bx, by, bz);
+    group.add(lm);
+    lanterns.push({ mesh: lm, baseX: bx, baseZ: bz, baseY: by, phase: i * 0.7 });
+  }
+  group.visible = false;
+  return { group, lanterns };
+}
+
+export function createGullyCricketPitch(textures: ProceduralTextureSet): THREE.Group {
+  const group = new THREE.Group();
+  const turfMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 });
+  const stripMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 });
+  const stumpMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.4 });
+  const chalkMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.06, 16.5), turfMat);
+  ground.position.y = 0.03;
+  ground.receiveShadow = true;
+
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 12.2), stripMat);
+  strip.position.y = 0.05;
+
+  const crease = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.09, 0.12), chalkMat);
+  crease.position.set(0, 0.06, 4.4);
+
+  // 3 Wooden Stumps + Bails
+  for (const sx of [-0.14, 0, 0.14]) {
+    const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.78, 6), stumpMat);
+    stump.position.set(sx, 0.42, 5.2);
+    stump.castShadow = true;
+    group.add(stump);
+  }
+  const bails = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.03), stumpMat);
+  bails.position.set(0, 0.82, 5.2);
+
+  const signTex = textures.createShopSignTexture('GULLY CRICKET', 'WIN CASH FOR SIXES!', '#14532d', '#fde047');
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.2, 1.3),
+    new THREE.MeshBasicMaterial({ map: signTex }),
+  );
+  board.position.set(0, 2.2, -6.4);
+
+  group.add(ground, strip, crease, bails, board);
+  return group;
 }
 
 

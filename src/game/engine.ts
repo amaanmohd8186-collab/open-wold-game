@@ -832,6 +832,12 @@ export class LeonidaEngine {
   } | null = null;
 
   // Next-Gen Gameplay, UI, Map, Character & Tool Extensions
+  private festivalMode = false;
+  private autoDrs = true;
+  private squadActive = false;
+  private railCrossingClosed = false;
+  private railHornPlayed = false;
+  private gullyCricketState: { ballsLeft: number; runs: number; targetRuns: number; prize: number } | null = null;
   private missionMedals: Record<number, MissionMedal> = {};
   private lastFailedChapterId: string | null = null;
   private activeWorldEvent: WorldEventState | null = null;
@@ -2486,7 +2492,7 @@ export class LeonidaEngine {
 
   public cycleRadioStation(): void {
     gameAudio.init();
-    const order: RadioStationId[] = ['off', 'flash_fm', 'fever_105', 'vice_rock', 'desi_mirchi'];
+    const order: RadioStationId[] = ['off', 'flash_fm', 'fever_105', 'vice_rock', 'desi_mirchi', 'punjabi_bass'];
     const next = order[(order.indexOf(this.radioStation) + 1) % order.length];
     this.radioStation = next;
     if (next !== 'off') {
@@ -2499,6 +2505,7 @@ export class LeonidaEngine {
       fever_105: 'FEVER 105 · Neon Club Disco',
       vice_rock: 'V-ROCK · Sunset Drive Rock',
       desi_mirchi: 'DESI MIRCHI FM · Bollywood & Bhangra Beats',
+      punjabi_bass: 'PUNJABI BASS FM · Heavy Dhol & Desi Trap',
     };
     this.showBanner('Vice FM Tuner', labels[next], next === 'off' ? 'sunset' : 'neon');
     this.emitHud();
@@ -2701,10 +2708,23 @@ export class LeonidaEngine {
         return;
       }
       if (this.gameMode !== 'sandbox') this.cash -= cost;
-      const horns: HornStyleId[] = ['stock', 'la_cucaracha', 'truck_air', 'siren_chirp'];
+      const horns: HornStyleId[] = ['stock', 'la_cucaracha', 'truck_air', 'siren_chirp', 'nagin_tune', 'dhoom_horn'];
       v.hornStyle = horns[(horns.indexOf(v.hornStyle) + 1) % horns.length];
       gameAudio.playHorn(v.spec.kind, v.hornStyle);
       this.showBanner('Custom Horn Fitted', `Horn: ${v.hornStyle.replace('_', ' ').toUpperCase()}`, 'sunset');
+    } else if (action === 'truck_art') {
+      const cost = 200;
+      if (this.cash < cost && this.gameMode !== 'sandbox') {
+        this.showBanner('Vice Mod Garage', `Need $${cost} for Desi Truck Art kit!`, 'alert');
+        this.emitHud();
+        return;
+      }
+      if (this.gameMode !== 'sandbox') this.cash -= cost;
+      v.truckArt = !v.truckArt;
+      if (v.rig.truckArtGroup) {
+        v.rig.truckArtGroup.visible = v.truckArt;
+      }
+      this.showBanner('Truck Art Upgrade', v.truckArt ? 'Marigold mala & "HORN OK PLEASE" plaque fitted! (-$200)' : 'Truck Art kit removed', 'neon');
     }
     v.hp = v.maxHp;
     v.wrecked = false;
@@ -3205,6 +3225,11 @@ export class LeonidaEngine {
       targetLabel = `Stabilize patient at ${p1.label} -> City Medical (+25 Max HP!)`;
       rewardCash = 1200;
       timeLeft = 95;
+    } else if (kind === 'express_dabba') {
+      title = 'Mumbai Express Dabba Run';
+      targetLabel = `Deliver tiffin box to ${p1.label}`;
+      rewardCash = 950;
+      timeLeft = 65;
     }
 
     this.activeJob = {
@@ -3224,7 +3249,7 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
-  public callPhoneContact(contact: 'brian' | 'cal' | 'kallu' | 'verma'): void {
+  public callPhoneContact(contact: 'brian' | 'cal' | 'kallu' | 'verma' | 'squad'): void {
     gameAudio.init();
     if (contact === 'brian') {
       const target = this.world.vehicles.find((v) => v.spec.kind === 'bike' && !v.isTraffic);
@@ -3267,6 +3292,9 @@ export class LeonidaEngine {
         this.hunger = Math.min(100, this.hunger + 30);
         this.showBanner('Dr. Verma', '+55 Health & Energy restored (-$100)', 'neon');
       }
+    } else if (contact === 'squad') {
+      this.callBhaicharaSquad();
+      return;
     }
     gameAudio.playCheckpoint();
     this.emitHud();
@@ -11608,6 +11636,128 @@ export class LeonidaEngine {
     }
   }
 
+  public toggleFestivalMode(): void {
+    this.festivalMode = !this.festivalMode;
+    if (this.world.festivalLanternCluster) {
+      this.world.festivalLanternCluster.group.visible = this.festivalMode;
+    }
+    this.showBanner('Festival Night Mode', this.festivalMode ? 'Diwali glowing lanterns active across Vice City!' : 'Festival Mode OFF', 'neon');
+    this.emitHud();
+  }
+
+  public toggleAutoDrs(): void {
+    this.autoDrs = !this.autoDrs;
+    this.showBanner('Auto FPS Lock', this.autoDrs ? 'Dynamic Resolution Scaling (DRS) Active for 60 FPS' : 'DRS Locked to 100%', 'sunset');
+    this.emitHud();
+  }
+
+  public startGullyCricket(): void {
+    gameAudio.init();
+    if (this.currentVehicle) {
+      this.currentVehicle.speed = 0;
+      this.currentVehicle = null;
+      gameAudio.updateDrivingAudio(false, 0, false);
+    }
+    this.gullyCricketState = {
+      ballsLeft: 6,
+      runs: 0,
+      targetRuns: 18,
+      prize: 1500,
+    };
+    gameAudio.playMissionStart();
+    this.showBanner('Gully Cricket Batting Challenge!', 'Tap Swing Bat (or Space) to time your shots! Score 18+ runs from 6 balls for $1,500!', 'neon');
+    this.emitHud();
+  }
+
+  public swingCricketBat(): void {
+    gameAudio.init();
+    if (!this.gullyCricketState) return;
+    const gs = this.gullyCricketState;
+    if (gs.ballsLeft <= 0) return;
+    gs.ballsLeft -= 1;
+    const outcomes = [0, 1, 2, 4, 6];
+    const hit = outcomes[Math.floor(Math.random() * outcomes.length)];
+    gs.runs += hit;
+    gameAudio.playCricketBatHit();
+    this.spawnBurst(this.playerX, 1.4, this.playerZ + 2, 12, hit >= 4 ? 0xfacc15 : 0x38bdf8, 4.5);
+    if (hit === 0) {
+      this.showBanner('Dot Ball!', 'Missed the timing! 0 runs.', 'alert');
+    } else if (hit === 4) {
+      this.showBanner('CHAUKA! Boundary!', '+4 Runs over the gully wall!', 'sunset');
+    } else if (hit === 6) {
+      this.showBanner('CHHAKKA! Massive Six!', '+6 Runs out of the maidan!', 'neon');
+    } else {
+      this.showBanner(`Shot for ${hit} Run${hit > 1 ? 's' : ''}!`, 'Good placement between fielders.', 'neon');
+    }
+
+    if (gs.ballsLeft <= 0) {
+      if (gs.runs >= gs.targetRuns) {
+        this.cash += gs.prize;
+        this.respect += 120;
+        this.unlockAchievement('cricket_star');
+        gameAudio.playMissionComplete();
+        this.showBanner('GULLY CRICKET CHAMPION!', `Scored ${gs.runs}/${gs.targetRuns} runs! +$${gs.prize.toLocaleString()} & +120 Respect!`, 'neon');
+        this.saveCareer();
+      } else {
+        this.showBanner('Match Over', `Scored ${gs.runs}/${gs.targetRuns} runs. Try again for the trophy!`, 'alert');
+      }
+      this.gullyCricketState = null;
+    }
+    this.emitHud();
+  }
+
+  public callBhaicharaSquad(): void {
+    gameAudio.init();
+    const cost = 350;
+    if (this.cash < cost && this.gameMode !== 'sandbox') {
+      this.showBanner('Bhaichara Squad', `Need $${cost} for Desi Squad backup call!`, 'alert');
+      this.emitHud();
+      return;
+    }
+    if (this.gameMode !== 'sandbox') this.cash -= cost;
+    this.squadActive = true;
+    this.unlockAchievement('bhaichara_squad');
+    for (let i = 0; i < 2; i++) {
+      const ang = (i / 2) * Math.PI * 2;
+      const sx = this.playerX + Math.cos(ang) * 3.5;
+      const sz = this.playerZ + Math.sin(ang) * 3.5;
+      const rig = createNpcCharacter(0x0f172a, 0x1d4ed8, 0xb47b56, false, this.textures, 'rifle', 'gang');
+      rig.group.position.set(sx, 0, sz);
+      this.scene.add(rig.group);
+      this.world.npcs.push({
+        id: `bhaichara_squad_${Date.now()}_${i}`,
+        role: 'gang',
+        archetype: 'gang',
+        rig,
+        x: sx,
+        z: sz,
+        homeX: sx,
+        homeZ: sz,
+        heading: 0,
+        lookYaw: 0,
+        walkCycle: 0,
+        speed: 3.4,
+        hp: 160,
+        maxHp: 160,
+        state: 'fighting',
+        reactionState: 'none',
+        reactionTimer: 0,
+        chatterCooldown: 4,
+        weapon: 'rifle',
+        downedTimer: 0,
+        attackCooldown: 0.6,
+        missionEnemy: true,
+        waypoints: [{ x: sx, z: sz }],
+        wpIndex: 0,
+        pauseTimer: 0,
+      });
+    }
+    gameAudio.playMissionStart();
+    this.spawnBurst(this.playerX, 1.5, this.playerZ, 16, 0x22d3ee, 5.2);
+    this.showBanner('Bhaichara Squad Deployed!', '2 armed Desi bodyguards arrived for backup (-$350)!', 'neon');
+    this.emitHud();
+  }
+
   private emitHud(): void {
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
@@ -11860,12 +12010,18 @@ export class LeonidaEngine {
             turbo: modVehicle.turbo,
             neon: modVehicle.neon,
             spoiler: modVehicle.spoiler,
+            truckArt: modVehicle.truckArt,
             rimStyle: modVehicle.rimStyle,
             suspensionMode: modVehicle.suspensionMode,
             windowTint: modVehicle.windowTint,
             hornStyle: modVehicle.hornStyle,
           }
         : null,
+      festivalMode: this.festivalMode,
+      autoDrs: this.autoDrs,
+      squadActive: this.squadActive,
+      railCrossingClosed: this.railCrossingClosed,
+      gullyCricketState: this.gullyCricketState ? { ...this.gullyCricketState } : null,
       activeMission: this.activeMission
         ? {
             id: this.activeMission.def.id,

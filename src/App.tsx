@@ -166,6 +166,11 @@ const INITIAL_HUD: HudSnapshot = {
   activeBoatRace: null,
   shootingRangeState: null,
   danceMiniGame: null,
+  festivalMode: false,
+  autoDrs: true,
+  squadActive: false,
+  railCrossingClosed: false,
+  gullyCricketState: null,
 };
 
 const checkPortraitMobile = () => {

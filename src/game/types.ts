@@ -32,7 +32,12 @@ export type VehicleKind =
   | 'monster_truck'
   | 'mafia_suv'
   | 'desi_truck'
-  | 'superbike';
+  | 'superbike'
+  | 'kaali_peeli'
+  | 'thar_4x4'
+  | 'bullet_350'
+  | 'scorpio_police'
+  | 'tractor';
 
 export type WeaponId =
   | 'fists'
@@ -99,7 +104,8 @@ export type SideJobKind =
   | 'pizza'
   | 'vigilante'
   | 'paramedic'
-  | 'firefighter';
+  | 'firefighter'
+  | 'express_dabba';
 
 export type ActiveLifestyleModal =
   | 'safehouse'
@@ -131,7 +137,13 @@ export type InteriorId =
   | 'vice_mall'
   | null;
 
-export type RadioStationId = 'off' | 'flash_fm' | 'fever_105' | 'vice_rock' | 'desi_mirchi';
+export type RadioStationId =
+  | 'off'
+  | 'flash_fm'
+  | 'fever_105'
+  | 'vice_rock'
+  | 'desi_mirchi'
+  | 'punjabi_bass';
 
 export interface WeaponSlotInfo {
   id: WeaponId;
@@ -182,7 +194,13 @@ export type MissionMedal = 'gold' | 'silver' | 'bronze';
 
 export type PhotoFilterId = 'normal' | 'neon_vice' | 'golden_sunset' | 'noir_bw';
 
-export type HornStyleId = 'stock' | 'la_cucaracha' | 'truck_air' | 'siren_chirp';
+export type HornStyleId =
+  | 'stock'
+  | 'la_cucaracha'
+  | 'truck_air'
+  | 'siren_chirp'
+  | 'nagin_tune'
+  | 'dhoom_horn';
 
 export type RimStyleId = 'alloy' | 'gold' | 'matte_black' | 'chrome';
 
@@ -312,6 +330,7 @@ export interface InteractiveSpot {
     | 'boat_race'
     | 'shooting_range'
     | 'dance'
+    | 'gully_cricket'
     | 'interior_exit';
   name: string;
   actionLabel: string;
@@ -478,6 +497,7 @@ export interface HudSnapshot {
     suspensionMode: SuspensionMode;
     windowTint: TintLevel;
     hornStyle: HornStyleId;
+    truckArt: boolean;
   } | null;
   activeMission: {
     id: string;
@@ -587,5 +607,15 @@ export interface HudSnapshot {
     timeLeft: number;
     targetDir: 'up' | 'down' | 'left' | 'right';
     beatProgress: number;
+  } | null;
+  festivalMode: boolean;
+  autoDrs: boolean;
+  squadActive: boolean;
+  railCrossingClosed: boolean;
+  gullyCricketState: {
+    ballsLeft: number;
+    runs: number;
+    targetRuns: number;
+    prize: number;
   } | null;
 }

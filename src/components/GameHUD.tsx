@@ -394,6 +394,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     fever_105: 'Fever 105',
     vice_rock: 'V-Rock',
     desi_mirchi: 'Desi Mirchi FM',
+    punjabi_bass: 'Punjabi Bass FM',
   };
   const radioLabel = radioLabels[hud.radioStation];
 

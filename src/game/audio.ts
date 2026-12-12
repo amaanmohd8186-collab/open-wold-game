@@ -190,7 +190,12 @@ class GameAudioEngine {
     return this.muted;
   }
 
-  public updateDrivingAudio(active: boolean, speedRatio: number, drifting: boolean): void {
+  public updateDrivingAudio(
+    active: boolean,
+    speedRatio: number,
+    drifting: boolean,
+    kind?: VehicleKind,
+  ): void {
     if (!this.ctx || !this.engineGain || !this.engineOsc || !this.engineSubOsc || !this.driftGain) {
       return;
     }
@@ -202,10 +207,20 @@ class GameAudioEngine {
     }
 
     const clamped = Math.max(0, Math.min(1.3, speedRatio));
-    const baseFreq = 48 + clamped * 96;
+    const isBullet = kind === 'bullet_350';
+    const isTractor = kind === 'tractor';
+    const baseFreq = isBullet
+      ? 36 + clamped * 64
+      : isTractor
+        ? 30 + clamped * 44
+        : 48 + clamped * 96;
     this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.06);
-    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 1.98, now, 0.06);
-    this.engineGain.gain.setTargetAtTime(0.05 + clamped * 0.07, now, 0.08);
+    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * (isBullet ? 1.5 : 1.98), now, 0.06);
+    this.engineGain.gain.setTargetAtTime(
+      (isBullet ? 0.07 : 0.05) + clamped * 0.07,
+      now,
+      0.08,
+    );
 
     const screech = drifting && clamped > 0.22 ? 0.075 : 0;
     this.driftGain.gain.setTargetAtTime(screech, now, 0.05);
@@ -450,24 +465,41 @@ class GameAudioEngine {
       this.playTone(720, 0.09, 'sine', 0.11, 0.19);
       return;
     }
-    if (kind === 'rickshaw') {
-      // Iconic Desi Auto-Rickshaw crisp double peep-peep!
+    if (style === 'nagin_tune') {
+      const notes = [440, 493.88, 523.25, 493.88, 440, 392, 440];
+      notes.forEach((f, idx) => this.playTone(f, 0.1, 'sawtooth', 0.095, idx * 0.1));
+      return;
+    }
+    if (style === 'dhoom_horn') {
+      const notes = [329.63, 392, 440, 392, 523.25];
+      const times = [0, 0.12, 0.24, 0.36, 0.5];
+      notes.forEach((f, idx) => this.playTone(f, 0.13, 'sawtooth', 0.105, times[idx]));
+      return;
+    }
+    if (kind === 'rickshaw' || kind === 'kaali_peeli') {
+      // Iconic Desi Auto-Rickshaw / Taxi crisp double peep-peep!
       this.playTone(640, 0.08, 'square', 0.09, 0);
       this.playTone(690, 0.08, 'square', 0.08, 0.11);
       return;
     }
-    if (kind === 'truck' || kind === 'firetruck' || kind === 'desi_truck' || kind === 'monster_truck') {
+    if (
+      kind === 'truck' ||
+      kind === 'firetruck' ||
+      kind === 'desi_truck' ||
+      kind === 'monster_truck' ||
+      kind === 'tractor'
+    ) {
       // Deep highway airhorn chord
       this.playTone(185, 0.35, 'sawtooth', 0.1, 0);
       this.playTone(233, 0.35, 'sawtooth', 0.09, 0);
       return;
     }
-    if (kind === 'bike' || kind === 'pizza_boy' || kind === 'superbike') {
-      this.playTone(760, 0.11, 'triangle', 0.1, 0);
-      this.playTone(760, 0.11, 'triangle', 0.09, 0.14);
+    if (kind === 'bike' || kind === 'pizza_boy' || kind === 'superbike' || kind === 'bullet_350') {
+      this.playTone(kind === 'bullet_350' ? 520 : 760, 0.11, 'triangle', 0.1, 0);
+      this.playTone(kind === 'bullet_350' ? 520 : 760, 0.11, 'triangle', 0.09, 0.14);
       return;
     }
-    if (kind === 'patrol' || kind === 'ambulance') {
+    if (kind === 'patrol' || kind === 'ambulance' || kind === 'scorpio_police') {
       this.playTone(780, 0.12, 'sine', 0.11, 0);
       this.playTone(990, 0.12, 'sine', 0.11, 0.12);
       return;
@@ -492,6 +524,22 @@ class GameAudioEngine {
     this.playTone(110, 0.35, 'sine', 0.22, 0);
     this.playTone(330, 0.28, 'triangle', 0.14, 0.04);
     this.playTone(660, 0.32, 'sine', 0.12, 0.1);
+  }
+
+  public playCricketBatHit(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(1800, 0.045, 0.22);
+    this.playTone(420, 0.09, 'triangle', 0.18, 0);
+    this.playTone(680, 0.14, 'sine', 0.12, 0.04);
+  }
+
+  public playTrainHorn(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playTone(146.83, 0.55, 'sawtooth', 0.11, 0);
+    this.playTone(185.0, 0.55, 'sawtooth', 0.1, 0);
+    this.playTone(220.0, 0.55, 'triangle', 0.08, 0);
   }
 
   public playCasinoWin(): void {
@@ -679,8 +727,8 @@ class GameAudioEngine {
     }
     if (this.radioStation === 'off') return;
     const stepMs =
-      this.radioStation === 'desi_mirchi'
-        ? 110
+      this.radioStation === 'desi_mirchi' || this.radioStation === 'punjabi_bass'
+        ? 108
         : this.radioStation === 'vice_rock'
           ? 114
           : this.radioStation === 'fever_105'
@@ -821,6 +869,25 @@ class GameAudioEngine {
       // Driving sub bass pulse
       if (s % 4 === 0) {
         this.playRadioTone(146.83, 0.16, 'triangle', 0.15, 680);
+      }
+    } else if (this.radioStation === 'punjabi_bass') {
+      // PUNJABI BASS FM: Heavy 808 Desi Trap + Algoza/Dhol Bounce
+      if (s === 0 || s === 6 || s === 10 || s === 12) {
+        this.playRadioTone(52, 0.22, 'sine', 0.27, 260); // Deep 808 sub drop
+      }
+      if (s === 4 || s === 12) {
+        this.playRadioHat(0.16);
+      } else if (s % 2 === 1) {
+        this.playRadioHat(0.05);
+      }
+      const trapHook = [
+        440, 0, 523.25, 493.88, 440, 0, 659.25, 587.33,
+        440, 523.25, 587.33, 0, 698.46, 659.25, 523.25, 493.88,
+      ];
+      const f = trapHook[s];
+      if (f > 0) {
+        this.playRadioTone(f, 0.12, 'sawtooth', 0.08, 2900);
+        this.playRadioTone(f * 0.25, 0.12, 'triangle', 0.12, 420);
       }
     }
   }
