@@ -169,6 +169,92 @@ export interface VehicleSpec {
   width: number;
 }
 
+export type MissionArchetype =
+  | 'assault'
+  | 'convoy'
+  | 'sniper'
+  | 'smuggler'
+  | 'intercept'
+  | 'courier'
+  | 'purge';
+
+export type MissionMedal = 'gold' | 'silver' | 'bronze';
+
+export type PhotoFilterId = 'normal' | 'neon_vice' | 'golden_sunset' | 'noir_bw';
+
+export type HornStyleId = 'stock' | 'la_cucaracha' | 'truck_air' | 'siren_chirp';
+
+export type RimStyleId = 'alloy' | 'gold' | 'matte_black' | 'chrome';
+
+export type TintLevel = 'clear' | 'smoke' | 'limo';
+
+export type SuspensionMode = 'stock' | 'lowered' | 'lifted';
+
+export type EmoteId = 'wave' | 'celebrate' | 'flex' | 'dance';
+
+export type WorldEventKind = 'armored_van' | 'drift_blitz' | 'turf_raid';
+
+export interface WorldEventState {
+  id: string;
+  kind: WorldEventKind;
+  title: string;
+  subtitle: string;
+  x: number;
+  z: number;
+  timeLeft: number;
+  rewardCash: number;
+  targetProgress: number;
+  progress: number;
+}
+
+export interface ActionPopup {
+  id: number;
+  text: string;
+  tone: 'cash' | 'respect' | 'alert' | 'gold' | 'cyan';
+}
+
+export interface PlayerSkills {
+  stamina: number;
+  strength: number;
+  driving: number;
+  shooting: number;
+}
+
+export interface CareerStats {
+  distanceKm: number;
+  cashEarned: number;
+  shotsFired: number;
+  stuntsCleared: number;
+  eventsCleared: number;
+  goldMedals: number;
+  maxSpeedKmh: number;
+}
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  desc: string;
+  unlocked: boolean;
+}
+
+export interface AudioMixerSettings {
+  sfx: number;
+  radio: number;
+  ambience: number;
+  bassBoost: boolean;
+}
+
+export interface PhotoModeState {
+  active: boolean;
+  fov: number;
+  filter: PhotoFilterId;
+  hideUi: boolean;
+  yaw: number;
+  pitch: number;
+  heightOffset: number;
+  orbitDist: number;
+}
+
 export interface ChapterMissionDef {
   id: string;
   chapterNum: number;
@@ -183,6 +269,7 @@ export interface ChapterMissionDef {
   rewardRespect: number;
   timeLimit: number;
   triggerWanted?: number;
+  archetype?: MissionArchetype;
   startPos: { x: number; z: number };
   waypoints: Array<{
     x: number;
@@ -382,7 +469,16 @@ export interface HudSnapshot {
   properties: PropertyState[];
   heistCooldownSec: number;
   activeModal: ActiveLifestyleModal;
-  currentVehicleMod: { colorIndex: number; turbo: boolean; neon: boolean } | null;
+  currentVehicleMod: {
+    colorIndex: number;
+    turbo: boolean;
+    neon: boolean;
+    spoiler: boolean;
+    rimStyle: RimStyleId;
+    suspensionMode: SuspensionMode;
+    windowTint: TintLevel;
+    hornStyle: HornStyleId;
+  } | null;
   activeMission: {
     id: string;
     chapterNum: number;
@@ -392,8 +488,28 @@ export interface HudSnapshot {
     timeLeft: number;
     step: number;
     totalSteps: number;
+    archetype: MissionArchetype;
   } | null;
   completedChapters: number[];
+  missionMedals: Record<number, MissionMedal>;
+  lastFailedChapterId: string | null;
+  activeWorldEvent: WorldEventState | null;
+  damageIndicator: { angleRad: number; intensity: number } | null;
+  actionPopups: ActionPopup[];
+  hudMinimal: boolean;
+  discoveredDistricts: string[];
+  totalDistricts: number;
+  specialMeter: number;
+  specialActive: boolean;
+  skills: PlayerSkills;
+  k9Active: boolean;
+  activeEmote: EmoteId | null;
+  photoMode: PhotoModeState;
+  careerStats: CareerStats;
+  achievements: AchievementDef[];
+  audioMixer: AudioMixerSettings;
+  vehicleGear: string;
+  vehicleRpm: number;
   storyBanner: {
     speaker: string;
     title: string;

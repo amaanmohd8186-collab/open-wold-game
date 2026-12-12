@@ -34,7 +34,9 @@ interface LifestyleModalProps {
   onSetHairStyle: (hair: HairStyleId) => void;
   onToggleSunglasses: () => void;
   onToggleHeistMask: () => void;
-  onApplyVehicleMod: (action: 'color' | 'turbo' | 'neon') => void;
+  onApplyVehicleMod: (
+    action: 'color' | 'turbo' | 'neon' | 'spoiler' | 'rim' | 'suspension' | 'tint' | 'horn',
+  ) => void;
   onSpawnGarageVehicle: (kind: 'pegassi' | 'bike' | 'rickshaw' | 'truck') => void;
   onSpawnSunshineVehicle?: (kind: VehicleKind) => void;
   onDeliverImportExport?: () => void;
@@ -623,12 +625,22 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
               ) : (
                 <div className="rounded-xl border border-[#22d3ee]/30 bg-[#141c2b] p-3 text-xs">
                   <div className="font-bold text-[#22d3ee]">Active Vehicle Tune</div>
-                  <div className="mt-1 flex items-center gap-3 text-[#cbd5e1]">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[#cbd5e1]">
                     <span>Paint #{hud.currentVehicleMod.colorIndex + 1}</span>
                     <span>·</span>
                     <span>Turbo: {hud.currentVehicleMod.turbo ? 'INSTALLED' : 'Stock'}</span>
                     <span>·</span>
                     <span>Neon: {hud.currentVehicleMod.neon ? 'ON' : 'OFF'}</span>
+                    <span>·</span>
+                    <span>Spoiler: {hud.currentVehicleMod.spoiler ? 'GT WING' : 'Stock'}</span>
+                    <span>·</span>
+                    <span className="capitalize">Rims: {hud.currentVehicleMod.rimStyle.replace('_', ' ')}</span>
+                    <span>·</span>
+                    <span className="capitalize">Stance: {hud.currentVehicleMod.suspensionMode}</span>
+                    <span>·</span>
+                    <span className="capitalize">Tint: {hud.currentVehicleMod.windowTint}</span>
+                    <span>·</span>
+                    <span className="capitalize">Horn: {hud.currentVehicleMod.hornStyle.replace('_', ' ')}</span>
                   </div>
                 </div>
               )}
@@ -636,7 +648,7 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
               <button
                 type="button"
                 onClick={() => onApplyVehicleMod('color')}
-                className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-[#141c2b] px-4 text-xs font-semibold hover:border-[#22d3ee]"
+                className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-[#141c2b] px-4 text-xs font-semibold hover:border-[#22d3ee]"
               >
                 <span className="flex items-center gap-2.5">
                   <Palette className="h-4 w-4 text-[#f43f5e]" />
@@ -649,7 +661,7 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                 type="button"
                 disabled={Boolean(hud.currentVehicleMod?.turbo)}
                 onClick={() => onApplyVehicleMod('turbo')}
-                className={`flex min-h-[52px] items-center justify-between rounded-xl border px-4 text-xs font-semibold ${
+                className={`flex min-h-[48px] items-center justify-between rounded-xl border px-4 text-xs font-semibold ${
                   hud.currentVehicleMod?.turbo
                     ? 'cursor-not-allowed border-[#34d399]/40 bg-[#10b981]/10 text-[#34d399]'
                     : 'cursor-pointer border-white/15 bg-[#141c2b] text-[#f8fafc] hover:border-[#fbbf24]'
@@ -667,7 +679,7 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
               <button
                 type="button"
                 onClick={() => onApplyVehicleMod('neon')}
-                className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-[#141c2b] px-4 text-xs font-semibold hover:border-[#22d3ee]"
+                className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-[#141c2b] px-4 text-xs font-semibold hover:border-[#22d3ee]"
               >
                 <span className="flex items-center gap-2.5">
                   <Sparkles className="h-4 w-4 text-[#22d3ee]" />
@@ -678,6 +690,58 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                 <span className="font-mono-num font-bold text-[#fbbf24]">
                   {hud.currentVehicleMod?.neon ? 'FREE' : '$300'}
                 </span>
+              </button>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => onApplyVehicleMod('spoiler')}
+                  className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-[#141c2b] px-3.5 text-xs font-semibold hover:border-[#f43f5e]"
+                >
+                  <span>{hud.currentVehicleMod?.spoiler ? 'Remove GT Wing' : 'GT Carbon Spoiler'}</span>
+                  <span className="font-mono-num font-bold text-[#fbbf24]">
+                    {hud.currentVehicleMod?.spoiler ? 'FREE' : '$350'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onApplyVehicleMod('rim')}
+                  className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-[#141c2b] px-3.5 text-xs font-semibold hover:border-[#22d3ee]"
+                >
+                  <span>Cycle Wheel Rims</span>
+                  <span className="font-mono-num font-bold text-[#fbbf24]">$200</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onApplyVehicleMod('suspension')}
+                  className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-[#141c2b] px-3.5 text-xs font-semibold hover:border-[#22d3ee]"
+                >
+                  <span>Air Suspension Stance</span>
+                  <span className="font-mono-num font-bold text-[#fbbf24]">$250</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onApplyVehicleMod('tint')}
+                  className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-[#141c2b] px-3.5 text-xs font-semibold hover:border-[#22d3ee]"
+                >
+                  <span>Window Tint Shade</span>
+                  <span className="font-mono-num font-bold text-[#fbbf24]">$180</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onApplyVehicleMod('horn')}
+                className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-[#141c2b] px-4 text-xs font-semibold hover:border-[#fbbf24]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Music className="h-4 w-4 text-[#fbbf24]" />
+                  <span>Cycle Musical / Air Horn</span>
+                </span>
+                <span className="font-mono-num font-bold text-[#fbbf24]">$220</span>
               </button>
             </div>
           )}

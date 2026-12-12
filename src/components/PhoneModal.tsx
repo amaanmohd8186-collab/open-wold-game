@@ -2,9 +2,11 @@ import React, { useRef, useState } from 'react';
 import {
   Briefcase,
   Building2,
+  Camera,
   Car,
   CheckCircle2,
   Dices,
+  Dog,
   Flame,
   Glasses,
   Heart,
@@ -18,13 +20,22 @@ import {
   Shirt,
   Sparkles,
   Terminal,
+  Trophy,
   Upload,
   Users,
   Video,
   Wallet,
   X,
+  Zap,
 } from 'lucide-react';
-import { HairStyleId, HudSnapshot, OutfitId, ProtagonistId, SideJobKind } from '../game/types';
+import {
+  EmoteId,
+  HairStyleId,
+  HudSnapshot,
+  OutfitId,
+  ProtagonistId,
+  SideJobKind,
+} from '../game/types';
 
 interface PhoneModalProps {
   hud: HudSnapshot;
@@ -43,6 +54,11 @@ interface PhoneModalProps {
   onUploadGlb: (file: File) => void;
   onClearGlb: () => void;
   onPostSocialReel: () => void;
+  onToggleK9?: () => void;
+  onTriggerEmote?: (emote: EmoteId) => void;
+  onActivateSpecial?: () => void;
+  onOpenPhotoMode?: () => void;
+  onOpenStats?: () => void;
 }
 
 type PhoneTab = 'contacts' | 'jobs' | 'reels' | 'cheats' | 'character';
@@ -92,6 +108,11 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   onUploadGlb,
   onClearGlb,
   onPostSocialReel,
+  onToggleK9,
+  onTriggerEmote,
+  onActivateSpecial,
+  onOpenPhotoMode,
+  onOpenStats,
 }) => {
   const [tab, setTab] = useState<PhoneTab>('contacts');
   const [cheatInput, setCheatInput] = useState('');
@@ -649,6 +670,104 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                   Switch {pid === 'lucia' ? 'Jason' : 'Lucia'}
                 </button>
               </div>
+
+              {/* K9 Companion, Special Skill & Tools */}
+              <div className="grid grid-cols-2 gap-2">
+                {onToggleK9 && (
+                  <button
+                    type="button"
+                    onClick={onToggleK9}
+                    className={`flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border px-3 text-xs font-semibold ${
+                      hud.k9Active
+                        ? 'border-[#34d399] bg-[#10b981]/20 text-[#ecfdf5]'
+                        : 'border-white/10 bg-[#141c2b] text-[#cbd5e1]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Dog className="h-4 w-4 text-[#fbbf24]" />
+                      <span>K9 Rex</span>
+                    </span>
+                    <span>{hud.k9Active ? 'ON' : 'OFF'}</span>
+                  </button>
+                )}
+                {onActivateSpecial && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onActivateSpecial();
+                      onClose();
+                    }}
+                    className={`flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border px-3 text-xs font-semibold ${
+                      hud.specialActive || hud.specialMeter >= 100
+                        ? 'border-[#f43f5e] bg-[#f43f5e]/20 text-white'
+                        : 'border-white/10 bg-[#141c2b] text-[#cbd5e1]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Zap className="h-4 w-4 text-[#fbbf24]" />
+                      <span>{pid === 'jason' ? 'Wheelman' : 'Deadeye'}</span>
+                    </span>
+                    <span className="font-mono-num">{Math.round(hud.specialMeter)}%</span>
+                  </button>
+                )}
+                {onOpenPhotoMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPhotoMode();
+                    }}
+                    className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#22d3ee]/40 bg-[#141c2b] px-3 text-xs font-semibold text-[#67e8f9]"
+                  >
+                    <Camera className="h-4 w-4" />
+                    <span>Photo Drone</span>
+                  </button>
+                )}
+                {onOpenStats && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenStats();
+                    }}
+                    className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#fbbf24]/40 bg-[#141c2b] px-3 text-xs font-semibold text-[#fde68a]"
+                  >
+                    <Trophy className="h-4 w-4" />
+                    <span>Stats &amp; Skills</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Character Emotes */}
+              {onTriggerEmote && (
+                <div>
+                  <div className="mb-1.5 text-[11px] font-bold tracking-wider text-[#94a3b8] uppercase">
+                    Character Emotes
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'wave', label: 'Wave' },
+                        { id: 'celebrate', label: 'Hype' },
+                        { id: 'flex', label: 'Flex' },
+                        { id: 'dance', label: 'Dance' },
+                      ] as const
+                    ).map((em) => (
+                      <button
+                        key={em.id}
+                        type="button"
+                        onClick={() => {
+                          onTriggerEmote(em.id);
+                          onClose();
+                        }}
+                        className="min-h-[44px] cursor-pointer rounded-xl border border-white/10 bg-[#141c2b] px-1 text-xs font-semibold text-[#e2e8f0] hover:border-[#22d3ee]"
+                      >
+                        {em.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Custom .GLB Character Importer */}
               <div className="rounded-xl border border-[#22d3ee]/45 bg-[#111827] p-3">

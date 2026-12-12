@@ -1,9 +1,12 @@
 // 100% Procedural Web Audio API synthesizer (zero external audio files)
-import type { RadioStationId, VehicleKind } from './types';
+import type { AudioMixerSettings, HornStyleId, RadioStationId, VehicleKind } from './types';
 
 class GameAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private bassFilter: BiquadFilterNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private ambienceGain: GainNode | null = null;
   private engineOsc: OscillatorNode | null = null;
   private engineSubOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
@@ -16,6 +19,7 @@ class GameAudioEngine {
   private radioTimer: number | null = null;
   private muted = false;
   private masterVolume = 0.7;
+  private mixer: AudioMixerSettings = { sfx: 0.9, radio: 0.75, ambience: 0.7, bassBoost: false };
   private initialized = false;
 
   public init(): void {
@@ -34,7 +38,22 @@ class GameAudioEngine {
       const ctx = new AudioCtx();
       const master = ctx.createGain();
       master.gain.value = this.muted ? 0 : this.masterVolume * 0.65;
-      master.connect(ctx.destination);
+
+      const bassEq = ctx.createBiquadFilter();
+      bassEq.type = 'lowshelf';
+      bassEq.frequency.value = 115;
+      bassEq.gain.value = this.mixer.bassBoost ? 9.5 : 0;
+
+      master.connect(bassEq);
+      bassEq.connect(ctx.destination);
+
+      const sfxBus = ctx.createGain();
+      sfxBus.gain.value = this.mixer.sfx;
+      sfxBus.connect(master);
+
+      const ambBus = ctx.createGain();
+      ambBus.gain.value = this.mixer.ambience;
+      ambBus.connect(master);
 
       const engGain = ctx.createGain();
       engGain.gain.value = 0;
@@ -53,7 +72,7 @@ class GameAudioEngine {
       osc1.connect(engFilter);
       osc2.connect(engFilter);
       engFilter.connect(engGain);
-      engGain.connect(master);
+      engGain.connect(sfxBus);
 
       osc1.start();
       osc2.start();
@@ -81,7 +100,7 @@ class GameAudioEngine {
 
       noiseSrc.connect(driftFilter);
       driftFilter.connect(dGain);
-      dGain.connect(master);
+      dGain.connect(sfxBus);
       noiseSrc.start();
 
       // Continuous rain hiss loop (modulated by WeatherType)
@@ -96,15 +115,18 @@ class GameAudioEngine {
       rGain.gain.value = 0;
       rainSrc.connect(rainFilter);
       rainFilter.connect(rGain);
-      rGain.connect(master);
+      rGain.connect(ambBus);
       rainSrc.start();
 
       const radGain = ctx.createGain();
-      radGain.gain.value = 0.22;
+      radGain.gain.value = 0.28 * this.mixer.radio;
       radGain.connect(master);
 
       this.ctx = ctx;
       this.masterGain = master;
+      this.bassFilter = bassEq;
+      this.sfxGain = sfxBus;
+      this.ambienceGain = ambBus;
       this.engineOsc = osc1;
       this.engineSubOsc = osc2;
       this.engineGain = engGain;
@@ -142,6 +164,28 @@ class GameAudioEngine {
     return this.masterVolume;
   }
 
+  public setAudioMixer(next: Partial<AudioMixerSettings>): void {
+    this.mixer = { ...this.mixer, ...next };
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.sfxGain) {
+      this.sfxGain.gain.setTargetAtTime(Math.max(0, Math.min(1, this.mixer.sfx)), now, 0.04);
+    }
+    if (this.radioGain) {
+      this.radioGain.gain.setTargetAtTime(Math.max(0, Math.min(1, this.mixer.radio)) * 0.3, now, 0.04);
+    }
+    if (this.ambienceGain) {
+      this.ambienceGain.gain.setTargetAtTime(Math.max(0, Math.min(1, this.mixer.ambience)), now, 0.04);
+    }
+    if (this.bassFilter) {
+      this.bassFilter.gain.setTargetAtTime(this.mixer.bassBoost ? 9.5 : 0, now, 0.06);
+    }
+  }
+
+  public getAudioMixer(): AudioMixerSettings {
+    return { ...this.mixer };
+  }
+
   public isMuted(): boolean {
     return this.muted;
   }
@@ -175,7 +219,8 @@ class GameAudioEngine {
 
   public playThunder(): void {
     this.init();
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.muted) return;
+    const bus = this.ambienceGain ?? this.masterGain;
+    if (!this.ctx || !bus || !this.noiseBuffer || this.muted) return;
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
@@ -192,7 +237,7 @@ class GameAudioEngine {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(bus);
     src.start(now);
     src.stop(now + 2.15);
   }
@@ -204,7 +249,8 @@ class GameAudioEngine {
     gainPeak = 0.14,
     delay = 0,
   ): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    const bus = this.sfxGain ?? this.masterGain;
+    if (!this.ctx || !bus || this.muted) return;
     const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -214,13 +260,14 @@ class GameAudioEngine {
     gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(bus);
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
 
   private playNoiseBurst(filterFreq: number, duration: number, gainPeak: number): void {
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.muted) return;
+    const bus = this.sfxGain ?? this.masterGain;
+    if (!this.ctx || !bus || !this.noiseBuffer || this.muted) return;
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
@@ -236,7 +283,7 @@ class GameAudioEngine {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(bus);
     src.start(now);
     src.stop(now + duration + 0.02);
   }
@@ -383,9 +430,26 @@ class GameAudioEngine {
     this.playTone(783.99, 0.3, 'triangle', 0.12, 0.11);
   }
 
-  public playHorn(kind?: VehicleKind): void {
+  public playHorn(kind?: VehicleKind, style: HornStyleId = 'stock'): void {
     this.init();
     if (!this.ctx || !this.masterGain || this.muted) return;
+    if (style === 'la_cucaracha') {
+      const notes = [392, 392, 392, 523.25, 659.25];
+      const times = [0, 0.13, 0.26, 0.39, 0.56];
+      notes.forEach((f, idx) => this.playTone(f, 0.12, 'sawtooth', 0.085, times[idx]));
+      return;
+    }
+    if (style === 'truck_air') {
+      this.playTone(165, 0.42, 'sawtooth', 0.12, 0);
+      this.playTone(215, 0.42, 'sawtooth', 0.11, 0);
+      return;
+    }
+    if (style === 'siren_chirp') {
+      this.playTone(720, 0.09, 'sine', 0.12, 0);
+      this.playTone(1040, 0.09, 'sine', 0.12, 0.09);
+      this.playTone(720, 0.09, 'sine', 0.11, 0.19);
+      return;
+    }
     if (kind === 'rickshaw') {
       // Iconic Desi Auto-Rickshaw crisp double peep-peep!
       this.playTone(640, 0.08, 'square', 0.09, 0);
@@ -412,6 +476,22 @@ class GameAudioEngine {
     this.playTone(440.0, 0.15, 'sawtooth', 0.07, 0);
     this.playTone(349.23, 0.22, 'sawtooth', 0.07, 0.19);
     this.playTone(440.0, 0.22, 'sawtooth', 0.07, 0.19);
+  }
+
+  public playDogBark(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playNoiseBurst(1200, 0.07, 0.16);
+    this.playTone(240, 0.09, 'sawtooth', 0.14, 0);
+    this.playTone(170, 0.1, 'triangle', 0.12, 0.09);
+  }
+
+  public playSpecialActivation(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    this.playTone(110, 0.35, 'sine', 0.22, 0);
+    this.playTone(330, 0.28, 'triangle', 0.14, 0.04);
+    this.playTone(660, 0.32, 'sine', 0.12, 0.1);
   }
 
   public playCasinoWin(): void {

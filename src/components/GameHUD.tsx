@@ -18,6 +18,8 @@ import {
   Dices,
   DoorOpen,
   Dumbbell,
+  Eye,
+  EyeOff,
   Flag,
   Gamepad2,
   Landmark,
@@ -40,13 +42,16 @@ import {
   Swords,
   Target,
   TrainFront,
+  Trophy,
   Users,
   Volume2,
   VolumeX,
   Waves,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import {
+  EmoteId,
   HairStyleId,
   HudSnapshot,
   InventoryItemId,
@@ -101,7 +106,9 @@ interface GameHUDProps {
   onToggleSunglasses: () => void;
   onToggleHeistMask: () => void;
   onFlightControl: (dir: 'ascend' | 'descend', pressed: boolean) => void;
-  onApplyVehicleMod: (action: 'color' | 'turbo' | 'neon') => void;
+  onApplyVehicleMod: (
+    action: 'color' | 'turbo' | 'neon' | 'spoiler' | 'rim' | 'suspension' | 'tint' | 'horn',
+  ) => void;
   onSpawnGarageVehicle: (kind: 'pegassi' | 'bike' | 'rickshaw' | 'truck') => void;
   onSpawnSunshineVehicle: (kind: VehicleKind) => void;
   onDeliverImportExport: () => void;
@@ -132,6 +139,14 @@ interface GameHUDProps {
   onToggleDualWield: () => void;
   onTriggerHydraulics: () => void;
   onDanceInput: (dir: 'up' | 'down' | 'left' | 'right') => void;
+  onToggleHudMinimal: () => void;
+  onActivateSpecial: () => void;
+  onTriggerEmote: (emote: EmoteId) => void;
+  onToggleK9: () => void;
+  onRetryLastMission: () => void;
+  onFastTravel: (x: number, z: number, label: string, cost?: number) => void;
+  onOpenPhotoMode: () => void;
+  onOpenStats: () => void;
 }
 
 const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
@@ -284,6 +299,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onToggleDualWield,
   onTriggerHydraulics,
   onDanceInput,
+  onToggleHudMinimal,
+  onActivateSpecial,
+  onTriggerEmote,
+  onToggleK9,
+  onRetryLastMission,
+  onFastTravel,
+  onOpenPhotoMode,
+  onOpenStats,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -303,7 +326,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'KeyP') {
+      if (e.code === 'KeyP' && !e.shiftKey) {
         setPhoneOpen((v) => !v);
       } else if (e.code === 'KeyM') {
         setMapOpen((v) => !v);
@@ -661,8 +684,86 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         )}
 
+      {/* Directional Hit Damage Indicator Arc */}
+      {hud.damageIndicator && !hud.outcomeOverlay && (
+        <div
+          className="pointer-events-none fixed inset-0 z-0 flex items-center justify-center"
+          aria-hidden="true"
+        >
+          <div
+            className="h-56 w-56 sm:h-72 sm:w-72"
+            style={{
+              transform: `rotate(${hud.damageIndicator.angleRad}rad)`,
+              opacity: Math.min(0.95, hud.damageIndicator.intensity),
+            }}
+          >
+            <svg viewBox="0 0 100 100" className="h-full w-full">
+              <path
+                d="M 28 12 A 44 44 0 0 1 72 12"
+                fill="none"
+                stroke="#f43f5e"
+                strokeWidth="5"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
+        </div>
+      )}
+
+      {/* Signature Special Skill Edge Highlight */}
+      {hud.specialActive && !hud.outcomeOverlay && (
+        <div
+          className={`pointer-events-none fixed inset-0 z-0 border-[3px] ${
+            hud.protagonist === 'jason' ? 'border-[#22d3ee]/50' : 'border-[#fbbf24]/55'
+          }`}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Floating Action & Reward Popups */}
+      {hud.actionPopups.length > 0 && !hud.outcomeOverlay && (
+        <div className="pointer-events-none fixed top-36 right-3 z-20 flex flex-col items-end gap-1 sm:right-5">
+          {hud.actionPopups.map((pop) => (
+            <div
+              key={pop.id}
+              className={`rounded-lg border px-2.5 py-1 text-xs font-bold shadow-lg ${
+                pop.tone === 'cash'
+                  ? 'border-[#34d399]/60 bg-[#052e16]/90 text-[#6ee7b7]'
+                  : pop.tone === 'gold'
+                    ? 'border-[#fbbf24]/65 bg-[#0b101a]/92 text-[#fde047]'
+                    : pop.tone === 'alert'
+                      ? 'border-[#f43f5e]/65 bg-[#450a0a]/90 text-[#fda4af]'
+                      : pop.tone === 'cyan'
+                        ? 'border-[#22d3ee]/65 bg-[#082f49]/90 text-[#67e8f9]'
+                        : 'border-white/25 bg-[#0b101a]/90 text-[#f8fafc]'
+              }`}
+            >
+              {pop.text}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Clean / Minimal HUD Restore Pill */}
+      {hud.hudMinimal && (
+        <div className="pointer-events-auto fixed top-3 right-3 z-20 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleHudMinimal}
+            className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#22d3ee]/50 bg-[#0b101a]/90 px-3 text-xs font-semibold text-[#ecfeff] shadow-lg"
+          >
+            <Eye className="h-4 w-4 text-[#22d3ee]" />
+            <span>Show HUD (Shift+H)</span>
+          </button>
+        </div>
+      )}
+
       {/* TOP BAR ROW (GTA San Andreas Compact Layout) */}
-      <div className="relative z-10 flex items-start justify-between gap-2 sm:gap-4">
+      <div
+        className={`relative z-10 flex items-start justify-between gap-2 sm:gap-4 ${
+          hud.hudMinimal ? 'hidden' : ''
+        }`}
+      >
         {touchMode ? (
           <Minimap
             playerX={hud.playerX}
@@ -788,11 +889,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 className="min-h-[38px] rounded-lg border border-white/15 bg-[#141c2b] px-2 text-xs font-medium text-[#f8fafc]"
               >
                 <option value="">Jump to Mission...</option>
-                {CHAPTER_MISSIONS.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    M{c.chapterNum}: {c.chapterName}
-                  </option>
-                ))}
+                {CHAPTER_MISSIONS.map((c) => {
+                  const medal = hud.missionMedals[c.chapterNum];
+                  const badge = medal ? ` [${medal.toUpperCase()}]` : '';
+                  return (
+                    <option key={c.id} value={c.id}>
+                      M{c.chapterNum}: {c.chapterName}
+                      {badge}
+                    </option>
+                  );
+                })}
               </select>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
@@ -831,7 +937,42 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   )}
                   <span>{hud.muted ? 'Muted' : 'Audio'}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenPhotoMode();
+                  }}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#22d3ee]/35 bg-[#141c2b] px-1 text-xs font-medium text-[#67e8f9]"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  <span>Photo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenStats();
+                  }}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#fbbf24]/35 bg-[#141c2b] px-1 text-xs font-medium text-[#fde68a]"
+                >
+                  <Trophy className="h-3.5 w-3.5" />
+                  <span>Stats</span>
+                </button>
               </div>
+              {hud.lastFailedChapterId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onRetryLastMission();
+                  }}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#f43f5e]/55 bg-[#f43f5e]/15 px-2 text-xs font-bold text-[#fda4af]"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  <span>Retry Last Mission</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -1044,6 +1185,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               )}
             </div>
 
+            {/* Signature Special Skill Trigger */}
+            <button
+              type="button"
+              onClick={onActivateSpecial}
+              title="Trigger Signature Skill (T)"
+              className={`pointer-events-auto mt-1.5 flex w-full cursor-pointer items-center justify-between gap-1.5 rounded border px-1.5 py-0.5 text-[9px] font-bold ${
+                hud.specialActive
+                  ? 'border-[#fbbf24] bg-[#fbbf24]/25 text-[#fde68a]'
+                  : hud.specialMeter >= 100
+                    ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-[#ecfeff]'
+                    : 'border-white/10 bg-[#141c2b] text-[#94a3b8]'
+              }`}
+            >
+              <span className="flex items-center gap-1">
+                <Zap className="h-3 w-3 text-[#fbbf24]" />
+                <span>{hud.protagonist === 'jason' ? 'WHEELMAN [T]' : 'DEADEYE [T]'}</span>
+              </span>
+              <span className="font-mono-num">
+                {hud.specialActive ? 'ACTIVE' : `${Math.round(hud.specialMeter)}%`}
+              </span>
+            </button>
+
             {/* 6 Wanted Stars Directly Below Bars */}
             <div
               className="mt-1.5 flex items-center justify-end gap-1"
@@ -1072,9 +1235,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
           {touchMode && hud.mode === 'driving' && (
             <div className="rounded-lg border border-[#22d3ee]/35 bg-[#0b101a]/88 px-2.5 py-1 text-right">
-              <div>
-                <span className="font-mono-num text-sm font-bold text-[#f8fafc]">{hud.speedKmh}</span>{' '}
+              <div className="flex items-baseline justify-end gap-1.5">
+                <span className="font-mono-num text-[10px] font-extrabold text-[#fbbf24]">
+                  G{hud.vehicleGear}
+                </span>
+                <span className="font-mono-num text-sm font-bold text-[#f8fafc]">{hud.speedKmh}</span>
                 <span className="text-[10px] font-semibold text-[#22d3ee]">KM/H</span>
+              </div>
+              <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className={`h-full transition-[width] duration-75 ${
+                    hud.vehicleRpm > 0.85 ? 'bg-[#f43f5e]' : 'bg-[#22d3ee]'
+                  }`}
+                  style={{ width: `${Math.round(hud.vehicleRpm * 100)}%` }}
+                />
               </div>
               {hud.vehicleHp !== null && (
                 <div className="mt-0.5 flex items-center justify-end gap-1.5">
@@ -1117,9 +1291,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </div>
                 </div>
               )}
-              {hud.vehiclePunctured && (
+              {(hud.vehiclePunctured ||
+                (hud.vehicleHp !== null && hud.vehicleHp < 28) ||
+                (hud.vehicleFuel !== null && hud.vehicleFuel < 18)) && (
                 <div className="mt-0.5 text-[9px] font-bold tracking-wider text-[#fb7185] uppercase">
-                  TIRES PUNCTURED
+                  {hud.vehiclePunctured
+                    ? 'FLAT TIRE'
+                    : hud.vehicleHp !== null && hud.vehicleHp < 28
+                      ? 'CRITICAL HP'
+                      : 'LOW FUEL'}
                 </div>
               )}
             </div>
@@ -1138,7 +1318,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 {hud.activeMission.objective}
               </div>
               <div className="mt-0.5 font-mono-num text-[10px] text-[#cbd5e1]/75 lg:mt-1 lg:text-[11px]">
-                Step {hud.activeMission.step}/{hud.activeMission.totalSteps}
+                {hud.activeMission.archetype.toUpperCase()} · Step {hud.activeMission.step}/{hud.activeMission.totalSteps}
+              </div>
+            </div>
+          )}
+
+          {hud.activeWorldEvent && (
+            <div className="max-w-[175px] rounded-xl border border-[#fbbf24]/55 bg-[#0b101a]/92 px-2.5 py-1.5 text-right shadow-lg lg:max-w-[265px] lg:px-3 lg:py-2">
+              <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold text-[#fbbf24] lg:text-xs">
+                <span className="truncate">{hud.activeWorldEvent.title}</span>
+                <span className="font-mono-num text-[#fb7185]">
+                  {Math.ceil(hud.activeWorldEvent.timeLeft)}s
+                </span>
+              </div>
+              <div className="mt-0.5 line-clamp-2 text-[10px] text-[#e2e8f0]/90 lg:text-[11px]">
+                {hud.activeWorldEvent.subtitle}
+              </div>
+              <div className="mt-0.5 font-mono-num text-[10px] font-semibold text-[#34d399]">
+                {hud.activeWorldEvent.progress}/{hud.activeWorldEvent.targetProgress} · +$
+                {hud.activeWorldEvent.rewardCash.toLocaleString()}
               </div>
             </div>
           )}
@@ -1351,7 +1549,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
 
             <div className="pointer-events-auto flex flex-col items-center">
-              <div className="mb-1 flex items-center gap-1.5">
+              <div className={`mb-1 flex flex-wrap items-center justify-center gap-1.5 ${hud.hudMinimal ? 'hidden' : ''}`}>
                 <button
                   type="button"
                   onClick={() => onToggleWeaponWheel(!hud.weaponWheelOpen)}
@@ -1362,7 +1560,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   }`}
                 >
                   <Crosshair className="h-3 w-3" />
-                  <span>Wheel [Hold Q]</span>
+                  <span>Wheel [Q]</span>
                 </button>
                 <button
                   type="button"
@@ -1377,6 +1575,43 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   className="cursor-pointer rounded-lg border border-[#22d3ee]/40 bg-[#0b101a]/88 px-2.5 py-1 text-[10px] font-semibold text-[#22d3ee] hover:border-[#22d3ee]"
                 >
                   Phone [P]
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenPhotoMode}
+                  title="Photo Drone (Shift+P)"
+                  className="cursor-pointer rounded-lg border border-white/15 bg-[#0b101a]/88 px-2.5 py-1 text-[10px] font-semibold text-[#e2e8f0] hover:border-[#22d3ee]"
+                >
+                  Photo
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenStats}
+                  title="Career Stats & Trophies"
+                  className="cursor-pointer rounded-lg border border-white/15 bg-[#0b101a]/88 px-2.5 py-1 text-[10px] font-semibold text-[#fde68a] hover:border-[#fbbf24]"
+                >
+                  Stats
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleK9}
+                  title="Deploy / Recall K9 Companion Rex (Shift+B)"
+                  className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${
+                    hud.k9Active
+                      ? 'border-[#34d399] bg-[#10b981]/20 text-[#6ee7b7]'
+                      : 'border-white/15 bg-[#0b101a]/88 text-[#cbd5e1]'
+                  }`}
+                >
+                  K9 {hud.k9Active ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleHudMinimal}
+                  title="Minimal Clean HUD (Shift+H)"
+                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-[#0b101a]/88 px-2 py-1 text-[10px] font-medium text-[#cbd5e1] hover:text-white"
+                >
+                  <EyeOff className="h-3 w-3" />
+                  <span>Clean</span>
                 </button>
                 <button
                   type="button"
@@ -1555,11 +1790,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         <option value="" className="bg-[#0b101a]">
                           Select Mission...
                         </option>
-                        {CHAPTER_MISSIONS.map((c) => (
-                          <option key={c.id} value={c.id} className="bg-[#0b101a]">
-                            M{c.chapterNum}: {c.chapterName} (+${c.rewardCash.toLocaleString()})
-                          </option>
-                        ))}
+                        {CHAPTER_MISSIONS.map((c) => {
+                          const medal = hud.missionMedals[c.chapterNum];
+                          const badge = medal ? ` [${medal.toUpperCase()}]` : '';
+                          return (
+                            <option key={c.id} value={c.id} className="bg-[#0b101a]">
+                              M{c.chapterNum}: {c.chapterName} (+${c.rewardCash.toLocaleString()}){badge}
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
 
@@ -1662,8 +1901,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <div className="min-w-[144px] rounded-xl border border-[#f43f5e]/35 bg-[#0b101a]/88 px-3.5 py-2.5 text-right shadow-lg">
                 {hud.mode === 'driving' ? (
                   <>
-                    <div className="font-mono-num text-2xl font-bold leading-none text-[#f8fafc]">
-                      {hud.speedKmh} <span className="text-xs font-medium text-[#22d3ee]">KM/H</span>
+                    <div className="flex items-baseline justify-end gap-2">
+                      <span className="font-mono-num text-xs font-extrabold text-[#fbbf24]">
+                        GEAR {hud.vehicleGear}
+                      </span>
+                      <div className="font-mono-num text-2xl font-bold leading-none text-[#f8fafc]">
+                        {hud.speedKmh} <span className="text-xs font-medium text-[#22d3ee]">KM/H</span>
+                      </div>
+                    </div>
+                    <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className={`h-full transition-[width] duration-75 ${
+                          hud.vehicleRpm > 0.85 ? 'bg-[#f43f5e]' : 'bg-[#22d3ee]'
+                        }`}
+                        style={{ width: `${Math.round(hud.vehicleRpm * 100)}%` }}
+                      />
                     </div>
                     <div className="mt-1 truncate text-[11px] font-medium text-[#cbd5e1]/85">
                       {hud.vehicleName}
@@ -1730,6 +1982,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     {hud.vehiclePunctured && (
                       <div className="mt-1 text-[10px] font-bold tracking-wider text-[#fb7185] uppercase">
                         TIRES PUNCTURED · Speed Halved
+                      </div>
+                    )}
+                    {hud.vehicleHp !== null && hud.vehicleHp < 28 && (
+                      <div className="mt-0.5 text-[10px] font-bold tracking-wider text-[#ef4444] uppercase">
+                        CRITICAL HULL · REPAIR SOON
+                      </div>
+                    )}
+                    {hud.vehicleFuel !== null && hud.vehicleFuel < 18 && (
+                      <div className="mt-0.5 text-[10px] font-bold tracking-wider text-[#fbbf24] uppercase">
+                        LOW FUEL · VISIT RON PUMP
                       </div>
                     )}
                     {hud.vehicleKind === 'helicopter' && (
@@ -1883,6 +2145,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onUploadGlb={onUploadGlb}
           onClearGlb={onClearGlb}
           onPostSocialReel={onPostSocialReel}
+          onToggleK9={onToggleK9}
+          onTriggerEmote={onTriggerEmote}
+          onActivateSpecial={onActivateSpecial}
+          onOpenPhotoMode={onOpenPhotoMode}
+          onOpenStats={onOpenStats}
         />
       )}
 
@@ -1912,6 +2179,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onClose={() => setMapOpen(false)}
           onSetWaypoint={(x, z) => onSetWaypoint(x, z)}
           onClearWaypoint={onClearWaypoint}
+          onFastTravel={onFastTravel}
         />
       )}
     </div>

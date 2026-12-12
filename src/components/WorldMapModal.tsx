@@ -4,7 +4,9 @@ import {
   Compass,
   MapPin,
   Navigation,
+  Plane,
   RotateCcw,
+  Search,
   Trash2,
   X,
   ZoomIn,
@@ -17,7 +19,10 @@ interface WorldMapModalProps {
   onClose: () => void;
   onSetWaypoint: (x: number, z: number) => void;
   onClearWaypoint: () => void;
+  onFastTravel?: (x: number, z: number, label: string, cost?: number) => void;
 }
+
+type MapCategoryFilter = 'all' | 'missions' | 'shops' | 'enemies' | 'vehicles' | 'collectibles';
 
 const WORLD_MIN_X = -180;
 const WORLD_MAX_X = 290;
@@ -31,10 +36,13 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   onClose,
   onSetWaypoint,
   onClearWaypoint,
+  onFastTravel,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [categoryFilter, setCategoryFilter] = useState<MapCategoryFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const dragRef = useRef<{
     active: boolean;
     moved: boolean;
@@ -136,6 +144,27 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     ? Math.round(Math.hypot(hud.customWaypoint.x - hud.playerX, hud.customWaypoint.z - hud.playerZ))
     : null;
 
+  const filteredBlips = hud.blips.filter((b) => {
+    if (categoryFilter === 'all') return true;
+    if (categoryFilter === 'missions') {
+      return b.type === 'mission' || b.type === 'job' || b.type === 'race' || b.type === 'waypoint';
+    }
+    if (categoryFilter === 'shops') {
+      return b.type === 'store' || b.type === 'gym' || b.type === 'gas_station';
+    }
+    if (categoryFilter === 'enemies') {
+      return b.type === 'enemy' || b.type === 'turf' || b.type === 'patrol' || b.type === 'rampage';
+    }
+    if (categoryFilter === 'vehicles') {
+      return b.type === 'vehicle' || b.type === 'ally';
+    }
+    return b.type === 'stash' || b.type === 'speedtrap';
+  });
+
+  const filteredLandmarks = hud.landmarks.filter((lm) =>
+    lm.name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  );
+
   return (
     <div
       className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#060913]/92 p-2 sm:p-4"
@@ -155,12 +184,12 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 <h2 className="font-display text-base font-bold tracking-wider text-[#f8fafc] uppercase sm:text-lg">
                   Leonida State Atlas
                 </h2>
-                <span className="rounded bg-[#22d3ee]/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[#22d3ee] uppercase">
-                  GPS Active
+                <span className="text-[11px] font-semibold tracking-wider text-[#22d3ee] uppercase">
+                  GPS Active · Areas {hud.discoveredDistricts.length}/{hud.totalDistricts}
                 </span>
               </div>
               <p className="text-[11px] text-[#94a3b8]">
-                Click anywhere on map to set glowing 3D GPS route · Currently in{' '}
+                Click anywhere on map to pin GPS route · Currently in{' '}
                 <span className="font-semibold text-[#f8fafc]">{hud.district}</span>
               </p>
             </div>
@@ -187,11 +216,27 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               )}
             </div>
 
+            {hud.customWaypoint && onFastTravel && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (hud.customWaypoint) {
+                    onFastTravel(hud.customWaypoint.x, hud.customWaypoint.z, 'GPS Pin', 150);
+                    onClose();
+                  }
+                }}
+                className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#22d3ee] px-3 text-xs font-bold text-[#0b101a] hover:bg-[#67e8f9]"
+              >
+                <Plane className="h-3.5 w-3.5" />
+                <span>Fast Travel ($150)</span>
+              </button>
+            )}
+
             {hud.customWaypoint && (
               <button
                 type="button"
                 onClick={onClearWaypoint}
-                className="flex cursor-pointer items-center gap-1 rounded-lg border border-[#f43f5e]/50 bg-[#f43f5e]/15 px-2.5 py-1.5 text-xs font-semibold text-[#fda4af] hover:bg-[#f43f5e]/25"
+                className="flex min-h-[44px] cursor-pointer items-center gap-1 rounded-lg border border-[#f43f5e]/50 bg-[#f43f5e]/15 px-2.5 py-1.5 text-xs font-semibold text-[#fda4af] hover:bg-[#f43f5e]/25"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>Clear Pin</span>
@@ -201,12 +246,39 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-[#141c2b] px-3 py-1.5 text-xs font-semibold text-[#f8fafc] hover:border-[#22d3ee]"
+              className="flex min-h-[44px] cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-[#141c2b] px-3 py-1.5 text-xs font-semibold text-[#f8fafc] hover:border-[#22d3ee]"
             >
               <X className="h-4 w-4" />
               <span>Close (M)</span>
             </button>
           </div>
+        </div>
+
+        {/* Category Filter Strip */}
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 bg-[#0b101a] px-4 py-2">
+          {(
+            [
+              { id: 'all', label: 'All Blips' },
+              { id: 'missions', label: 'Missions' },
+              { id: 'shops', label: 'Shops & Fuel' },
+              { id: 'enemies', label: 'Enemies & Turf' },
+              { id: 'vehicles', label: 'Vehicles' },
+              { id: 'collectibles', label: 'Tikis & Traps' },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setCategoryFilter(f.id)}
+              className={`min-h-[36px] cursor-pointer rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                categoryFilter === f.id
+                  ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-[#ecfeff]'
+                  : 'border-white/10 bg-[#141c2b] text-[#94a3b8] hover:text-white'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
         </div>
 
         {/* Main Content: Interactive Map + Landmark Quick-Pin Sidebar */}
@@ -411,8 +483,22 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 </g>
               ))}
 
+              {/* Wanted Heat Zone Circle */}
+              {hud.wantedStars >= 2 && (
+                <circle
+                  cx={px}
+                  cy={py}
+                  r={18 + hud.wantedStars * 5}
+                  fill="#ef4444"
+                  fillOpacity={0.14}
+                  stroke="#f43f5e"
+                  strokeWidth={1.3}
+                  strokeDasharray="4 3"
+                />
+              )}
+
               {/* Live Blips */}
-              {hud.blips.map((b, i) => {
+              {filteredBlips.map((b, i) => {
                 const bx = toSvgX(b.x);
                 const by = toSvgY(b.z);
                 if (b.type === 'speedtrap') {
@@ -544,39 +630,68 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           </div>
 
           {/* Right Fast-Pin Landmarks List */}
-          <div className="flex max-h-[210px] w-full flex-col border-t border-white/10 bg-[#0b101a] lg:max-h-none lg:w-72 lg:border-t-0 lg:border-l">
+          <div className="flex max-h-[240px] w-full flex-col border-t border-white/10 bg-[#0b101a] lg:max-h-none lg:w-76 lg:border-t-0 lg:border-l">
             <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
               <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#22d3ee] uppercase">
                 <MapPin className="h-3.5 w-3.5" />
-                Quick GPS Landmarks
+                GPS Landmarks
               </span>
               <span className="font-mono-num text-[11px] text-[#94a3b8]">
-                {hud.landmarks.length} Locations
+                {filteredLandmarks.length}/{hud.landmarks.length}
               </span>
             </div>
+            <div className="border-b border-white/10 p-2">
+              <div className="flex items-center gap-2 rounded-lg border border-white/15 bg-[#141c2b] px-2.5 py-1.5">
+                <Search className="h-3.5 w-3.5 text-[#94a3b8]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search district or spot..."
+                  className="w-full bg-transparent text-xs text-[#f8fafc] placeholder:text-[#64748b] focus:outline-none"
+                />
+              </div>
+            </div>
             <div className="flex-1 overflow-y-auto p-2">
-              <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-1">
-                {hud.landmarks.map((lm) => {
+              <div className="grid grid-cols-1 gap-1.5">
+                {filteredLandmarks.map((lm) => {
                   const dist = Math.round(Math.hypot(lm.x - hud.playerX, lm.z - hud.playerZ));
                   const isPinned =
                     hud.customWaypoint !== null &&
                     Math.hypot(hud.customWaypoint.x - lm.x, hud.customWaypoint.z - lm.z) < 4;
                   return (
-                    <button
+                    <div
                       key={lm.name}
-                      type="button"
-                      onClick={() => onSetWaypoint(lm.x, lm.z)}
-                      className={`flex cursor-pointer items-center justify-between rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
+                      className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition-colors ${
                         isPinned
                           ? 'border-[#22d3ee] bg-[#22d3ee]/15 text-[#ecfeff]'
-                          : 'border-white/10 bg-[#141c2b] text-[#e2e8f0] hover:border-[#22d3ee]/60'
+                          : 'border-white/10 bg-[#141c2b] text-[#e2e8f0]'
                       }`}
                     >
-                      <span className="truncate font-medium">{lm.name}</span>
-                      <span className="ml-2 shrink-0 font-mono-num text-[10px] text-[#94a3b8]">
-                        {dist}m
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => onSetWaypoint(lm.x, lm.z)}
+                        className="flex min-h-[34px] min-w-0 flex-1 cursor-pointer items-center justify-between text-left"
+                      >
+                        <span className="truncate font-medium">{lm.name}</span>
+                        <span className="ml-2 shrink-0 font-mono-num text-[10px] text-[#94a3b8]">
+                          {dist}m
+                        </span>
+                      </button>
+                      {onFastTravel && (
+                        <button
+                          type="button"
+                          title={`Fast Travel to ${lm.name} ($150)`}
+                          onClick={() => {
+                            onFastTravel(lm.x, lm.z, lm.name, 150);
+                            onClose();
+                          }}
+                          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[#22d3ee]/35 bg-[#0b101a] text-[#22d3ee] hover:bg-[#22d3ee] hover:text-[#0b101a]"
+                        >
+                          <Plane className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>

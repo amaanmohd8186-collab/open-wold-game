@@ -626,36 +626,101 @@ export const CHAPTER_MISSIONS: ChapterMissionDef[] = [
       'Vice Port',
     ];
     const dist = districts[i % districts.length];
+    const archetypes = ['convoy', 'sniper', 'smuggler', 'intercept', 'courier', 'purge'] as const;
+    const archetype = archetypes[i % archetypes.length];
+    const rx = (i * 19) % 200 - 100;
+    const rz = (i * 23) % 200 - 100;
+    const dx = (i * 29) % 180 - 90;
+    const dz = (i * 31) % 180 - 90;
+
+    const archetypeTitles: Record<(typeof archetypes)[number], string> = {
+      convoy: `Convoy Ambush: ${dist}`,
+      sniper: `Rooftop Overlook: ${dist}`,
+      smuggler: `Bay Smuggler Drop: ${dist}`,
+      intercept: `Hot Pursuit Intercept: ${dist}`,
+      courier: `60-Sec Blitz Courier: ${dist}`,
+      purge: `Syndicate Turf Purge: ${dist}`,
+    };
+
+    const archetypeBriefs: Record<(typeof archetypes)[number], string> = {
+      convoy: `Armored syndicate convoy moving through ${dist}. Ambush the escorts and hijack the payout crate before backup swarms!`,
+      sniper: `Spotter intel confirms high-value cartel lieutenants in ${dist}. Pick them off cleanly from distance and exfiltrate!`,
+      smuggler: `Coastline boat drop near ${dist} needs securing. Clear the dock watchmen and extract the contraband cargo.`,
+      intercept: `Rogue courier is fleeing ${dist} with stolen Vice ledger drives. Cut off their escape route and reclaim the briefcase.`,
+      courier: `High-speed time-sensitive delivery across ${dist}. Beat the clock through traffic and deliver to the drop point!`,
+      purge: `Hostile syndicate cell fortified an alley in ${dist}. Wipe out every operative and secure the block.`,
+    };
+
+    const step1Enemies =
+      archetype === 'courier' ? 0 : archetype === 'purge' ? 5 + (num % 3) : 3 + (num % 3);
+
     return {
       id: `ch${num}_operation_${num}`,
       chapterNum: num,
-      chapterName: `Leonida Syndicate Op ${num}`,
-      title: `Operation ${num}: ${dist} Strike`,
-      district: `${dist} · District Sector ${num}`,
+      chapterName: `Op ${num} · ${archetype.toUpperCase()}`,
+      title: archetypeTitles[archetype],
+      district: `${dist} · Sector ${num}`,
       speaker: i % 2 === 0 ? 'Jason Duval' : 'Lucia Caminos',
-      briefing: `High-priority Leonida syndicate contract #${num}. Infiltrate ${dist}, eliminate target operatives, secure contraband crates, and escape before state patrol locks down the sector.`,
-      completionQuote: 'Dispatch: "Operation successful. Syndicate supply lines compromised."',
+      briefing: archetypeBriefs[archetype],
+      completionQuote: 'Dispatch: "Contract cleared. Leonida syndicate influence weakened."',
       recommendedProtagonist: (i % 2 === 0 ? 'jason' : 'lucia') as 'jason' | 'lucia',
-      rewardCash: 5000 + num * 450,
-      rewardRespect: 200 + num * 15,
-      timeLimit: 90 + (num % 30),
-      triggerWanted: num % 4 === 0 ? 3 : 2,
+      rewardCash: 5500 + num * 480,
+      rewardRespect: 220 + num * 15,
+      timeLimit: archetype === 'courier' ? 68 : 92 + (num % 28),
+      triggerWanted: archetype === 'courier' ? 1 : num % 4 === 0 ? 3 : 2,
+      archetype,
       startPos: { x: (i * 13) % 180 - 90, z: (i * 17) % 180 - 90 },
       waypoints: [
         {
-          x: (i * 19) % 200 - 100,
-          z: (i * 23) % 200 - 100,
-          label: `Neutralize syndicate outpost guards in ${dist}`,
-          enemyCount: 3 + (num % 4),
+          x: rx,
+          z: rz,
+          label:
+            archetype === 'courier'
+              ? `Pick up encrypted parcel in ${dist}`
+              : archetype === 'sniper'
+                ? `Eliminate high-value cartel targets in ${dist}`
+                : archetype === 'convoy'
+                  ? `Ambush the syndicate convoy guards in ${dist}`
+                  : `Neutralize syndicate operatives in ${dist}`,
+          enemyCount: step1Enemies,
         },
         {
-          x: (i * 29) % 180 - 90,
-          z: (i * 31) % 180 - 90,
-          label: `Secure contraband cache & deliver to safehouse`,
+          x: dx,
+          z: dz,
+          label:
+            archetype === 'courier'
+              ? `Deliver parcel at max speed to safehouse drop`
+              : `Secure contraband & extract to drop zone`,
         },
       ],
     };
   }),
+];
+
+export const ALL_LEONIDA_DISTRICTS: string[] = [
+  'Vice Central Plaza',
+  'Ocean Drive Strip',
+  'Little Cuba',
+  'Akhaada & Kirana Chowk',
+  'Vice Beach Boardwalk',
+  'Port & Marina Pier',
+  'Vice Heights & Penthouses',
+  'Leonida Keys · Highway',
+  'Grassrivers Everglades',
+  'Escobar Intl Airport',
+];
+
+export const ACHIEVEMENTS_CATALOG: Array<{ id: string; title: string; desc: string }> = [
+  { id: 'first_blood', title: 'Vice Enforcer', desc: 'Take down 10 hostile targets across Leonida' },
+  { id: 'story_hero', title: 'Chapter Legend', desc: 'Complete 5 story operations with any medal' },
+  { id: 'gold_ace', title: 'Golden Touch', desc: 'Earn your first Gold Medal on a mission' },
+  { id: 'high_roller', title: 'Vice Millionaire', desc: 'Accumulate $100,000 lifetime earnings' },
+  { id: 'speed_demon', title: '220+ Interceptor', desc: 'Reach 220 km/h top speed in any vehicle' },
+  { id: 'explorer', title: 'Atlas Pathfinder', desc: 'Discover 6 distinct Leonida districts' },
+  { id: 'stunt_king', title: 'Skyborne Legend', desc: 'Clear 3 unique stunt jumps' },
+  { id: 'event_hunter', title: 'Street Responder', desc: 'Complete 2 dynamic free-roam World Events' },
+  { id: 'k9_squad', title: 'Good Boy Rex', desc: 'Deploy your K9 companion on patrol' },
+  { id: 'shutterbug', title: 'Vice Paparazzi', desc: 'Use Photo Mode to frame a Neon Vice shot' },
 ];
 
 export const FINALE_CHOICES: FinaleChoice[] = [

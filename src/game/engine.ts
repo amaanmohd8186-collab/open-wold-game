@@ -6,43 +6,60 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { gameAudio } from './audio';
 import { LoadedGlbCharacter, loadCustomGlbCharacter } from './glbLoader';
+import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './data';
 import {
   CharacterRig,
+  createK9DogMesh,
   createLootPickupMesh,
   createNpcCharacter,
   createPoliceChopper,
   createProtagonistCharacter,
+  K9DogRig,
   PoliceChopperRig,
 } from './models';
 import { createProceduralTextures, ProceduralTextureSet } from './textures';
 import {
+  AchievementDef,
+  ActionPopup,
   ActiveLifestyleModal,
+  AudioMixerSettings,
   CameraMode,
+  CareerStats,
   ChapterMissionDef,
+  EmoteId,
   FinaleChoice,
   GameMode,
   GamePhase,
   GraphicsQuality,
   HairStyleId,
+  HornStyleId,
   HudSnapshot,
   InteractiveSpot,
   InteriorId,
   InventoryItemId,
   InventoryItemState,
   MinimapBlip,
+  MissionMedal,
   OutfitId,
+  PhotoModeState,
+  PlayerSkills,
   ProtagonistId,
   RadioStationId,
+  RimStyleId,
   SideJobKind,
   SideJobState,
   SocialPost,
+  SuspensionMode,
   TimeOfDay,
+  TintLevel,
   TurfZoneState,
   VehicleKind,
   WeaponAttachmentFlags,
   WeaponId,
   WeaponSlotInfo,
   WeatherType,
+  WorldEventKind,
+  WorldEventState,
 } from './types';
 import {
   buildLeonidaWorld,
@@ -813,6 +830,56 @@ export class LeonidaEngine {
     timeLeft: number;
     prize: number;
   } | null = null;
+
+  // Next-Gen Gameplay, UI, Map, Character & Tool Extensions
+  private missionMedals: Record<number, MissionMedal> = {};
+  private lastFailedChapterId: string | null = null;
+  private activeWorldEvent: WorldEventState | null = null;
+  private worldEventSpawnTimer = 26;
+  private damageIndicator: { angleRad: number; intensity: number; timer: number } | null = null;
+  private hitFlashTimer = 0;
+  private actionPopups: ActionPopup[] = [];
+  private popupTimers: Map<number, number> = new Map();
+  private popupNextId = 1;
+  private hudMinimal = false;
+  private discoveredDistricts = new Set<string>(['Ocean Drive Strip']);
+  private specialMeter = 100;
+  private specialActiveTimer = 0;
+  private skills: PlayerSkills = { stamina: 24, strength: 20, driving: 28, shooting: 22 };
+  private k9Active = false;
+  private k9Rig!: K9DogRig;
+  private k9X = -1.6;
+  private k9Z = 27.2;
+  private k9Heading = 0;
+  private k9WalkCycle = 0;
+  private k9AttackCooldown = 0;
+  private activeEmote: EmoteId | null = null;
+  private emoteTimer = 0;
+  private photoMode: PhotoModeState = {
+    active: false,
+    fov: 50,
+    filter: 'normal',
+    hideUi: false,
+    yaw: 0.45,
+    pitch: 0.22,
+    heightOffset: 1.65,
+    orbitDist: 6.4,
+  };
+  private careerStats: CareerStats = {
+    distanceKm: 0,
+    cashEarned: 0,
+    shotsFired: 0,
+    stuntsCleared: 0,
+    eventsCleared: 0,
+    goldMedals: 0,
+    maxSpeedKmh: 0,
+  };
+  private achievements: AchievementDef[] = ACHIEVEMENTS_CATALOG.map((a) => ({
+    ...a,
+    unlocked: false,
+  }));
+  private prevTrackX = 0;
+  private prevTrackZ = 25;
   private shootingRangeState: {
     hits: number;
     targetGoal: number;
@@ -1056,6 +1123,10 @@ export class LeonidaEngine {
     this.policeChopper = createPoliceChopper();
     this.policeChopper.group.visible = false;
     this.scene.add(this.policeChopper.group);
+
+    this.k9Rig = createK9DogMesh(this.textures);
+    this.k9Rig.group.visible = false;
+    this.scene.add(this.k9Rig.group);
 
     // Pooled Particles
     const pGeo = new THREE.SphereGeometry(0.32, 6, 6);
@@ -1451,8 +1522,17 @@ export class LeonidaEngine {
     }
 
     if (code === 'Escape') {
+      if (this.photoMode.active) {
+        this.togglePhotoMode(false);
+        return;
+      }
       if (this.phase === 'playing') this.setPhase('paused');
       else if (this.phase === 'paused') this.setPhase('playing');
+      return;
+    }
+
+    if (e.shiftKey && code === 'KeyP' && (this.phase === 'playing' || this.photoMode.active)) {
+      this.togglePhotoMode();
       return;
     }
 
@@ -1488,9 +1568,11 @@ export class LeonidaEngine {
       if (code === 'KeyF') this.toggleEnterExitVehicle();
       else if (code === 'KeyE') this.interactWithNearbySpot();
       else if (code === 'Tab') this.switchProtagonist();
+      else if (code === 'KeyH' && e.shiftKey) this.toggleHudMinimal();
       else if (code === 'KeyH') this.honkHorn();
       else if (code === 'KeyC') this.cycleCameraMode();
       else if (code === 'KeyM') this.toggleMute();
+      else if (code === 'KeyB' && e.shiftKey) this.toggleK9Companion();
       else if (code === 'KeyB') this.cycleRadioStation();
       else if (code === 'KeyL') this.triggerHydraulics();
       else if (code === 'KeyZ') this.toggleDualWield();
@@ -1508,6 +1590,7 @@ export class LeonidaEngine {
       else if (code === 'KeyX' || code === 'ControlLeft') this.toggleCrouch();
       else if (code === 'KeyV') this.triggerDodgeRoll();
       else if (code === 'KeyG') this.togglePartnerMode();
+      else if (code === 'KeyT') this.activateSpecialSkill();
       else if (code === 'Digit1') this.selectWeapon('fists');
       else if (code === 'Digit2') this.selectWeapon('bat');
       else if (code === 'Digit3') this.selectWeapon('katana');
@@ -1606,6 +1689,12 @@ export class LeonidaEngine {
         completedStunts: this.world.stuntRamps.filter((r) => r.completed).map((r) => r.name),
         completedRampages: this.world.rampages.filter((r) => r.completed).map((r) => r.id),
         pendingEmpireCash: this.pendingEmpireCash,
+        missionMedals: this.missionMedals,
+        discoveredDistricts: Array.from(this.discoveredDistricts),
+        skills: this.skills,
+        careerStats: this.careerStats,
+        unlockedAchievements: this.achievements.filter((a) => a.unlocked).map((a) => a.id),
+        k9Active: this.k9Active,
       };
       window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -1645,6 +1734,27 @@ export class LeonidaEngine {
         }
         if (Array.isArray(data.completedChapters)) {
           this.completedChapters = new Set(data.completedChapters);
+        }
+        if (data.missionMedals && typeof data.missionMedals === 'object') {
+          this.missionMedals = { ...data.missionMedals };
+        }
+        if (Array.isArray(data.discoveredDistricts)) {
+          this.discoveredDistricts = new Set(data.discoveredDistricts);
+        }
+        if (data.skills && typeof data.skills === 'object') {
+          this.skills = { ...this.skills, ...data.skills };
+        }
+        if (data.careerStats && typeof data.careerStats === 'object') {
+          this.careerStats = { ...this.careerStats, ...data.careerStats };
+        }
+        if (Array.isArray(data.unlockedAchievements)) {
+          for (const a of this.achievements) {
+            if (data.unlockedAchievements.includes(a.id)) a.unlocked = true;
+          }
+        }
+        if (typeof data.k9Active === 'boolean') {
+          this.k9Active = data.k9Active;
+          this.k9Rig.group.visible = this.k9Active;
         }
         if (Array.isArray(data.ownedProperties)) {
           for (const p of this.world.properties) {
@@ -2466,7 +2576,9 @@ export class LeonidaEngine {
     return this.currentVehicle ?? this.findNearestDrivableVehicle(10);
   }
 
-  public applyVehicleMod(action: 'color' | 'turbo' | 'neon'): void {
+  public applyVehicleMod(
+    action: 'color' | 'turbo' | 'neon' | 'spoiler' | 'rim' | 'suspension' | 'tint' | 'horn',
+  ): void {
     gameAudio.init();
     const v = this.getGarageTargetVehicle();
     if (!v) {
@@ -2476,12 +2588,12 @@ export class LeonidaEngine {
     }
     if (action === 'color') {
       const cost = 150;
-      if (this.cash < cost) {
+      if (this.cash < cost && this.gameMode !== 'sandbox') {
         this.showBanner('Vice Mod Garage', `Need $${cost} for custom paint!`, 'alert');
         this.emitHud();
         return;
       }
-      this.cash -= cost;
+      if (this.gameMode !== 'sandbox') this.cash -= cost;
       v.modColorIndex = (v.modColorIndex + 1) % VEHICLE_MOD_COLORS.length;
       const hex = VEHICLE_MOD_COLORS[v.modColorIndex];
       v.rig.paintMat.color.setHex(hex);
@@ -2490,32 +2602,332 @@ export class LeonidaEngine {
     } else if (action === 'turbo') {
       if (v.turbo) return;
       const cost = 650;
-      if (this.cash < cost) {
+      if (this.cash < cost && this.gameMode !== 'sandbox') {
         this.showBanner('Vice Mod Garage', `Need $${cost} for Twin Turbo tune!`, 'alert');
         this.emitHud();
         return;
       }
-      this.cash -= cost;
+      if (this.gameMode !== 'sandbox') this.cash -= cost;
       v.turbo = true;
       this.showBanner('Twin Turbo Installed', '+28% Top Speed & Acceleration (-$650)', 'sunset');
     } else if (action === 'neon') {
       const cost = v.neon ? 0 : 300;
-      if (cost > 0 && this.cash < cost) {
+      if (cost > 0 && this.cash < cost && this.gameMode !== 'sandbox') {
         this.showBanner('Vice Mod Garage', `Need $${cost} for Neon Underglow!`, 'alert');
         this.emitHud();
         return;
       }
-      this.cash -= cost;
+      if (this.gameMode !== 'sandbox') this.cash -= cost;
       v.neon = !v.neon;
       if (v.rig.neonStrip) {
         v.rig.neonStrip.visible = v.neon;
       }
       this.showBanner('Neon Underglow', v.neon ? 'Underglow switched ON!' : 'Underglow switched OFF', 'neon');
+    } else if (action === 'spoiler') {
+      const cost = v.spoiler ? 0 : 280;
+      if (cost > 0 && this.cash < cost && this.gameMode !== 'sandbox') {
+        this.showBanner('Vice Mod Garage', `Need $${cost} for GT Carbon Wing!`, 'alert');
+        this.emitHud();
+        return;
+      }
+      if (this.gameMode !== 'sandbox') this.cash -= cost;
+      v.spoiler = !v.spoiler;
+      if (v.rig.spoilerMesh) {
+        v.rig.spoilerMesh.visible = v.spoiler;
+      }
+      this.showBanner('Aero Wing Kit', v.spoiler ? 'GT Carbon Spoiler Mounted!' : 'Spoiler Removed', 'neon');
+    } else if (action === 'rim') {
+      const cost = 220;
+      if (this.cash < cost && this.gameMode !== 'sandbox') {
+        this.showBanner('Vice Mod Garage', `Need $${cost} for Custom Rims!`, 'alert');
+        this.emitHud();
+        return;
+      }
+      if (this.gameMode !== 'sandbox') this.cash -= cost;
+      const rims: RimStyleId[] = ['alloy', 'gold', 'matte_black', 'chrome'];
+      v.rimStyle = rims[(rims.indexOf(v.rimStyle) + 1) % rims.length];
+      if (v.rig.rimMat) {
+        if (v.rimStyle === 'gold') {
+          v.rig.rimMat.color.setHex(0xfacc15);
+          v.rig.rimMat.metalness = 0.96;
+          v.rig.rimMat.roughness = 0.14;
+        } else if (v.rimStyle === 'matte_black') {
+          v.rig.rimMat.color.setHex(0x18181b);
+          v.rig.rimMat.metalness = 0.35;
+          v.rig.rimMat.roughness = 0.72;
+        } else if (v.rimStyle === 'chrome') {
+          v.rig.rimMat.color.setHex(0xf8fafc);
+          v.rig.rimMat.metalness = 1.0;
+          v.rig.rimMat.roughness = 0.06;
+        } else {
+          v.rig.rimMat.color.setHex(0xdbeafe);
+          v.rig.rimMat.metalness = 0.9;
+          v.rig.rimMat.roughness = 0.18;
+        }
+      }
+      this.showBanner('Wheel Package', `Fitted ${v.rimStyle.replace('_', ' ').toUpperCase()} rims (-$220)`, 'sunset');
+    } else if (action === 'suspension') {
+      const cost = 240;
+      if (this.cash < cost && this.gameMode !== 'sandbox') {
+        this.showBanner('Vice Mod Garage', `Need $${cost} for Ride Height Tune!`, 'alert');
+        this.emitHud();
+        return;
+      }
+      if (this.gameMode !== 'sandbox') this.cash -= cost;
+      const modes: SuspensionMode[] = ['stock', 'lowered', 'lifted'];
+      v.suspensionMode = modes[(modes.indexOf(v.suspensionMode) + 1) % modes.length];
+      gameAudio.playHydraulics();
+      this.showBanner('Stance Tuned', `Suspension set to ${v.suspensionMode.toUpperCase()} (-$240)`, 'neon');
+    } else if (action === 'tint') {
+      const cost = 180;
+      if (this.cash < cost && this.gameMode !== 'sandbox') {
+        this.showBanner('Vice Mod Garage', `Need $${cost} for Window Tint!`, 'alert');
+        this.emitHud();
+        return;
+      }
+      if (this.gameMode !== 'sandbox') this.cash -= cost;
+      const tints: TintLevel[] = ['clear', 'smoke', 'limo'];
+      v.windowTint = tints[(tints.indexOf(v.windowTint) + 1) % tints.length];
+      if (v.rig.glassMat) {
+        v.rig.glassMat.opacity = v.windowTint === 'limo' ? 0.92 : v.windowTint === 'smoke' ? 0.68 : 0.42;
+        v.rig.glassMat.color.setHex(v.windowTint === 'limo' ? 0x030712 : 0x0f1f33);
+      }
+      this.showBanner('Window Tint', `${v.windowTint.toUpperCase()} glass applied (-$180)`, 'neon');
+    } else if (action === 'horn') {
+      const cost = 120;
+      if (this.cash < cost && this.gameMode !== 'sandbox') {
+        this.showBanner('Vice Mod Garage', `Need $${cost} for Custom Horn!`, 'alert');
+        this.emitHud();
+        return;
+      }
+      if (this.gameMode !== 'sandbox') this.cash -= cost;
+      const horns: HornStyleId[] = ['stock', 'la_cucaracha', 'truck_air', 'siren_chirp'];
+      v.hornStyle = horns[(horns.indexOf(v.hornStyle) + 1) % horns.length];
+      gameAudio.playHorn(v.spec.kind, v.hornStyle);
+      this.showBanner('Custom Horn Fitted', `Horn: ${v.hornStyle.replace('_', ' ').toUpperCase()}`, 'sunset');
     }
     v.hp = v.maxHp;
     v.wrecked = false;
     gameAudio.playCheckpoint();
     this.spawnBurst(v.x, v.y + 1.0, v.z, 12, 0xfbbf24, 4.5);
+    this.emitHud();
+  }
+
+  private pushPopup(text: string, tone: ActionPopup['tone'] = 'cyan'): void {
+    const id = this.popupNextId++;
+    this.actionPopups.unshift({ id, text, tone });
+    this.popupTimers.set(id, 2.5);
+    if (this.actionPopups.length > 4) {
+      const removed = this.actionPopups.pop();
+      if (removed) this.popupTimers.delete(removed.id);
+    }
+  }
+
+  private awardCash(amount: number, label?: string): void {
+    if (amount <= 0) return;
+    this.cash += amount;
+    this.careerStats.cashEarned += amount;
+    if (label) {
+      this.pushPopup(`+$${amount.toLocaleString()} ${label}`, 'cash');
+    }
+    this.checkAchievements();
+  }
+
+  private unlockAchievement(id: string): void {
+    const ach = this.achievements.find((a) => a.id === id);
+    if (!ach || ach.unlocked) return;
+    ach.unlocked = true;
+    this.respect += 100;
+    gameAudio.playStashPickup();
+    this.pushPopup(`TROPHY: ${ach.title}`, 'gold');
+    this.showBanner(`Achievement Unlocked: ${ach.title}`, `${ach.desc} (+100 Respect)`, 'sunset');
+  }
+
+  private checkAchievements(): void {
+    if (this.kills >= 10) this.unlockAchievement('first_blood');
+    if (this.completedChapters.size >= 5) this.unlockAchievement('story_hero');
+    if (this.careerStats.goldMedals >= 1) this.unlockAchievement('gold_ace');
+    if (this.careerStats.cashEarned >= 100000 || this.cash >= 100000) this.unlockAchievement('high_roller');
+    if (this.careerStats.maxSpeedKmh >= 220) this.unlockAchievement('speed_demon');
+    if (this.discoveredDistricts.size >= 6) this.unlockAchievement('explorer');
+    if (this.careerStats.stuntsCleared >= 3) this.unlockAchievement('stunt_king');
+    if (this.careerStats.eventsCleared >= 2) this.unlockAchievement('event_hunter');
+  }
+
+  public toggleHudMinimal(): void {
+    this.hudMinimal = !this.hudMinimal;
+    this.pushPopup(this.hudMinimal ? 'Minimal Clean HUD ON' : 'Full Tactical HUD ON', 'cyan');
+    this.emitHud();
+  }
+
+  public activateSpecialSkill(): void {
+    gameAudio.init();
+    if (this.phase !== 'playing' || this.outcomeState) return;
+    if (this.specialActiveTimer > 0) return;
+    if (this.specialMeter < 45) {
+      this.pushPopup('Special Charging (Need 45%)', 'alert');
+      this.emitHud();
+      return;
+    }
+    this.specialMeter = Math.max(0, this.specialMeter - 55);
+    this.specialActiveTimer = 6.5;
+    gameAudio.playSpecialActivation();
+    if (this.protagonist === 'lucia') {
+      const w = this.getWeaponSpec(this.equippedWeapon);
+      if (!w.isMelee) w.ammo = w.maxMag;
+      this.pushPopup('DEADEYE ADRENALINE!', 'alert');
+      this.showBanner('Lucia · Deadeye Adrenaline', 'Bullet-time precision · +65% Gun Damage · Instant Reload!', 'neon');
+    } else {
+      this.pushPopup('APEX WHEELMAN!', 'cyan');
+      this.showBanner('Jason · Apex Wheelman', 'High-grip focus · Slow-mo handling · +15% Top Speed!', 'sunset');
+    }
+    this.emitHud();
+  }
+
+  public triggerEmote(emote: EmoteId): void {
+    gameAudio.init();
+    if (this.phase !== 'playing' || this.currentVehicle) return;
+    this.activeEmote = emote;
+    this.emoteTimer = 2.6;
+    const labels: Record<EmoteId, string> = {
+      wave: 'Street Wave',
+      celebrate: 'Vice Victory Cheer',
+      flex: 'Akhaada Flex',
+      dance: 'Ocean Drive Groove',
+    };
+    this.pushPopup(labels[emote], 'cyan');
+    gameAudio.playCheckpoint();
+    this.emitHud();
+  }
+
+  public toggleK9Companion(): void {
+    gameAudio.init();
+    this.k9Active = !this.k9Active;
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    this.k9X = THREE.MathUtils.clamp(px - Math.cos(this.playerHeading) * 1.4, -172, 290);
+    this.k9Z = THREE.MathUtils.clamp(pz + Math.sin(this.playerHeading) * 1.4, -145, 220);
+    this.k9Rig.group.position.set(this.k9X, this.world.getSurfaceHeight(this.k9X, this.k9Z), this.k9Z);
+    this.k9Rig.group.visible = this.k9Active && !this.activeInterior && !this.currentVehicle;
+    gameAudio.playDogBark();
+    if (this.k9Active) {
+      this.unlockAchievement('k9_squad');
+      this.pushPopup('K9 Rex Deployed!', 'cyan');
+      this.showBanner('K9 Companion Rex Active', 'Rex follows your flank and tackles hostile gang threats!', 'neon');
+    } else {
+      this.pushPopup('K9 Rex Rested', 'cyan');
+    }
+    this.emitHud();
+  }
+
+  public retryLastMission(): void {
+    if (!this.lastFailedChapterId) return;
+    const id = this.lastFailedChapterId;
+    this.lastFailedChapterId = null;
+    this.setPhase('playing');
+    this.selectChapterById(id);
+  }
+
+  public fastTravelTo(x: number, z: number, label: string, cost = 150): void {
+    gameAudio.init();
+    if (this.activeMission || this.activeRace || this.activeBoatRace) {
+      this.showBanner('Fast Travel Locked', 'Finish or clear your active mission/race before fast traveling!', 'alert');
+      this.emitHud();
+      return;
+    }
+    const fee = this.gameMode === 'sandbox' ? 0 : cost;
+    if (this.cash < fee) {
+      this.showBanner('Fast Travel', `Need $${fee} for Vice Helicopter Taxi!`, 'alert');
+      this.emitHud();
+      return;
+    }
+    this.cash -= fee;
+    if (this.currentVehicle) {
+      this.currentVehicle.speed = 0;
+      this.currentVehicle = null;
+      gameAudio.updateDrivingAudio(false, 0, false);
+    }
+    this.activeInterior = null;
+    this.isSwimming = false;
+    this.isParachuting = false;
+    this.parachuteOpen = false;
+    const tx = THREE.MathUtils.clamp(x, -168, 285);
+    const tz = THREE.MathUtils.clamp(z, -142, 215);
+    const safe = this.resolveCollisions(tx, tz, 0.7, this.world.colliders, false);
+    this.playerX = safe.x;
+    this.playerZ = safe.z;
+    this.playerY = 0;
+    this.playerVx = 0;
+    this.playerVz = 0;
+    this.playerVy = 0;
+    this.playerGrounded = true;
+    const groundY = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+    this.activeRig.group.visible = true;
+    this.activeRig.group.position.set(this.playerX, groundY, this.playerZ);
+    this.partnerX = this.playerX + 1.5;
+    this.partnerZ = this.playerZ - 1.2;
+    this.k9X = this.playerX - 1.5;
+    this.k9Z = this.playerZ - 1.0;
+    this.prevTrackX = this.playerX;
+    this.prevTrackZ = this.playerZ;
+    this.activeModal = null;
+    gameAudio.playWhooshZoom();
+    this.spawnBurst(this.playerX, groundY + 1.1, this.playerZ, 14, 0x22d3ee, 5.5);
+    this.pushPopup(`Arrived: ${label}`, 'cyan');
+    this.showBanner('Fast Travel Complete', `Dropped off at ${label}${fee > 0 ? ` (-$${fee})` : ''}`, 'neon');
+    this.emitHud();
+  }
+
+  public togglePhotoMode(force?: boolean): void {
+    gameAudio.init();
+    const next = force !== undefined ? force : !this.photoMode.active;
+    if (next) {
+      if (this.phase === 'title') return;
+      this.photoMode = {
+        ...this.photoMode,
+        active: true,
+        hideUi: false,
+        yaw: (this.currentVehicle ? this.currentVehicle.heading : this.playerHeading) + 0.5,
+      };
+      this.phase = 'paused';
+      this.heldKeys.clear();
+      this.firingHeld = false;
+      gameAudio.updateDrivingAudio(false, 0, false);
+      this.unlockAchievement('shutterbug');
+    } else {
+      this.photoMode = { ...this.photoMode, active: false, hideUi: false };
+      this.phase = 'playing';
+      this.camera.fov = 56;
+      this.camera.updateProjectionMatrix();
+    }
+    this.emitHud();
+  }
+
+  public updatePhotoMode(patch: Partial<PhotoModeState>): void {
+    this.photoMode = { ...this.photoMode, ...patch };
+    if (patch.fov !== undefined) {
+      this.camera.fov = THREE.MathUtils.clamp(patch.fov, 22, 90);
+      this.camera.updateProjectionMatrix();
+    }
+    this.emitHud();
+  }
+
+  public capturePhotoScreenshot(): string | null {
+    try {
+      if (this.composer && this.bloomPass?.enabled) {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
+      return this.renderer.domElement.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  }
+
+  public setAudioMixer(patch: Partial<AudioMixerSettings>): void {
+    gameAudio.init();
+    gameAudio.setAudioMixer(patch);
     this.emitHud();
   }
 
@@ -3176,7 +3588,7 @@ export class LeonidaEngine {
     gameAudio.init();
     if (!this.currentVehicle) return;
     const v = this.currentVehicle;
-    gameAudio.playHorn(v.spec.kind);
+    gameAudio.playHorn(v.spec.kind, v.hornStyle);
     const hornLines = [
       'Arre bhai side toh dekh ke chala!',
       'Oye! Horn baja diya toh kya road kharid li?',
@@ -3971,6 +4383,9 @@ export class LeonidaEngine {
       const startZ = originZ + Math.cos(aimYaw) * 0.85;
       const bSpeed = w.id === 'sniper' ? 128 : w.id === 'minigun' ? 92 : 82;
       const sharpMul = this.sharpshooterBonus ? 1.15 : 1.0;
+      const skillMul = 1 + (this.skills.shooting / 100) * 0.25;
+      const deadeyeMul = this.specialActiveTimer > 0 && this.protagonist === 'lucia' ? 1.65 : 1.0;
+      this.careerStats.shotsFired += 1;
 
       for (let p = 0; p < pellets; p++) {
         const yaw = aimYaw + (Math.random() - 0.5) * spread * 2;
@@ -3980,7 +4395,7 @@ export class LeonidaEngine {
           startZ,
           yaw,
           bSpeed,
-          (w.damage * sharpMul) / pellets,
+          (w.damage * sharpMul * skillMul * deadeyeMul) / pellets,
           true,
           w.range / bSpeed,
           0,
@@ -4159,6 +4574,20 @@ export class LeonidaEngine {
 
         this.kills += 1;
         this.respect += npc.role === 'gang' ? 40 : 10;
+        this.specialMeter = Math.min(100, this.specialMeter + 12);
+        this.skills.shooting = Math.min(100, Number((this.skills.shooting + 0.65).toFixed(1)));
+        if (this.getWeaponSpec(this.equippedWeapon).isMelee) {
+          this.skills.strength = Math.min(100, Number((this.skills.strength + 0.9).toFixed(1)));
+        }
+        this.pushPopup(npc.role === 'gang' ? '+40 Respect · Takedown' : '+10 Respect', 'respect');
+        if (
+          this.activeWorldEvent &&
+          (this.activeWorldEvent.kind === 'turf_raid' || this.activeWorldEvent.kind === 'armored_van') &&
+          npc.role === 'gang'
+        ) {
+          this.activeWorldEvent.progress += 1;
+        }
+        this.checkAchievements();
         if (this.vigilanteNpcId === npc.id && this.activeJob?.kind === 'vigilante') {
           this.vigilanteNpcId = null;
           this.completeSideJobSuccess();
@@ -4245,6 +4674,7 @@ export class LeonidaEngine {
       gameAudio.updateDrivingAudio(false, 0, false);
     }
     if (this.activeMission) {
+      this.lastFailedChapterId = this.activeMission.def.id;
       this.activeMission = null;
       this.clearMissionEnemies();
       this.syncMissionBeacons();
@@ -4308,7 +4738,7 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
-  private damagePlayer(amount: number): void {
+  private damagePlayer(amount: number, sourceX?: number, sourceZ?: number): void {
     if (this.phase !== 'playing' || this.outcomeState) return;
     let remaining = amount;
     if (this.armor > 0) {
@@ -4318,6 +4748,20 @@ export class LeonidaEngine {
     }
     this.health = Math.max(0, this.health - remaining);
     this.cameraShake = Math.max(this.cameraShake, 0.32);
+    this.hitFlashTimer = 0.28;
+    if (sourceX !== undefined && sourceZ !== undefined) {
+      const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+      const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+      const worldAngle = Math.atan2(sourceX - px, sourceZ - pz);
+      const camYaw = Math.atan2(_camTarget.x - this.camera.position.x, _camTarget.z - this.camera.position.z);
+      this.damageIndicator = {
+        angleRad: worldAngle - camYaw,
+        intensity: Math.min(1, Math.max(0.35, amount / 24)),
+        timer: 1.25,
+      };
+    } else if (!this.damageIndicator) {
+      this.damageIndicator = { angleRad: Math.PI, intensity: 0.65, timer: 0.9 };
+    }
     gameAudio.playImpact(0.65);
 
     if (this.health <= 0) {
@@ -5997,6 +6441,48 @@ export class LeonidaEngine {
       this.npcChatterTimer -= dt;
       if (this.npcChatterTimer <= 0) this.npcChatter = null;
     }
+    if (this.damageIndicator) {
+      this.damageIndicator.timer -= dt;
+      if (this.damageIndicator.timer <= 0) this.damageIndicator = null;
+    }
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    }
+    if (this.emoteTimer > 0) {
+      this.emoteTimer -= dt;
+      if (this.emoteTimer <= 0) this.activeEmote = null;
+    }
+    if (this.specialActiveTimer > 0) {
+      this.specialActiveTimer = Math.max(0, this.specialActiveTimer - dt);
+    } else if (this.phase === 'playing') {
+      this.specialMeter = Math.min(100, this.specialMeter + dt * 2.2);
+    }
+    for (let pi = this.actionPopups.length - 1; pi >= 0; pi--) {
+      const pid = this.actionPopups[pi].id;
+      const t = (this.popupTimers.get(pid) ?? 0) - dt;
+      if (t <= 0) {
+        this.popupTimers.delete(pid);
+        this.actionPopups.splice(pi, 1);
+      } else {
+        this.popupTimers.set(pid, t);
+      }
+    }
+
+    // Wet-weather clothing sheen & hit-flash tint
+    const pRig = this.activeRig;
+    const clothRough = THREE.MathUtils.lerp(0.82, 0.24, this.wetness);
+    const flashOn = this.hitFlashTimer > 0;
+    for (const mat of [pRig.topMat, pRig.innerShirtMat, pRig.pantsMat]) {
+      if (!mat) continue;
+      mat.roughness = clothRough;
+      if (flashOn) {
+        mat.emissive.setHex(0xf43f5e);
+        mat.emissiveIntensity = 0.45;
+      } else if (mat.emissiveIntensity > 0) {
+        mat.emissive.setHex(0x000000);
+        mat.emissiveIntensity = 0;
+      }
+    }
 
     this.updateWorldLodAndCulling();
     this.updateTrafficAndPatrols(dt);
@@ -6116,6 +6602,8 @@ export class LeonidaEngine {
     }
 
     this.updatePartnerAi(dt);
+    this.updateK9Companion(dt);
+    this.updateWorldEvents(dt);
     this.updateObjectivesAndWanted(dt);
     this.updateSpeedTraps(dt);
     this.updateGpsRoute();
@@ -6125,6 +6613,21 @@ export class LeonidaEngine {
 
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const movedStep = Math.hypot(px - this.prevTrackX, pz - this.prevTrackZ);
+    if (movedStep > 0.05 && movedStep < 25) {
+      this.careerStats.distanceKm += movedStep / 1000;
+    }
+    this.prevTrackX = px;
+    this.prevTrackZ = pz;
+    if (!this.activeInterior) {
+      const distName = this.world.getDistrictAt(px, pz);
+      if (!this.discoveredDistricts.has(distName)) {
+        this.discoveredDistricts.add(distName);
+        this.respect += 150;
+        this.pushPopup(`Discovered: ${distName} (+150 Respect)`, 'gold');
+        this.checkAchievements();
+      }
+    }
     this.keyLight.position.set(px + this.sunOffsetX, this.sunOffsetY, pz + this.sunOffsetZ);
     this.keyLight.target.position.set(px, 0, pz);
   }
@@ -6332,9 +6835,9 @@ export class LeonidaEngine {
         if (hitHeightOk && Math.hypot(px - b.x, pz - b.z) < (this.currentVehicle ? 2.0 : 0.9)) {
           if (this.currentVehicle) {
             this.damageVehicle(this.currentVehicle, b.damage * 0.52);
-            this.damagePlayer(b.damage * 0.35);
+            this.damagePlayer(b.damage * 0.35, b.x - b.vx, b.z - b.vz);
           } else {
-            this.damagePlayer(b.damage);
+            this.damagePlayer(b.damage, b.x - b.vx, b.z - b.vz);
           }
           this.spawnBurst(b.x, b.y, b.z, 6, 0xf43f5e, 3.8);
           b.active = false;
@@ -6928,9 +7431,11 @@ export class LeonidaEngine {
     const targetSpeed = (canSprint ? maxSprintSpeed : walkBaseSpeed) * (inputMag > 0.08 ? inputMag : 0);
 
     if (canSprint && inputMag > 0.08) {
-      const drainRate = (swimming ? 10 : 14) / (1 + (this.fitnessLevel - 1) * 0.18);
+      const staminaSkillRed = 1 - (this.skills.stamina / 100) * 0.35;
+      const drainRate = ((swimming ? 10 : 14) / (1 + (this.fitnessLevel - 1) * 0.18)) * staminaSkillRed;
       this.stamina = Math.max(0, this.stamina - drainRate * dt);
       this.hunger = Math.max(0, this.hunger - 0.28 * dt);
+      this.skills.stamina = Math.min(100, Number((this.skills.stamina + dt * 0.65).toFixed(1)));
     } else {
       const hungerFactor = this.hunger > 15 ? 1 : 0.35;
       const recoverRate = (16 + (this.fitnessLevel - 1) * 2) * hungerFactor;
@@ -7256,9 +7761,30 @@ export class LeonidaEngine {
       }
     }
 
-    // Realistic Gun Holding, Dual-Wield Akimbo, Two-Handed Grip & Club Dance Stance
+    // Realistic Gun Holding, Dual-Wield Akimbo, Two-Handed Grip, Emotes & Club Dance Stance
     if (!this.isSwimming && this.receiveTimer <= 0) {
-      if (this.danceMiniGame) {
+      if (this.activeEmote && !moving && !this.isAiming && !this.firingHeld) {
+        const t = this.elapsed * 7.2;
+        if (this.activeEmote === 'wave') {
+          rig.rightShoulder.rotation.set(-2.55, 0, Math.sin(t) * 0.42);
+          rig.rightForearm.rotation.x = -0.35;
+        } else if (this.activeEmote === 'celebrate') {
+          rig.leftShoulder.rotation.set(-2.65, 0, -0.3 + Math.sin(t) * 0.25);
+          rig.rightShoulder.rotation.set(-2.65, 0, 0.3 - Math.sin(t) * 0.25);
+          rig.hipGroup.position.y = 0.92 + Math.abs(Math.sin(t * 0.6)) * 0.12;
+        } else if (this.activeEmote === 'flex') {
+          rig.leftShoulder.rotation.set(-1.45, 0.2, -0.9);
+          rig.rightShoulder.rotation.set(-1.45, -0.2, 0.9);
+          rig.leftForearm.rotation.x = -1.65;
+          rig.rightForearm.rotation.x = -1.65;
+        } else if (this.activeEmote === 'dance') {
+          const beat = Math.sin(this.elapsed * 8.2);
+          rig.hipGroup.position.y = 0.92 + Math.abs(Math.cos(this.elapsed * 4.1)) * 0.12;
+          rig.hipGroup.rotation.y = beat * 0.35;
+          rig.leftShoulder.rotation.set(-1.35 + beat * 0.55, 0.25, -0.35);
+          rig.rightShoulder.rotation.set(-1.35 - beat * 0.55, -0.25, 0.35);
+        }
+      } else if (this.danceMiniGame) {
         const beat = Math.sin(this.elapsed * 7.8);
         const hop = Math.abs(Math.cos(this.elapsed * 3.9)) * 0.12;
         rig.hipGroup.position.y = 0.92 + hop;
@@ -7767,8 +8293,10 @@ export class LeonidaEngine {
     } else {
       this.nitroFuel = Math.min(100, this.nitroFuel + 9.5 * dt);
     }
-    const accelMul = (v.turbo ? 1.28 : 1.0) * (this.nitroActive ? 1.55 : 1.0) * (punctured ? 0.65 : 1.0) * fuelMul;
-    const maxSpd = spec.maxSpeed * (v.turbo ? 1.25 : 1.0) * (this.nitroActive ? 1.28 : 1.0) * (punctured ? 0.56 : 1.0) * fuelMul;
+    const jasonWheelmanActive = this.specialActiveTimer > 0 && this.protagonist === 'jason';
+    const drivingSkillMul = 1 + (this.skills.driving / 100) * 0.12;
+    const accelMul = (v.turbo ? 1.28 : 1.0) * (this.nitroActive ? 1.55 : 1.0) * (punctured ? 0.65 : 1.0) * (jasonWheelmanActive ? 1.22 : 1.0) * drivingSkillMul * fuelMul;
+    const maxSpd = spec.maxSpeed * (v.turbo ? 1.25 : 1.0) * (this.nitroActive ? 1.28 : 1.0) * (punctured ? 0.56 : 1.0) * (jasonWheelmanActive ? 1.15 : 1.0) * fuelMul;
 
     if (accelInput > 0.05) {
       v.speed += spec.acceleration * accelMul * accelInput * dt;
@@ -7780,6 +8308,17 @@ export class LeonidaEngine {
 
     if (handbrake && !isWaterCraft && !isAirCraft) v.speed *= Math.exp(-1.5 * dt);
     v.speed = THREE.MathUtils.clamp(v.speed, -maxSpd * 0.42, maxSpd);
+    const liveKmh = Math.round(Math.abs(v.speed) * 4.4);
+    if (liveKmh > this.careerStats.maxSpeedKmh) {
+      this.careerStats.maxSpeedKmh = liveKmh;
+      if (liveKmh >= 220) this.unlockAchievement('speed_demon');
+    }
+    if (liveKmh > 65) {
+      this.skills.driving = Math.min(100, Number((this.skills.driving + dt * 0.35).toFixed(1)));
+      if (this.activeWorldEvent?.kind === 'drift_blitz' && this.isDrifting) {
+        this.activeWorldEvent.progress += Math.round(dt * 120);
+      }
+    }
 
     const speedFactor = isAirCraft ? 1.0 : Math.min(1, Math.abs(v.speed) / 6.5);
     const dirSign = isAirCraft || v.speed >= -0.2 ? 1 : -1;
@@ -7797,7 +8336,7 @@ export class LeonidaEngine {
             : 1.0
         : 1.0;
     const lateralGrip =
-      (isAirCraft ? 3.2 : isWaterCraft ? 2.6 : punctured ? 3.5 : handbrake ? 3.2 : 8.5) * weatherGrip;
+      (isAirCraft ? 3.2 : isWaterCraft ? 2.6 : punctured ? 3.5 : handbrake ? 3.2 : 8.5) * weatherGrip * (jasonWheelmanActive ? 1.45 : 1.0);
     const blend = 1 - Math.exp(-lateralGrip * dt);
     v.vx += (targetVx - v.vx) * blend;
     v.vz += (targetVz - v.vz) * blend;
@@ -8121,7 +8660,8 @@ export class LeonidaEngine {
             if (ramp && !ramp.completed) {
               ramp.completed = true;
               const doneStunts = this.world.stuntRamps.filter((r) => r.completed).length;
-              this.cash += 1250;
+              this.careerStats.stuntsCleared = doneStunts;
+              this.awardCash(1250, 'Stunt Bonus');
               this.respect += 150;
               this.cameraShake = Math.max(this.cameraShake, 0.45);
               gameAudio.playMissionComplete();
@@ -8139,6 +8679,7 @@ export class LeonidaEngine {
                 'neon',
               );
               this.saveCareer();
+              this.checkAchievements();
             } else {
               const bonus = Math.min(950, 250 + Math.round(this.vehicleAirTime * 320));
               const rep = Math.min(120, 45 + Math.round(this.vehicleAirTime * 45));
@@ -8204,14 +8745,16 @@ export class LeonidaEngine {
     if (!isAirCraft && !isWaterCraft && !isAirborne) {
       const roadMicroBump =
         Math.abs(v.speed) > 4 ? Math.sin(this.elapsed * (10 + Math.abs(v.speed) * 0.7)) * 0.012 : 0;
+      const rideBias = v.suspensionMode === 'lowered' ? -0.11 : v.suspensionMode === 'lifted' ? 0.22 : 0;
       const suspAccel = -72 * (v.suspY - roadMicroBump) - 11.2 * v.suspVy;
       v.suspVy += suspAccel * dt;
       v.suspY = THREE.MathUtils.clamp(v.suspY + v.suspVy * dt, -0.18, 0.14);
-      v.rig.bodyTilt.position.y = v.suspY;
+      v.rig.bodyTilt.position.y = v.suspY + rideBias;
     } else {
+      const rideBias = v.suspensionMode === 'lowered' ? -0.11 : v.suspensionMode === 'lifted' ? 0.22 : 0;
       v.suspY *= Math.exp(-8 * dt);
       v.suspVy *= Math.exp(-8 * dt);
-      v.rig.bodyTilt.position.y = v.suspY;
+      v.rig.bodyTilt.position.y = v.suspY + rideBias;
     }
 
     if (this.hydraulicTiltTimer > 0) {
@@ -10372,7 +10915,8 @@ export class LeonidaEngine {
     if (this.activeMission) {
       this.activeMission.timeLeft -= dt;
       if (this.activeMission.timeLeft <= 0) {
-        this.showBanner('Score Blown', 'Out of time — pick the chapter again from the Story Menu', 'alert');
+        this.lastFailedChapterId = this.activeMission.def.id;
+        this.showBanner('Score Blown', 'Out of time — use Pause -> Retry Last Mission or pick again!', 'alert');
         this.activeMission = null;
         this.clearMissionEnemies();
         this.syncMissionBeacons();
@@ -10392,15 +10936,29 @@ export class LeonidaEngine {
 
         if (this.activeMission.step >= this.activeMission.def.waypoints.length) {
           const def = this.activeMission.def;
-          this.cash += def.rewardCash;
+          const timeLeftRatio = this.activeMission.timeLeft / Math.max(1, def.timeLimit);
+          const medal: MissionMedal =
+            timeLeftRatio >= 0.45 ? 'gold' : timeLeftRatio >= 0.2 ? 'silver' : 'bronze';
+          const prevMedal = this.missionMedals[def.chapterNum];
+          if (!prevMedal || (medal === 'gold' && prevMedal !== 'gold') || (medal === 'silver' && prevMedal === 'bronze')) {
+            this.missionMedals[def.chapterNum] = medal;
+          }
+          if (medal === 'gold' && prevMedal !== 'gold') {
+            this.careerStats.goldMedals += 1;
+          }
+          const medalBonus = medal === 'gold' ? Math.round(def.rewardCash * 0.35) : medal === 'silver' ? Math.round(def.rewardCash * 0.15) : 0;
+          this.awardCash(def.rewardCash + medalBonus, `${medal.toUpperCase()} Clear`);
           this.respect += def.rewardRespect;
           this.wantedStars = 0;
+          this.wantedCooldown = 0;
+          this.lastFailedChapterId = null;
           this.completedChapters.add(def.chapterNum);
           this.clearMissionEnemies();
           gameAudio.playMissionComplete();
           this.activeMission = null;
           this.nextChapterIndex = (this.nextChapterIndex + 1) % this.world.chapters.length;
           this.syncMissionBeacons();
+          this.checkAchievements();
 
           if (def.chapterNum === 5) {
             this.phase = 'finale_choice';
@@ -10409,8 +10967,8 @@ export class LeonidaEngine {
             gameAudio.updateDrivingAudio(false, 0, false);
           } else {
             this.showBanner(
-              `Mission ${def.chapterNum} Complete`,
-              `${def.completionQuote} (+$${def.rewardCash.toLocaleString()})`,
+              `Mission ${def.chapterNum} Complete · ${medal.toUpperCase()} MEDAL`,
+              `${def.completionQuote} (+$${(def.rewardCash + medalBonus).toLocaleString()})`,
               'sunset',
             );
           }
@@ -10563,6 +11121,172 @@ export class LeonidaEngine {
     dots.instanceMatrix.needsUpdate = true;
   }
 
+  private updateK9Companion(dt: number): void {
+    if (!this.k9Active || this.phase !== 'playing') {
+      this.k9Rig.group.visible = false;
+      return;
+    }
+    if (this.activeInterior !== null || this.currentVehicle !== null) {
+      this.k9Rig.group.visible = false;
+      return;
+    }
+    this.k9Rig.group.visible = true;
+    if (this.k9AttackCooldown > 0) {
+      this.k9AttackCooldown = Math.max(0, this.k9AttackCooldown - dt);
+    }
+
+    // Look for nearby hostile enemy to assist player
+    let hostileTarget: WorldNpc | null = null;
+    let bestDist = 18;
+    for (const npc of this.world.npcs) {
+      if (npc.state === 'downed') continue;
+      if (npc.role === 'gang' || npc.missionEnemy || npc.state === 'fighting') {
+        const d = Math.hypot(npc.x - this.playerX, npc.z - this.playerZ);
+        if (d < bestDist) {
+          bestDist = d;
+          hostileTarget = npc;
+        }
+      }
+    }
+
+    const goalX = hostileTarget
+      ? hostileTarget.x
+      : this.playerX - Math.cos(this.playerHeading) * 1.45 - Math.sin(this.playerHeading) * 0.9;
+    const goalZ = hostileTarget
+      ? hostileTarget.z
+      : this.playerZ + Math.sin(this.playerHeading) * 1.45 - Math.cos(this.playerHeading) * 0.9;
+
+    const dx = goalX - this.k9X;
+    const dz = goalZ - this.k9Z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 34) {
+      this.k9X = goalX;
+      this.k9Z = goalZ;
+    } else if (dist > (hostileTarget ? 1.15 : 0.65)) {
+      const spd = hostileTarget ? 12.2 : dist > 5 ? 11.5 : 7.2;
+      this.k9X = THREE.MathUtils.clamp(this.k9X + (dx / dist) * spd * dt, -172, 290);
+      this.k9Z = THREE.MathUtils.clamp(this.k9Z + (dz / dist) * spd * dt, -145, 220);
+      this.k9Heading = Math.atan2(dx, dz);
+      this.k9WalkCycle += dt * spd * 1.8;
+      const swing = Math.sin(this.k9WalkCycle) * 0.55;
+      this.k9Rig.legFL.rotation.x = swing;
+      this.k9Rig.legBR.rotation.x = swing;
+      this.k9Rig.legFR.rotation.x = -swing;
+      this.k9Rig.legBL.rotation.x = -swing;
+    } else {
+      this.k9Rig.legFL.rotation.x *= 0.85;
+      this.k9Rig.legFR.rotation.x *= 0.85;
+      this.k9Rig.legBL.rotation.x *= 0.85;
+      this.k9Rig.legBR.rotation.x *= 0.85;
+      if (hostileTarget && this.k9AttackCooldown <= 0) {
+        this.k9AttackCooldown = 1.05;
+        gameAudio.playDogBark();
+        this.damageNpc(hostileTarget, 26, this.k9Heading, true);
+        this.k9Rig.headGroup.rotation.x = 0.25;
+      }
+    }
+
+    this.k9Rig.headGroup.rotation.x *= Math.exp(-8 * dt);
+    this.k9Rig.tailGroup.rotation.z = Math.sin(this.elapsed * 9.5) * 0.35;
+    const groundY = this.world.getSurfaceHeight(this.k9X, this.k9Z);
+    this.k9Rig.group.position.set(this.k9X, groundY, this.k9Z);
+    this.k9Rig.group.rotation.y = this.k9Heading;
+  }
+
+  private updateWorldEvents(dt: number): void {
+    if (this.phase !== 'playing' || this.activeInterior !== null) return;
+    if (this.activeWorldEvent) {
+      this.activeWorldEvent.timeLeft -= dt;
+      const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+      const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+      if (
+        this.activeWorldEvent.kind === 'armored_van' &&
+        Math.hypot(px - this.activeWorldEvent.x, pz - this.activeWorldEvent.z) < 8.5
+      ) {
+        this.activeWorldEvent.progress += Math.round(dt * 30);
+      }
+      if (this.activeWorldEvent.progress >= this.activeWorldEvent.targetProgress) {
+        const ev = this.activeWorldEvent;
+        this.activeWorldEvent = null;
+        this.worldEventSpawnTimer = 42;
+        this.careerStats.eventsCleared += 1;
+        this.awardCash(ev.rewardCash, 'World Event');
+        this.respect += 250;
+        gameAudio.playMissionComplete();
+        this.spawnBurst(px, 1.5, pz, 22, 0xfacc15, 6.8);
+        this.showBanner(`World Event Cleared: ${ev.title}`, `+$${ev.rewardCash.toLocaleString()} · +250 Respect!`, 'sunset');
+        this.checkAchievements();
+        this.emitHud();
+      } else if (this.activeWorldEvent.timeLeft <= 0) {
+        this.activeWorldEvent = null;
+        this.worldEventSpawnTimer = 38;
+      }
+      return;
+    }
+
+    if (this.activeMission || this.activeRace || this.activeJob) return;
+    this.worldEventSpawnTimer -= dt;
+    if (this.worldEventSpawnTimer <= 0) {
+      this.worldEventSpawnTimer = 55;
+      const events: Array<{
+        kind: WorldEventKind;
+        title: string;
+        subtitle: string;
+        x: number;
+        z: number;
+        rewardCash: number;
+        targetProgress: number;
+        timeLeft: number;
+      }> = [
+        {
+          kind: 'armored_van',
+          title: 'Armored Cash Drop',
+          subtitle: 'Reach the Vice Plaza drop zone & hold for 4s!',
+          x: 18,
+          z: -12,
+          rewardCash: 4500,
+          targetProgress: 100,
+          timeLeft: 75,
+        },
+        {
+          kind: 'drift_blitz',
+          title: 'Ocean Beach Drift Blitz',
+          subtitle: 'Rack up 500 drift points anywhere in Leonida!',
+          x: 68,
+          z: 18,
+          rewardCash: 3800,
+          targetProgress: 500,
+          timeLeft: 65,
+        },
+        {
+          kind: 'turf_raid',
+          title: 'Syndicate Street Raid',
+          subtitle: 'Take down 3 rival gang members on patrol!',
+          x: -36,
+          z: 34,
+          rewardCash: 5200,
+          targetProgress: 3,
+          timeLeft: 80,
+        },
+      ];
+      const pick = events[Math.floor(Math.random() * events.length)];
+      this.activeWorldEvent = {
+        id: `ev_${Date.now()}`,
+        kind: pick.kind,
+        title: pick.title,
+        subtitle: pick.subtitle,
+        x: pick.x,
+        z: pick.z,
+        timeLeft: pick.timeLeft,
+        rewardCash: pick.rewardCash,
+        targetProgress: pick.targetProgress,
+        progress: 0,
+      };
+      this.pushPopup(`EVENT: ${pick.title}`, 'gold');
+      this.showBanner(`Dynamic Event: ${pick.title}`, pick.subtitle, 'neon');
+    }
+  }
+
   private updateCamera(dt: number): void {
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
@@ -10575,6 +11299,24 @@ export class LeonidaEngine {
       ? this.currentVehicle.y + (isAirCraft ? 2.2 : 1.1)
       : this.playerY + baseFloor + 1.55;
     const heading = this.currentVehicle ? this.currentVehicle.heading : this.playerHeading;
+
+    if (this.photoMode.active) {
+      const pm = this.photoMode;
+      const dist = pm.orbitDist;
+      _camDesired.set(
+        px - Math.sin(pm.yaw) * dist,
+        Math.max(1.2, py + pm.heightOffset + Math.sin(pm.pitch) * dist * 0.65),
+        pz - Math.cos(pm.yaw) * dist,
+      );
+      this.camera.position.lerp(_camDesired, 1 - Math.exp(-12 * Math.max(dt, 0.016)));
+      _camTarget.set(px, py + pm.heightOffset * 0.45, pz);
+      if (Math.abs(this.camera.fov - pm.fov) > 0.1) {
+        this.camera.fov = pm.fov;
+        this.camera.updateProjectionMatrix();
+      }
+      this.camera.lookAt(_camTarget);
+      return;
+    }
 
     if (this.skySwitchTransition) {
       this.skySwitchTransition.timer += Math.max(dt, 0.016);
@@ -10963,6 +11705,9 @@ export class LeonidaEngine {
     if (this.customWaypoint) {
       blips.push({ x: this.customWaypoint.x, z: this.customWaypoint.z, type: 'waypoint' });
     }
+    if (this.activeWorldEvent) {
+      blips.push({ x: this.activeWorldEvent.x, z: this.activeWorldEvent.z, type: 'rampage' });
+    }
     if (this.activeMission) {
       const wp = this.activeMission.def.waypoints[this.activeMission.step];
       blips.push({ x: wp.x, z: wp.z, type: 'waypoint' });
@@ -11110,7 +11855,16 @@ export class LeonidaEngine {
       heistCooldownSec: Math.ceil(this.heistCooldown),
       activeModal: this.activeModal,
       currentVehicleMod: modVehicle
-        ? { colorIndex: modVehicle.modColorIndex, turbo: modVehicle.turbo, neon: modVehicle.neon }
+        ? {
+            colorIndex: modVehicle.modColorIndex,
+            turbo: modVehicle.turbo,
+            neon: modVehicle.neon,
+            spoiler: modVehicle.spoiler,
+            rimStyle: modVehicle.rimStyle,
+            suspensionMode: modVehicle.suspensionMode,
+            windowTint: modVehicle.windowTint,
+            hornStyle: modVehicle.hornStyle,
+          }
         : null,
       activeMission: this.activeMission
         ? {
@@ -11125,9 +11879,52 @@ export class LeonidaEngine {
             timeLeft: Math.ceil(this.activeMission.timeLeft),
             step: this.activeMission.step + 1,
             totalSteps: this.activeMission.def.waypoints.length,
+            archetype: this.activeMission.def.archetype ?? 'assault',
           }
         : null,
       completedChapters: Array.from(this.completedChapters),
+      missionMedals: { ...this.missionMedals },
+      lastFailedChapterId: this.lastFailedChapterId,
+      activeWorldEvent: this.activeWorldEvent ? { ...this.activeWorldEvent } : null,
+      damageIndicator: this.damageIndicator
+        ? { angleRad: this.damageIndicator.angleRad, intensity: this.damageIndicator.intensity }
+        : null,
+      actionPopups: this.actionPopups.slice(0, 4),
+      hudMinimal: this.hudMinimal,
+      discoveredDistricts: Array.from(this.discoveredDistricts),
+      totalDistricts: ALL_LEONIDA_DISTRICTS.length,
+      specialMeter: Math.round(this.specialMeter),
+      specialActive: this.specialActiveTimer > 0,
+      skills: { ...this.skills },
+      k9Active: this.k9Active,
+      activeEmote: this.activeEmote,
+      photoMode: { ...this.photoMode },
+      careerStats: {
+        ...this.careerStats,
+        distanceKm: Number(this.careerStats.distanceKm.toFixed(2)),
+      },
+      achievements: this.achievements.map((a) => ({ ...a })),
+      audioMixer: gameAudio.getAudioMixer(),
+      vehicleGear: (() => {
+        if (!this.currentVehicle) return 'N';
+        const spd = this.currentVehicle.speed;
+        if (spd < -0.6) return 'R';
+        const kmh = Math.round(Math.abs(spd) * 4.4);
+        if (kmh < 4) return 'N';
+        if (kmh < 35) return '1';
+        if (kmh < 72) return '2';
+        if (kmh < 115) return '3';
+        if (kmh < 160) return '4';
+        if (kmh < 205) return '5';
+        return '6';
+      })(),
+      vehicleRpm: (() => {
+        if (!this.currentVehicle) return 0;
+        const kmh = Math.round(Math.abs(this.currentVehicle.speed) * 4.4);
+        if (kmh < 3) return 0.16;
+        const gearSpan = 36;
+        return Math.min(0.98, 0.28 + ((kmh % gearSpan) / gearSpan) * 0.7);
+      })(),
       storyBanner: this.storyBanner,
       stashesCollected: this.world.stashes.filter((s) => s.collected).length,
       totalStashes: this.world.stashes.length,
@@ -11281,10 +12078,21 @@ export class LeonidaEngine {
     if (this.slowMoTimer > 0) {
       this.slowMoTimer = Math.max(0, this.slowMoTimer - rawClampedDt);
     }
-    const timeScale = this.weaponWheelOpen ? 0.22 : this.outcomeState ? 0.28 : this.slowMoTimer > 0 ? 0.45 : 1.0;
+    const specialSlowMo = this.specialActiveTimer > 0 && this.protagonist === 'lucia' ? 0.56 : 1.0;
+    const timeScale = this.weaponWheelOpen
+      ? 0.22
+      : this.outcomeState
+        ? 0.28
+        : this.slowMoTimer > 0
+          ? 0.45
+          : specialSlowMo;
     const dt = rawClampedDt * timeScale;
 
-    this.updateSimulation(dt);
+    if (this.photoMode.active) {
+      this.updateCamera(rawClampedDt);
+    } else {
+      this.updateSimulation(dt);
+    }
     if (this.throttledShadows && this.renderer.shadowMap.enabled && (this.frameCounter & 1) === 0) {
       this.renderer.shadowMap.needsUpdate = true;
     }

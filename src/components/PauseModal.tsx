@@ -1,6 +1,15 @@
 import React from 'react';
-import { Save, SlidersHorizontal, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import { GraphicsQuality, HudSnapshot } from '../game/types';
+import {
+  Camera,
+  RotateCcw,
+  Save,
+  SlidersHorizontal,
+  Sparkles,
+  Trophy,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { AudioMixerSettings, GraphicsQuality, HudSnapshot } from '../game/types';
 import { CHAPTER_MISSIONS } from '../game/world';
 
 interface PauseModalProps {
@@ -11,6 +20,10 @@ interface PauseModalProps {
   onSetGraphicsQuality: (q: GraphicsQuality) => void;
   onSetMasterVolume: (vol: number) => void;
   onToggleMute: () => void;
+  onSetAudioMixer?: (patch: Partial<AudioMixerSettings>) => void;
+  onRetryLastMission?: () => void;
+  onOpenPhotoMode?: () => void;
+  onOpenStats?: () => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
@@ -21,15 +34,19 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onSetGraphicsQuality,
   onSetMasterVolume,
   onToggleMute,
+  onSetAudioMixer,
+  onRetryLastMission,
+  onOpenPhotoMode,
+  onOpenStats,
 }) => {
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0b0e17]/84 p-5">
-      <div className="w-full max-w-md rounded-2xl border border-[#f43f5e]/45 bg-[#111827] p-6 shadow-2xl sm:p-7">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0b0e17]/84 p-4">
+      <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#f43f5e]/45 bg-[#111827] p-5 shadow-2xl sm:p-6">
         <div className="flex items-center justify-between">
           <div className="text-xs font-semibold tracking-[0.16em] text-[#22d3ee] uppercase">
             Paused · {hud.district}
           </div>
-          <span className="rounded bg-[#1e293b] px-2 py-0.5 text-[10px] font-bold text-[#fbbf24] uppercase">
+          <span className="text-[11px] font-bold tracking-wider text-[#fbbf24] uppercase">
             {hud.gameMode === 'sandbox' ? 'Sandbox' : 'Story'}
           </span>
         </div>
@@ -37,7 +54,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           Leonida VI — Vice City
         </h2>
 
-        <div className="mt-4 grid grid-cols-3 gap-3 border-y border-white/10 py-3.5 text-center">
+        <div className="mt-4 grid grid-cols-3 gap-3 border-y border-white/10 py-3 text-center">
           <div>
             <div className="font-mono-num text-lg font-bold text-[#34d399]">
               ${hud.cash.toLocaleString()}
@@ -52,14 +69,50 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           </div>
           <div>
             <div className="font-mono-num text-lg font-bold text-[#fb7185]">
-              {hud.stashesCollected}/{hud.totalStashes} · {hud.uniqueStuntsCompleted}/{hud.totalUniqueStunts}
+              {hud.discoveredDistricts.length}/{hud.totalDistricts}
             </div>
-            <div className="text-[11px] text-[#cbd5e1]/75">Tikis · Stunts</div>
+            <div className="text-[11px] text-[#cbd5e1]/75">Districts</div>
           </div>
         </div>
 
-        {/* Graphics Quality & Volume Settings */}
-        <div className="mt-4 space-y-3 rounded-xl border border-white/10 bg-[#0b101a] p-3">
+        {/* Quick Tools Row */}
+        {(onOpenPhotoMode || onOpenStats || (hud.lastFailedChapterId && onRetryLastMission)) && (
+          <div className="mt-3.5 grid grid-cols-2 gap-2">
+            {onOpenPhotoMode && (
+              <button
+                type="button"
+                onClick={onOpenPhotoMode}
+                className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#22d3ee]/45 bg-[#141c2b] px-3 text-xs font-semibold text-[#67e8f9] hover:border-[#22d3ee]"
+              >
+                <Camera className="h-4 w-4" />
+                <span>Photo Drone</span>
+              </button>
+            )}
+            {onOpenStats && (
+              <button
+                type="button"
+                onClick={onOpenStats}
+                className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#fbbf24]/45 bg-[#141c2b] px-3 text-xs font-semibold text-[#fde68a] hover:border-[#fbbf24]"
+              >
+                <Trophy className="h-4 w-4" />
+                <span>Career &amp; Skills</span>
+              </button>
+            )}
+            {hud.lastFailedChapterId && onRetryLastMission && (
+              <button
+                type="button"
+                onClick={onRetryLastMission}
+                className="col-span-2 flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#f43f5e]/55 bg-[#f43f5e]/15 px-3 text-xs font-bold text-[#fda4af] hover:bg-[#f43f5e]/25"
+              >
+                <RotateCcw className="h-4 w-4" />
+                <span>Retry Last Failed Mission</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Graphics Quality & Audio Mixer Settings */}
+        <div className="mt-3.5 space-y-3 rounded-xl border border-white/10 bg-[#0b101a] p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-[#cbd5e1]">
               <Sparkles className="h-3.5 w-3.5 text-[#fbbf24]" />
@@ -77,7 +130,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                   key={q.id}
                   type="button"
                   onClick={() => onSetGraphicsQuality(q.id)}
-                  className={`cursor-pointer rounded-lg border px-2 py-1 text-[10px] font-bold uppercase whitespace-nowrap ${
+                  className={`min-h-[34px] cursor-pointer rounded-lg border px-2 py-1 text-[10px] font-bold uppercase whitespace-nowrap ${
                     hud.graphicsQuality === q.id
                       ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-white'
                       : 'border-white/12 bg-[#141c2b] text-[#94a3b8]'
@@ -94,7 +147,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               type="button"
               onClick={onToggleMute}
               aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-[#141c2b] text-[#22d3ee]"
+              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-[#141c2b] text-[#22d3ee]"
             >
               {hud.muted ? (
                 <VolumeX className="h-4 w-4 text-rose-400" />
@@ -122,20 +175,57 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               />
             </div>
           </div>
+
+          {onSetAudioMixer && (
+            <div className="space-y-2 border-t border-white/10 pt-2.5">
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { key: 'sfx', label: 'SFX', val: hud.audioMixer.sfx },
+                    { key: 'radio', label: 'Radio', val: hud.audioMixer.radio },
+                    { key: 'ambience', label: 'City', val: hud.audioMixer.ambience },
+                  ] as const
+                ).map((ch) => (
+                  <label key={ch.key} className="flex flex-col gap-1 text-[10px] text-[#cbd5e1]">
+                    <div className="flex justify-between">
+                      <span>{ch.label}</span>
+                      <span className="font-mono-num text-[#22d3ee]">{Math.round(ch.val * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(ch.val * 100)}
+                      onChange={(e) =>
+                        onSetAudioMixer({ [ch.key]: Number(e.target.value) / 100 })
+                      }
+                      className="h-1.5 w-full cursor-pointer accent-[#22d3ee]"
+                    />
+                  </label>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => onSetAudioMixer({ bassBoost: !hud.audioMixer.bassBoost })}
+                className={`flex min-h-[38px] w-full cursor-pointer items-center justify-between rounded-lg border px-3 text-[11px] font-semibold ${
+                  hud.audioMixer.bassBoost
+                    ? 'border-[#f43f5e] bg-[#f43f5e]/15 text-[#fda4af]'
+                    : 'border-white/10 bg-[#141c2b] text-[#94a3b8]'
+                }`}
+              >
+                <span>Deep Bass Boost EQ</span>
+                <span>{hud.audioMixer.bassBoost ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="mt-4 space-y-1 text-[11px] text-[#cbd5e1]/85 md:hidden">
-          <div>Stick — Walk, Sprint, or Steer · Aim / Scope &amp; Fire</div>
-          <div>Roll / Crouch · Partner Follow/Hold · Bag Items</div>
+        <div className="mt-3.5 hidden space-y-1 text-[11px] text-[#cbd5e1]/85 md:block">
+          <div>WASD Move/Drive · T Special Skill · Shift+P Photo Drone · Shift+B K9 Rex</div>
+          <div>Shift+H Clean HUD · X Crouch · V Roll · G Partner · F Ride · Tab Switch</div>
         </div>
 
-        <div className="mt-4 hidden space-y-1 text-[11px] text-[#cbd5e1]/85 md:block">
-          <div>WASD Move/Drive · LMB Fire · RMB Aim &amp; Sniper Scope · Drive-By in Car</div>
-          <div>1–= All 12 Weapons · R Reload · Y/U/I/O/K Bag Items · E Shop/Interior</div>
-          <div>X Crouch · V Dodge Roll · G Partner Follow/Hold · F Ride · Tab Switch</div>
-        </div>
-
-        <div className="mt-5 flex flex-wrap items-center gap-2.5">
+        <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={onResume}

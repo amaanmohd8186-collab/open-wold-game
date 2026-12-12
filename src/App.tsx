@@ -3,7 +3,10 @@ import { Smartphone } from 'lucide-react';
 import { FinaleModal } from './components/FinaleModal';
 import { GameHUD } from './components/GameHUD';
 import { PauseModal } from './components/PauseModal';
+import { PHOTO_FILTER_CSS, PhotoModeOverlay } from './components/PhotoModeOverlay';
+import { StatsModal } from './components/StatsModal';
 import { TitleScreen } from './components/TitleScreen';
+import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './game/data';
 import { LeonidaEngine } from './game/engine';
 import { HudSnapshot } from './game/types';
 
@@ -65,6 +68,42 @@ const INITIAL_HUD: HudSnapshot = {
   currentVehicleMod: null,
   activeMission: null,
   completedChapters: [],
+  missionMedals: {},
+  lastFailedChapterId: null,
+  activeWorldEvent: null,
+  damageIndicator: null,
+  actionPopups: [],
+  hudMinimal: false,
+  discoveredDistricts: ['Vice Central Plaza'],
+  totalDistricts: ALL_LEONIDA_DISTRICTS.length,
+  specialMeter: 100,
+  specialActive: false,
+  skills: { stamina: 20, strength: 20, driving: 20, shooting: 20 },
+  k9Active: false,
+  activeEmote: null,
+  photoMode: {
+    active: false,
+    fov: 52,
+    filter: 'normal',
+    hideUi: false,
+    yaw: 0.5,
+    pitch: 0.25,
+    heightOffset: 1.4,
+    orbitDist: 6.2,
+  },
+  careerStats: {
+    distanceKm: 0,
+    cashEarned: 0,
+    shotsFired: 0,
+    stuntsCleared: 0,
+    eventsCleared: 0,
+    goldMedals: 0,
+    maxSpeedKmh: 0,
+  },
+  achievements: ACHIEVEMENTS_CATALOG.map((a) => ({ ...a, unlocked: false })),
+  audioMixer: { sfx: 1, radio: 0.85, ambience: 0.65, bassBoost: false },
+  vehicleGear: 'N',
+  vehicleRpm: 0,
   storyBanner: null,
   stashesCollected: 0,
   totalStashes: 12,
@@ -142,6 +181,7 @@ export default function App() {
   const [webglError, setWebglError] = useState<string | null>(null);
   const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(checkPortraitMobile);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
 
   const requestLandscapeFullscreen = useCallback(async () => {
     try {
@@ -225,7 +265,13 @@ export default function App() {
 
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#0b0e17]">
-      <div ref={canvasMountRef} className="h-full w-full" />
+      <div
+        ref={canvasMountRef}
+        className="h-full w-full"
+        style={{
+          filter: hud.photoMode.active ? PHOTO_FILTER_CSS[hud.photoMode.filter] : 'none',
+        }}
+      />
 
       {hud.phase === 'title' && (
         <TitleScreen
@@ -318,10 +364,27 @@ export default function App() {
           onToggleDualWield={() => engineRef.current?.toggleDualWield()}
           onTriggerHydraulics={() => engineRef.current?.triggerHydraulics()}
           onDanceInput={(dir) => engineRef.current?.handleDanceInput(dir)}
+          onToggleHudMinimal={() => engineRef.current?.toggleHudMinimal()}
+          onActivateSpecial={() => engineRef.current?.activateSpecialSkill()}
+          onTriggerEmote={(emote) => engineRef.current?.triggerEmote(emote)}
+          onToggleK9={() => engineRef.current?.toggleK9Companion()}
+          onRetryLastMission={() => engineRef.current?.retryLastMission()}
+          onFastTravel={(x, z, label, cost) => engineRef.current?.fastTravelTo(x, z, label, cost)}
+          onOpenPhotoMode={() => engineRef.current?.togglePhotoMode(true)}
+          onOpenStats={() => setStatsOpen(true)}
         />
       )}
 
-      {hud.phase === 'paused' && (
+      {hud.photoMode.active && (
+        <PhotoModeOverlay
+          hud={hud}
+          onUpdatePhotoMode={(patch) => engineRef.current?.updatePhotoMode(patch)}
+          onCaptureScreenshot={() => engineRef.current?.capturePhotoScreenshot() ?? null}
+          onExitPhotoMode={() => engineRef.current?.togglePhotoMode(false)}
+        />
+      )}
+
+      {hud.phase === 'paused' && !hud.photoMode.active && (
         <PauseModal
           hud={hud}
           onResume={() => engineRef.current?.setPhase('playing')}
@@ -330,8 +393,14 @@ export default function App() {
           onSetGraphicsQuality={(q) => engineRef.current?.setGraphicsQuality(q)}
           onSetMasterVolume={(vol) => engineRef.current?.setMasterVolume(vol)}
           onToggleMute={() => engineRef.current?.toggleMute()}
+          onSetAudioMixer={(patch) => engineRef.current?.setAudioMixer(patch)}
+          onRetryLastMission={() => engineRef.current?.retryLastMission()}
+          onOpenPhotoMode={() => engineRef.current?.togglePhotoMode(true)}
+          onOpenStats={() => setStatsOpen(true)}
         />
       )}
+
+      {statsOpen && <StatsModal hud={hud} onClose={() => setStatsOpen(false)} />}
 
       {(hud.phase === 'finale_choice' || hud.phase === 'ending') && (
         <FinaleModal

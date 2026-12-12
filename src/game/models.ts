@@ -52,6 +52,9 @@ export interface VehicleRig {
   exhaustFlames?: THREE.Group;
   exhaustOuterMat?: THREE.MeshBasicMaterial;
   paintMat: THREE.MeshPhysicalMaterial;
+  rimMat?: THREE.MeshStandardMaterial;
+  glassMat?: THREE.MeshPhysicalMaterial;
+  spoilerMesh?: THREE.Group;
   taillightMat: THREE.MeshStandardMaterial;
   headlightMat: THREE.MeshStandardMaterial;
   neonStrip?: THREE.Mesh;
@@ -2977,6 +2980,25 @@ export function createVehicleMesh(
   const shadow = createContactShadow(textures.contactShadow, w * 1.45, len * 1.32, 0.56);
   group.add(shadow);
 
+  // Toggleable GT Carbon Spoiler Wing for Car Meet Mod Garage
+  let spoilerMesh: THREE.Group | undefined;
+  if (!isRickshaw) {
+    spoilerMesh = new THREE.Group();
+    const deckY = isTruck ? 1.14 : 0.94;
+    const deckZ = -halfL + 0.22;
+    const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(w * 0.98, 0.055, 0.28), trimMat);
+    wingBlade.position.set(0, deckY + 0.18, deckZ);
+    wingBlade.castShadow = true;
+    for (const sx of [-w * 0.34, w * 0.34]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.14), chassisMat);
+      strut.position.set(sx, deckY + 0.08, deckZ);
+      spoilerMesh.add(strut);
+    }
+    spoilerMesh.add(wingBlade);
+    spoilerMesh.visible = Boolean(isPegassi);
+    bodyTilt.add(spoilerMesh);
+  }
+
   return {
     group,
     bodyTilt,
@@ -2987,6 +3009,9 @@ export function createVehicleMesh(
     exhaustFlames,
     exhaustOuterMat,
     paintMat,
+    rimMat,
+    glassMat,
+    spoilerMesh,
     taillightMat,
     headlightMat,
     neonStrip,
@@ -7586,5 +7611,102 @@ export function createBoatRaceBuoy(): THREE.Group {
   return g;
 }
 
+export interface K9DogRig {
+  group: THREE.Group;
+  bodyGroup: THREE.Group;
+  headGroup: THREE.Group;
+  tailGroup: THREE.Group;
+  legFL: THREE.Group;
+  legFR: THREE.Group;
+  legBL: THREE.Group;
+  legBR: THREE.Group;
+}
+
+// 75. Tactical K9 Companion ("Rex") — Multi-Part German Shepherd Rig
+export function createK9DogMesh(textures: ProceduralTextureSet): K9DogRig {
+  const group = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  group.add(bodyGroup);
+
+  const tanMat = new THREE.MeshStandardMaterial({ color: 0xb47b44, roughness: 0.78, metalness: 0.04 });
+  const saddleMat = new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.85, metalness: 0.06 });
+  const collarMat = new THREE.MeshStandardMaterial({
+    color: 0x0ea5e9,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.9,
+    roughness: 0.3,
+  });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.25, metalness: 0.1 });
+
+  // Torso + dark saddle coat + tactical chest harness
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.44, 8, 12), tanMat);
+  torso.rotation.x = Math.PI / 2;
+  torso.position.set(0, 0.44, 0);
+  torso.castShadow = true;
+
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.42), saddleMat);
+  saddle.position.set(0, 0.51, -0.02);
+
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 8, 14), collarMat);
+  collar.rotation.x = Math.PI * 0.34;
+  collar.position.set(0, 0.52, 0.26);
+
+  bodyGroup.add(torso, saddle, collar);
+
+  // Articulated Head + Snout + Upright Ears
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.62, 0.34);
+
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), tanMat);
+  cranium.castShadow = true;
+  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.095, 0.18), saddleMat);
+  muzzle.position.set(0, -0.02, 0.14);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), noseMat);
+  nose.position.set(0, 0.0, 0.23);
+
+  for (const ex of [-0.075, 0.075]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 6), saddleMat);
+    ear.position.set(ex, 0.15, -0.02);
+    ear.rotation.z = ex < 0 ? 0.16 : -0.16;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), noseMat);
+    eye.position.set(ex * 0.72, 0.04, 0.11);
+    headGroup.add(ear, eye);
+  }
+  headGroup.add(cranium, muzzle, nose);
+  bodyGroup.add(headGroup);
+
+  // Articulated Tail
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0, 0.49, -0.32);
+  const tailMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.24, 6, 8), saddleMat);
+  tailMesh.rotation.x = -Math.PI * 0.32;
+  tailMesh.position.set(0, 0.06, -0.1);
+  tailGroup.add(tailMesh);
+  bodyGroup.add(tailGroup);
+
+  const makeLeg = (x: number, z: number): THREE.Group => {
+    const leg = new THREE.Group();
+    leg.position.set(x, 0.36, z);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, 0.32, 8), tanMat);
+    upper.position.y = -0.16;
+    upper.castShadow = true;
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), saddleMat);
+    paw.scale.set(1, 0.65, 1.3);
+    paw.position.set(0, -0.32, 0.02);
+    leg.add(upper, paw);
+    bodyGroup.add(leg);
+    return leg;
+  };
+
+  const legFL = makeLeg(-0.11, 0.22);
+  const legFR = makeLeg(0.11, 0.22);
+  const legBL = makeLeg(-0.11, -0.22);
+  const legBR = makeLeg(0.11, -0.22);
+
+  const shadow = createContactShadow(textures.contactShadow, 0.55, 0.95, 0.44);
+  group.add(shadow);
+
+  return { group, bodyGroup, headGroup, tailGroup, legFL, legFR, legBL, legBR };
+}
 
 

@@ -149,6 +149,11 @@ export interface WorldVehicle {
   modColorIndex: number;
   turbo: boolean;
   neon: boolean;
+  spoiler: boolean;
+  rimStyle: 'alloy' | 'gold' | 'matte_black' | 'chrome';
+  suspensionMode: 'stock' | 'lowered' | 'lifted';
+  windowTint: 'clear' | 'smoke' | 'limo';
+  hornStyle: 'stock' | 'la_cucaracha' | 'truck_air' | 'siren_chirp';
   hp: number;
   maxHp: number;
   fuel: number;
@@ -2520,6 +2525,11 @@ export function buildLeonidaWorld(
       modColorIndex: 0,
       turbo: false,
       neon: false,
+      spoiler: spec.kind === 'pegassi' || spec.kind === 'cheetah',
+      rimStyle: 'alloy',
+      suspensionMode: 'stock',
+      windowTint: 'clear',
+      hornStyle: 'stock',
       hp:
         spec.kind === 'rhino'
           ? 480
