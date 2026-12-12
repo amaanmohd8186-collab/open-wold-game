@@ -437,7 +437,8 @@ export interface BuiltWorld {
   sidewalkMat: THREE.MeshStandardMaterial;
   roadMaterials: THREE.MeshStandardMaterial[];
   puddleMat: THREE.MeshPhysicalMaterial;
-  nightPointLights: Array<{ light: THREE.PointLight; baseIntensity: number }>;
+  nightPointLights: Array<{ light: THREE.PointLight; baseIntensity: number; x: number; z: number }>;
+  cullableProps: Array<{ obj: THREE.Object3D; x: number; z: number; maxDistSq: number }>;
   celestialOrb: THREE.Mesh;
   celestialMat: THREE.MeshBasicMaterial;
   landmarks: LandmarkInfo[];
@@ -474,6 +475,7 @@ export interface BuiltWorld {
   treasureChest: { x: number; z: number; collected: boolean; mesh: THREE.Group };
   getDistrictAt: (x: number, z: number) => string;
   getSurfaceHeight: (x: number, z: number) => number;
+  queryColliders: (x: number, z: number, radius: number) => ColliderBox[];
 }
 
 export {
@@ -509,6 +511,7 @@ export function buildLeonidaWorld(
   const speedTraps: SpeedTrapNode[] = [];
   const policeRoadblocks: PoliceRoadblockNode[] = [];
   const boats: Array<{ group: THREE.Group; baseY: number; phase: number }> = [];
+  const cullableProps: Array<{ obj: THREE.Object3D; x: number; z: number; maxDistSq: number }> = [];
 
   const hotelEmissiveMat = new THREE.MeshStandardMaterial({
     map: textures.artDecoFacade,
@@ -816,6 +819,7 @@ export function buildLeonidaWorld(
     const cypress = createCypressTree(sc);
     cypress.position.set(cx, 0, cz);
     scene.add(cypress);
+    cullableProps.push({ obj: cypress, x: cx, z: cz, maxDistSq: 195 * 195 });
     colliders.push({ minX: cx - 0.85, maxX: cx + 0.85, minZ: cz - 0.85, maxZ: cz + 0.85, label: 'Cypress Tree' });
   }
 
@@ -907,6 +911,7 @@ export function buildLeonidaWorld(
     const p = createPalmTree(textures, 0.98);
     p.position.set(kx, 0, kz);
     scene.add(p);
+    cullableProps.push({ obj: p, x: kx, z: kz, maxDistSq: 225 * 225 });
     colliders.push({ minX: kx - 0.55, maxX: kx + 0.55, minZ: kz - 0.55, maxZ: kz + 0.55, label: 'Coconut Palm' });
   }
 
@@ -1244,6 +1249,7 @@ export function buildLeonidaWorld(
     const p = createPalmTree(textures, 0.94);
     p.position.set(gx, 0, gz);
     scene.add(p);
+    cullableProps.push({ obj: p, x: gx, z: gz, maxDistSq: 225 * 225 });
     colliders.push({ minX: gx - 0.55, maxX: gx + 0.55, minZ: gz - 0.55, maxZ: gz + 0.55, label: 'Leaf Links Palm' });
   }
 
@@ -2432,6 +2438,7 @@ export function buildLeonidaWorld(
     palm.position.set(px, 0, pz);
     palm.rotation.y = idx * 1.15;
     scene.add(palm);
+    cullableProps.push({ obj: palm, x: px, z: pz, maxDistSq: 225 * 225 });
     colliders.push({ minX: px - 0.55, maxX: px + 0.55, minZ: pz - 0.55, maxZ: pz + 0.55, label: 'Coconut Palm' });
   });
 
@@ -3472,7 +3479,7 @@ export function buildLeonidaWorld(
     { name: 'Vice Bank', x: -19, z: -25 },
   ];
 
-  const getDistrictAt = (x: number, z: number): string => {
+  function getDistrictAt(x: number, z: number): string {
     if (x >= 142 && x <= 206 && z >= -146 && z <= -88) return 'Leaf Links Golf Club & Fairway';
     if (x >= 122 && x < 144 && z >= -120 && z <= -108) return 'Leaf Links Timber Bridge';
     if (x >= 90 && x <= 126 && z >= -124 && z <= -82) return 'North Point · Vice Mall';
@@ -3501,9 +3508,9 @@ export function buildLeonidaWorld(
     if (z > 40 && x > -32 && x < 32) return 'Akhaada & Kirana Chowk';
     if (x < -34) return 'Little Cuba · Safehouse';
     return 'Vice Central Plaza';
-  };
+  }
 
-  const getSurfaceHeight = (x: number, z: number): number => {
+  function getSurfaceHeight(x: number, z: number): number {
     // Leaf Links Golf Island Timber Bridge (x in 122..146, z in -119..-109)
     if (x >= 122 && x <= 146 && z >= -119 && z <= -109) {
       return 0.65;
@@ -3567,14 +3574,14 @@ export function buildLeonidaWorld(
       }
     }
     return 0;
-  };
+  }
 
-  const nightPointLights: Array<{ light: THREE.PointLight; baseIntensity: number }> = [];
+  const nightPointLights: Array<{ light: THREE.PointLight; baseIntensity: number; x: number; z: number }> = [];
   const addNightPool = (lx: number, ly: number, lz: number, colorHex: number, dist: number, baseIntensity: number) => {
     const pt = new THREE.PointLight(colorHex, 0, dist, 1.5);
     pt.position.set(lx, ly, lz);
     scene.add(pt);
-    nightPointLights.push({ light: pt, baseIntensity });
+    nightPointLights.push({ light: pt, baseIntensity, x: lx, z: lz });
   };
   addNightPool(72, 6, -19, 0x22d3ee, 40, 7); // Ocean Drive Neon Cyan Hotel
   addNightPool(72, 6, 19, 0xf43f5e, 40, 7); // Ocean Drive Neon Pink Hotel
@@ -3844,6 +3851,52 @@ export function buildLeonidaWorld(
     ],
   };
 
+  const CELL_SIZE = 32;
+  const colliderGrid = new Map<number, ColliderBox[]>();
+  const encodeCell = (cx: number, cz: number) => ((cx + 512) << 12) | (cz + 512);
+  for (let i = 0; i < colliders.length; i++) {
+    const c = colliders[i];
+    const minCx = Math.floor(c.minX / CELL_SIZE);
+    const maxCx = Math.floor(c.maxX / CELL_SIZE);
+    const minCz = Math.floor(c.minZ / CELL_SIZE);
+    const maxCz = Math.floor(c.maxZ / CELL_SIZE);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const key = encodeCell(cx, cz);
+        let bucket = colliderGrid.get(key);
+        if (!bucket) {
+          bucket = [];
+          colliderGrid.set(key, bucket);
+        }
+        bucket.push(c);
+      }
+    }
+  }
+  const queryScratch: ColliderBox[] = [];
+  const querySeen = new Set<ColliderBox>();
+  function queryColliders(x: number, z: number, radius: number): ColliderBox[] {
+    queryScratch.length = 0;
+    querySeen.clear();
+    const minCx = Math.floor((x - radius) / CELL_SIZE);
+    const maxCx = Math.floor((x + radius) / CELL_SIZE);
+    const minCz = Math.floor((z - radius) / CELL_SIZE);
+    const maxCz = Math.floor((z + radius) / CELL_SIZE);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const bucket = colliderGrid.get(encodeCell(cx, cz));
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i++) {
+          const col = bucket[i];
+          if (!querySeen.has(col)) {
+            querySeen.add(col);
+            queryScratch.push(col);
+          }
+        }
+      }
+    }
+    return queryScratch;
+  }
+
   return {
     colliders,
     vehicles,
@@ -3876,6 +3929,7 @@ export function buildLeonidaWorld(
     roadMaterials,
     puddleMat,
     nightPointLights,
+    cullableProps,
     celestialOrb,
     celestialMat,
     landmarks,
@@ -3912,5 +3966,6 @@ export function buildLeonidaWorld(
     treasureChest,
     getDistrictAt,
     getSurfaceHeight,
+    queryColliders,
   };
 }

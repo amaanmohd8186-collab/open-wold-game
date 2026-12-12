@@ -654,6 +654,13 @@ export class LeonidaEngine {
   private lastTimestamp = 0;
   private elapsed = 0;
   private hudEmitTimer = 0;
+  private frameCounter = 0;
+  private avgFrameMs = 16.6;
+  private adaptiveDprScale = 1.0;
+  private fpsAdjustCooldown = 2.0;
+  private throttledShadows = false;
+  private readonly _topLightIdx = new Int16Array(8);
+  private readonly _topLightD2 = new Float64Array(8);
 
   // Game state
   private phase: GamePhase = 'title';
@@ -991,7 +998,7 @@ export class LeonidaEngine {
       container.clientHeight || window.innerHeight,
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -1366,10 +1373,19 @@ export class LeonidaEngine {
   private computeTargetDpr(): number {
     if (this.isSoftwareGl || this.graphicsQuality === 'low') return 1;
     const raw = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    if (this.graphicsQuality === 'high') {
-      return Math.min(raw, this.isTouchDevice ? 1.25 : 1.5);
+    const base =
+      this.graphicsQuality === 'high'
+        ? Math.min(raw, this.isTouchDevice ? 1.25 : 1.5)
+        : Math.min(Math.max(raw, 1.25), this.isTouchDevice ? 1.6 : 2.0);
+    return Math.max(1.0, Number((base * this.adaptiveDprScale).toFixed(2)));
+  }
+
+  private applyTargetDpr(): void {
+    const dpr = this.computeTargetDpr();
+    this.renderer.setPixelRatio(dpr);
+    if (this.composer) {
+      this.composer.setPixelRatio(dpr);
     }
-    return Math.min(Math.max(raw, 1.25), this.isTouchDevice ? 1.6 : 2.0);
   }
 
   private shouldUseBloom(): boolean {
@@ -1889,10 +1905,15 @@ export class LeonidaEngine {
 
   public setGraphicsQuality(q: GraphicsQuality): void {
     this.graphicsQuality = q;
+    this.adaptiveDprScale = 1.0;
+    this.throttledShadows = false;
+    this.fpsAdjustCooldown = 2.0;
     const isLow = q === 'low' || this.isSoftwareGl;
     const dpr = this.computeTargetDpr();
     this.renderer.shadowMap.enabled = !isLow;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = true;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setPixelRatio(dpr);
     this.scene.environmentIntensity = q === 'ultra_8k' ? 0.34 : q === 'high' ? 0.26 : 0.18;
     const targetShadow = q === 'ultra_8k' ? 2048 : 1024;
@@ -3232,8 +3253,11 @@ export class LeonidaEngine {
     const outdoorScale = this.activeInterior !== null ? 0 : 1;
     if (this.scene.environmentIntensity !== undefined) {
       const hNight = h >= 19.5 || h < 5.5 ? 1 : 0;
+      const qualityEnvScale =
+        this.graphicsQuality === 'ultra_8k' ? 1.0 : this.graphicsQuality === 'high' ? 0.85 : 0.65;
+      const baseEnv = THREE.MathUtils.lerp(0.24, 0.1, hNight) * qualityEnvScale;
       this.scene.environmentIntensity =
-        this.activeInterior !== null ? 0.06 : THREE.MathUtils.lerp(0.22, 0.09, hNight);
+        this.activeInterior !== null ? 0.08 : baseEnv + this.wetness * 0.16;
     }
 
     this.keyLight.color.copy(_keyColor);
@@ -3315,8 +3339,56 @@ export class LeonidaEngine {
     const poolStrength =
       outdoorScale *
       Math.max(nightWeight, this.weather === 'storm' ? 0.55 : this.weather === 'rain' ? 0.35 : 0);
-    for (const np of this.world.nightPointLights) {
-      np.light.intensity = np.baseIntensity * poolStrength;
+    const lights = this.world.nightPointLights;
+    if (poolStrength <= 0.02 || this.activeInterior !== null) {
+      for (let i = 0; i < lights.length; i++) {
+        lights[i].light.intensity = 0;
+        lights[i].light.visible = false;
+      }
+    } else {
+      const lpx = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+      const lpz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+      const maxLights = 8;
+      let count = 0;
+      let maxSlotIdx = 0;
+      let maxSlotD2 = -1;
+      const maxRangeSq = 92 * 92;
+
+      for (let i = 0; i < lights.length; i++) {
+        const np = lights[i];
+        np.light.visible = false;
+        np.light.intensity = 0;
+        const dx = np.x - lpx;
+        const dz = np.z - lpz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > maxRangeSq) continue;
+        if (count < maxLights) {
+          this._topLightIdx[count] = i;
+          this._topLightD2[count] = d2;
+          if (d2 > maxSlotD2) {
+            maxSlotD2 = d2;
+            maxSlotIdx = count;
+          }
+          count++;
+        } else if (d2 < maxSlotD2) {
+          this._topLightIdx[maxSlotIdx] = i;
+          this._topLightD2[maxSlotIdx] = d2;
+          maxSlotD2 = -1;
+          for (let k = 0; k < maxLights; k++) {
+            if (this._topLightD2[k] > maxSlotD2) {
+              maxSlotD2 = this._topLightD2[k];
+              maxSlotIdx = k;
+            }
+          }
+        }
+      }
+      for (let k = 0; k < count; k++) {
+        const np = lights[this._topLightIdx[k]];
+        const d2 = this._topLightD2[k];
+        const fade = d2 > 72 * 72 ? Math.max(0, 1 - (Math.sqrt(d2) - 72) / 20) : 1;
+        np.light.visible = fade > 0.02;
+        np.light.intensity = np.baseIntensity * poolStrength * fade;
+      }
     }
     if (this.bloomPass) {
       this.bloomPass.strength = 0.14 + nightWeight * 0.12 + this.wetness * 0.04;
@@ -5458,7 +5530,11 @@ export class LeonidaEngine {
     const extentZ = halfW * Math.abs(sinH) + halfL * Math.abs(cosH);
 
     let activeColliders = colliders;
-    if (this.activeInterior) activeColliders = this.world.interiorColliders[this.activeInterior];
+    if (this.activeInterior) {
+      activeColliders = this.world.interiorColliders[this.activeInterior];
+    } else if (colliders === this.world.colliders) {
+      activeColliders = this.world.queryColliders(nx, nz, boundR + 2.5);
+    }
 
     for (const c of activeColliders) {
       if (c.minY !== undefined && prevGroundY < c.minY) continue;
@@ -5673,7 +5749,12 @@ export class LeonidaEngine {
       }
     }
 
-    for (const c of colliders) {
+    const activeColliders =
+      !this.activeInterior && colliders === this.world.colliders
+        ? this.world.queryColliders(nx, nz, radius + 2.5)
+        : colliders;
+
+    for (const c of activeColliders) {
       if (c.minY !== undefined && prevGroundY < c.minY) continue;
       if (c.maxY !== undefined && prevGroundY > c.maxY) continue;
       const closestX = THREE.MathUtils.clamp(nx, c.minX, c.maxX);
@@ -5728,12 +5809,16 @@ export class LeonidaEngine {
       this.wetness = THREE.MathUtils.lerp(this.wetness, targetWet, Math.min(1, dt * rate));
       const roadRough = THREE.MathUtils.lerp(0.85, 0.16, this.wetness);
       const roadMetal = THREE.MathUtils.lerp(0.06, 0.56, this.wetness);
+      const roadEnv = 1.0 + this.wetness * 1.15;
       for (const rm of this.world.roadMaterials) {
         rm.roughness = roadRough;
         rm.metalness = roadMetal;
+        rm.envMapIntensity = roadEnv;
       }
       this.world.sidewalkMat.roughness = THREE.MathUtils.lerp(0.85, 0.28, this.wetness);
+      this.world.sidewalkMat.envMapIntensity = 0.85 + this.wetness * 0.6;
       this.world.puddleMat.opacity = this.wetness * 0.62;
+      this.world.puddleMat.envMapIntensity = 1.2 + this.wetness * 1.3;
     }
 
     gameAudio.setRainAmbience(
@@ -5913,6 +5998,7 @@ export class LeonidaEngine {
       if (this.npcChatterTimer <= 0) this.npcChatter = null;
     }
 
+    this.updateWorldLodAndCulling();
     this.updateTrafficAndPatrols(dt);
     this.updateCoastGuard(dt);
     this.updatePoliceChopper(dt);
@@ -8257,6 +8343,83 @@ export class LeonidaEngine {
     }
   }
 
+  private updateWorldLodAndCulling(): void {
+    const px = this.phase === 'title' ? 74 : this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.phase === 'title' ? -10 : this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const inInterior = this.activeInterior !== null;
+
+    const cullable = this.world.cullableProps;
+    for (let i = 0; i < cullable.length; i++) {
+      const cp = cullable[i];
+      if (inInterior) {
+        cp.obj.visible = false;
+      } else {
+        const dx = cp.x - px;
+        const dz = cp.z - pz;
+        cp.obj.visible = dx * dx + dz * dz <= cp.maxDistSq;
+      }
+    }
+
+    const dProps = this.world.destructibleProps;
+    for (let i = 0; i < dProps.length; i++) {
+      const prop = dProps[i];
+      if (prop.kind === 'barrel' && !prop.intact) {
+        prop.mesh.visible = false;
+      } else if (inInterior) {
+        prop.mesh.visible = false;
+      } else {
+        const dx = prop.x - px;
+        const dz = prop.z - pz;
+        prop.mesh.visible = dx * dx + dz * dz <= 185 * 185;
+      }
+    }
+
+    const vehicles = this.world.vehicles;
+    for (let i = 0; i < vehicles.length; i++) {
+      const v = vehicles[i];
+      if (v === this.currentVehicle) {
+        v.rig.group.visible = true;
+        continue;
+      }
+      if (inInterior) {
+        v.rig.group.visible = false;
+        continue;
+      }
+      if (
+        v.spec.kind === 'helicopter' ||
+        v.spec.kind === 'fighter_jet' ||
+        v.spec.kind === 'seaplane' ||
+        (v.isPatrol && this.wantedStars > 0)
+      ) {
+        v.rig.group.visible = true;
+        continue;
+      }
+      const dx = v.x - px;
+      const dz = v.z - pz;
+      v.rig.group.visible = dx * dx + dz * dz <= 225 * 225;
+    }
+
+    const npcs = this.world.npcs;
+    for (let i = 0; i < npcs.length; i++) {
+      const npc = npcs[i];
+      if (inInterior) {
+        npc.rig.group.visible = false;
+        continue;
+      }
+      if (
+        npc.missionEnemy ||
+        (npc.role === 'police' && this.wantedStars > 0) ||
+        this.boxingState?.npcId === npc.id
+      ) {
+        npc.rig.group.visible = true;
+        continue;
+      }
+      const dx = npc.x - px;
+      const dz = npc.z - pz;
+      npc.rig.group.visible = dx * dx + dz * dz <= 145 * 145;
+    }
+  }
+
   private updateTrafficAndPatrols(dt: number): void {
     const flash = Math.sin(this.elapsed * 14) > 0;
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
@@ -8440,14 +8603,15 @@ export class LeonidaEngine {
       }
 
       if ((v.isTraffic || v.isPatrol) && v.trafficLaneAxis && v.trafficDir) {
+        const vdx = v.x - px;
+        const vdz = v.z - pz;
+        const vd2 = vdx * vdx + vdz * vdz;
         // Real-life traffic braking: obey Red/Amber traffic lights & vehicles/pedestrians ahead
         let blocked = false;
         const fwdX = Math.sin(v.heading);
         const fwdZ = Math.cos(v.heading);
-        const dpX = px - v.x;
-        const dpZ = pz - v.z;
-        const dpLen = Math.hypot(dpX, dpZ);
-        if (dpLen < 7.5 && dpLen > 0.1 && (dpX / dpLen) * fwdX + (dpZ / dpLen) * fwdZ > 0.72) {
+        const dpLen = Math.sqrt(vd2);
+        if (dpLen < 7.5 && dpLen > 0.1 && ((-vdx) / dpLen) * fwdX + ((-vdz) / dpLen) * fwdZ > 0.72) {
           blocked = true;
         }
         // Check traffic signal stop line
@@ -8477,6 +8641,7 @@ export class LeonidaEngine {
             if (other === v) continue;
             const ox = other.x - v.x;
             const oz = other.z - v.z;
+            if (Math.abs(ox) > 8 || Math.abs(oz) > 8) continue;
             const od = Math.hypot(ox, oz);
             if (od < 7.8 && od > 0.1 && (ox / od) * fwdX + (oz / od) * fwdZ > 0.8) {
               blocked = true;
@@ -8484,11 +8649,12 @@ export class LeonidaEngine {
             }
           }
         }
-        if (!blocked) {
+        if (!blocked && vd2 < 140 * 140) {
           for (const npc of this.world.npcs) {
             if (npc.state === 'downed') continue;
             const nxNpc = npc.x - v.x;
             const nzNpc = npc.z - v.z;
+            if (Math.abs(nxNpc) > 6 || Math.abs(nzNpc) > 6) continue;
             const nd = Math.hypot(nxNpc, nzNpc);
             if (nd < 5.8 && nd > 0.1 && (nxNpc / nd) * fwdX + (nzNpc / nd) * fwdZ > 0.85) {
               blocked = true;
@@ -8543,7 +8709,7 @@ export class LeonidaEngine {
         v.y = this.world.getSurfaceHeight(v.x, v.z);
         v.rig.group.position.set(v.x, v.y, v.z);
         v.rig.group.rotation.y = v.heading;
-        if (Math.abs(v.x - px) < 95 && Math.abs(v.z - pz) < 95) {
+        if (vd2 <= 115 * 115) {
           v.wheelSpin += v.speed * dt * 2.4;
           if (v.rig.frontLeftWheel.children[0]) v.rig.frontLeftWheel.children[0].rotation.x = v.wheelSpin;
           if (v.rig.frontRightWheel.children[0]) v.rig.frontRightWheel.children[0].rotation.x = v.wheelSpin;
@@ -8677,6 +8843,9 @@ export class LeonidaEngine {
     for (const prop of this.world.destructibleProps) {
       if (prop.intact) {
         if (this.activeInterior !== null) continue;
+        const pdx = prop.x - px;
+        const pdz = prop.z - pz;
+        if (pdx * pdx + pdz * pdz > 145 * 145) continue;
 
         let hitterX = 0;
         let hitterZ = 0;
@@ -8700,6 +8869,7 @@ export class LeonidaEngine {
           for (const v of this.world.vehicles) {
             if (v.wrecked || v.spec.kind === 'boat' || v.spec.kind === 'helicopter' || v.y > 1.2) continue;
             if (Math.abs(v.speed) < 4.5) continue;
+            if (Math.abs(prop.x - v.x) > 4 || Math.abs(prop.z - v.z) > 4) continue;
             hitRad = prop.radius + (v.spec.kind === 'bike' ? 0.8 : 1.45);
             const dx = prop.x - v.x;
             const dz = prop.z - v.z;
@@ -9130,16 +9300,34 @@ export class LeonidaEngine {
       'No way, camera on! Look at this madness!',
     ];
 
-    for (const npc of this.world.npcs) {
+    for (let npcIdx = 0; npcIdx < this.world.npcs.length; npcIdx++) {
+      const npc = this.world.npcs[npcIdx];
+      const dxToPlayer = px - npc.x;
+      const dzToPlayer = pz - npc.z;
+      const distSqToPlayer = dxToPlayer * dxToPlayer + dzToPlayer * dzToPlayer;
+
+      if (!npc.missionEnemy && npc.state !== 'downed' && npc.state !== 'fighting' && distSqToPlayer > 110 * 110) {
+        continue;
+      }
+      const isStaggered =
+        !npc.missionEnemy &&
+        npc.state !== 'downed' &&
+        npc.state !== 'fighting' &&
+        distSqToPlayer > 55 * 55;
+      if (isStaggered && (npcIdx + this.frameCounter) % 3 !== 0) {
+        continue;
+      }
+      const stepDt = isStaggered ? dt * 3 : dt;
+
       // Smooth elastic recovery after hit
-      const rec = 1 - Math.exp(-10 * dt);
+      const rec = 1 - Math.exp(-10 * stepDt);
       npc.rig.bodyPivot.scale.x += (1 - npc.rig.bodyPivot.scale.x) * rec;
       npc.rig.bodyPivot.scale.y += (1 - npc.rig.bodyPivot.scale.y) * rec;
       npc.rig.bodyPivot.scale.z += (1 - npc.rig.bodyPivot.scale.z) * rec;
 
-      if (npc.chatterCooldown > 0) npc.chatterCooldown = Math.max(0, npc.chatterCooldown - dt);
+      if (npc.chatterCooldown > 0) npc.chatterCooldown = Math.max(0, npc.chatterCooldown - stepDt);
       if (npc.reactionTimer > 0) {
-        npc.reactionTimer = Math.max(0, npc.reactionTimer - dt);
+        npc.reactionTimer = Math.max(0, npc.reactionTimer - stepDt);
         if (npc.reactionTimer <= 0) {
           npc.reactionState = 'none';
           if (npc.rig.phoneMesh) npc.rig.phoneMesh.visible = false;
@@ -9150,12 +9338,12 @@ export class LeonidaEngine {
         if (npc.rig.phoneMesh) npc.rig.phoneMesh.visible = false;
         if (npc.rig.umbrellaGroup) npc.rig.umbrellaGroup.visible = false;
         if (npc.ragdollActive) {
-          npc.ragdollVx = (npc.ragdollVx ?? 0) * Math.exp(-1.6 * dt);
-          npc.ragdollVz = (npc.ragdollVz ?? 0) * Math.exp(-1.6 * dt);
-          npc.ragdollVy = (npc.ragdollVy ?? 0) - 22 * dt;
-          npc.x = THREE.MathUtils.clamp(npc.x + npc.ragdollVx * dt, -172, 290);
-          npc.z = THREE.MathUtils.clamp(npc.z + npc.ragdollVz * dt, -148, 218);
-          npc.ragdollY = (npc.ragdollY ?? 0.3) + npc.ragdollVy * dt;
+          npc.ragdollVx = (npc.ragdollVx ?? 0) * Math.exp(-1.6 * stepDt);
+          npc.ragdollVz = (npc.ragdollVz ?? 0) * Math.exp(-1.6 * stepDt);
+          npc.ragdollVy = (npc.ragdollVy ?? 0) - 22 * stepDt;
+          npc.x = THREE.MathUtils.clamp(npc.x + npc.ragdollVx * stepDt, -172, 290);
+          npc.z = THREE.MathUtils.clamp(npc.z + npc.ragdollVz * stepDt, -148, 218);
+          npc.ragdollY = (npc.ragdollY ?? 0.3) + npc.ragdollVy * stepDt;
           const groundY = this.world.getSurfaceHeight(npc.x, npc.z);
           if (npc.ragdollY <= groundY + 0.22) {
             npc.ragdollY = groundY + 0.22;
@@ -9173,12 +9361,12 @@ export class LeonidaEngine {
             }
           }
           if (npc.ragdollActive) {
-            npc.rig.group.rotation.x += (npc.ragdollSpinX ?? 8) * dt;
-            npc.rig.group.rotation.z += (npc.ragdollSpinZ ?? 4) * dt;
+            npc.rig.group.rotation.x += (npc.ragdollSpinX ?? 8) * stepDt;
+            npc.rig.group.rotation.z += (npc.ragdollSpinZ ?? 4) * stepDt;
           }
           npc.rig.group.position.set(npc.x, npc.ragdollY, npc.z);
         }
-        npc.downedTimer -= dt;
+        npc.downedTimer -= stepDt;
         if (npc.downedTimer <= 0 && !npc.missionEnemy) {
           npc.hp = npc.maxHp;
           npc.x = npc.homeX;
@@ -9194,18 +9382,16 @@ export class LeonidaEngine {
       }
 
       if (npc.attackCooldown > 0) {
-        npc.attackCooldown = Math.max(0, npc.attackCooldown - dt);
+        npc.attackCooldown = Math.max(0, npc.attackCooldown - stepDt);
       }
       if (npc.rig.muzzleFlash && npc.attackCooldown < 0.55) {
         npc.rig.muzzleFlash.visible = false;
       }
 
-      const dxToPlayer = px - npc.x;
-      const dzToPlayer = pz - npc.z;
-      const distToPlayer = Math.hypot(dxToPlayer, dzToPlayer);
+      const distToPlayer = Math.sqrt(distSqToPlayer);
 
       if (npc.stunnedTimer && npc.stunnedTimer > 0) {
-        npc.stunnedTimer -= dt;
+        npc.stunnedTimer -= stepDt;
         npc.rig.group.rotation.x = -Math.PI / 2;
         npc.rig.group.rotation.z = Math.sin(this.elapsed * 32) * 0.06;
         if (Math.random() < 0.14) {
@@ -9500,8 +9686,8 @@ export class LeonidaEngine {
       }
 
       if (npc.pauseTimer > 0) {
-        npc.pauseTimer -= dt;
-        const damp = 1 - Math.exp(-10 * dt);
+        npc.pauseTimer -= stepDt;
+        const damp = 1 - Math.exp(-10 * stepDt);
         npc.rig.leftThigh.rotation.x *= 1 - damp;
         npc.rig.rightThigh.rotation.x *= 1 - damp;
         npc.rig.leftShin.rotation.x *= 1 - damp;
@@ -9550,11 +9736,12 @@ export class LeonidaEngine {
 
       const vx = (dx / dist) * npc.speed;
       const vz = (dz / dist) * npc.speed;
-      const col = this.resolveCollisions(npc.x + vx * dt, npc.z + vz * dt, 0.58, this.world.colliders);
+      const col = this.resolveCollisions(npc.x + vx * stepDt, npc.z + vz * stepDt, 0.58, this.world.colliders);
       npc.x = col.x;
       npc.z = col.z;
       for (const veh of this.world.vehicles) {
         if (veh.wrecked || veh.spec.kind === 'boat' || veh.spec.kind === 'jetski' || veh.spec.kind === 'airboat' || veh.spec.kind === 'helicopter' || veh.spec.kind === 'seaplane') continue;
+        if (Math.abs(veh.x - npc.x) > 8 || Math.abs(veh.z - npc.z) > 8) continue;
         const vCol = this.resolveCircleVsVehicleObb(
           npc.x,
           npc.z,
@@ -9575,10 +9762,10 @@ export class LeonidaEngine {
       let diff = targetHeading - npc.heading;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      npc.heading += diff * (1 - Math.exp(-8 * dt));
+      npc.heading += diff * (1 - Math.exp(-8 * stepDt));
 
       const isJogger = npc.archetype === 'jogger';
-      npc.walkCycle += dt * npc.speed * (isJogger ? 2.9 : 3.4);
+      npc.walkCycle += stepDt * npc.speed * (isJogger ? 2.9 : 3.4);
       const s = Math.sin(npc.walkCycle);
       const legAmp = isJogger ? 0.65 : 0.44;
       npc.rig.leftThigh.rotation.x = s * legAmp;
@@ -11039,10 +11226,42 @@ export class LeonidaEngine {
 
   private tick = () => {
     if (this.disposed) return;
+    this.frameCounter += 1;
     const now = performance.now();
     const rawDt = (now - this.lastTimestamp) / 1000;
     this.lastTimestamp = now;
+    const frameMsSample = Math.min(Math.max(rawDt * 1000, 4), 100);
+    this.avgFrameMs = this.avgFrameMs * 0.92 + frameMsSample * 0.08;
     const rawClampedDt = Math.min(Math.max(rawDt, 0.001), 0.05);
+
+    if (!this.isSoftwareGl && this.phase === 'playing') {
+      this.fpsAdjustCooldown = Math.max(0, this.fpsAdjustCooldown - rawClampedDt);
+      if (this.fpsAdjustCooldown <= 0) {
+        if (this.avgFrameMs > 23.5) {
+          if (this.renderer.shadowMap.enabled && !this.throttledShadows) {
+            this.throttledShadows = true;
+            this.renderer.shadowMap.autoUpdate = false;
+          }
+          if (this.adaptiveDprScale > 0.78) {
+            this.adaptiveDprScale = Math.max(0.78, Number((this.adaptiveDprScale - 0.08).toFixed(2)));
+            this.applyTargetDpr();
+          }
+          this.fpsAdjustCooldown = 2.0;
+        } else if (this.avgFrameMs < 17.5) {
+          if (this.throttledShadows) {
+            this.throttledShadows = false;
+            this.renderer.shadowMap.autoUpdate = true;
+            this.renderer.shadowMap.needsUpdate = true;
+          }
+          if (this.adaptiveDprScale < 1.0) {
+            this.adaptiveDprScale = Math.min(1.0, Number((this.adaptiveDprScale + 0.06).toFixed(2)));
+            this.applyTargetDpr();
+          }
+          this.fpsAdjustCooldown = 2.5;
+        }
+      }
+    }
+
     if (this.outcomeState) {
       this.outcomeState.timer = Math.max(0, this.outcomeState.timer - rawClampedDt);
       if (this.outcomeState.timer <= 0) {
@@ -11066,6 +11285,9 @@ export class LeonidaEngine {
     const dt = rawClampedDt * timeScale;
 
     this.updateSimulation(dt);
+    if (this.throttledShadows && this.renderer.shadowMap.enabled && (this.frameCounter & 1) === 0) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     if (this.composer && this.bloomPass?.enabled) {
       this.composer.render();
     } else {

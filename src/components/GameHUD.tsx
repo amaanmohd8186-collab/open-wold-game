@@ -520,6 +520,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
+      {/* High-Speed & Nitro Radial Speed-Lines Overlay (Zero-Lag GPU Composited) */}
+      {hud.mode === 'driving' &&
+        !hud.outcomeOverlay &&
+        (hud.nitroActive || hud.speedKmh >= 120) && (
+          <div
+            className="pointer-events-none fixed inset-0 z-0 overflow-hidden transition-opacity duration-200"
+            style={{
+              opacity: hud.nitroActive
+                ? 0.42
+                : Math.min(0.32, Math.max(0.08, (hud.speedKmh - 115) / 260)),
+              backgroundImage: hud.nitroActive
+                ? 'repeating-conic-gradient(from 0deg at 50% 50%, rgba(34,211,238,0.38) 0deg 0.7deg, transparent 0.7deg 5.5deg, rgba(244,63,94,0.28) 5.5deg 6.1deg, transparent 6.1deg 11deg)'
+                : 'repeating-conic-gradient(from 0deg at 50% 50%, rgba(248,250,252,0.24) 0deg 0.6deg, transparent 0.6deg 9deg)',
+              WebkitMaskImage:
+                'radial-gradient(circle at 50% 50%, transparent 46%, rgba(0,0,0,0.45) 72%, rgba(0,0,0,1) 100%)',
+              maskImage:
+                'radial-gradient(circle at 50% 50%, transparent 46%, rgba(0,0,0,0.45) 72%, rgba(0,0,0,1) 100%)',
+            }}
+            aria-hidden="true"
+          />
+        )}
+
       {/* First-Person Cockpit Steering Wheel & Dashboard Overlay */}
       {hud.mode === 'driving' && hud.cameraMode === 'cockpit' && !hud.outcomeOverlay && (
         <div
