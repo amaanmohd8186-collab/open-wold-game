@@ -766,7 +766,7 @@ export const INDIA_STATES_DATA: IndiaStateInfo[] = [
   { id: 'jk', name: 'Jammu & Kashmir (Srinagar)', shortName: 'J&K', capital: 'Srinagar / Jammu', landmark: 'Dal Lake & Gulmarg Snow Ridge', region: 'North', isUT: true, mapX: 160, mapY: 56, worldX: -24, worldZ: -112, accentColor: '#38bdf8' },
   { id: 'ladakh', name: 'Ladakh (Pangong & Leh)', shortName: 'LA', capital: 'Leh', landmark: 'Pangong Lake & Khardung La', region: 'North', isUT: true, mapX: 196, mapY: 50, worldX: 34, worldZ: -116, accentColor: '#60a5fa' },
   { id: 'hp', name: 'Himachal Pradesh (Shimla & Manali)', shortName: 'HP', capital: 'Shimla', landmark: 'Rohtang Pass & Mall Road', region: 'North', mapX: 184, mapY: 94, worldX: -54, worldZ: -110, accentColor: '#34d399' },
-  { id: 'punjab', name: 'Punjab (Amritsar)', shortName: 'PB', capital: 'Amritsar / Chandigarh', landmark: 'Golden Temple & Akhaada Fields', region: 'North', mapX: 152, mapY: 108, worldX: 108, worldZ: -102, accentColor: '#fbbf24' },
+  { id: 'punjab', name: 'Punjab (Amritsar)', shortName: 'PB', capital: 'Amritsar / Chandigarh', landmark: 'Golden Temple & Akhaada Fields', region: 'North', mapX: 152, mapY: 108, worldX: 112, worldZ: -124, accentColor: '#fbbf24' },
   { id: 'chandigarh', name: 'Chandigarh (UT)', shortName: 'CH', capital: 'Chandigarh', landmark: 'Rock Garden & Sukhna Lake', region: 'North', isUT: true, mapX: 170, mapY: 112, worldX: 172, worldZ: -117, accentColor: '#a3e635' },
   { id: 'uttarakhand', name: 'Uttarakhand (Rishikesh)', shortName: 'UK', capital: 'Dehradun', landmark: 'Kedarnath & Ganga Aarti', region: 'North', mapX: 204, mapY: 118, worldX: 60, worldZ: -108, accentColor: '#2dd4bf' },
   { id: 'haryana', name: 'Haryana (Gurugram CyberHub)', shortName: 'HR', capital: 'Gurugram / Chandigarh', landmark: 'CyberHub & Sultanpur Park', region: 'North', mapX: 164, mapY: 138, worldX: -20, worldZ: -44, accentColor: '#fb923c' },
@@ -790,7 +790,7 @@ export const INDIA_STATES_DATA: IndiaStateInfo[] = [
   { id: 'madhya_pradesh', name: 'Madhya Pradesh (Bhopal)', shortName: 'MP', capital: 'Bhopal / Indore', landmark: 'Khajuraho & Sanchi Stupa', region: 'Central', mapX: 186, mapY: 228, worldX: 0, worldZ: 18, accentColor: '#facc15' },
   { id: 'gujarat', name: 'Gujarat (Statue of Unity)', shortName: 'GJ', capital: 'Gandhinagar / Ahmedabad', landmark: 'Statue of Unity & Rann of Kutch', region: 'West', mapX: 78, mapY: 236, worldX: 102, worldZ: 138, accentColor: '#f97316' },
   { id: 'dnh_dd', name: 'Daman & Diu / DNH (UT)', shortName: 'DD', capital: 'Daman', landmark: 'Diu Fort & Jampore Beach', region: 'West', isUT: true, mapX: 98, mapY: 274, worldX: 66, worldZ: 112, accentColor: '#22d3ee' },
-  { id: 'maharashtra', name: 'Maharashtra (Mumbai Marine Drive)', shortName: 'MH', capital: 'Mumbai', landmark: 'Gateway of India & Marine Drive', region: 'West', mapX: 148, mapY: 292, worldX: 76, worldZ: 0, accentColor: '#f43f5e' },
+  { id: 'maharashtra', name: 'Maharashtra (Mumbai Marine Drive)', shortName: 'MH', capital: 'Mumbai', landmark: 'Gateway of India & Marine Drive', region: 'West', mapX: 148, mapY: 292, worldX: 84, worldZ: 2, accentColor: '#f43f5e' },
   { id: 'goa', name: 'Goa (Calangute Coast)', shortName: 'GA', capital: 'Panaji', landmark: 'Baga Beach & Aguada Fort', region: 'West', mapX: 124, mapY: 354, worldX: 224, worldZ: 48, accentColor: '#fb7185' },
   { id: 'telangana', name: 'Telangana (Hyderabad)', shortName: 'TS', capital: 'Hyderabad', landmark: 'Charminar & HITEC City', region: 'South', mapX: 204, mapY: 312, worldX: 188, worldZ: 170, accentColor: '#c084fc' },
   { id: 'andhra_pradesh', name: 'Andhra Pradesh (Vizag)', shortName: 'AP', capital: 'Amaravati / Vizag', landmark: 'Tirupati & RK Beach Port', region: 'South', mapX: 220, mapY: 356, worldX: 86, worldZ: 134, accentColor: '#38bdf8' },
@@ -820,6 +820,8 @@ export const ACHIEVEMENTS_CATALOG: Array<{ id: string; title: string; desc: stri
   { id: 'bhaichara_squad', title: 'Bhaichara Squad', desc: 'Call your Desi SUV backup squad on the phone' },
   { id: 'cricket_star', title: 'Gully Master Blaster', desc: 'Win a Gully Cricket match on the street pitch' },
   { id: 'village_pioneer', title: 'Swades Kisan', desc: 'Visit the real 3D Indian Village (Swades Kisan Gaon)' },
+  { id: 'gaon_kisan_job', title: 'Mandi & Highway Legend', desc: 'Complete a Gaon Kisan Harvest or Highway Cargo run' },
+  { id: 'patang_master', title: 'Patangbaaz Ustad', desc: 'Fly colorful Patang kites over Swades Kisan Gaon' },
 ];
 
 export const FINALE_CHOICES: FinaleChoice[] = [

@@ -469,6 +469,42 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                   </div>
                   <span className="font-mono-num text-xs font-bold text-[#34d399]">+$1,600</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartSideJob('kisan_harvest');
+                    onClose();
+                  }}
+                  className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-[#84cc16]/45 bg-[#141c2b] px-3.5 py-2 text-left hover:border-[#84cc16]"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Sparkles className="h-4 w-4 text-[#a3e635]" />
+                    <div>
+                      <div className="text-xs font-bold">Gaon Tractor Kisan Harvest</div>
+                      <div className="text-[11px] text-[#94a3b8]">Haul Gaon Khet harvest (+$700 bonus in Tractor)</div>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#34d399]">+$1,400</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartSideJob('highway_cargo');
+                    onClose();
+                  }}
+                  className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-[#f97316]/45 bg-[#141c2b] px-3.5 py-2 text-left hover:border-[#f97316]"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Package className="h-4 w-4 text-[#fb923c]" />
+                    <div>
+                      <div className="text-xs font-bold">All-India Highway Truck Cargo</div>
+                      <div className="text-[11px] text-[#94a3b8]">Gujarat Port to Agra UP (+$900 bonus in Desi Truck)</div>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#34d399]">+$2,200</span>
+                </button>
               </div>
 
               <div className="rounded-xl border border-white/10 bg-[#141c2b] p-3">

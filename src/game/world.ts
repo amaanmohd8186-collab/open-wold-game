@@ -492,6 +492,20 @@ export interface BuiltWorld {
   };
   strayCows: Array<{ mesh: THREE.Group; baseX: number; baseZ: number; phase: number }>;
   treasureChest: { x: number; z: number; collected: boolean; mesh: THREE.Group };
+  indiaGateFlame: THREE.Mesh;
+  wavingFlags: Array<{ cloth: THREE.Group; phase: number }>;
+  soaringBirds: Array<{
+    group: THREE.Group;
+    leftWing: THREE.Mesh;
+    rightWing: THREE.Mesh;
+    cx: number;
+    cz: number;
+    radius: number;
+    baseY: number;
+    speed: number;
+    phase: number;
+  }>;
+  diyaMeshes: Array<{ mesh: THREE.Mesh; baseY: number; phase: number }>;
   getDistrictAt: (x: number, z: number) => string;
   getSurfaceHeight: (x: number, z: number) => number;
   queryColliders: (x: number, z: number, radius: number) => ColliderBox[];
@@ -3475,8 +3489,221 @@ export function buildLeonidaWorld(
       peak.position.set(px, 0, pz);
       scene.add(peak);
     }
+
+    // 7. Punjab Golden Temple (Harmandir Sahib) + Sacred Sarovar Pool (x=112, z=-138)
+    const sarovarWaterMat = new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      roughness: 0.16,
+      metalness: 0.42,
+    });
+    const goldenTemple = new THREE.Group();
+    const gtCourtyard = new THREE.Mesh(new THREE.BoxGeometry(24, 0.35, 22), marbleMat);
+    gtCourtyard.position.y = 0.17;
+    const gtPool = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.14, 16.5), sarovarWaterMat);
+    gtPool.position.y = 0.32;
+    const gtBridge = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.32, 7.6), marbleMat);
+    gtBridge.position.set(0, 0.44, 5.4);
+    const gtPlinth = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.7, 6.4), marbleMat);
+    gtPlinth.position.y = 0.65;
+    const gtSanctum = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.6, 4.6), goldFinialMat);
+    gtSanctum.position.y = 2.8;
+    const gtDome = new THREE.Mesh(new THREE.SphereGeometry(1.75, 14, 12), goldFinialMat);
+    gtDome.scale.set(1, 1.25, 1);
+    gtDome.position.y = 5.4;
+    const gtKalash = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.2, 8), goldFinialMat);
+    gtKalash.position.y = 7.4;
+    goldenTemple.add(gtCourtyard, gtPool, gtBridge, gtPlinth, gtSanctum, gtDome, gtKalash);
+    for (const [cx, cz] of [[-1.9, -1.9], [1.9, -1.9], [-1.9, 1.9], [1.9, 1.9]]) {
+      const chhatri = new THREE.Mesh(new THREE.SphereGeometry(0.48, 8, 8), goldFinialMat);
+      chhatri.position.set(cx, 4.9, cz);
+      goldenTemple.add(chhatri);
+    }
+    goldenTemple.position.set(112, 0, -138);
+    scene.add(goldenTemple);
+    colliders.push({ minX: 108.8, maxX: 115.2, minZ: -141.2, maxZ: -134.8, label: 'Golden Temple Sanctum' });
+
+    // 8. Maharashtra Gateway of India Triumphal Arch (Mumbai Promenade at x=96, z=0)
+    const gateway = new THREE.Group();
+    const gwDeck = new THREE.Mesh(new THREE.BoxGeometry(10, 0.32, 12), sandstoneMat);
+    gwDeck.position.y = 0.16;
+    const gwLeft = new THREE.Mesh(new THREE.BoxGeometry(3.2, 7.6, 2.2), sandstoneMat);
+    gwLeft.position.set(0, 3.8, -3.5);
+    const gwRight = new THREE.Mesh(new THREE.BoxGeometry(3.2, 7.6, 2.2), sandstoneMat);
+    gwRight.position.set(0, 3.8, 3.5);
+    const gwLint = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.8, 9.6), darkSandstoneMat);
+    gwLint.position.set(0, 8.6, 0);
+    const gwDome = new THREE.Mesh(new THREE.SphereGeometry(1.75, 12, 10), darkSandstoneMat);
+    gwDome.position.set(0, 10.6, 0);
+    gateway.add(gwDeck, gwLeft, gwRight, gwLint, gwDome);
+    for (const [tx, tz] of [[-1.3, -4.2], [1.3, -4.2], [-1.3, 4.2], [1.3, 4.2]]) {
+      const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 2.2, 8), goldFinialMat);
+      turret.position.set(tx, 10.8, tz);
+      gateway.add(turret);
+    }
+    gateway.position.set(96, 0, 0);
+    scene.add(gateway);
+    colliders.push(
+      { minX: 94.3, maxX: 97.7, minZ: -4.6, maxZ: -2.4, label: 'Gateway of India Pier' },
+      { minX: 94.3, maxX: 97.7, minZ: 2.4, maxZ: 4.6, label: 'Gateway of India Pier' },
+    );
+
+    // 9. West Bengal Howrah Bridge Steel Cantilever Truss (over North Sea Bridge x=136, z=-54)
+    const steelBridgeMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.38, metalness: 0.72 });
+    const howrah = new THREE.Group();
+    for (const tx of [-16, 16]) {
+      for (const tz of [-6.4, 6.4]) {
+        const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 15.5, 1.1), steelBridgeMat);
+        pylon.position.set(tx, 8.6, tz);
+        howrah.add(pylon);
+      }
+      const crossTop = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 14.0), steelBridgeMat);
+      crossTop.position.set(tx, 16.0, 0);
+      howrah.add(crossTop);
+    }
+    for (const tz of [-6.4, 6.4]) {
+      const topChord = new THREE.Mesh(new THREE.BoxGeometry(33, 0.65, 0.65), steelBridgeMat);
+      topChord.position.set(0, 16.0, tz);
+      const midDiagL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 18.5, 0.45), steelBridgeMat);
+      midDiagL.position.set(-8.5, 9.6, tz);
+      midDiagL.rotation.z = -0.64;
+      const midDiagR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 18.5, 0.45), steelBridgeMat);
+      midDiagR.position.set(8.5, 9.6, tz);
+      midDiagR.rotation.z = 0.64;
+      howrah.add(topChord, midDiagL, midDiagR);
+    }
+    howrah.position.set(136, 0, -54);
+    scene.add(howrah);
+
+    // 10. Uttar Pradesh Varanasi Ganga Ghat & Temple Spires (Starfish Riverfront x=180, z=-22)
+    const ghatGroup = new THREE.Group();
+    for (let s = 0; s < 4; s++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55 + s * 0.45, 16), sandstoneMat);
+      step.position.set(-2.4 + s * 1.4, (0.55 + s * 0.45) * 0.5, 0);
+      ghatGroup.add(step);
+    }
+    for (const sz of [-5.2, 5.2]) {
+      const shrineBase = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.2, 2.8), darkSandstoneMat);
+      shrineBase.position.set(2.4, 2.4, sz);
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(1.45, 4.2, 8), goldFinialMat);
+      spire.position.set(2.4, 6.1, sz);
+      ghatGroup.add(shrineBase, spire);
+    }
+    ghatGroup.position.set(181, 0, -22);
+    scene.add(ghatGroup);
+
+    // 11. North-East Meghalaya Tea Terraces & Waterfall (NE Fairway Cliff at x=194, z=-138)
+    const teaGreenMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.85 });
+    const waterFallMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.45,
+      roughness: 0.2,
+    });
+    const meghaGroup = new THREE.Group();
+    const cliff = new THREE.Mesh(new THREE.ConeGeometry(7.2, 13.5, 7), himalayaRockMat);
+    cliff.position.y = 6.75;
+    const cascade = new THREE.Mesh(new THREE.BoxGeometry(2.2, 11.5, 1.1), waterFallMat);
+    cascade.position.set(0, 5.7, 3.2);
+    cascade.rotation.x = 0.18;
+    const splashPool = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 0.16, 16), sarovarWaterMat);
+    splashPool.position.set(0, 0.1, 4.6);
+    const terrace1 = new THREE.Mesh(new THREE.BoxGeometry(10, 1.1, 4.2), teaGreenMat);
+    terrace1.position.set(-7.5, 0.55, 1.5);
+    const terrace2 = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.8, 3.6), teaGreenMat);
+    terrace2.position.set(-7.5, 1.2, -1.8);
+    meghaGroup.add(cliff, cascade, splashPool, terrace1, terrace2);
+    meghaGroup.position.set(194, 0, -138);
+    scene.add(meghaGroup);
+
+    return igFlame;
   };
-  buildIndianMonuments();
+  const indiaGateFlame = buildIndianMonuments();
+
+  // Animated Waving 3D Tiranga Flags, Floating Aarti Diyas & Soaring Indian Birds
+  const wavingFlags: Array<{ cloth: THREE.Group; phase: number }> = [];
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.25 });
+  const saffronMat = new THREE.MeshStandardMaterial({ color: 0xff9933, roughness: 0.72, side: THREE.DoubleSide });
+  const whiteFlagMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, side: THREE.DoubleSide });
+  const greenFlagMat = new THREE.MeshStandardMaterial({ color: 0x138808, roughness: 0.72, side: THREE.DoubleSide });
+  const chakraMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.5 });
+
+  const addTirangaFlag = (fx: number, fz: number, height = 7.4, phase = 0) => {
+    const fg = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, height, 8), poleMat);
+    pole.position.y = height * 0.5;
+    const cloth = new THREE.Group();
+    cloth.position.set(0, height - 0.65, 0);
+    const topBand = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.38, 0.05), saffronMat);
+    topBand.position.set(0.95, 0.38, 0);
+    const midBand = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.38, 0.05), whiteFlagMat);
+    midBand.position.set(0.95, 0, 0);
+    const botBand = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.38, 0.05), greenFlagMat);
+    botBand.position.set(0.95, -0.38, 0);
+    const chakra = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.07, 12), chakraMat);
+    chakra.rotation.x = Math.PI / 2;
+    chakra.position.set(0.95, 0, 0);
+    cloth.add(topBand, midBand, botBand, chakra);
+    fg.add(pole, cloth);
+    fg.position.set(fx, 0, fz);
+    scene.add(fg);
+    wavingFlags.push({ cloth, phase });
+  };
+  addTirangaFlag(6.2, -22, 9.2, 0.2); // India Gate Delhi
+  addTirangaFlag(-139, -109, 7.2, 1.4); // Swades Kisan Gaon Panchayat
+  addTirangaFlag(112, -126, 7.6, 2.5); // Punjab Golden Temple Entrance
+  addTirangaFlag(92, 5.2, 8.2, 3.6); // Mumbai Gateway of India
+
+  const diyaMeshes: Array<{ mesh: THREE.Mesh; baseY: number; phase: number }> = [];
+  const diyaMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xf97316,
+    emissiveIntensity: 1.8,
+    roughness: 0.35,
+  });
+  for (let d = 0; d < 8; d++) {
+    const isSarovar = d < 4;
+    const dx = isSarovar ? 106 + (d % 2) * 12 : 176.2 + (d % 2) * 1.4;
+    const dz = isSarovar ? -143 + Math.floor(d / 2) * 10 : -28 + (d - 4) * 3.8;
+    const dy = isSarovar ? 0.42 : 0.18;
+    const diya = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.12, 0.22, 8), diyaMat);
+    diya.position.set(dx, dy, dz);
+    scene.add(diya);
+    diyaMeshes.push({ mesh: diya, baseY: dy, phase: d * 1.1 });
+  }
+
+  const soaringBirds: Array<{
+    group: THREE.Group;
+    leftWing: THREE.Mesh;
+    rightWing: THREE.Mesh;
+    cx: number;
+    cz: number;
+    radius: number;
+    baseY: number;
+    speed: number;
+    phase: number;
+  }> = [];
+  const birdMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+  const birdConfigs = [
+    { cx: 0, cz: -14, radius: 22, baseY: 26, speed: 0.46, phase: 0 },
+    { cx: 6, cz: -20, radius: 26, baseY: 29, speed: 0.41, phase: 2.1 },
+    { cx: -136, cz: -112, radius: 20, baseY: 22, speed: 0.52, phase: 1.0 },
+    { cx: -132, cz: -108, radius: 24, baseY: 25, speed: 0.45, phase: 3.4 },
+    { cx: 214, cz: -24, radius: 25, baseY: 27, speed: 0.42, phase: 4.5 },
+    { cx: 96, cz: 0, radius: 22, baseY: 24, speed: 0.48, phase: 5.2 },
+  ];
+  for (const bc of birdConfigs) {
+    const bg = new THREE.Group();
+    const bBody = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.7, 5), birdMat);
+    bBody.rotation.x = Math.PI / 2;
+    const leftWing = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.26), birdMat);
+    leftWing.position.set(-0.38, 0.04, 0);
+    const rightWing = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.26), birdMat);
+    rightWing.position.set(0.38, 0.04, 0);
+    bg.add(bBody, leftWing, rightWing);
+    bg.position.set(bc.cx + bc.radius, bc.baseY, bc.cz);
+    scene.add(bg);
+    soaringBirds.push({ group: bg, leftWing, rightWing, ...bc });
+  }
 
   // 7. Real-Type 3D Desi Indian Village ("Swades Kisan Gaon" in North-West x: -172..-98, z: -146..-80)
   const buildDesiIndianVillage = () => {
@@ -3678,19 +3905,55 @@ export function buildLeonidaWorld(
     signBoard.position.set(-101, 0, -80);
     scene.add(signBoard);
 
-    spots.push({
-      id: 'spot_village_chai',
-      kind: 'chai',
-      name: 'Gaon Chai Tapri & Chaupal',
-      actionLabel: 'Drink Village Kulhad Chai ($10)',
-      x: -133,
-      z: -107,
-      cost: 10,
-      rewardRespect: 25,
-      staminaBoost: 45,
-    });
+    spots.push(
+      {
+        id: 'spot_village_chai',
+        kind: 'chai',
+        name: 'Gaon Chai Tapri & Chaupal',
+        actionLabel: 'Drink Village Kulhad Chai ($10)',
+        x: -133,
+        z: -107,
+        cost: 10,
+        rewardRespect: 25,
+        staminaBoost: 45,
+      },
+      {
+        id: 'spot_gaon_kisan',
+        kind: 'kisan_job',
+        name: 'Kisan Mandi Harvest Board',
+        actionLabel: 'Start Tractor Kisan Harvest ($1,400)',
+        x: -146,
+        z: -129,
+        cost: 0,
+        rewardRespect: 90,
+        staminaBoost: 0,
+      },
+      {
+        id: 'spot_patang',
+        kind: 'patang',
+        name: 'Gaon Patangbaazi Ground',
+        actionLabel: 'Fly Colorful Patang Kites (+$350)',
+        x: -130,
+        z: -98,
+        cost: 0,
+        rewardRespect: 45,
+        staminaBoost: 20,
+      },
+    );
   };
   buildDesiIndianVillage();
+
+  spots.push({
+    id: 'spot_highway_cargo',
+    kind: 'cargo_job',
+    name: 'Gujarat Port Freight Hub',
+    actionLabel: 'Start All-India Truck Cargo ($2,200)',
+    x: 72,
+    z: 134,
+    cost: 0,
+    rewardRespect: 120,
+    staminaBoost: 0,
+  });
 
   const shipwreck = createSunkenShipwreckWithChest();
   shipwreck.wreckGroup.position.set(142, 0, 92);
@@ -3929,10 +4192,12 @@ export function buildLeonidaWorld(
     { name: 'Desi Village (Swades Gaon)', x: -136, z: -112 },
     { name: 'India Gate (Delhi NCR)', x: 0, z: -22 },
     { name: 'Taj Mahal (Agra / UP)', x: 244, z: -30 },
-    { name: 'Gateway & Marine Drive (Mumbai)', x: 76, z: 0 },
+    { name: 'Varanasi Ganga Ghat (UP)', x: 181, z: -22 },
+    { name: 'Gateway & Marine Drive (Mumbai)', x: 96, z: 0 },
     { name: 'Hawa Mahal (Jaipur / RJ)', x: -63, z: 20 },
-    { name: 'Golden Temple (Amritsar / PB)', x: 108, z: -102 },
-    { name: 'Howrah Bridge (Kolkata / WB)', x: 126, z: -54 },
+    { name: 'Golden Temple (Amritsar / PB)', x: 112, z: -124 },
+    { name: 'Howrah Bridge (Kolkata / WB)', x: 136, z: -54 },
+    { name: 'Meghalaya Tea Falls (NE)', x: 194, z: -138 },
     { name: 'Statue of Unity (Gujarat)', x: 82, z: 152 },
     { name: 'Charminar (Hyderabad / TS)', x: 172, z: 188 },
     { name: 'Dal Lake & Himalayas (J&K)', x: -18, z: -114 },
@@ -4425,7 +4690,11 @@ export function buildLeonidaWorld(
     gatorBarInterior,
     airportTerminalInterior,
     viceMallInterior,
+    indiaGateFlame,
   ]);
+  for (const f of wavingFlags) dynamicRoots.add(f.cloth);
+  for (const b of soaringBirds) dynamicRoots.add(b.group);
+  for (const d of diyaMeshes) dynamicRoots.add(d.mesh);
   for (const v of vehicles) dynamicRoots.add(v.rig.group);
   for (const r of raceRivals) dynamicRoots.add(r.rig.group);
   for (const n of npcs) dynamicRoots.add(n.rig.group);
@@ -4530,6 +4799,10 @@ export function buildLeonidaWorld(
     festivalLanternCluster,
     strayCows,
     treasureChest,
+    indiaGateFlame,
+    wavingFlags,
+    soaringBirds,
+    diyaMeshes,
     getDistrictAt,
     getSurfaceHeight,
     queryColliders,

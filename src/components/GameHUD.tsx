@@ -391,9 +391,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                                         ? Music
                                         : hud.nearbySpot?.kind === 'gully_cricket'
                                           ? Trophy
-                                          : hud.nearbySpot?.kind === 'interior_exit'
-                                            ? DoorOpen
-                                            : Store;
+                                          : hud.nearbySpot?.kind === 'kisan_job'
+                                            ? Flag
+                                            : hud.nearbySpot?.kind === 'cargo_job'
+                                              ? Zap
+                                              : hud.nearbySpot?.kind === 'patang'
+                                                ? Sun
+                                                : hud.nearbySpot?.kind === 'interior_exit'
+                                                  ? DoorOpen
+                                                  : Store;
 
   const WeatherIcon =
     hud.weather === 'storm' ? CloudLightning : hud.weather === 'rain' ? CloudRain : Sun;
@@ -412,6 +418,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-4 sm:py-3 lg:p-5">
+      {/* Nitro Active Edge Speed Glow */}
+      {hud.nitroActive && hud.mode === 'driving' && !hud.outcomeOverlay && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 border-[3px] border-[#22d3ee]/45 shadow-[inset_0_0_85px_rgba(34,211,238,0.28)]"
+        />
+      )}
       {/* Slow-Motion Radial Weapon Wheel Overlay (Hold Q or Wheel button) */}
       {hud.weaponWheelOpen && !hud.outcomeOverlay && (
         <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#060911]/70">

@@ -105,7 +105,9 @@ export type SideJobKind =
   | 'vigilante'
   | 'paramedic'
   | 'firefighter'
-  | 'express_dabba';
+  | 'express_dabba'
+  | 'kisan_harvest'
+  | 'highway_cargo';
 
 export type ActiveLifestyleModal =
   | 'safehouse'
@@ -348,6 +350,9 @@ export interface InteractiveSpot {
     | 'shooting_range'
     | 'dance'
     | 'gully_cricket'
+    | 'kisan_job'
+    | 'cargo_job'
+    | 'patang'
     | 'interior_exit';
   name: string;
   actionLabel: string;

@@ -838,6 +838,8 @@ export class LeonidaEngine {
 
   // Next-Gen Gameplay, UI, Map, Character & Tool Extensions
   private festivalMode = false;
+  private festivalFireworkTimer = 0.6;
+  private patangCooldown = 0;
   private autoDrs = true;
   private squadActive = false;
   private railCrossingClosed = false;
@@ -3382,19 +3384,32 @@ export class LeonidaEngine {
       targetLabel = `Deliver tiffin box to ${p1.label}`;
       rewardCash = 950;
       timeLeft = 65;
+    } else if (kind === 'kisan_harvest') {
+      title = 'Gaon Tractor Kisan Harvest';
+      targetLabel = 'Collect fresh Sarson & Wheat sacks from Gaon Khet (+$700 in Tractor!)';
+      rewardCash = 1400;
+      timeLeft = 95;
+    } else if (kind === 'highway_cargo') {
+      title = 'All-India Highway Truck Cargo';
+      targetLabel = 'Pick up Interstate Freight at Gujarat Port (+$900 in Desi Truck!)';
+      rewardCash = 2200;
+      timeLeft = 115;
     }
+
+    const startX = kind === 'kisan_harvest' ? -153 : kind === 'highway_cargo' ? 84 : p1.x;
+    const startZ = kind === 'kisan_harvest' ? -136 : kind === 'highway_cargo' ? 134 : p1.z;
 
     this.activeJob = {
       kind,
       title,
       targetLabel,
-      targetX: p1.x,
-      targetZ: p1.z,
+      targetX: startX,
+      targetZ: startZ,
       rewardCash,
       timeLeft,
       stage: 'pickup',
     };
-    this.world.jobBeaconGroup.position.set(p1.x, 0, p1.z);
+    this.world.jobBeaconGroup.position.set(startX, 0, startZ);
     this.world.jobBeaconGroup.visible = true;
     gameAudio.playMissionStart();
     this.showBanner(this.activeJob.title, this.activeJob.targetLabel, 'sunset');
@@ -5386,6 +5401,46 @@ export class LeonidaEngine {
       this.startGullyCricket();
       return;
     }
+    if (spot.kind === 'kisan_job') {
+      this.spotCooldown = 1.1;
+      this.startSideJob('kisan_harvest');
+      return;
+    }
+    if (spot.kind === 'cargo_job') {
+      this.spotCooldown = 1.1;
+      this.startSideJob('highway_cargo');
+      return;
+    }
+    if (spot.kind === 'patang') {
+      this.spotCooldown = 1.4;
+      if (this.patangCooldown > 0) {
+        this.pushPopup('Wind settling... try Patangbaazi in a moment!', 'cyan');
+        return;
+      }
+      this.patangCooldown = 8;
+      this.cash += 350;
+      this.respect += spot.rewardRespect;
+      this.stamina = Math.min(100, this.stamina + spot.staminaBoost);
+      this.activeEmote = 'celebrate';
+      this.emoteTimer = 2.4;
+      const kiteColors = [0xf43f5e, 0xfacc15, 0x22d3ee, 0x34d399, 0xf97316];
+      for (let k = 0; k < kiteColors.length; k++) {
+        this.spawnBurst(
+          spot.x + (k - 2) * 3.5,
+          12 + (k % 3) * 4,
+          spot.z - 4 - k * 2.2,
+          12,
+          kiteColors[k],
+          6.8,
+        );
+      }
+      gameAudio.playCheckpoint();
+      this.unlockAchievement('patang_master');
+      this.pushPopup('Kai Po Che! +$350 · +45 Respect', 'gold');
+      this.showBanner('Patangbaazi Kai Po Che!', 'Colorful Patang kites soared over Swades Kisan Gaon!', 'sunset');
+      this.emitHud();
+      return;
+    }
 
     if (this.currentVehicle) {
       this.currentVehicle.speed = 0;
@@ -6573,6 +6628,25 @@ export class LeonidaEngine {
       });
     }
 
+    if (this.patangCooldown > 0) {
+      this.patangCooldown = Math.max(0, this.patangCooldown - dt);
+    }
+    if (this.festivalMode && this.phase === 'playing') {
+      this.festivalFireworkTimer -= dt;
+      if (this.festivalFireworkTimer <= 0) {
+        this.festivalFireworkTimer = 1.9 + Math.random() * 1.8;
+        const fColors = [0xf97316, 0xfacc15, 0x22d3ee, 0x34d399, 0xf43f5e];
+        const fCol = fColors[Math.floor(Math.random() * fColors.length)];
+        const baseX = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+        const baseZ = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+        const fx = baseX + (Math.random() - 0.5) * 70;
+        const fy = 26 + Math.random() * 18;
+        const fz = baseZ + (Math.random() - 0.5) * 70;
+        this.spawnBurst(fx, fy, fz, 18, fCol, 9.2);
+        gameAudio.playCheckpoint();
+      }
+    }
+
     const waveAmp = this.weather === 'storm' ? 0.28 : 0.16;
     for (const b of this.world.boats) {
       b.group.position.y = b.baseY + Math.sin(this.elapsed * 1.45 + b.phase) * waveAmp;
@@ -6585,6 +6659,28 @@ export class LeonidaEngine {
     this.world.ferrisWheel.rotation.z += dt * 0.26;
     this.world.radarDish.rotation.y += dt * 1.35;
     this.world.lighthouseBeacon.rotation.y += dt * 0.9;
+
+    // Living Bharat World Animations: Amar Jawan Jyoti Flame, Tiranga Flags, Aarti Diyas & Soaring Birds
+    const flamePulse = 0.9 + Math.sin(this.elapsed * 14) * 0.18 + Math.cos(this.elapsed * 23) * 0.1;
+    this.world.indiaGateFlame.scale.set(0.95, flamePulse, 0.95);
+    for (const wf of this.world.wavingFlags) {
+      wf.cloth.rotation.y = Math.sin(this.elapsed * 4.2 + wf.phase) * 0.24;
+      wf.cloth.rotation.z = Math.cos(this.elapsed * 3.1 + wf.phase) * 0.06;
+    }
+    for (const dm of this.world.diyaMeshes) {
+      dm.mesh.position.y = dm.baseY + Math.sin(this.elapsed * 2.4 + dm.phase) * 0.04;
+      dm.mesh.rotation.y += dt * 0.8;
+    }
+    for (const sb of this.world.soaringBirds) {
+      const ang = this.elapsed * sb.speed + sb.phase;
+      sb.group.position.x = sb.cx + Math.cos(ang) * sb.radius;
+      sb.group.position.z = sb.cz + Math.sin(ang) * sb.radius;
+      sb.group.position.y = sb.baseY + Math.sin(ang * 2.0) * 1.1;
+      sb.group.rotation.y = -ang;
+      const flap = Math.sin(this.elapsed * 8.5 + sb.phase) * 0.42;
+      sb.leftWing.rotation.z = flap;
+      sb.rightWing.rotation.z = -flap;
+    }
 
     // Animated 3-car Elevated Metro Rail Train looping around Mainland ring (radius 58)
     const metroAngle = this.elapsed * 0.24;
@@ -8469,7 +8565,7 @@ export class LeonidaEngine {
     const isAirboat = spec.kind === 'airboat';
     const isSubmarine = spec.kind === 'submarine';
     const isWaterCraft = isBoat || isJetski || isAirboat || isSubmarine;
-    const isBike = spec.kind === 'bike' || spec.kind === 'superbike';
+    const isBike = spec.kind === 'bike' || spec.kind === 'superbike' || spec.kind === 'bullet_350';
     const isHeli = spec.kind === 'helicopter';
     const isSeaplane = spec.kind === 'seaplane';
     const isJet = spec.kind === 'fighter_jet';
@@ -8977,8 +9073,11 @@ export class LeonidaEngine {
         : -steerInput * Math.min(isBike || isJetski || spec.kind === 'pizza_boy' ? 0.34 : 0.11, Math.abs(v.speed) * (isBike || isJetski || spec.kind === 'pizza_boy' ? 0.011 : 0.0034)) +
           (punctured ? Math.sin(this.elapsed * 26) * 0.05 : 0)) + hydRoll;
     const wheeliePitch =
-      spec.kind === 'superbike' && (accelInput > 0.4 || this.nitroActive) && Math.abs(v.speed) > 12
-        ? -0.22
+      (spec.kind === 'superbike' || spec.kind === 'bullet_350' || spec.kind === 'bike' || spec.kind === 'pizza_boy') &&
+      (accelInput > 0.45 || this.nitroActive) &&
+      (this.nitroActive || handbrake) &&
+      Math.abs(v.speed) > 10
+        ? -0.24
         : 0;
     const brakeDive = !isAirCraft && !isWaterCraft && accelInput < -0.05 && v.speed > 2.5 ? 0.052 : 0;
     const targetPitch =
@@ -8998,7 +9097,7 @@ export class LeonidaEngine {
     v.rig.bodyTilt.rotation.z += (targetRoll - v.rig.bodyTilt.rotation.z) * (1 - Math.exp(-10 * dt));
     v.rig.bodyTilt.rotation.x += (targetPitch - v.rig.bodyTilt.rotation.x) * (1 - Math.exp(-10 * dt));
 
-    // Part 12: Active NOS / Turbo Nitro Exhaust Flames & Audio Whoosh + Low-HP Engine Sparks
+    // Part 12: Active NOS / Turbo Nitro Exhaust Flames, Off-Road Dust Trails, Rain Tyre Spray & Boat Wake
     const flameHot = this.nitroActive || Math.abs(v.speed) > maxSpd * 0.72 || (v.turbo && Math.abs(v.speed) > 16);
     if (v.rig.exhaustOuterMat) {
       v.rig.exhaustOuterMat.color.setHex(this.nitroActive ? 0x22d3ee : 0xf97316);
@@ -9011,15 +9110,24 @@ export class LeonidaEngine {
         v.rig.exhaustFlames.scale.set(this.nitroActive ? 1.25 : 1, this.nitroActive ? 1.25 : 1, pulse);
       }
     }
+    const rearX = v.x - Math.sin(v.heading) * (spec.length * 0.48);
+    const rearZ = v.z - Math.cos(v.heading) * (spec.length * 0.48);
     if (this.nitroActive && Math.random() < 0.45 && !isAirCraft) {
-      this.spawnBurst(
-        v.x - Math.sin(v.heading) * (spec.length * 0.52),
-        v.y + 0.35,
-        v.z - Math.cos(v.heading) * (spec.length * 0.52),
-        1,
-        0x38bdf8,
-        2.6,
-      );
+      this.spawnBurst(rearX, v.y + 0.35, rearZ, 1, 0x38bdf8, 2.6);
+    }
+    if (isWaterCraft && !isSubmarine && Math.abs(v.speed) > 8 && Math.random() < 0.55) {
+      this.spawnBurst(rearX, 0.15, rearZ, 2, 0xe0f2fe, 2.2);
+    } else if (!isAirCraft && !isWaterCraft && !isAirborne && Math.abs(v.speed) > 9) {
+      const onVillageOrDesertDirt =
+        (v.x <= -96 && v.z <= -80) ||
+        (v.x < -34 && v.z > -32 && v.z < 32) ||
+        (v.x > 84 && v.x < 108 && Math.abs(v.z) < 92) ||
+        (v.x > 250 && Math.abs(v.z) < 70);
+      if (onVillageOrDesertDirt && Math.random() < 0.42) {
+        this.spawnBurst(rearX, v.y + 0.18, rearZ, 2, 0xd6b07a, 2.4);
+      } else if (this.weather !== 'clear' && Math.abs(v.speed) > 15 && Math.random() < 0.34) {
+        this.spawnBurst(rearX, v.y + 0.2, rearZ, 1, 0xcbd5e1, 2.0);
+      }
     }
     if (v.hp < v.maxHp * 0.25 && Math.random() < 0.32) {
       this.spawnBurst(v.x + Math.sin(v.heading) * 1.2, v.y + 0.9, v.z + Math.cos(v.heading) * 1.2, 1, 0xfacc15, 3.0);
@@ -10774,6 +10882,24 @@ export class LeonidaEngine {
     if (job.kind === 'pizza' && this.currentVehicle?.spec.kind === 'pizza_boy') {
       earned += 450;
       extraNote = '+$450 Pizza Boy Speed Tip · +75 Respect';
+    } else if (job.kind === 'kisan_harvest') {
+      if (this.currentVehicle?.spec.kind === 'tractor') {
+        earned += 700;
+        extraNote = '+$700 Punjab Tractor Kisan Bonus · +110 Respect';
+      } else {
+        extraNote = 'Gaon Harvest Delivered · +110 Respect';
+      }
+      this.respect += 35;
+      this.unlockAchievement('gaon_kisan_job');
+    } else if (job.kind === 'highway_cargo') {
+      if (this.currentVehicle?.spec.kind === 'desi_truck') {
+        earned += 900;
+        extraNote = '+$900 Desi Truck Freight Bonus · +140 Respect';
+      } else {
+        extraNote = 'Interstate Freight Delivered · +140 Respect';
+      }
+      this.respect += 65;
+      this.unlockAchievement('gaon_kisan_job');
     } else if (job.kind === 'paramedic') {
       if (this.maxHealth < 150) {
         this.maxHealth = Math.min(150, this.maxHealth + 25);
@@ -11048,9 +11174,13 @@ export class LeonidaEngine {
           const drop =
             this.activeJob.kind === 'paramedic'
               ? { label: 'City Medical Hospital', x: -46, z: 19 }
-              : SIDE_JOB_POINTS.find(
-                  (pt) => Math.hypot(pt.x - this.activeJob!.targetX, pt.z - this.activeJob!.targetZ) > 25,
-                ) ?? SIDE_JOB_POINTS[0];
+              : this.activeJob.kind === 'kisan_harvest'
+                ? { label: 'Bharat Highway Dhaba & Mandi', x: -94, z: -42 }
+                : this.activeJob.kind === 'highway_cargo'
+                  ? { label: 'Agra Taj Mahal Depot (UP)', x: 214, z: -14 }
+                  : SIDE_JOB_POINTS.find(
+                      (pt) => Math.hypot(pt.x - this.activeJob!.targetX, pt.z - this.activeJob!.targetZ) > 25,
+                    ) ?? SIDE_JOB_POINTS[0];
           this.activeJob.stage = 'dropoff';
           this.activeJob.targetX = drop.x;
           this.activeJob.targetZ = drop.z;
@@ -11059,8 +11189,12 @@ export class LeonidaEngine {
               ? 'Rush patient to City Medical Hospital!'
               : this.activeJob.kind === 'taxi'
                 ? `Drop passenger at ${drop.label}`
-                : `Deliver parcel to ${drop.label}`;
-          this.activeJob.timeLeft += 35;
+                : this.activeJob.kind === 'kisan_harvest'
+                  ? `Deliver Gaon harvest sacks to ${drop.label}`
+                  : this.activeJob.kind === 'highway_cargo'
+                    ? `Haul Interstate Freight to ${drop.label}`
+                    : `Deliver parcel to ${drop.label}`;
+          this.activeJob.timeLeft += this.activeJob.kind === 'highway_cargo' ? 65 : 35;
           this.world.jobBeaconGroup.position.set(drop.x, 0, drop.z);
           gameAudio.playCheckpoint();
           this.showBanner(this.activeJob.title, this.activeJob.targetLabel, 'neon');
@@ -11930,10 +12064,19 @@ export class LeonidaEngine {
 
   public toggleFestivalMode(): void {
     this.festivalMode = !this.festivalMode;
+    if (this.festivalMode) {
+      this.festivalFireworkTimer = 0.25;
+    }
     if (this.world.festivalLanternCluster) {
       this.world.festivalLanternCluster.group.visible = this.festivalMode;
     }
-    this.showBanner('Festival Night Mode', this.festivalMode ? 'Diwali glowing lanterns active across Vice City!' : 'Festival Mode OFF', 'neon');
+    this.showBanner(
+      'Diwali Festival Mode',
+      this.festivalMode
+        ? 'Diwali lanterns & sky fireworks bursting across Bharat!'
+        : 'Festival Mode OFF',
+      'neon',
+    );
     this.emitHud();
   }
 
