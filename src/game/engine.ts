@@ -2842,6 +2842,9 @@ export class LeonidaEngine {
         this.pushPopup('+$100,000 ALL-INDIA CHAMPION!', 'gold');
       }
     }
+    if (this.discoveredDistricts.has('Swades Kisan Gaon (3D Village)')) {
+      this.unlockAchievement('village_pioneer');
+    }
     if (this.careerStats.stuntsCleared >= 3) this.unlockAchievement('stunt_king');
     if (this.careerStats.eventsCleared >= 2) this.unlockAchievement('event_hunter');
   }
@@ -3016,6 +3019,9 @@ export class LeonidaEngine {
       this.pushPopup(`State Discovered: ${state.shortName} (+150 Respect)`, 'gold');
       this.checkAchievements();
     } else {
+      if (state.id === 'village') {
+        this.unlockAchievement('village_pioneer');
+      }
       this.pushPopup(`Flew to ${state.name}`, 'cyan');
     }
     this.updateWorldLodAndCulling(true);

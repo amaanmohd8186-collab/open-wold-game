@@ -770,6 +770,7 @@ export const INDIA_STATES_DATA: IndiaStateInfo[] = [
   { id: 'chandigarh', name: 'Chandigarh (UT)', shortName: 'CH', capital: 'Chandigarh', landmark: 'Rock Garden & Sukhna Lake', region: 'North', isUT: true, mapX: 170, mapY: 112, worldX: 172, worldZ: -117, accentColor: '#a3e635' },
   { id: 'uttarakhand', name: 'Uttarakhand (Rishikesh)', shortName: 'UK', capital: 'Dehradun', landmark: 'Kedarnath & Ganga Aarti', region: 'North', mapX: 204, mapY: 118, worldX: 60, worldZ: -108, accentColor: '#2dd4bf' },
   { id: 'haryana', name: 'Haryana (Gurugram CyberHub)', shortName: 'HR', capital: 'Gurugram / Chandigarh', landmark: 'CyberHub & Sultanpur Park', region: 'North', mapX: 164, mapY: 138, worldX: -20, worldZ: -44, accentColor: '#fb923c' },
+  { id: 'village', name: 'Swades Kisan Gaon (3D Village)', shortName: 'GAON', capital: 'Panchayat Chaupal', landmark: 'Mitti Huts, Sarson Khet, Well & Gaushala', region: 'North', mapX: 144, mapY: 128, worldX: -136, worldZ: -112, accentColor: '#84cc16' },
   { id: 'delhi', name: 'Delhi NCR (India Gate)', shortName: 'DL', capital: 'New Delhi', landmark: 'India Gate & Red Fort Plaza', region: 'North', isUT: true, mapX: 180, mapY: 146, worldX: 0, worldZ: -12, accentColor: '#f43f5e' },
   { id: 'rajasthan', name: 'Rajasthan (Jaipur & Thar)', shortName: 'RJ', capital: 'Jaipur', landmark: 'Hawa Mahal & Thar Dunes', region: 'West', mapX: 114, mapY: 178, worldX: -64, worldZ: 22, accentColor: '#f472b6' },
   { id: 'up', name: 'Uttar Pradesh (Taj Mahal)', shortName: 'UP', capital: 'Lucknow / Agra', landmark: 'Taj Mahal & Varanasi Ghats', region: 'North', mapX: 222, mapY: 170, worldX: 214, worldZ: -14, accentColor: '#f8fafc' },
@@ -818,6 +819,7 @@ export const ACHIEVEMENTS_CATALOG: Array<{ id: string; title: string; desc: stri
   { id: 'shutterbug', title: 'Street Paparazzi', desc: 'Use Photo Mode to frame an Incredible India shot' },
   { id: 'bhaichara_squad', title: 'Bhaichara Squad', desc: 'Call your Desi SUV backup squad on the phone' },
   { id: 'cricket_star', title: 'Gully Master Blaster', desc: 'Win a Gully Cricket match on the street pitch' },
+  { id: 'village_pioneer', title: 'Swades Kisan', desc: 'Visit the real 3D Indian Village (Swades Kisan Gaon)' },
 ];
 
 export const FINALE_CHOICES: FinaleChoice[] = [

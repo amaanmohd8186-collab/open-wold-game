@@ -2703,6 +2703,11 @@ export function buildLeonidaWorld(
   spawnVehicle('patrol_scorpio', 'scorpio_police', 73, 12, 0, { isPatrol: true, axis: 'z', laneCoord: 73, dir: 1 });
   spawnVehicle('india_tractor_1', 'tractor', -92, -34, Math.PI / 2);
   spawnVehicle('india_tractor_2', 'tractor', 84, 98, 0);
+  // Real 3D Indian Village (Swades Kisan Gaon) Farm & Desi Fleet
+  spawnVehicle('village_tractor', 'tractor', -144, -117, Math.PI / 2);
+  spawnVehicle('village_desi_truck', 'desi_truck', -108, -106, Math.PI);
+  spawnVehicle('village_bullet', 'bullet_350', -132, -101, 0);
+  spawnVehicle('village_rickshaw', 'rickshaw', -126, -115, -Math.PI / 2);
 
   // Part 10: 3 AI Street Race Rivals (hidden until Vice Midnight Sprint race starts)
   const rivalConfigs: Array<{ id: string; name: string; kind: 'pegassi' | 'convertible'; color: number; maxSpeed: number }> = [
@@ -2936,6 +2941,10 @@ export function buildLeonidaWorld(
     { role: 'civilian', archetype: 'shopper', shirt: 0xf97316, pants: 0xf8fafc, skin: 0xc88d68, kurta: true, speed: 2.0, weapon: 'fists', waypoints: [{ x: 46, z: -34 }, { x: 46, z: 34 }] },
     { role: 'civilian', archetype: 'jogger', shirt: 0x22d3ee, pants: 0x18181b, skin: 0xb57b55, kurta: false, speed: 4.0, weapon: 'fists', waypoints: [{ x: -72, z: -50 }, { x: -72, z: 50 }] },
     { role: 'civilian', archetype: 'influencer', shirt: 0xa855f7, pants: 0xf8fafc, skin: 0xc48a64, kurta: false, speed: 2.0, weapon: 'fists', waypoints: [{ x: 48, z: -64 }, { x: 78, z: -64 }] },
+    // Swades Kisan Gaon (3D Indian Village) Villagers & Farmers
+    { role: 'civilian', archetype: 'walker', shirt: 0xf8fafc, pants: 0xf8fafc, skin: 0xb47b56, kurta: true, speed: 1.75, weapon: 'fists', waypoints: [{ x: -154, z: -112 }, { x: -114, z: -112 }] },
+    { role: 'civilian', archetype: 'walker', shirt: 0xfacc15, pants: 0x334155, skin: 0xc68b65, kurta: true, speed: 1.8, weapon: 'fists', waypoints: [{ x: -136, z: -134 }, { x: -136, z: -90 }] },
+    { role: 'civilian', archetype: 'shopper', shirt: 0xf97316, pants: 0xfef3c7, skin: 0xa66e4c, kurta: true, speed: 1.7, weapon: 'fists', waypoints: [{ x: -124, z: -102 }, { x: -148, z: -102 }] },
   ];
 
   npcConfigs.forEach((cfg, idx) => {
@@ -3230,6 +3239,9 @@ export function buildLeonidaWorld(
     [-32, 62, 0.8],
     [-26, 18, -1.1],
     [88, 22, -2.0],
+    [-152, -96, 0.5],
+    [-160, -104, -0.8],
+    [-148, -124, 1.4],
   ];
   const strayCows = cowSpots.map(([cx, cz, rot], idx) => {
     const cow = createStrayCowMesh(idx);
@@ -3434,18 +3446,18 @@ export function buildLeonidaWorld(
     scene.add(charminar);
     colliders.push({ minX: 169.1, maxX: 174.9, minZ: 185.1, maxZ: 190.9, label: 'Charminar Monument' });
 
-    // 5. Statue of Unity Bronze Monument (Gujarat Coast Pier at x=106, z=148)
+    // 5. Statue of Unity Bronze Monument (Gujarat Port Waterfront at x=82, z=152)
     const sou = new THREE.Group();
-    const souBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.8, 3.6, 10), darkSandstoneMat);
-    souBase.position.y = 1.8;
-    const souTorso = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.2, 13.5, 10), bronzeStatueMat);
-    souTorso.position.y = 10.2;
-    const souHead = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 10), bronzeStatueMat);
-    souHead.position.y = 17.8;
+    const souBase = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.6, 3.4, 10), darkSandstoneMat);
+    souBase.position.y = 1.7;
+    const souTorso = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.0, 12.8, 10), bronzeStatueMat);
+    souTorso.position.y = 9.8;
+    const souHead = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 10), bronzeStatueMat);
+    souHead.position.y = 17.0;
     sou.add(souBase, souTorso, souHead);
-    sou.position.set(106, 0, 148);
+    sou.position.set(82, 0, 152);
     scene.add(sou);
-    colliders.push({ minX: 102.4, maxX: 109.6, minZ: 144.4, maxZ: 151.6, label: 'Statue of Unity' });
+    colliders.push({ minX: 78.6, maxX: 85.4, minZ: 148.6, maxZ: 155.4, label: 'Statue of Unity' });
 
     // 6. Himalayan Snow Peaks along North J&K / Ladakh / Himachal Ridge (z = -134)
     for (const [px, pz, rad, h] of [
@@ -3465,6 +3477,220 @@ export function buildLeonidaWorld(
     }
   };
   buildIndianMonuments();
+
+  // 7. Real-Type 3D Desi Indian Village ("Swades Kisan Gaon" in North-West x: -172..-98, z: -146..-80)
+  const buildDesiIndianVillage = () => {
+    const meadowMat = new THREE.MeshStandardMaterial({ map: textures.parkGrass, roughness: 0.9 });
+    const khetDirtMat = new THREE.MeshStandardMaterial({ color: 0x6b4c2e, roughness: 0.94 });
+    const kachhaRoadMat = new THREE.MeshStandardMaterial({ color: 0xa67c52, roughness: 0.92 });
+    const mudWallMat = new THREE.MeshStandardMaterial({ color: 0xf1e5cf, roughness: 0.88 });
+    const mudDadoMat = new THREE.MeshStandardMaterial({ color: 0x9c5736, roughness: 0.9 });
+    const thatchMat = new THREE.MeshStandardMaterial({ color: 0xc99646, roughness: 0.94 });
+    const bambooMat = new THREE.MeshStandardMaterial({ color: 0x784b26, roughness: 0.88 });
+    const hayMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.92 });
+    const wheatMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.86 });
+    const sarsonMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.84 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
+    const peepalBarkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.92 });
+    const peepalLeafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.82 });
+    const diyaGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.1,
+    });
+
+    // Lush Village Farmland Ground
+    const villageMeadow = new THREE.Mesh(new THREE.BoxGeometry(72, 0.36, 66), meadowMat);
+    villageMeadow.position.set(-136, -0.18, -114);
+    villageMeadow.receiveShadow = true;
+    scene.add(villageMeadow);
+
+    // Kaccha Mitti Dirt Roads linking Sunshine Autos (-101, -64) -> Village Center (-136, -112)
+    const addDirtRoad = (x: number, z: number, w: number, l: number) => {
+      const r = new THREE.Mesh(new THREE.PlaneGeometry(w, l), kachhaRoadMat);
+      r.rotation.x = -Math.PI / 2;
+      r.position.set(x, 0.024, z);
+      r.receiveShadow = true;
+      scene.add(r);
+    };
+    addDirtRoad(-101, -101, 8, 76); // Connector North from Sunshine Autos
+    addDirtRoad(-134, -112, 68, 8); // East-West Main Gaon Lane
+    addDirtRoad(-136, -114, 7.5, 58); // North-South Gaon Lane
+
+    // 6 Authentic Mud & Thatch Village Huts (Jhopdi / Kisan Homes)
+    const hutConfigs: Array<[number, number, number]> = [
+      [-154, -96, 0],
+      [-120, -96, 0],
+      [-154, -126, Math.PI],
+      [-120, -126, Math.PI],
+      [-162, -112, Math.PI / 2],
+      [-114, -119, -Math.PI / 2],
+    ];
+    hutConfigs.forEach(([hx, hz, rot], idx) => {
+      const hut = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.45, 5.4), mudDadoMat);
+      base.position.y = 0.22;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.7, 4.8), mudWallMat);
+      body.position.y = 1.78;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      const dado = new THREE.Mesh(new THREE.BoxGeometry(6.26, 0.8, 4.86), mudDadoMat);
+      dado.position.y = 0.85;
+      // Sloped 4-sided Thatch Roof
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(5.1, 2.35, 4), thatchMat);
+      roof.rotation.y = Math.PI / 4;
+      roof.position.y = 4.25;
+      roof.castShadow = true;
+      // Front Wooden Verandah Pillars & Cozy Door Lantern
+      for (const vx of [-2.4, 2.4]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.6, 6), bambooMat);
+        post.position.set(vx, 1.5, 2.7);
+        hut.add(post);
+      }
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.0, 0.12), bambooMat);
+      door.position.set(0, 1.4, 2.42);
+      const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), diyaGlowMat);
+      lantern.position.set(0.9, 2.2, 2.55);
+      // Charpai woven cot outside every alternate hut
+      if (idx % 2 === 0) {
+        const cot = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.42, 0.95), bambooMat);
+        cot.position.set(-1.6, 0.44, 3.0);
+        hut.add(cot);
+      }
+      hut.add(base, body, dado, roof, door, lantern);
+      hut.position.set(hx, 0, hz);
+      hut.rotation.y = rot;
+      scene.add(hut);
+      const hw = Math.abs(Math.sin(rot)) > 0.5 ? 3.2 : 3.6;
+      const hd = Math.abs(Math.sin(rot)) > 0.5 ? 3.6 : 3.2;
+      colliders.push({ minX: hx - hw, maxX: hx + hw, minZ: hz - hd, maxZ: hz + hd, label: 'Gaon Mitti Hut' });
+    });
+
+    // Sacred Peepal Tree & Stone Chaupal Chabutra at Village Chowk (-143, -104)
+    const chaupal = new THREE.Group();
+    const chabutra = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.9, 0.65, 8), mudDadoMat);
+    chabutra.position.y = 0.32;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.9, 4.6, 8), peepalBarkMat);
+    trunk.position.y = 2.6;
+    const canopy1 = new THREE.Mesh(new THREE.SphereGeometry(3.6, 10, 8), peepalLeafMat);
+    canopy1.position.set(0, 5.9, 0);
+    const canopy2 = new THREE.Mesh(new THREE.SphereGeometry(2.5, 8, 8), peepalLeafMat);
+    canopy2.position.set(-1.8, 5.2, 1.1);
+    const canopy3 = new THREE.Mesh(new THREE.SphereGeometry(2.4, 8, 8), peepalLeafMat);
+    canopy3.position.set(1.9, 5.1, -0.9);
+    chaupal.add(chabutra, trunk, canopy1, canopy2, canopy3);
+    chaupal.position.set(-143, 0, -104);
+    scene.add(chaupal);
+    colliders.push({ minX: -146.6, maxX: -139.4, minZ: -107.6, maxZ: -100.4, label: 'Peepal Chaupal' });
+
+    // Village Kuan (Stone Well) & Red Cast-Iron Handpump at (-128, -104)
+    const wellGroup = new THREE.Group();
+    const wellWall = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.65, 1.05, 12), stoneMat);
+    wellWall.position.y = 0.52;
+    const wellWater = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.22, 1.22, 0.1, 12),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.15, metalness: 0.4 }),
+    );
+    wellWater.position.y = 0.78;
+    const postL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.2, 0.16), bambooMat);
+    postL.position.set(-1.35, 1.5, 0);
+    const postR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.2, 0.16), bambooMat);
+    postR.position.set(1.35, 1.5, 0);
+    const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.18, 0.18), bambooMat);
+    crossBeam.position.set(0, 2.55, 0);
+    const pumpBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.18, 1.35, 8),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45, metalness: 0.5 }),
+    );
+    pumpBody.position.set(2.4, 0.68, 0.4);
+    wellGroup.add(wellWall, wellWater, postL, postR, crossBeam, pumpBody);
+    wellGroup.position.set(-128, 0, -104);
+    scene.add(wellGroup);
+    colliders.push({ minX: -129.8, maxX: -126.2, minZ: -105.8, maxZ: -102.2, label: 'Village Well (Kuan)' });
+
+    // Golden Sarson (Mustard) & Green Wheat Khet (Crop Fields) + Desi Scarecrow
+    const addCropField = (fx: number, fz: number, w: number, d: number, isMustard: boolean) => {
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), khetDirtMat);
+      soil.position.set(fx, 0.05, fz);
+      scene.add(soil);
+      const cropMat = isMustard ? sarsonMat : wheatMat;
+      const rows = 5;
+      for (let r = 0; r < rows; r++) {
+        const rz = fz - d * 0.38 + (r / (rows - 1)) * (d * 0.76);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(w - 1.4, 0.68, 1.15), cropMat);
+        strip.position.set(fx, 0.42, rz);
+        scene.add(strip);
+      }
+      // Bamboo corner fence posts
+      for (const [cx, cz] of [
+        [fx - w / 2, fz - d / 2],
+        [fx + w / 2, fz - d / 2],
+        [fx - w / 2, fz + d / 2],
+        [fx + w / 2, fz + d / 2],
+      ]) {
+        const fpost = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.2, 6), bambooMat);
+        fpost.position.set(cx, 0.6, cz);
+        scene.add(fpost);
+      }
+    };
+    addCropField(-153, -138, 18, 13, true); // Sarson Mustard Khet
+    addCropField(-118, -138, 19, 13, false); // Green Wheat Khet
+
+    // Desi Putla (Scarecrow) standing guard in Mustard Field
+    const putla = new THREE.Group();
+    const pStick = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 6), bambooMat);
+    pStick.position.y = 1.1;
+    const pArms = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.5, 6), bambooMat);
+    pArms.rotation.z = Math.PI / 2;
+    pArms.position.y = 1.65;
+    const pKurta = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.85, 0.3), new THREE.MeshStandardMaterial({ color: 0xf43f5e }));
+    pKurta.position.y = 1.45;
+    const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), mudWallMat);
+    pHead.position.y = 2.05;
+    const pHat = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.25, 8), hayMat);
+    pHat.position.y = 2.28;
+    putla.add(pStick, pArms, pKurta, pHead, pHat);
+    putla.position.set(-153, 0, -138);
+    scene.add(putla);
+
+    // Open-Sided Gaushala Shed & Hay Bales at (-158, -90)
+    const gaushala = new THREE.Group();
+    const gsRoof = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.3, 6.2), thatchMat);
+    gsRoof.position.y = 3.2;
+    gsRoof.rotation.x = 0.08;
+    gaushala.add(gsRoof);
+    for (const [px, pz] of [[-4.1, -2.6], [4.1, -2.6], [-4.1, 2.6], [4.1, 2.6]]) {
+      const gp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.2, 6), bambooMat);
+      gp.position.set(px, 1.6, pz);
+      gaushala.add(gp);
+    }
+    for (const [bx, bz] of [[-2.4, -1.0], [-1.0, -1.2], [2.4, 1.2]]) {
+      const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 1.2, 10), hayMat);
+      bale.rotation.z = Math.PI / 2;
+      bale.position.set(bx, 0.65, bz);
+      gaushala.add(bale);
+    }
+    gaushala.position.set(-158, 0, -88);
+    scene.add(gaushala);
+
+    // Village Panchayat Signboard & Chai Tapri Interactive Spot
+    const signBoard = createHighwaySignGantry('SWADES KISAN GAON · BHARAT VILLAGE', 'KHET · GAUSHALA · CHAUPAL · KUAN', textures);
+    signBoard.position.set(-101, 0, -80);
+    scene.add(signBoard);
+
+    spots.push({
+      id: 'spot_village_chai',
+      kind: 'chai',
+      name: 'Gaon Chai Tapri & Chaupal',
+      actionLabel: 'Drink Village Kulhad Chai ($10)',
+      x: -133,
+      z: -107,
+      cost: 10,
+      rewardRespect: 25,
+      staminaBoost: 45,
+    });
+  };
+  buildDesiIndianVillage();
 
   const shipwreck = createSunkenShipwreckWithChest();
   shipwreck.wreckGroup.position.set(142, 0, 92);
@@ -3700,13 +3926,14 @@ export function buildLeonidaWorld(
   });
 
   const landmarks: LandmarkInfo[] = [
+    { name: 'Desi Village (Swades Gaon)', x: -136, z: -112 },
     { name: 'India Gate (Delhi NCR)', x: 0, z: -22 },
     { name: 'Taj Mahal (Agra / UP)', x: 244, z: -30 },
     { name: 'Gateway & Marine Drive (Mumbai)', x: 76, z: 0 },
     { name: 'Hawa Mahal (Jaipur / RJ)', x: -63, z: 20 },
     { name: 'Golden Temple (Amritsar / PB)', x: 108, z: -102 },
     { name: 'Howrah Bridge (Kolkata / WB)', x: 126, z: -54 },
-    { name: 'Statue of Unity (Gujarat)', x: 106, z: 148 },
+    { name: 'Statue of Unity (Gujarat)', x: 82, z: 152 },
     { name: 'Charminar (Hyderabad / TS)', x: 172, z: 188 },
     { name: 'Dal Lake & Himalayas (J&K)', x: -18, z: -114 },
     { name: 'Pangong Lake (Ladakh)', x: 34, z: -116 },
@@ -3733,6 +3960,7 @@ export function buildLeonidaWorld(
   ];
 
   function getDistrictAt(x: number, z: number): string {
+    if (x <= -96 && z <= -80) return 'Swades Kisan Gaon (3D Village)';
     if (x >= 142 && x <= 206 && z >= -146 && z <= -88) return 'Chandigarh (UT)';
     if (x >= 122 && x < 144 && z >= -120 && z <= -108) return 'Assam (Guwahati)';
     if (x >= 90 && x <= 126 && z >= -124 && z <= -82) return 'Punjab (Amritsar)';

@@ -203,7 +203,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
       className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#060913]/92 p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Bharat All-India Interactive Atlas (All 28 States & 8 UTs)"
+      aria-label="Bharat All-India Interactive Atlas (28 States, 8 UTs & 3D Village)"
     >
       <div className="flex h-full max-h-[92dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#22d3ee]/40 bg-[#0b101a] shadow-2xl">
         {/* Header Bar */}
@@ -215,21 +215,21 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-display text-base font-bold tracking-wider text-[#f8fafc] uppercase sm:text-lg">
-                  Bharat All-India Atlas (28 States &amp; 8 UTs)
+                  Bharat Atlas (28 States, 8 UTs &amp; 3D Village)
                 </h2>
                 <span className="rounded-md bg-[#10b981]/20 px-2 py-0.5 text-[11px] font-bold tracking-wider text-[#34d399] uppercase">
                   Passport {hud.discoveredDistricts.length}/{INDIA_STATES_DATA.length}
                 </span>
               </div>
               <p className="text-[11px] text-[#94a3b8]">
-                Click any State to Fly / Pin GPS · Current Location:{' '}
+                Click any State or Gaon to Fly / Pin GPS · Current Location:{' '}
                 <span className="font-semibold text-[#f8fafc]">{hud.district}</span>
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Switch between Bharat 36-State SVG Map and Live 3D Sector Radar */}
+            {/* Switch between Bharat Atlas SVG Map and Live 3D Sector Radar */}
             <div className="flex items-center rounded-xl border border-white/15 bg-[#141c2b] p-0.5">
               <button
                 type="button"
@@ -241,7 +241,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 }`}
               >
                 <Globe2 className="h-3.5 w-3.5" />
-                <span>All 36 States</span>
+                <span>All 36 States + Gaon</span>
               </button>
               <button
                 type="button"
@@ -256,6 +256,20 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 <span>3D City Radar</span>
               </button>
             </div>
+
+            {onTravelToIndiaState && (
+              <button
+                type="button"
+                onClick={() => {
+                  onTravelToIndiaState('village');
+                  onClose();
+                }}
+                className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#84cc16]/60 bg-[#365314]/80 px-3 text-xs font-bold text-[#ecfccb] transition-colors hover:bg-[#4d7c0f]"
+              >
+                <Plane className="h-3.5 w-3.5 text-[#bef264]" />
+                <span>3D Village (Gaon)</span>
+              </button>
+            )}
 
             <div className="hidden items-center gap-2.5 rounded-xl border border-white/10 bg-[#141c2b] px-3 py-1.5 text-xs xl:flex">
               <span className="flex items-center gap-1 font-mono-num text-[#facc15]">
@@ -337,7 +351,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               )}
             </div>
             <div className="text-[11px] font-medium text-[#94a3b8]">
-              18 States = <span className="text-[#fbbf24]">+$25,000</span> · 36/36 ={' '}
+              18 States = <span className="text-[#fbbf24]">+$25,000</span> · All {INDIA_STATES_DATA.length}/{INDIA_STATES_DATA.length} ={' '}
               <span className="text-[#34d399]">+$100,000 Bharat Ratna</span>
             </div>
           </div>
@@ -628,6 +642,22 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 />
                 <line x1={toSvgX(-120)} y1={toSvgY(38)} x2={toSvgX(-84)} y2={toSvgY(38)} stroke="#334155" strokeWidth={8} />
 
+                {/* Swades Kisan Gaon — Real 3D Indian Village (-170..-100, -146..-82) */}
+                <rect
+                  x={toSvgX(-170)}
+                  y={toSvgY(-146)}
+                  width={70}
+                  height={64}
+                  rx={5}
+                  fill="#365314"
+                  stroke="#84cc16"
+                  strokeWidth={1.1}
+                />
+                <rect x={toSvgX(-165)} y={toSvgY(-138)} width={22} height={16} rx={2} fill="#eab308" fillOpacity={0.75} />
+                <rect x={toSvgX(-124)} y={toSvgY(-138)} width={20} height={16} rx={2} fill="#4d7c0f" fillOpacity={0.9} />
+                <line x1={toSvgX(-166)} y1={toSvgY(-112)} x2={toSvgX(-100)} y2={toSvgY(-112)} stroke="#a16207" strokeWidth={5.5} />
+                <line x1={toSvgX(-136)} y1={toSvgY(-142)} x2={toSvgX(-136)} y2={toSvgY(-76)} stroke="#a16207" strokeWidth={5.5} />
+
                 {/* Jharkhand Autos (-116..-90, -76..-52) */}
                 <rect x={toSvgX(-116)} y={toSvgY(-76)} width={26} height={24} rx={3} fill="#334155" stroke="#22d3ee" strokeWidth={0.8} />
 
@@ -704,6 +734,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
 
                 {/* Indianized Sector Labels */}
                 <g fontSize={7.2} fontWeight="bold" fill="#94a3b8" fillOpacity={0.82} textAnchor="middle">
+                  <text x={toSvgX(-135)} y={toSvgY(-120)} fill="#bef264">DESI VILLAGE · GAON</text>
                   <text x={toSvgX(0)} y={toSvgY(-110)} fill="#bae6fd">J&amp;K · LADAKH · HIMALAYAS</text>
                   <text x={toSvgX(-103)} y={toSvgY(-62)} fill="#67e8f9">JHARKHAND</text>
                   <text x={toSvgX(108)} y={toSvgY(-102)} fill="#fde047">PUNJAB</text>
@@ -889,7 +920,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
               <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#f97316] uppercase">
                 <MapPin className="h-3.5 w-3.5" />
-                {atlasMode === 'bharat' ? 'All 36 States & UTs' : 'GPS Landmarks'}
+                {atlasMode === 'bharat' ? 'All 36 States, UTs & Gaon' : 'GPS Landmarks'}
               </span>
               <span className="font-mono-num text-[11px] text-[#94a3b8]">
                 {atlasMode === 'bharat'
