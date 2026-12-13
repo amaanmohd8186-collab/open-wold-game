@@ -1,10 +1,13 @@
 import React, { useRef, useState } from 'react';
 import {
   Camera,
+  CheckCircle2,
   Compass,
+  Globe2,
   MapPin,
   Navigation,
   Plane,
+  Radar,
   RotateCcw,
   Search,
   Trash2,
@@ -12,7 +15,8 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { HudSnapshot } from '../game/types';
+import { INDIA_STATES_DATA } from '../game/data';
+import { HudSnapshot, IndiaRegionId, IndiaStateInfo } from '../game/types';
 
 interface WorldMapModalProps {
   hud: HudSnapshot;
@@ -20,9 +24,12 @@ interface WorldMapModalProps {
   onSetWaypoint: (x: number, z: number) => void;
   onClearWaypoint: () => void;
   onFastTravel?: (x: number, z: number, label: string, cost?: number) => void;
+  onTravelToIndiaState?: (stateId: string) => void;
 }
 
+type AtlasMode = 'bharat' | 'radar';
 type MapCategoryFilter = 'all' | 'missions' | 'shops' | 'enemies' | 'vehicles' | 'collectibles';
+type RegionFilter = 'All' | IndiaRegionId;
 
 const WORLD_MIN_X = -180;
 const WORLD_MAX_X = 290;
@@ -31,14 +38,26 @@ const WORLD_MAX_Z = 224;
 const VB_W = WORLD_MAX_X - WORLD_MIN_X; // 470
 const VB_H = WORLD_MAX_Z - WORLD_MIN_Z; // 378
 
+const INDIA_OUTLINE_PATH =
+  'M 162,28 L 194,24 L 222,40 L 216,66 L 200,82 L 220,104 L 216,128 L 248,142 L 278,156 L 316,162 L 330,144 L 348,148 L 346,168 L 372,164 L 398,136 L 444,126 L 464,146 L 448,176 L 434,210 L 424,242 L 408,236 L 396,244 L 386,214 L 368,200 L 342,208 L 334,236 L 312,248 L 298,274 L 266,304 L 244,344 L 220,388 L 212,434 L 184,468 L 166,478 L 144,440 L 128,390 L 116,336 L 106,282 L 82,272 L 56,244 L 58,214 L 82,208 L 76,184 L 106,154 L 136,124 L 142,92 L 138,58 Z';
+
 export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   hud,
   onClose,
   onSetWaypoint,
   onClearWaypoint,
   onFastTravel,
+  onTravelToIndiaState,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const [atlasMode, setAtlasMode] = useState<AtlasMode>('bharat');
+  const [regionFilter, setRegionFilter] = useState<RegionFilter>('All');
+  const [selectedState, setSelectedState] = useState<IndiaStateInfo>(
+    () =>
+      INDIA_STATES_DATA.find((s) => s.name === hud.district) ??
+      INDIA_STATES_DATA.find((s) => s.id === 'delhi') ??
+      INDIA_STATES_DATA[0],
+  );
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [categoryFilter, setCategoryFilter] = useState<MapCategoryFilter>('all');
@@ -165,38 +184,80 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     lm.name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
   );
 
+  const filteredStates = INDIA_STATES_DATA.filter((st) => {
+    if (regionFilter !== 'All' && st.region !== regionFilter) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      st.name.toLowerCase().includes(q) ||
+      st.capital.toLowerCase().includes(q) ||
+      st.landmark.toLowerCase().includes(q) ||
+      st.shortName.toLowerCase().includes(q)
+    );
+  });
+
+  const discoveredSet = new Set(hud.discoveredDistricts);
+
   return (
     <div
       className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#060913]/92 p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Leonida VI Interactive World Atlas"
+      aria-label="Bharat All-India Interactive Atlas (All 28 States & 8 UTs)"
     >
       <div className="flex h-full max-h-[92dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#22d3ee]/40 bg-[#0b101a] shadow-2xl">
         {/* Header Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0f172a] px-4 py-2.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#f43f5e]/50 bg-[#f43f5e]/15 text-[#fb7185]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#f97316]/60 bg-[#f97316]/15 text-[#fb923c]">
               <Compass className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-display text-base font-bold tracking-wider text-[#f8fafc] uppercase sm:text-lg">
-                  Leonida State Atlas
+                  Bharat All-India Atlas (28 States &amp; 8 UTs)
                 </h2>
-                <span className="text-[11px] font-semibold tracking-wider text-[#22d3ee] uppercase">
-                  GPS Active · Areas {hud.discoveredDistricts.length}/{hud.totalDistricts}
+                <span className="rounded-md bg-[#10b981]/20 px-2 py-0.5 text-[11px] font-bold tracking-wider text-[#34d399] uppercase">
+                  Passport {hud.discoveredDistricts.length}/{INDIA_STATES_DATA.length}
                 </span>
               </div>
               <p className="text-[11px] text-[#94a3b8]">
-                Click anywhere on map to pin GPS route · Currently in{' '}
+                Click any State to Fly / Pin GPS · Current Location:{' '}
                 <span className="font-semibold text-[#f8fafc]">{hud.district}</span>
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="hidden items-center gap-3 rounded-xl border border-white/10 bg-[#141c2b] px-3 py-1.5 text-xs sm:flex">
+            {/* Switch between Bharat 36-State SVG Map and Live 3D Sector Radar */}
+            <div className="flex items-center rounded-xl border border-white/15 bg-[#141c2b] p-0.5">
+              <button
+                type="button"
+                onClick={() => setAtlasMode('bharat')}
+                className={`flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
+                  atlasMode === 'bharat'
+                    ? 'bg-[#f97316] text-[#0b101a]'
+                    : 'text-[#cbd5e1] hover:text-white'
+                }`}
+              >
+                <Globe2 className="h-3.5 w-3.5" />
+                <span>All 36 States</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAtlasMode('radar')}
+                className={`flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
+                  atlasMode === 'radar'
+                    ? 'bg-[#22d3ee] text-[#0b101a]'
+                    : 'text-[#cbd5e1] hover:text-white'
+                }`}
+              >
+                <Radar className="h-3.5 w-3.5" />
+                <span>3D City Radar</span>
+              </button>
+            </div>
+
+            <div className="hidden items-center gap-2.5 rounded-xl border border-white/10 bg-[#141c2b] px-3 py-1.5 text-xs xl:flex">
               <span className="flex items-center gap-1 font-mono-num text-[#facc15]">
                 <Camera className="h-3.5 w-3.5" />
                 Traps {hud.speedTrapsCleared}/{hud.totalSpeedTraps}
@@ -216,7 +277,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               )}
             </div>
 
-            {hud.customWaypoint && onFastTravel && (
+            {hud.customWaypoint && onFastTravel && atlasMode === 'radar' && (
               <button
                 type="button"
                 onClick={() => {
@@ -225,7 +286,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                     onClose();
                   }
                 }}
-                className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#22d3ee] px-3 text-xs font-bold text-[#0b101a] hover:bg-[#67e8f9]"
+                className="flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#22d3ee] px-3 text-xs font-bold text-[#0b101a] hover:bg-[#67e8f9]"
               >
                 <Plane className="h-3.5 w-3.5" />
                 <span>Fast Travel ($150)</span>
@@ -236,7 +297,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               <button
                 type="button"
                 onClick={onClearWaypoint}
-                className="flex min-h-[44px] cursor-pointer items-center gap-1 rounded-lg border border-[#f43f5e]/50 bg-[#f43f5e]/15 px-2.5 py-1.5 text-xs font-semibold text-[#fda4af] hover:bg-[#f43f5e]/25"
+                className="flex min-h-[40px] cursor-pointer items-center gap-1 rounded-lg border border-[#f43f5e]/50 bg-[#f43f5e]/15 px-2.5 py-1.5 text-xs font-semibold text-[#fda4af] hover:bg-[#f43f5e]/25"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>Clear Pin</span>
@@ -246,7 +307,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex min-h-[44px] cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-[#141c2b] px-3 py-1.5 text-xs font-semibold text-[#f8fafc] hover:border-[#22d3ee]"
+              className="flex min-h-[40px] cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-[#141c2b] px-3 py-1.5 text-xs font-semibold text-[#f8fafc] hover:border-[#22d3ee]"
             >
               <X className="h-4 w-4" />
               <span>Close (M)</span>
@@ -254,390 +315,586 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           </div>
         </div>
 
-        {/* Category Filter Strip */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 bg-[#0b101a] px-4 py-2">
-          {(
-            [
-              { id: 'all', label: 'All Blips' },
-              { id: 'missions', label: 'Missions' },
-              { id: 'shops', label: 'Shops & Fuel' },
-              { id: 'enemies', label: 'Enemies & Turf' },
-              { id: 'vehicles', label: 'Vehicles' },
-              { id: 'collectibles', label: 'Tikis & Traps' },
-            ] as const
-          ).map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setCategoryFilter(f.id)}
-              className={`min-h-[36px] cursor-pointer rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
-                categoryFilter === f.id
-                  ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-[#ecfeff]'
-                  : 'border-white/10 bg-[#141c2b] text-[#94a3b8] hover:text-white'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Main Content: Interactive Map + Landmark Quick-Pin Sidebar */}
-        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          {/* Interactive SVG Map Canvas */}
-          <div className="relative flex-1 overflow-hidden bg-[#0a4e68]">
-            <svg
-              ref={svgRef}
-              viewBox={`${vbX} ${vbY} ${curW} ${curH}`}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              className="h-full w-full cursor-crosshair select-none touch-none"
-            >
-              {/* Vice Bay & Atlantic Ocean */}
-              <rect x={0} y={0} width={VB_W} height={VB_H} fill="#0e7490" />
-
-              {/* Vicewood Hills North Ridge & Switchback */}
-              <rect
-                x={toSvgX(-92)}
-                y={toSvgY(-126)}
-                width={184}
-                height={32}
-                rx={6}
-                fill="#14532d"
-                stroke="#166534"
-                strokeWidth={1}
-              />
-              <path
-                d={`M ${toSvgX(-26)} ${toSvgY(-96)} L ${toSvgX(-12)} ${toSvgY(-106)} L ${toSvgX(14)} ${toSvgY(-113)} L ${toSvgX(0)} ${toSvgY(-119)}`}
-                fill="none"
-                stroke="#475569"
-                strokeWidth={5}
-                strokeLinecap="round"
-              />
-              {/* Vicewood Express Highway Tunnel */}
-              <line
-                x1={toSvgX(-44)}
-                y1={toSvgY(-38)}
-                x2={toSvgX(-44)}
-                y2={toSvgY(38)}
-                stroke="#38bdf8"
-                strokeWidth={3.5}
-                strokeDasharray="3 2"
-                opacity={0.75}
-              />
-
-              {/* Grassrivers Gator Swamp (-126..42, 98..208) */}
-              <rect
-                x={toSvgX(-126)}
-                y={toSvgY(98)}
-                width={168}
-                height={110}
-                rx={6}
-                fill="#115e59"
-                stroke="#2dd4bf"
-                strokeOpacity={0.3}
-                strokeWidth={1}
-              />
-              {/* 3 Swamp Dirt Islands */}
-              <rect x={toSvgX(-81)} y={toSvgY(138)} width={26} height={28} rx={3} fill="#4d412c" />
-              <rect x={toSvgX(-32)} y={toSvgY(162)} width={28} height={24} rx={3} fill="#4d412c" />
-              <rect x={toSvgX(11)} y={toSvgY(123)} width={22} height={22} rx={3} fill="#4d412c" />
-              {/* Wooden Swamp Boardwalk */}
-              <line x1={toSvgX(0)} y1={toSvgY(93)} x2={toSvgX(0)} y2={toSvgY(152)} stroke="#a16207" strokeWidth={4} />
-              <line x1={toSvgX(-68)} y1={toSvgY(152)} x2={toSvgX(0)} y2={toSvgY(152)} stroke="#a16207" strokeWidth={4} />
-
-              {/* Escobar International Airport (-170..-96, -48..76) */}
-              <rect x={toSvgX(-170)} y={toSvgY(-48)} width={74} height={124} rx={3} fill="#1e293b" />
-              <rect x={toSvgX(-144)} y={toSvgY(-42)} width={24} height={112} fill="#0f172a" />
-              <line
-                x1={toSvgX(-132)}
-                y1={toSvgY(-40)}
-                x2={toSvgX(-132)}
-                y2={toSvgY(68)}
-                stroke="#e2e8f0"
-                strokeWidth={1.2}
-                strokeDasharray="4 4"
-              />
-              <line x1={toSvgX(-120)} y1={toSvgY(38)} x2={toSvgX(-84)} y2={toSvgY(38)} stroke="#334155" strokeWidth={8} />
-
-              {/* Sunshine Autos (-116..-90, -76..-52) */}
-              <rect x={toSvgX(-116)} y={toSvgY(-76)} width={26} height={24} rx={3} fill="#334155" stroke="#22d3ee" strokeWidth={0.8} />
-
-              {/* North Point Vice Mall (90..126, -124..-82), Timber Bridge & Leaf Links Golf Island (142..204, -146..-88) */}
-              <rect x={toSvgX(90)} y={toSvgY(-124)} width={36} height={42} rx={3} fill="#4c1d95" stroke="#f472b6" strokeWidth={0.9} />
-              <line x1={toSvgX(122)} y1={toSvgY(-114)} x2={toSvgX(146)} y2={toSvgY(-114)} stroke="#a16207" strokeWidth={6} />
-              <rect x={toSvgX(142)} y={toSvgY(-146)} width={62} height={58} rx={5} fill="#15803d" stroke="#86efac" strokeWidth={0.9} />
-
-              {/* Vice City Mainland (-96..92, -96..96) */}
-              <rect x={toSvgX(-96)} y={toSvgY(-96)} width={188} height={192} rx={3} fill="#141926" />
-
-              {/* Wynwood Neon Arts Highlight */}
-              <rect
-                x={toSvgX(-78)}
-                y={toSvgY(-28)}
-                width={30}
-                height={56}
-                rx={2}
-                fill="#581c87"
-                fillOpacity={0.35}
-                stroke="#d946ef"
-                strokeWidth={0.8}
-                strokeOpacity={0.65}
-              />
-
-              {/* Central Park */}
-              <rect x={toSvgX(-26)} y={toSvgY(-26)} width={52} height={52} rx={2} fill="#1f4d3b" />
-
-              {/* Vice Port Container Docks (52..118, 96..162) */}
-              <rect x={toSvgX(52)} y={toSvgY(96)} width={66} height={66} rx={2} fill="#1e293b" />
-              <line x1={toSvgX(76)} y1={toSvgY(84)} x2={toSvgX(76)} y2={toSvgY(158)} stroke="#334155" strokeWidth={11} />
-              <line x1={toSvgX(76)} y1={toSvgY(134)} x2={toSvgX(116)} y2={toSvgY(134)} stroke="#334155" strokeWidth={9} />
-              <rect x={toSvgX(58)} y={toSvgY(110)} width={4} height={8} fill="#dc2626" />
-              <rect x={toSvgX(58)} y={toSvgY(130)} width={4} height={8} fill="#0284c7" />
-              <rect x={toSvgX(90)} y={toSvgY(112)} width={8} height={4} fill="#16a34a" />
-
-              {/* Starfish Island (178..278, -72..72) */}
-              <rect x={toSvgX(178)} y={toSvgY(-72)} width={100} height={144} rx={4} fill="#141926" />
-              <rect x={toSvgX(226)} y={toSvgY(-32)} width={34} height={34} fill="#1f4d3b" />
-
-              {/* South Keys Island (144..234, 158..214) & Dock */}
-              <rect x={toSvgX(144)} y={toSvgY(158)} width={90} height={56} rx={5} fill="#141926" />
-              <rect x={toSvgX(131)} y={toSvgY(184)} width={16} height={8} fill="#a16207" />
-              <line x1={toSvgX(188)} y1={toSvgY(162)} x2={toSvgX(188)} y2={toSvgY(198)} stroke="#334155" strokeWidth={9} />
-              <line x1={toSvgX(162)} y1={toSvgY(188)} x2={toSvgX(218)} y2={toSvgY(188)} stroke="#334155" strokeWidth={9} />
-
-              {/* Sea Bridges & Skyline Flyover */}
-              <line x1={toSvgX(84)} y1={toSvgY(-54)} x2={toSvgX(188)} y2={toSvgY(-54)} stroke="#475569" strokeWidth={9} />
-              <line x1={toSvgX(84)} y1={toSvgY(36)} x2={toSvgX(188)} y2={toSvgY(36)} stroke="#475569" strokeWidth={9} />
-              <line x1={toSvgX(188)} y1={toSvgY(62)} x2={toSvgX(188)} y2={toSvgY(166)} stroke="#eab308" strokeWidth={8} />
-              <line x1={toSvgX(-76)} y1={toSvgY(88)} x2={toSvgX(76)} y2={toSvgY(88)} stroke="#475569" strokeWidth={7} />
-
-              {/* Del Perro Ferris Pier & Marina Pier */}
-              <line x1={toSvgX(92)} y1={toSvgY(-22)} x2={toSvgX(144)} y2={toSvgY(-22)} stroke="#a16207" strokeWidth={6} />
-              <line x1={toSvgX(92)} y1={toSvgY(58)} x2={toSvgX(123)} y2={toSvgY(58)} stroke="#a16207" strokeWidth={6} />
-
-              {/* Starfish Roads */}
-              <line x1={toSvgX(188)} y1={toSvgY(-64)} x2={toSvgX(188)} y2={toSvgY(64)} stroke="#2e3b4e" strokeWidth={9} />
-              <line x1={toSvgX(268)} y1={toSvgY(-64)} x2={toSvgX(268)} y2={toSvgY(64)} stroke="#2e3b4e" strokeWidth={9} />
-              <line x1={toSvgX(182)} y1={toSvgY(-54)} x2={toSvgX(274)} y2={toSvgY(-54)} stroke="#2e3b4e" strokeWidth={9} />
-              <line x1={toSvgX(182)} y1={toSvgY(36)} x2={toSvgX(274)} y2={toSvgY(36)} stroke="#2e3b4e" strokeWidth={9} />
-
-              {/* Mainland Boulevards */}
-              {roadLines.map((c) => (
-                <React.Fragment key={c}>
-                  <line x1={toSvgX(c)} y1={toSvgY(-84)} x2={toSvgX(c)} y2={toSvgY(84)} stroke="#2e3b4e" strokeWidth={10} />
-                  <line x1={toSvgX(-84)} y1={toSvgY(c)} x2={toSvgX(84)} y2={toSvgY(c)} stroke="#2e3b4e" strokeWidth={10} />
-                </React.Fragment>
-              ))}
-
-              {/* Elevated Metro Rail Loop */}
-              <circle
-                cx={toSvgX(0)}
-                cy={toSvgY(0)}
-                r={58}
-                fill="none"
-                stroke="#38bdf8"
-                strokeWidth={2.4}
-                strokeOpacity={0.85}
-                strokeDasharray="5 3"
-              />
-
-              {/* District Labels */}
-              <g fontSize={7.2} fontWeight="bold" fill="#94a3b8" fillOpacity={0.78} textAnchor="middle">
-                <text x={toSvgX(0)} y={toSvgY(-110)}>VICEWOOD HILLS</text>
-                <text x={toSvgX(-103)} y={toSvgY(-62)} fill="#67e8f9">SUNSHINE</text>
-                <text x={toSvgX(108)} y={toSvgY(-102)} fill="#f0abfc">VICE MALL</text>
-                <text x={toSvgX(173)} y={toSvgY(-118)} fill="#86efac">LEAF LINKS GOLF</text>
-                <text x={toSvgX(-132)} y={toSvgY(-53)}>ESCOBAR INTL</text>
-                <text x={toSvgX(-106)} y={toSvgY(-24)} fill="#f472b6">BOLLYWOOD STUDIO</text>
-                <text x={toSvgX(-58)} y={toSvgY(24)} fill="#fb923c">CHOR BAZAAR</text>
-                <text x={toSvgX(-60)} y={toSvgY(0)} fill="#f0abfc">WYNWOOD ARTS</text>
-                <text x={toSvgX(0)} y={toSvgY(2)}>CENTRAL PLAZA</text>
-                <text x={toSvgX(76)} y={toSvgY(-38)} fill="#fde047">TOLL PLAZA</text>
-                <text x={toSvgX(76)} y={toSvgY(-6)}>OCEAN DRIVE</text>
-                <text x={toSvgX(142)} y={toSvgY(92)} fill="#22d3ee">SHIPWRECK</text>
-                <text x={toSvgX(228)} y={toSvgY(8)}>STARFISH ISLAND</text>
-                <text x={toSvgX(-52)} y={toSvgY(196)} fill="#5eead4">GRASSRIVERS SWAMP</text>
-                <text x={toSvgX(85)} y={toSvgY(122)} fill="#fde047">VICE PORT DOCKS</text>
-                <text x={toSvgX(190)} y={toSvgY(206)} fill="#67e8f9">SOUTH KEYS</text>
-              </g>
-
-              {/* Dashed GPS Line if Custom Waypoint Active */}
-              {hud.customWaypoint && (
-                <line
-                  x1={px}
-                  y1={py}
-                  x2={toSvgX(hud.customWaypoint.x)}
-                  y2={toSvgY(hud.customWaypoint.z)}
-                  stroke="#22d3ee"
-                  strokeWidth={2.2}
-                  strokeDasharray="5 4"
-                  opacity={0.9}
-                />
+        {/* Filter Strip */}
+        {atlasMode === 'bharat' ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0b101a] px-4 py-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['All', 'North', 'West', 'Central', 'East', 'South', 'North-East', 'Islands'] as const).map(
+                (reg) => (
+                  <button
+                    key={reg}
+                    type="button"
+                    onClick={() => setRegionFilter(reg)}
+                    className={`min-h-[34px] cursor-pointer rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                      regionFilter === reg
+                        ? 'border-[#f97316] bg-[#f97316]/20 text-[#fed7aa]'
+                        : 'border-white/10 bg-[#141c2b] text-[#94a3b8] hover:text-white'
+                    }`}
+                  >
+                    {reg === 'All' ? `All ${INDIA_STATES_DATA.length}` : reg}
+                  </button>
+                ),
               )}
-
-              {/* Landmarks */}
-              {hud.landmarks.map((lm) => (
-                <g key={lm.name} transform={`translate(${toSvgX(lm.x)}, ${toSvgY(lm.z)})`}>
-                  <circle r={2.6} fill="#cbd5e1" stroke="#0b101a" strokeWidth={0.8} />
-                </g>
-              ))}
-
-              {/* Wanted Heat Zone Circle */}
-              {hud.wantedStars >= 2 && (
-                <circle
-                  cx={px}
-                  cy={py}
-                  r={18 + hud.wantedStars * 5}
-                  fill="#ef4444"
-                  fillOpacity={0.14}
-                  stroke="#f43f5e"
-                  strokeWidth={1.3}
-                  strokeDasharray="4 3"
-                />
-              )}
-
-              {/* Live Blips */}
-              {filteredBlips.map((b, i) => {
-                const bx = toSvgX(b.x);
-                const by = toSvgY(b.z);
-                if (b.type === 'speedtrap') {
-                  return (
-                    <g key={i} transform={`translate(${bx}, ${by})`}>
-                      <polygon points="0,-4.8 4.6,3.5 -4.6,3.5" fill="#facc15" stroke="#0b101a" strokeWidth={1} />
-                    </g>
-                  );
-                }
-                if (b.type === 'mission') {
-                  return (
-                    <g key={i} transform={`translate(${bx}, ${by})`}>
-                      <circle r={8} fill="#f43f5e" fillOpacity={0.28} stroke="#f43f5e" strokeWidth={1.6} />
-                      <circle r={3.5} fill="#fb7185" />
-                    </g>
-                  );
-                }
-                if (b.type === 'waypoint') {
-                  return (
-                    <g key={i} transform={`translate(${bx}, ${by})`}>
-                      <circle r={9} fill="#22d3ee" fillOpacity={0.22} stroke="#22d3ee" strokeWidth={1.6} />
-                      <rect x={-4.5} y={-4.5} width={9} height={9} transform="rotate(45)" fill="#22d3ee" stroke="#0b101a" strokeWidth={1} />
-                    </g>
-                  );
-                }
-                if (b.type === 'turf') {
-                  return (
-                    <circle
-                      key={i}
-                      cx={bx}
-                      cy={by}
-                      r={13}
-                      fill="#f43f5e"
-                      fillOpacity={0.16}
-                      stroke="#fb7185"
-                      strokeWidth={1.4}
-                      strokeDasharray="3 2"
-                    />
-                  );
-                }
-                if (b.type === 'gym') {
-                  return <rect key={i} x={bx - 3.2} y={by - 3.2} width={6.4} height={6.4} rx={1.2} fill="#f97316" stroke="#0b101a" strokeWidth={0.9} />;
-                }
-                if (b.type === 'store') {
-                  return <circle key={i} cx={bx} cy={by} r={2.8} fill="#14b8a6" stroke="#0b101a" strokeWidth={0.8} />;
-                }
-                if (b.type === 'stash') {
-                  return <circle key={i} cx={bx} cy={by} r={2.3} fill="#fde047" />;
-                }
-                if (b.type === 'rampage') {
-                  return <circle key={i} cx={bx} cy={by} r={3.4} fill="#ef4444" stroke="#ffffff" strokeWidth={0.9} />;
-                }
-                if (b.type === 'patrol') {
-                  return <circle key={i} cx={bx} cy={by} r={2.8} fill="#3b82f6" />;
-                }
-                if (b.type === 'enemy') {
-                  return <rect key={i} x={bx - 2.6} y={by - 2.6} width={5.2} height={5.2} transform={`rotate(45 ${bx} ${by})`} fill="#f43f5e" />;
-                }
-                if (b.type === 'job') {
-                  return <polygon key={i} points={`${bx},${by - 5.5} ${bx + 5},${by} ${bx},${by + 5.5} ${bx - 5},${by}`} fill="#fbbf24" stroke="#0b101a" strokeWidth={0.9} />;
-                }
-                if (b.type === 'race') {
-                  return <circle key={i} cx={bx} cy={by} r={5.2} fill="#38bdf8" fillOpacity={0.32} stroke="#facc15" strokeWidth={1.5} />;
-                }
-                if (b.type === 'gas_station') {
-                  return <rect key={i} x={bx - 3.6} y={by - 3.6} width={7.2} height={7.2} rx={1.4} fill="#f59e0b" stroke="#0b101a" strokeWidth={0.9} />;
-                }
-                if (b.type === 'ally') {
-                  return <polygon key={i} points={`${bx},${by - 5} ${bx + 4.5},${by} ${bx},${by + 5} ${bx - 4.5},${by}`} fill="#34d399" stroke="#0b101a" strokeWidth={1} />;
-                }
-                return <rect key={i} x={bx - 1.8} y={by - 1.8} width={3.6} height={3.6} fill="#cbd5e1" opacity={0.75} />;
-              })}
-
-              {/* Custom Waypoint Pin Marker */}
-              {hud.customWaypoint && (
-                <g transform={`translate(${toSvgX(hud.customWaypoint.x)}, ${toSvgY(hud.customWaypoint.z)})`}>
-                  <circle r={10} fill="#22d3ee" fillOpacity={0.22} stroke="#22d3ee" strokeWidth={1.8} />
-                  <circle r={3.6} fill="#ffffff" stroke="#0b101a" strokeWidth={1.1} />
-                </g>
-              )}
-
-              {/* Player Arrow */}
-              <g transform={`translate(${px}, ${py}) rotate(${headingDeg})`}>
-                <polygon points="0,-8.5 6.2,6.5 0,3.2 -6.2,6.5" fill="#22d3ee" stroke="#0b101a" strokeWidth={1.4} />
-              </g>
-            </svg>
-
-            {/* Floating Map Legend + Zoom Controls */}
-            <div className="pointer-events-auto absolute bottom-3 left-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-[#0b101a]/92 px-3 py-2 text-[10px] text-[#cbd5e1] shadow-lg">
-              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#22d3ee]" /> GPS Pin</span>
-              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#fb7185]" /> Mission</span>
-              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full border border-white bg-[#ef4444]" /> Rampage</span>
-              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#34d399]" /> Partner</span>
-              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#f59e0b]" /> RON Fuel</span>
-              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 bg-[#facc15]" /> Speed Cam</span>
-              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#14b8a6]" /> Shop</span>
-              <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#fde047]" /> Jade Tiki</span>
             </div>
-
-            <div className="pointer-events-auto absolute right-3 bottom-3 flex items-center gap-1 rounded-xl border border-white/15 bg-[#0b101a]/92 p-1 shadow-lg">
-              <button
-                type="button"
-                onClick={() => handleZoom(-0.4)}
-                title="Zoom Out"
-                className="cursor-pointer rounded-lg p-1.5 text-[#f8fafc] hover:bg-[#141c2b]"
-              >
-                <ZoomOut className="h-4 w-4" />
-              </button>
-              <span className="min-w-[40px] text-center font-mono-num text-xs font-bold text-[#22d3ee]">
-                {zoom.toFixed(1)}x
-              </span>
-              <button
-                type="button"
-                onClick={() => handleZoom(0.4)}
-                title="Zoom In"
-                className="cursor-pointer rounded-lg p-1.5 text-[#f8fafc] hover:bg-[#141c2b]"
-              >
-                <ZoomIn className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleResetView}
-                title="Reset Map View"
-                className="cursor-pointer rounded-lg p-1.5 text-[#cbd5e1] hover:bg-[#141c2b]"
-              >
-                <RotateCcw className="h-4 w-4" />
-              </button>
+            <div className="text-[11px] font-medium text-[#94a3b8]">
+              18 States = <span className="text-[#fbbf24]">+$25,000</span> · 36/36 ={' '}
+              <span className="text-[#34d399]">+$100,000 Bharat Ratna</span>
             </div>
           </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 bg-[#0b101a] px-4 py-2">
+            {(
+              [
+                { id: 'all', label: 'All Blips' },
+                { id: 'missions', label: 'Missions' },
+                { id: 'shops', label: 'Shops & Fuel' },
+                { id: 'enemies', label: 'Enemies & Turf' },
+                { id: 'vehicles', label: 'Vehicles' },
+                { id: 'collectibles', label: 'Tikis & Traps' },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setCategoryFilter(f.id)}
+                className={`min-h-[34px] cursor-pointer rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                  categoryFilter === f.id
+                    ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-[#ecfeff]'
+                    : 'border-white/10 bg-[#141c2b] text-[#94a3b8] hover:text-white'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
 
-          {/* Right Fast-Pin Landmarks List */}
-          <div className="flex max-h-[240px] w-full flex-col border-t border-white/10 bg-[#0b101a] lg:max-h-none lg:w-76 lg:border-t-0 lg:border-l">
+        {/* Main Content Split: Map + Sidebar */}
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          {atlasMode === 'bharat' ? (
+            /* ALL-INDIA INTERACTIVE SVG MAP (ALL 28 STATES + 8 UTs) */
+            <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#071526] via-[#0a1d33] to-[#06182c] p-2">
+              <svg viewBox="0 0 500 500" className="h-full max-h-[540px] w-full select-none">
+                <defs>
+                  <linearGradient id="indiaLandGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#1e3a5f" />
+                    <stop offset="50%" stopColor="#14304d" />
+                    <stop offset="100%" stopColor="#0f293d" />
+                  </linearGradient>
+                  <linearGradient id="tricolorStroke" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f97316" />
+                    <stop offset="50%" stopColor="#f8fafc" />
+                    <stop offset="100%" stopColor="#22c55e" />
+                  </linearGradient>
+                </defs>
+
+                {/* Subtle Maritime Grid & Ocean Labels */}
+                <g stroke="#1e293b" strokeWidth={0.7} strokeDasharray="3 4">
+                  <line x1={0} y1={125} x2={500} y2={125} />
+                  <line x1={0} y1={250} x2={500} y2={250} />
+                  <line x1={0} y1={375} x2={500} y2={375} />
+                  <line x1={125} y1={0} x2={125} y2={500} />
+                  <line x1={250} y1={0} x2={250} y2={500} />
+                  <line x1={375} y1={0} x2={375} y2={500} />
+                </g>
+                <text x={56} y={365} fill="#38bdf8" fillOpacity={0.35} fontSize={10} fontWeight="bold" letterSpacing={2}>
+                  ARABIAN SEA
+                </text>
+                <text x={295} y={365} fill="#38bdf8" fillOpacity={0.35} fontSize={10} fontWeight="bold" letterSpacing={2}>
+                  BAY OF BENGAL
+                </text>
+                <text x={182} y={492} fill="#38bdf8" fillOpacity={0.42} fontSize={10} fontWeight="bold" letterSpacing={3}>
+                  INDIAN OCEAN
+                </text>
+
+                {/* Himalayan Crest Accent */}
+                <path
+                  d="M 148,46 L 166,30 L 188,38 L 210,28 L 234,54"
+                  fill="none"
+                  stroke="#e2e8f0"
+                  strokeWidth={2}
+                  strokeOpacity={0.45}
+                />
+
+                {/* India Mainland Silhouette */}
+                <path
+                  d={INDIA_OUTLINE_PATH}
+                  fill="url(#indiaLandGrad)"
+                  stroke="url(#tricolorStroke)"
+                  strokeWidth={2.2}
+                  strokeLinejoin="round"
+                />
+
+                {/* Lakshadweep & Andaman Island Arcs */}
+                <g fill="#14304d" stroke="#34d399" strokeWidth={1.3}>
+                  <circle cx={98} cy={436} r={5} />
+                  <circle cx={102} cy={450} r={4.5} />
+                  <circle cx={96} cy={463} r={3.5} />
+                  <ellipse cx={416} cy={406} rx={5.5} ry={14} transform="rotate(-12 416 406)" />
+                  <ellipse cx={421} cy={432} rx={4.5} ry={11} transform="rotate(-8 421 432)" />
+                </g>
+
+                {/* Highway & Flight Route Lines connecting Selected State to Delhi Hub */}
+                {selectedState && (
+                  <line
+                    x1={180}
+                    y1={146}
+                    x2={selectedState.mapX}
+                    y2={selectedState.mapY}
+                    stroke="#fbbf24"
+                    strokeWidth={1.6}
+                    strokeDasharray="4 3"
+                    strokeOpacity={0.75}
+                  />
+                )}
+
+                {/* All 36 Indian States & UTs Nodes */}
+                {INDIA_STATES_DATA.map((st) => {
+                  const visibleByRegion = regionFilter === 'All' || st.region === regionFilter;
+                  const isSelected = selectedState.id === st.id;
+                  const isCurrent = hud.district === st.name;
+                  const isVisited = discoveredSet.has(st.name);
+                  return (
+                    <g
+                      key={st.id}
+                      transform={`translate(${st.mapX}, ${st.mapY})`}
+                      onClick={() => setSelectedState(st)}
+                      className="cursor-pointer"
+                      opacity={visibleByRegion ? 1 : 0.25}
+                    >
+                      {isSelected && (
+                        <circle
+                          r={13}
+                          fill={st.accentColor}
+                          fillOpacity={0.2}
+                          stroke={st.accentColor}
+                          strokeWidth={1.6}
+                        />
+                      )}
+                      {isCurrent && (
+                        <circle
+                          r={9.5}
+                          fill="none"
+                          stroke="#22d3ee"
+                          strokeWidth={1.8}
+                          strokeDasharray="3 2"
+                        />
+                      )}
+                      <circle
+                        r={isSelected ? 5.6 : 4.2}
+                        fill={isVisited ? '#10b981' : st.accentColor}
+                        stroke="#0b101a"
+                        strokeWidth={1.3}
+                      />
+                      <text
+                        y={-7.2}
+                        textAnchor="middle"
+                        fontSize={isSelected ? 8.5 : 6.7}
+                        fontWeight="bold"
+                        fill={isSelected ? '#ffffff' : isVisited ? '#86efac' : '#e2e8f0'}
+                        stroke="#060913"
+                        strokeWidth={2.2}
+                        paintOrder="stroke"
+                      >
+                        {st.shortName}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {/* Selected State Action Card */}
+              <div className="pointer-events-auto absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-[#0b101a]/95 px-3.5 py-2.5 shadow-xl sm:right-auto sm:max-w-md">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: selectedState.accentColor }}
+                    />
+                    <span className="truncate font-display text-sm font-bold text-[#f8fafc]">
+                      {selectedState.name}
+                    </span>
+                    {discoveredSet.has(selectedState.name) && (
+                      <span className="rounded bg-[#10b981]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#34d399]">
+                        VISITED
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-[#94a3b8]">
+                    Capital: <span className="text-[#e2e8f0]">{selectedState.capital}</span> ·{' '}
+                    {selectedState.landmark}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSetWaypoint(selectedState.worldX, selectedState.worldZ);
+                      setAtlasMode('radar');
+                    }}
+                    className="flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-[#22d3ee]/45 bg-[#141c2b] px-2.5 text-xs font-semibold text-[#67e8f9] hover:bg-[#22d3ee]/20"
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>Pin GPS</span>
+                  </button>
+                  {onTravelToIndiaState && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onTravelToIndiaState(selectedState.id);
+                        onClose();
+                      }}
+                      className="flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg bg-[#f97316] px-3 text-xs font-extrabold text-[#0b101a] hover:bg-[#fb923c]"
+                    >
+                      <Plane className="h-3.5 w-3.5" />
+                      <span>Fly Here</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* LIVE 3D SECTOR RADAR (INDIANIZED ZONES + REAL-TIME BLIPS) */
+            <div className="relative flex-1 overflow-hidden bg-[#0a4e68]">
+              <svg
+                ref={svgRef}
+                viewBox={`${vbX} ${vbY} ${curW} ${curH}`}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                className="h-full w-full cursor-crosshair select-none touch-none"
+              >
+                {/* Arabian Sea & Bay of Bengal */}
+                <rect x={0} y={0} width={VB_W} height={VB_H} fill="#0e7490" />
+
+                {/* Himalayan Snow Ridge (J&K, Ladakh, Himachal, Uttarakhand) */}
+                <rect
+                  x={toSvgX(-92)}
+                  y={toSvgY(-126)}
+                  width={184}
+                  height={32}
+                  rx={6}
+                  fill="#14532d"
+                  stroke="#166534"
+                  strokeWidth={1}
+                />
+                <path
+                  d={`M ${toSvgX(-26)} ${toSvgY(-96)} L ${toSvgX(-12)} ${toSvgY(-106)} L ${toSvgX(14)} ${toSvgY(-113)} L ${toSvgX(0)} ${toSvgY(-119)}`}
+                  fill="none"
+                  stroke="#475569"
+                  strokeWidth={5}
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={toSvgX(-44)}
+                  y1={toSvgY(-38)}
+                  x2={toSvgX(-44)}
+                  y2={toSvgY(38)}
+                  stroke="#38bdf8"
+                  strokeWidth={3.5}
+                  strokeDasharray="3 2"
+                  opacity={0.75}
+                />
+
+                {/* Kerala Alleppey Backwaters (-126..42, 98..208) */}
+                <rect
+                  x={toSvgX(-126)}
+                  y={toSvgY(98)}
+                  width={168}
+                  height={110}
+                  rx={6}
+                  fill="#115e59"
+                  stroke="#2dd4bf"
+                  strokeOpacity={0.3}
+                  strokeWidth={1}
+                />
+                <rect x={toSvgX(-81)} y={toSvgY(138)} width={26} height={28} rx={3} fill="#4d412c" />
+                <rect x={toSvgX(-32)} y={toSvgY(162)} width={28} height={24} rx={3} fill="#4d412c" />
+                <rect x={toSvgX(11)} y={toSvgY(123)} width={22} height={22} rx={3} fill="#4d412c" />
+                <line x1={toSvgX(0)} y1={toSvgY(93)} x2={toSvgX(0)} y2={toSvgY(152)} stroke="#a16207" strokeWidth={4} />
+                <line x1={toSvgX(-68)} y1={toSvgY(152)} x2={toSvgX(0)} y2={toSvgY(152)} stroke="#a16207" strokeWidth={4} />
+
+                {/* Bengaluru / IGI International Airport (-170..-96, -48..76) */}
+                <rect x={toSvgX(-170)} y={toSvgY(-48)} width={74} height={124} rx={3} fill="#1e293b" />
+                <rect x={toSvgX(-144)} y={toSvgY(-42)} width={24} height={112} fill="#0f172a" />
+                <line
+                  x1={toSvgX(-132)}
+                  y1={toSvgY(-40)}
+                  x2={toSvgX(-132)}
+                  y2={toSvgY(68)}
+                  stroke="#e2e8f0"
+                  strokeWidth={1.2}
+                  strokeDasharray="4 4"
+                />
+                <line x1={toSvgX(-120)} y1={toSvgY(38)} x2={toSvgX(-84)} y2={toSvgY(38)} stroke="#334155" strokeWidth={8} />
+
+                {/* Jharkhand Autos (-116..-90, -76..-52) */}
+                <rect x={toSvgX(-116)} y={toSvgY(-76)} width={26} height={24} rx={3} fill="#334155" stroke="#22d3ee" strokeWidth={0.8} />
+
+                {/* Punjab Mall & Chandigarh Fairway */}
+                <rect x={toSvgX(90)} y={toSvgY(-124)} width={36} height={42} rx={3} fill="#4c1d95" stroke="#f472b6" strokeWidth={0.9} />
+                <line x1={toSvgX(122)} y1={toSvgY(-114)} x2={toSvgX(146)} y2={toSvgY(-114)} stroke="#a16207" strokeWidth={6} />
+                <rect x={toSvgX(142)} y={toSvgY(-146)} width={62} height={58} rx={5} fill="#15803d" stroke="#86efac" strokeWidth={0.9} />
+
+                {/* Delhi NCR / Rajasthan / Haryana Mainland (-96..92, -96..96) */}
+                <rect x={toSvgX(-96)} y={toSvgY(-96)} width={188} height={192} rx={3} fill="#141926" />
+                <rect
+                  x={toSvgX(-78)}
+                  y={toSvgY(-28)}
+                  width={30}
+                  height={56}
+                  rx={2}
+                  fill="#581c87"
+                  fillOpacity={0.35}
+                  stroke="#d946ef"
+                  strokeWidth={0.8}
+                  strokeOpacity={0.65}
+                />
+                <rect x={toSvgX(-26)} y={toSvgY(-26)} width={52} height={52} rx={2} fill="#1f4d3b" />
+
+                {/* Gujarat Statue of Unity & Port Docks (52..118, 96..162) */}
+                <rect x={toSvgX(52)} y={toSvgY(96)} width={66} height={66} rx={2} fill="#1e293b" />
+                <line x1={toSvgX(76)} y1={toSvgY(84)} x2={toSvgX(76)} y2={toSvgY(158)} stroke="#334155" strokeWidth={11} />
+                <line x1={toSvgX(76)} y1={toSvgY(134)} x2={toSvgX(116)} y2={toSvgY(134)} stroke="#334155" strokeWidth={9} />
+
+                {/* UP Taj Mahal & Goa Coast Island (178..278, -72..72) */}
+                <rect x={toSvgX(178)} y={toSvgY(-72)} width={100} height={144} rx={4} fill="#141926" />
+                <rect x={toSvgX(226)} y={toSvgY(-32)} width={34} height={34} fill="#1f4d3b" />
+
+                {/* Hyderabad Charminar & Andaman Island (144..234, 158..214) */}
+                <rect x={toSvgX(144)} y={toSvgY(158)} width={90} height={56} rx={5} fill="#141926" />
+                <rect x={toSvgX(131)} y={toSvgY(184)} width={16} height={8} fill="#a16207" />
+                <line x1={toSvgX(188)} y1={toSvgY(162)} x2={toSvgX(188)} y2={toSvgY(198)} stroke="#334155" strokeWidth={9} />
+                <line x1={toSvgX(162)} y1={toSvgY(188)} x2={toSvgX(218)} y2={toSvgY(188)} stroke="#334155" strokeWidth={9} />
+
+                {/* Howrah & Puducherry Sea Bridges */}
+                <line x1={toSvgX(84)} y1={toSvgY(-54)} x2={toSvgX(188)} y2={toSvgY(-54)} stroke="#475569" strokeWidth={9} />
+                <line x1={toSvgX(84)} y1={toSvgY(36)} x2={toSvgX(188)} y2={toSvgY(36)} stroke="#475569" strokeWidth={9} />
+                <line x1={toSvgX(188)} y1={toSvgY(62)} x2={toSvgX(188)} y2={toSvgY(166)} stroke="#eab308" strokeWidth={8} />
+                <line x1={toSvgX(-76)} y1={toSvgY(88)} x2={toSvgX(76)} y2={toSvgY(88)} stroke="#475569" strokeWidth={7} />
+
+                {/* Odisha Ferris Pier & Chennai Marina */}
+                <line x1={toSvgX(92)} y1={toSvgY(-22)} x2={toSvgX(144)} y2={toSvgY(-22)} stroke="#a16207" strokeWidth={6} />
+                <line x1={toSvgX(92)} y1={toSvgY(58)} x2={toSvgX(123)} y2={toSvgY(58)} stroke="#a16207" strokeWidth={6} />
+
+                {/* Island & Mainland Boulevards */}
+                <line x1={toSvgX(188)} y1={toSvgY(-64)} x2={toSvgX(188)} y2={toSvgY(64)} stroke="#2e3b4e" strokeWidth={9} />
+                <line x1={toSvgX(268)} y1={toSvgY(-64)} x2={toSvgX(268)} y2={toSvgY(64)} stroke="#2e3b4e" strokeWidth={9} />
+                <line x1={toSvgX(182)} y1={toSvgY(-54)} x2={toSvgX(274)} y2={toSvgY(-54)} stroke="#2e3b4e" strokeWidth={9} />
+                <line x1={toSvgX(182)} y1={toSvgY(36)} x2={toSvgX(274)} y2={toSvgY(36)} stroke="#2e3b4e" strokeWidth={9} />
+
+                {roadLines.map((c) => (
+                  <React.Fragment key={c}>
+                    <line x1={toSvgX(c)} y1={toSvgY(-84)} x2={toSvgX(c)} y2={toSvgY(84)} stroke="#2e3b4e" strokeWidth={10} />
+                    <line x1={toSvgX(-84)} y1={toSvgY(c)} x2={toSvgX(84)} y2={toSvgY(c)} stroke="#2e3b4e" strokeWidth={10} />
+                  </React.Fragment>
+                ))}
+
+                {/* Elevated Metro Rail Loop */}
+                <circle
+                  cx={toSvgX(0)}
+                  cy={toSvgY(0)}
+                  r={58}
+                  fill="none"
+                  stroke="#38bdf8"
+                  strokeWidth={2.4}
+                  strokeOpacity={0.85}
+                  strokeDasharray="5 3"
+                />
+
+                {/* Indianized Sector Labels */}
+                <g fontSize={7.2} fontWeight="bold" fill="#94a3b8" fillOpacity={0.82} textAnchor="middle">
+                  <text x={toSvgX(0)} y={toSvgY(-110)} fill="#bae6fd">J&amp;K · LADAKH · HIMALAYAS</text>
+                  <text x={toSvgX(-103)} y={toSvgY(-62)} fill="#67e8f9">JHARKHAND</text>
+                  <text x={toSvgX(108)} y={toSvgY(-102)} fill="#fde047">PUNJAB</text>
+                  <text x={toSvgX(173)} y={toSvgY(-118)} fill="#86efac">CHANDIGARH</text>
+                  <text x={toSvgX(-132)} y={toSvgY(-53)}>BENGALURU / IGI</text>
+                  <text x={toSvgX(-106)} y={toSvgY(-24)} fill="#f472b6">BOLLYWOOD STUDIO</text>
+                  <text x={toSvgX(-58)} y={toSvgY(24)} fill="#fb923c">HAWA MAHAL · RJ</text>
+                  <text x={toSvgX(-60)} y={toSvgY(0)} fill="#f0abfc">RAJASTHAN</text>
+                  <text x={toSvgX(0)} y={toSvgY(2)} fill="#f8fafc">DELHI · INDIA GATE</text>
+                  <text x={toSvgX(76)} y={toSvgY(-38)} fill="#fde047">TOLL PLAZA</text>
+                  <text x={toSvgX(76)} y={toSvgY(-6)} fill="#fda4af">MUMBAI MARINE DR</text>
+                  <text x={toSvgX(142)} y={toSvgY(92)} fill="#22d3ee">LAKSHADWEEP</text>
+                  <text x={toSvgX(228)} y={toSvgY(-14)} fill="#f8fafc">UP · TAJ MAHAL</text>
+                  <text x={toSvgX(228)} y={toSvgY(30)} fill="#fb7185">GOA COAST</text>
+                  <text x={toSvgX(-52)} y={toSvgY(196)} fill="#5eead4">KERALA BACKWATERS</text>
+                  <text x={toSvgX(85)} y={toSvgY(122)} fill="#fde047">GUJARAT PORT</text>
+                  <text x={toSvgX(190)} y={toSvgY(206)} fill="#c084fc">HYDERABAD · ANDAMAN</text>
+                </g>
+
+                {hud.customWaypoint && (
+                  <line
+                    x1={px}
+                    y1={py}
+                    x2={toSvgX(hud.customWaypoint.x)}
+                    y2={toSvgY(hud.customWaypoint.z)}
+                    stroke="#22d3ee"
+                    strokeWidth={2.2}
+                    strokeDasharray="5 4"
+                    opacity={0.9}
+                  />
+                )}
+
+                {hud.landmarks.map((lm) => (
+                  <g key={lm.name} transform={`translate(${toSvgX(lm.x)}, ${toSvgY(lm.z)})`}>
+                    <circle r={2.6} fill="#cbd5e1" stroke="#0b101a" strokeWidth={0.8} />
+                  </g>
+                ))}
+
+                {hud.wantedStars >= 2 && (
+                  <circle
+                    cx={px}
+                    cy={py}
+                    r={18 + hud.wantedStars * 5}
+                    fill="#ef4444"
+                    fillOpacity={0.14}
+                    stroke="#f43f5e"
+                    strokeWidth={1.3}
+                    strokeDasharray="4 3"
+                  />
+                )}
+
+                {filteredBlips.map((b, i) => {
+                  const bx = toSvgX(b.x);
+                  const by = toSvgY(b.z);
+                  if (b.type === 'speedtrap') {
+                    return (
+                      <g key={i} transform={`translate(${bx}, ${by})`}>
+                        <polygon points="0,-4.8 4.6,3.5 -4.6,3.5" fill="#facc15" stroke="#0b101a" strokeWidth={1} />
+                      </g>
+                    );
+                  }
+                  if (b.type === 'mission') {
+                    return (
+                      <g key={i} transform={`translate(${bx}, ${by})`}>
+                        <circle r={8} fill="#f43f5e" fillOpacity={0.28} stroke="#f43f5e" strokeWidth={1.6} />
+                        <circle r={3.5} fill="#fb7185" />
+                      </g>
+                    );
+                  }
+                  if (b.type === 'waypoint') {
+                    return (
+                      <g key={i} transform={`translate(${bx}, ${by})`}>
+                        <circle r={9} fill="#22d3ee" fillOpacity={0.22} stroke="#22d3ee" strokeWidth={1.6} />
+                        <rect x={-4.5} y={-4.5} width={9} height={9} transform="rotate(45)" fill="#22d3ee" stroke="#0b101a" strokeWidth={1} />
+                      </g>
+                    );
+                  }
+                  if (b.type === 'turf') {
+                    return (
+                      <circle
+                        key={i}
+                        cx={bx}
+                        cy={by}
+                        r={13}
+                        fill="#f43f5e"
+                        fillOpacity={0.16}
+                        stroke="#fb7185"
+                        strokeWidth={1.4}
+                        strokeDasharray="3 2"
+                      />
+                    );
+                  }
+                  if (b.type === 'gym') {
+                    return <rect key={i} x={bx - 3.2} y={by - 3.2} width={6.4} height={6.4} rx={1.2} fill="#f97316" stroke="#0b101a" strokeWidth={0.9} />;
+                  }
+                  if (b.type === 'store') {
+                    return <circle key={i} cx={bx} cy={by} r={2.8} fill="#14b8a6" stroke="#0b101a" strokeWidth={0.8} />;
+                  }
+                  if (b.type === 'stash') {
+                    return <circle key={i} cx={bx} cy={by} r={2.3} fill="#fde047" />;
+                  }
+                  if (b.type === 'rampage') {
+                    return <circle key={i} cx={bx} cy={by} r={3.4} fill="#ef4444" stroke="#ffffff" strokeWidth={0.9} />;
+                  }
+                  if (b.type === 'patrol') {
+                    return <circle key={i} cx={bx} cy={by} r={2.8} fill="#3b82f6" />;
+                  }
+                  if (b.type === 'enemy') {
+                    return <rect key={i} x={bx - 2.6} y={by - 2.6} width={5.2} height={5.2} transform={`rotate(45 ${bx} ${by})`} fill="#f43f5e" />;
+                  }
+                  if (b.type === 'job') {
+                    return <polygon key={i} points={`${bx},${by - 5.5} ${bx + 5},${by} ${bx},${by + 5.5} ${bx - 5},${by}`} fill="#fbbf24" stroke="#0b101a" strokeWidth={0.9} />;
+                  }
+                  if (b.type === 'race') {
+                    return <circle key={i} cx={bx} cy={by} r={5.2} fill="#38bdf8" fillOpacity={0.32} stroke="#facc15" strokeWidth={1.5} />;
+                  }
+                  if (b.type === 'gas_station') {
+                    return <rect key={i} x={bx - 3.6} y={by - 3.6} width={7.2} height={7.2} rx={1.4} fill="#f59e0b" stroke="#0b101a" strokeWidth={0.9} />;
+                  }
+                  if (b.type === 'ally') {
+                    return <polygon key={i} points={`${bx},${by - 5} ${bx + 4.5},${by} ${bx},${by + 5} ${bx - 4.5},${by}`} fill="#34d399" stroke="#0b101a" strokeWidth={1} />;
+                  }
+                  return <rect key={i} x={bx - 1.8} y={by - 1.8} width={3.6} height={3.6} fill="#cbd5e1" opacity={0.75} />;
+                })}
+
+                {hud.customWaypoint && (
+                  <g transform={`translate(${toSvgX(hud.customWaypoint.x)}, ${toSvgY(hud.customWaypoint.z)})`}>
+                    <circle r={10} fill="#22d3ee" fillOpacity={0.22} stroke="#22d3ee" strokeWidth={1.8} />
+                    <circle r={3.6} fill="#ffffff" stroke="#0b101a" strokeWidth={1.1} />
+                  </g>
+                )}
+
+                <g transform={`translate(${px}, ${py}) rotate(${headingDeg})`}>
+                  <polygon points="0,-8.5 6.2,6.5 0,3.2 -6.2,6.5" fill="#22d3ee" stroke="#0b101a" strokeWidth={1.4} />
+                </g>
+              </svg>
+
+              <div className="pointer-events-auto absolute bottom-3 left-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-[#0b101a]/92 px-3 py-2 text-[10px] text-[#cbd5e1] shadow-lg">
+                <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#22d3ee]" /> GPS Pin</span>
+                <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#fb7185]" /> Mission</span>
+                <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full border border-white bg-[#ef4444]" /> Rampage</span>
+                <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#34d399]" /> Partner</span>
+                <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#f59e0b]" /> RON Fuel</span>
+                <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 bg-[#facc15]" /> Speed Cam</span>
+                <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#14b8a6]" /> Shop</span>
+                <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#fde047]" /> Jade Tiki</span>
+              </div>
+
+              <div className="pointer-events-auto absolute right-3 bottom-3 flex items-center gap-1 rounded-xl border border-white/15 bg-[#0b101a]/92 p-1 shadow-lg">
+                <button
+                  type="button"
+                  onClick={() => handleZoom(-0.4)}
+                  title="Zoom Out"
+                  className="cursor-pointer rounded-lg p-1.5 text-[#f8fafc] hover:bg-[#141c2b]"
+                >
+                  <ZoomOut className="h-4 w-4" />
+                </button>
+                <span className="min-w-[40px] text-center font-mono-num text-xs font-bold text-[#22d3ee]">
+                  {zoom.toFixed(1)}x
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleZoom(0.4)}
+                  title="Zoom In"
+                  className="cursor-pointer rounded-lg p-1.5 text-[#f8fafc] hover:bg-[#141c2b]"
+                >
+                  <ZoomIn className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetView}
+                  title="Reset Map View"
+                  className="cursor-pointer rounded-lg p-1.5 text-[#cbd5e1] hover:bg-[#141c2b]"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Right Sidebar: All 36 States & UTs Directory (or Radar Landmarks) */}
+          <div className="flex max-h-[250px] w-full flex-col border-t border-white/10 bg-[#0b101a] lg:max-h-none lg:w-80 lg:border-t-0 lg:border-l">
             <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
-              <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#22d3ee] uppercase">
+              <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#f97316] uppercase">
                 <MapPin className="h-3.5 w-3.5" />
-                GPS Landmarks
+                {atlasMode === 'bharat' ? 'All 36 States & UTs' : 'GPS Landmarks'}
               </span>
               <span className="font-mono-num text-[11px] text-[#94a3b8]">
-                {filteredLandmarks.length}/{hud.landmarks.length}
+                {atlasMode === 'bharat'
+                  ? `${filteredStates.length}/${INDIA_STATES_DATA.length}`
+                  : `${filteredLandmarks.length}/${hud.landmarks.length}`}
               </span>
             </div>
             <div className="border-b border-white/10 p-2">
@@ -647,54 +904,100 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search district or spot..."
+                  placeholder={atlasMode === 'bharat' ? 'Search state, city, monument...' : 'Search landmark or spot...'}
                   className="w-full bg-transparent text-xs text-[#f8fafc] placeholder:text-[#64748b] focus:outline-none"
                 />
               </div>
             </div>
             <div className="flex-1 overflow-y-auto p-2">
-              <div className="grid grid-cols-1 gap-1.5">
-                {filteredLandmarks.map((lm) => {
-                  const dist = Math.round(Math.hypot(lm.x - hud.playerX, lm.z - hud.playerZ));
-                  const isPinned =
-                    hud.customWaypoint !== null &&
-                    Math.hypot(hud.customWaypoint.x - lm.x, hud.customWaypoint.z - lm.z) < 4;
-                  return (
-                    <div
-                      key={lm.name}
-                      className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition-colors ${
-                        isPinned
-                          ? 'border-[#22d3ee] bg-[#22d3ee]/15 text-[#ecfeff]'
-                          : 'border-white/10 bg-[#141c2b] text-[#e2e8f0]'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSetWaypoint(lm.x, lm.z)}
-                        className="flex min-h-[34px] min-w-0 flex-1 cursor-pointer items-center justify-between text-left"
+              {atlasMode === 'bharat' ? (
+                <div className="grid grid-cols-1 gap-1.5">
+                  {filteredStates.map((st) => {
+                    const isSel = selectedState.id === st.id;
+                    const isVisited = discoveredSet.has(st.name);
+                    return (
+                      <div
+                        key={st.id}
+                        className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition-colors ${
+                          isSel
+                            ? 'border-[#f97316] bg-[#f97316]/15 text-[#fff7ed]'
+                            : 'border-white/10 bg-[#141c2b] text-[#e2e8f0]'
+                        }`}
                       >
-                        <span className="truncate font-medium">{lm.name}</span>
-                        <span className="ml-2 shrink-0 font-mono-num text-[10px] text-[#94a3b8]">
-                          {dist}m
-                        </span>
-                      </button>
-                      {onFastTravel && (
                         <button
                           type="button"
-                          title={`Fast Travel to ${lm.name} ($150)`}
-                          onClick={() => {
-                            onFastTravel(lm.x, lm.z, lm.name, 150);
-                            onClose();
-                          }}
-                          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[#22d3ee]/35 bg-[#0b101a] text-[#22d3ee] hover:bg-[#22d3ee] hover:text-[#0b101a]"
+                          onClick={() => setSelectedState(st)}
+                          className="flex min-h-[34px] min-w-0 flex-1 cursor-pointer flex-col justify-center text-left"
                         >
-                          <Plane className="h-3.5 w-3.5" />
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-semibold">{st.name}</span>
+                            {isVisited && <CheckCircle2 className="h-3 w-3 shrink-0 text-[#34d399]" />}
+                          </div>
+                          <span className="truncate text-[10px] text-[#94a3b8]">
+                            {st.region} {st.isUT ? '· UT' : ''} · {st.landmark}
+                          </span>
                         </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                        {onTravelToIndiaState && (
+                          <button
+                            type="button"
+                            title={`Fly to ${st.name}`}
+                            onClick={() => {
+                              onTravelToIndiaState(st.id);
+                              onClose();
+                            }}
+                            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[#f97316]/45 bg-[#0b101a] text-[#fb923c] hover:bg-[#f97316] hover:text-[#0b101a]"
+                          >
+                            <Plane className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-1.5">
+                  {filteredLandmarks.map((lm) => {
+                    const dist = Math.round(Math.hypot(lm.x - hud.playerX, lm.z - hud.playerZ));
+                    const isPinned =
+                      hud.customWaypoint !== null &&
+                      Math.hypot(hud.customWaypoint.x - lm.x, hud.customWaypoint.z - lm.z) < 4;
+                    return (
+                      <div
+                        key={lm.name}
+                        className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition-colors ${
+                          isPinned
+                            ? 'border-[#22d3ee] bg-[#22d3ee]/15 text-[#ecfeff]'
+                            : 'border-white/10 bg-[#141c2b] text-[#e2e8f0]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onSetWaypoint(lm.x, lm.z)}
+                          className="flex min-h-[34px] min-w-0 flex-1 cursor-pointer items-center justify-between text-left"
+                        >
+                          <span className="truncate font-medium">{lm.name}</span>
+                          <span className="ml-2 shrink-0 font-mono-num text-[10px] text-[#94a3b8]">
+                            {dist}m
+                          </span>
+                        </button>
+                        {onFastTravel && (
+                          <button
+                            type="button"
+                            title={`Fast Travel to ${lm.name} ($150)`}
+                            onClick={() => {
+                              onFastTravel(lm.x, lm.z, lm.name, 150);
+                              onClose();
+                            }}
+                            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[#22d3ee]/35 bg-[#0b101a] text-[#22d3ee] hover:bg-[#22d3ee] hover:text-[#0b101a]"
+                          >
+                            <Plane className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>

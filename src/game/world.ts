@@ -990,12 +990,12 @@ export function buildLeonidaWorld(
     scene.add(mural);
   }
 
-  // GTA 6 Map Expansion: 4 Overhead Interstate Highway Sign Gantries
+  // Bharat NH Expressway Overhead Highway Sign Gantries
   const gantrySpecs: Array<[number, number, number, number, string, string]> = [
-    [-38, 0, -76, Math.PI / 2, 'I-95 NORTH · VICEWOOD', 'PEGASSI TOWER · ESCOBAR INTL'],
-    [-95, 0, 38, Math.PI / 2, 'ESCOBAR INTL AIRPORT', 'RUNWAY · HANGAR · SEAPLANES'],
-    [76, 0, 88, 0, 'VICE PORT · CARGO DOCKS', 'GRASSRIVERS SWAMP · SOUTH'],
-    [188, 0, 66, 0, 'OVERSEAS KEYS HIGHWAY', 'SOUTH KEYS · LIGHTHOUSE'],
+    [-38, 0, -76, Math.PI / 2, 'NH-44 DELHI · KASHMIR', 'TAJ EXPRESSWAY · CHANDIGARH'],
+    [-95, 0, 38, Math.PI / 2, 'IGI INTL AIRPORT · BENGALURU', 'RUNWAY · TEJAS HANGAR'],
+    [76, 0, 88, 0, 'GUJARAT PORT · STATUE OF UNITY', 'KERALA BACKWATERS · SOUTH'],
+    [188, 0, 66, 0, 'KONKAN COASTAL EXPRESSWAY', 'GOA · HYDERABAD · ANDAMAN'],
   ];
   for (const [gx, gy, gz, grot, t1, t2] of gantrySpecs) {
     const gantry = createHighwaySignGantry(t1, t2, textures);
@@ -3342,6 +3342,130 @@ export function buildLeonidaWorld(
     });
   }
 
+  // Iconic 3D Incredible India Monuments (lightweight static MeshStandardMaterial batches, zero shadows/lights overhead)
+  const buildIndianMonuments = () => {
+    const sandstoneMat = new THREE.MeshStandardMaterial({ color: 0xd99b66, roughness: 0.78 });
+    const darkSandstoneMat = new THREE.MeshStandardMaterial({ color: 0xa6663c, roughness: 0.82 });
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.05 });
+    const goldFinialMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.8 });
+    const pinkHawaMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.72 });
+    const bronzeStatueMat = new THREE.MeshStandardMaterial({ color: 0x9a5b32, roughness: 0.48, metalness: 0.55 });
+    const himalayaRockMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92 });
+    const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 });
+
+    // 1. India Gate Arch (Delhi NCR Central Plaza at x=0, z=-22)
+    const indiaGate = new THREE.Group();
+    const igLeft = new THREE.Mesh(new THREE.BoxGeometry(2.2, 10.5, 2.6), sandstoneMat);
+    igLeft.position.set(-3.1, 5.25, 0);
+    const igRight = new THREE.Mesh(new THREE.BoxGeometry(2.2, 10.5, 2.6), sandstoneMat);
+    igRight.position.set(3.1, 5.25, 0);
+    const igTop = new THREE.Mesh(new THREE.BoxGeometry(9.2, 3.2, 2.8), sandstoneMat);
+    igTop.position.set(0, 11.4, 0);
+    const igCrown = new THREE.Mesh(new THREE.BoxGeometry(9.8, 1.0, 3.2), darkSandstoneMat);
+    igCrown.position.set(0, 13.4, 0);
+    const igBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.7, 0.8, 10), darkSandstoneMat);
+    igBowl.position.set(0, 14.3, 0);
+    const igFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.42, 1.1, 8),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.4 }),
+    );
+    igFlame.position.set(0, 15.1, 0);
+    indiaGate.add(igLeft, igRight, igTop, igCrown, igBowl, igFlame);
+    indiaGate.position.set(0, 0, -22);
+    scene.add(indiaGate);
+    colliders.push(
+      { minX: -4.2, maxX: -2.0, minZ: -23.3, maxZ: -20.7, label: 'India Gate Pillar' },
+      { minX: 2.0, maxX: 4.2, minZ: -23.3, maxZ: -20.7, label: 'India Gate Pillar' },
+    );
+
+    // 2. Taj Mahal Marble Dome & 4 Minarets (Uttar Pradesh Sector at x=244, z=-30)
+    const taj = new THREE.Group();
+    const tajPlinth = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.4, 11.5), marbleMat);
+    tajPlinth.position.y = 0.7;
+    const tajBody = new THREE.Mesh(new THREE.BoxGeometry(7.0, 5.4, 7.0), marbleMat);
+    tajBody.position.y = 4.1;
+    const tajDome = new THREE.Mesh(new THREE.SphereGeometry(2.7, 14, 12), marbleMat);
+    tajDome.scale.set(1, 1.18, 1);
+    tajDome.position.y = 8.4;
+    const tajFinial = new THREE.Mesh(new THREE.ConeGeometry(0.25, 1.6, 8), goldFinialMat);
+    tajFinial.position.y = 12.1;
+    taj.add(tajPlinth, tajBody, tajDome, tajFinial);
+    const minarGeo = new THREE.CylinderGeometry(0.32, 0.46, 8.2, 8);
+    const minarCapGeo = new THREE.SphereGeometry(0.42, 8, 8);
+    for (const [mx, mz] of [[-4.8, -4.8], [4.8, -4.8], [-4.8, 4.8], [4.8, 4.8]]) {
+      const m = new THREE.Mesh(minarGeo, marbleMat);
+      m.position.set(mx, 5.4, mz);
+      const cap = new THREE.Mesh(minarCapGeo, marbleMat);
+      cap.position.set(mx, 9.7, mz);
+      taj.add(m, cap);
+    }
+    taj.position.set(244, 0, -30);
+    scene.add(taj);
+    colliders.push({ minX: 238.2, maxX: 249.8, minZ: -35.8, maxZ: -24.2, label: 'Taj Mahal Plinth' });
+
+    // 3. Hawa Mahal Pink Palace Facade (Rajasthan West Bazaar at x=-63, z=20)
+    const hawa = new THREE.Group();
+    const hw1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 5.5, 9.4), pinkHawaMat);
+    hw1.position.y = 2.75;
+    const hw2 = new THREE.Mesh(new THREE.BoxGeometry(2.0, 4.2, 6.8), pinkHawaMat);
+    hw2.position.y = 7.4;
+    const hw3 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.0, 4.2), sandstoneMat);
+    hw3.position.y = 10.8;
+    const hwCrown = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 2.0), goldFinialMat);
+    hwCrown.position.y = 12.7;
+    hawa.add(hw1, hw2, hw3, hwCrown);
+    hawa.position.set(-63, 0, 20);
+    scene.add(hawa);
+    colliders.push({ minX: -64.2, maxX: -61.8, minZ: 15.2, maxZ: 24.8, label: 'Hawa Mahal' });
+
+    // 4. Charminar Four-Minar Gate (Telangana South Keys at x=172, z=188)
+    const charminar = new THREE.Group();
+    const cmBase = new THREE.Mesh(new THREE.BoxGeometry(5.6, 5.4, 5.6), sandstoneMat);
+    cmBase.position.y = 2.7;
+    charminar.add(cmBase);
+    for (const [cx, cz] of [[-2.4, -2.4], [2.4, -2.4], [-2.4, 2.4], [2.4, 2.4]]) {
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 9.8, 8), marbleMat);
+      tower.position.set(cx, 4.9, cz);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), goldFinialMat);
+      dome.position.set(cx, 10.0, cz);
+      charminar.add(tower, dome);
+    }
+    charminar.position.set(172, 0, 188);
+    scene.add(charminar);
+    colliders.push({ minX: 169.1, maxX: 174.9, minZ: 185.1, maxZ: 190.9, label: 'Charminar Monument' });
+
+    // 5. Statue of Unity Bronze Monument (Gujarat Coast Pier at x=106, z=148)
+    const sou = new THREE.Group();
+    const souBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.8, 3.6, 10), darkSandstoneMat);
+    souBase.position.y = 1.8;
+    const souTorso = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.2, 13.5, 10), bronzeStatueMat);
+    souTorso.position.y = 10.2;
+    const souHead = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 10), bronzeStatueMat);
+    souHead.position.y = 17.8;
+    sou.add(souBase, souTorso, souHead);
+    sou.position.set(106, 0, 148);
+    scene.add(sou);
+    colliders.push({ minX: 102.4, maxX: 109.6, minZ: 144.4, maxZ: 151.6, label: 'Statue of Unity' });
+
+    // 6. Himalayan Snow Peaks along North J&K / Ladakh / Himachal Ridge (z = -134)
+    for (const [px, pz, rad, h] of [
+      [-58, -135, 16, 26],
+      [-18, -137, 19, 34],
+      [28, -136, 21, 38],
+      [70, -134, 15, 25],
+    ]) {
+      const peak = new THREE.Group();
+      const baseRock = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 7), himalayaRockMat);
+      baseRock.position.y = h * 0.5;
+      const snowCap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.44, h * 0.45, 7), snowCapMat);
+      snowCap.position.y = h * 0.78;
+      peak.add(baseRock, snowCap);
+      peak.position.set(px, 0, pz);
+      scene.add(peak);
+    }
+  };
+  buildIndianMonuments();
+
   const shipwreck = createSunkenShipwreckWithChest();
   shipwreck.wreckGroup.position.set(142, 0, 92);
   shipwreck.chestMesh.position.set(142, -3.9, 92);
@@ -3576,73 +3700,72 @@ export function buildLeonidaWorld(
   });
 
   const landmarks: LandmarkInfo[] = [
+    { name: 'India Gate (Delhi NCR)', x: 0, z: -22 },
+    { name: 'Taj Mahal (Agra / UP)', x: 244, z: -30 },
+    { name: 'Gateway & Marine Drive (Mumbai)', x: 76, z: 0 },
+    { name: 'Hawa Mahal (Jaipur / RJ)', x: -63, z: 20 },
+    { name: 'Golden Temple (Amritsar / PB)', x: 108, z: -102 },
+    { name: 'Howrah Bridge (Kolkata / WB)', x: 126, z: -54 },
+    { name: 'Statue of Unity (Gujarat)', x: 106, z: 148 },
+    { name: 'Charminar (Hyderabad / TS)', x: 172, z: 188 },
+    { name: 'Dal Lake & Himalayas (J&K)', x: -18, z: -114 },
+    { name: 'Pangong Lake (Ladakh)', x: 34, z: -116 },
+    { name: 'Alleppey Backwaters (Kerala)', x: -44, z: 148 },
+    { name: 'Calangute Coast (Goa)', x: 224, z: 48 },
+    { name: 'Bengaluru Tech Hub (KA)', x: -124, z: 16 },
+    { name: 'Marina Beach (Chennai / TN)', x: 94, z: 58 },
+    { name: 'Port Blair Island (Andaman)', x: 204, z: 190 },
     { name: 'Bollywood Studio', x: -96, z: -24 },
     { name: 'Bharat Dhaba', x: -98, z: -44 },
-    { name: 'Gully Cricket', x: -96, z: 8 },
-    { name: 'Rail Phatak', x: 76, z: 81.5 },
+    { name: 'Gully Cricket Pitch', x: -96, z: 8 },
+    { name: 'Rail Phatak Express', x: 76, z: 81.5 },
     { name: 'Chor Bazaar Ring', x: -58, z: 24 },
-    { name: 'Vice Superyacht', x: 248, z: 116 },
     { name: 'East Metro Station', x: 60, z: 0 },
     { name: 'West Metro Station', x: -60, z: 0 },
     { name: 'Highway Toll Plaza', x: 76, z: -38 },
-    { name: 'Sunken Shipwreck', x: 142, z: 92 },
-    { name: 'Sunshine Autos', x: -101, z: -64 },
-    { name: 'North Point Mall', x: 104, z: -90 },
-    { name: 'Leaf Links Golf', x: 172, z: -117 },
-    { name: 'Escobar Runway', x: -132, z: 14 },
-    { name: 'Grassrivers Swamp', x: -68, z: 148 },
-    { name: 'Vice Port Docks', x: 86, z: 132 },
-    { name: 'South Keys', x: 190, z: 186 },
-    { name: 'Wynwood Arts', x: -76, z: 0 },
-    { name: 'Vicewood Hills', x: 0, z: -115 },
-    { name: 'Vicewood Tunnel', x: 0, z: -98 },
-    { name: 'Keys RON Fuel', x: 46, z: 58 },
-    { name: 'Escobar Jet Fuel', x: -112, z: 56 },
-    { name: 'Pegassi Tower', x: 0, z: -57 },
-    { name: 'Ferris Pier', x: 126, z: -22 },
-    { name: 'Ocean Drive', x: 76, z: 0 },
-    { name: 'Vice Sprint', x: 76, z: -64 },
-    { name: "Pay 'n' Spray", x: 50, z: 38 },
-    { name: "Brian's Marina", x: 96, z: 58 },
-    { name: 'Starfish Mansion', x: 244, z: -14 },
-    { name: 'Malibu Club', x: 214, z: 56 },
-    { name: 'Leonida Pen.', x: -57, z: -57 },
-    { name: 'Iron Gym', x: -19, z: 57 },
-    { name: 'Bhai Arms', x: 0, z: 57 },
-    { name: 'Safehouse', x: -57, z: 57 },
-    { name: 'Mod Garage', x: 19, z: -25 },
-    { name: 'Vice Bank', x: -19, z: -25 },
+    { name: 'Lakshadweep Reef', x: 142, z: 92 },
+    { name: 'Chandigarh Rock Garden', x: 172, z: -117 },
+    { name: 'Mod Garage & Paint', x: 19, z: -25 },
+    { name: 'Reserve Bank Heist', x: -19, z: -25 },
+    { name: 'Akhaada Iron Gym', x: -19, z: 57 },
+    { name: 'Bhai Arms & Armor', x: 0, z: 57 },
+    { name: 'Safehouse Villa', x: -57, z: 57 },
   ];
 
   function getDistrictAt(x: number, z: number): string {
-    if (x >= 142 && x <= 206 && z >= -146 && z <= -88) return 'Leaf Links Golf Club & Fairway';
-    if (x >= 122 && x < 144 && z >= -120 && z <= -108) return 'Leaf Links Timber Bridge';
-    if (x >= 90 && x <= 126 && z >= -124 && z <= -82) return 'North Point · Vice Mall';
-    if (x <= -90 && z >= -76 && z <= -52) return 'Little Havana · Sunshine Autos';
-    if (z >= 156 && x >= 140 && x <= 238) return 'South Keys · Tiki Bay & Lighthouse';
-    if (x >= 180 && x <= 196 && z > 66 && z < 162) return 'Overseas Keys Highway Bridge';
-    if (z >= 96 && x >= 50 && x <= 122) return 'Vice Port · Container Docks';
-    if (z >= 96 && x >= -130 && x <= 48) return 'Grassrivers · Gator Swamp';
-    if (x < -94) return 'Escobar Intl · Runway & Hangar';
+    if (x >= 142 && x <= 206 && z >= -146 && z <= -88) return 'Chandigarh (UT)';
+    if (x >= 122 && x < 144 && z >= -120 && z <= -108) return 'Assam (Guwahati)';
+    if (x >= 90 && x <= 126 && z >= -124 && z <= -82) return 'Punjab (Amritsar)';
+    if (x <= -90 && z >= -76 && z <= -52) return 'Jharkhand (Ranchi)';
+    if (z >= 156 && x >= 182 && x <= 238) return 'Andaman & Nicobar (UT)';
+    if (z >= 156 && x >= 140 && x < 182) return 'Telangana (Hyderabad)';
+    if (x >= 180 && x <= 196 && z > 66 && z < 162) return 'Puducherry (French Colony UT)';
+    if (z >= 96 && x >= 50 && x <= 122) return 'Gujarat (Statue of Unity)';
+    if (z >= 96 && x >= -130 && x <= 48) return 'Kerala (Alleppey Backwaters)';
+    if (x < -94) return 'Karnataka (Bengaluru Hub)';
     if (x >= 176 && z >= -74 && z <= 74) {
-      if (x > 218 && z > -36 && z < 12) return 'Starfish Island · Vercetti Mansion';
-      if (x > 195 && x < 236 && z > 36) return 'Starfish Island · Malibu Club';
-      return 'Starfish Island · Palm Estate';
+      if (z < 12) return 'Uttar Pradesh (Taj Mahal)';
+      return 'Goa (Calangute Coast)';
     }
-    if (x > 92 && x < 179 && z >= -62 && z <= -46) return 'North Causeway Sea Bridge';
-    if (x > 92 && x < 179 && z >= 28 && z <= 44) return 'Keys Drawbridge · Sea Span';
-    if (x > 102 && z > -36 && z < -8) return 'Del Perro Pier · Ferris Wheel';
-    if (z >= 82 && x >= -78 && x <= 78) return 'Vice Skyline Expressway';
-    if (z < -92) return 'Vicewood Hills · Skyline Ridge';
-    if (x > 102) return 'Vice Bay · Atlantic Ocean';
-    if (x > 65 && z > 36) return "Leonida Keys · Brian's Marina";
-    if (x > 62) return 'Vice City · Ocean Drive';
-    if (x < -34 && z < -34) return 'Leonida Penitentiary';
-    if (z < -34) return 'Downtown · Pegassi Tower';
-    if (x < -34 && z > -32 && z < 32) return 'Wynwood Neon Arts · Bazaar';
-    if (z > 40 && x > -32 && x < 32) return 'Akhaada & Kirana Chowk';
-    if (x < -34) return 'Little Cuba · Safehouse';
-    return 'Vice Central Plaza';
+    if (x > 92 && x < 179 && z >= -62 && z <= -46) return 'West Bengal (Kolkata)';
+    if (x > 92 && x < 179 && z >= 28 && z <= 44) return 'Puducherry (French Colony UT)';
+    if (x > 102 && z > -36 && z < -8) return 'Odisha (Puri & Konark)';
+    if (z >= 82 && x >= -78 && x <= 78) return 'Andhra Pradesh (Vizag)';
+    if (z < -92) {
+      if (x < -40) return 'Himachal Pradesh (Shimla & Manali)';
+      if (x < 10) return 'Jammu & Kashmir (Srinagar)';
+      if (x < 50) return 'Ladakh (Pangong & Leh)';
+      return 'Uttarakhand (Rishikesh)';
+    }
+    if (x > 102) return 'Lakshadweep Islands (UT)';
+    if (x > 65 && z > 36) return 'Tamil Nadu (Chennai Marina)';
+    if (x > 62) return 'Maharashtra (Mumbai Marine Drive)';
+    if (x < -34 && z < -34) return 'Haryana (Gurugram CyberHub)';
+    if (z < -34) return 'Haryana (Gurugram CyberHub)';
+    if (x < -34 && z > -32 && z < 32) return 'Rajasthan (Jaipur & Thar)';
+    if (z > 40 && x > -32 && x < 32) return 'Madhya Pradesh (Bhopal)';
+    if (x < -34) return 'Bihar (Patna & Nalanda)';
+    return 'Delhi NCR (India Gate)';
   }
 
   function getSurfaceHeight(x: number, z: number): number {

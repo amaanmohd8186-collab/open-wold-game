@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { gameAudio } from './audio';
 import { LoadedGlbCharacter, loadCustomGlbCharacter } from './glbLoader';
-import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './data';
+import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS, INDIA_STATES_DATA } from './data';
 import {
   CharacterRig,
   createK9DogMesh,
@@ -853,7 +853,9 @@ export class LeonidaEngine {
   private popupTimers: Map<number, number> = new Map();
   private popupNextId = 1;
   private hudMinimal = false;
-  private discoveredDistricts = new Set<string>(['Ocean Drive Strip']);
+  private discoveredDistricts = new Set<string>(['Delhi NCR (India Gate)']);
+  private activeIndianStateOverride: { name: string; x: number; z: number } | null = null;
+  private vipSirenOn = false;
   private specialMeter = 100;
   private specialActiveTimer = 0;
   private skills: PlayerSkills = { stamina: 24, strength: 20, driving: 28, shooting: 22 };
@@ -1639,7 +1641,10 @@ export class LeonidaEngine {
         this.keyQHandledAsWheel = false;
       }
       else if (code === 'KeyX' || code === 'ControlLeft') this.toggleCrouch();
-      else if (code === 'KeyV') this.triggerDodgeRoll();
+      else if (code === 'KeyV') {
+        if (this.currentVehicle) this.toggleVipSiren();
+        else this.triggerDodgeRoll();
+      }
       else if (code === 'KeyG') this.togglePartnerMode();
       else if (code === 'KeyT') this.activateSpecialSkill();
       else if (code === 'Digit1') this.selectWeapon('fists');
@@ -2821,6 +2826,22 @@ export class LeonidaEngine {
     if (this.careerStats.cashEarned >= 100000 || this.cash >= 100000) this.unlockAchievement('high_roller');
     if (this.careerStats.maxSpeedKmh >= 220) this.unlockAchievement('speed_demon');
     if (this.discoveredDistricts.size >= 6) this.unlockAchievement('explorer');
+    if (this.discoveredDistricts.size >= 18) {
+      const had = this.achievements.find((a) => a.id === 'bharat_yatri')?.unlocked;
+      this.unlockAchievement('bharat_yatri');
+      if (!had) {
+        this.cash += 25000;
+        this.pushPopup('+$25,000 Bharat Yatri Bonus!', 'gold');
+      }
+    }
+    if (this.discoveredDistricts.size >= INDIA_STATES_DATA.length) {
+      const had = this.achievements.find((a) => a.id === 'bharat_ratna')?.unlocked;
+      this.unlockAchievement('bharat_ratna');
+      if (!had) {
+        this.cash += 100000;
+        this.pushPopup('+$100,000 ALL-INDIA CHAMPION!', 'gold');
+      }
+    }
     if (this.careerStats.stuntsCleared >= 3) this.unlockAchievement('stunt_king');
     if (this.careerStats.eventsCleared >= 2) this.unlockAchievement('event_hunter');
   }
@@ -2946,6 +2967,80 @@ export class LeonidaEngine {
     this.spawnBurst(this.playerX, groundY + 1.1, this.playerZ, 14, 0x22d3ee, 5.5);
     this.pushPopup(`Arrived: ${label}`, 'cyan');
     this.showBanner('Fast Travel Complete', `Dropped off at ${label}${fee > 0 ? ` (-$${fee})` : ''}`, 'neon');
+    this.emitHud();
+  }
+
+  public travelToIndiaState(stateId: string): void {
+    gameAudio.init();
+    const state = INDIA_STATES_DATA.find((s) => s.id === stateId);
+    if (!state) return;
+    if (this.activeMission || this.activeRace || this.activeBoatRace) {
+      this.showBanner('Flight Locked', 'Complete or exit your active mission/race before flying between states!', 'alert');
+      this.emitHud();
+      return;
+    }
+    if (this.currentVehicle) {
+      this.currentVehicle.speed = 0;
+      this.currentVehicle = null;
+      this.vipSirenOn = false;
+      gameAudio.updateDrivingAudio(false, 0, false);
+    }
+    this.activeInterior = null;
+    this.isSwimming = false;
+    this.isParachuting = false;
+    this.parachuteOpen = false;
+    const tx = THREE.MathUtils.clamp(state.worldX, -168, 285);
+    const tz = THREE.MathUtils.clamp(state.worldZ, -142, 215);
+    const safe = this.resolveCollisions(tx, tz, 0.7, this.world.colliders, false);
+    this.playerX = safe.x;
+    this.playerZ = safe.z;
+    this.playerY = 0;
+    this.playerVx = 0;
+    this.playerVz = 0;
+    this.playerVy = 0;
+    this.playerGrounded = true;
+    const groundY = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+    this.activeRig.group.visible = true;
+    this.activeRig.group.position.set(this.playerX, groundY, this.playerZ);
+    this.partnerX = this.playerX + 1.5;
+    this.partnerZ = this.playerZ - 1.2;
+    this.k9X = this.playerX - 1.5;
+    this.k9Z = this.playerZ - 1.0;
+    this.prevTrackX = this.playerX;
+    this.prevTrackZ = this.playerZ;
+    this.activeIndianStateOverride = { name: state.name, x: this.playerX, z: this.playerZ };
+    this.activeModal = null;
+    if (!this.discoveredDistricts.has(state.name)) {
+      this.discoveredDistricts.add(state.name);
+      this.respect += 150;
+      this.pushPopup(`State Discovered: ${state.shortName} (+150 Respect)`, 'gold');
+      this.checkAchievements();
+    } else {
+      this.pushPopup(`Flew to ${state.name}`, 'cyan');
+    }
+    this.updateWorldLodAndCulling(true);
+    gameAudio.playWhooshZoom();
+    this.spawnBurst(this.playerX, groundY + 1.2, this.playerZ, 16, 0xfacc15, 6.0);
+    this.showBanner(`Namaste! ${state.name}`, `${state.capital} · ${state.landmark}`, 'sunset');
+    this.emitHud();
+  }
+
+  public toggleVipSiren(): void {
+    gameAudio.init();
+    if (!this.currentVehicle) {
+      this.vipSirenOn = false;
+      this.pushPopup('Enter a vehicle first for VIP Lal Batti!', 'alert');
+      this.emitHud();
+      return;
+    }
+    this.vipSirenOn = !this.vipSirenOn;
+    if (this.vipSirenOn) {
+      gameAudio.playHorn(this.currentVehicle.spec.kind, 'siren_chirp');
+      this.pushPopup('VIP LAL BATTI ON — Traffic Yields!', 'gold');
+      this.showBanner('VIP Z+ Security Escort', 'Lal Batti flashing! Ahead vehicles clear the lane for your convoy.', 'sunset');
+    } else {
+      this.pushPopup('VIP Lal Batti OFF', 'cyan');
+    }
     this.emitHud();
   }
 
@@ -6738,7 +6833,14 @@ export class LeonidaEngine {
     this.prevTrackX = px;
     this.prevTrackZ = pz;
     if (!this.activeInterior) {
-      const distName = this.world.getDistrictAt(px, pz);
+      let distName = this.world.getDistrictAt(px, pz);
+      if (this.activeIndianStateOverride) {
+        if (Math.hypot(px - this.activeIndianStateOverride.x, pz - this.activeIndianStateOverride.z) <= 26) {
+          distName = this.activeIndianStateOverride.name;
+        } else {
+          this.activeIndianStateOverride = null;
+        }
+      }
       if (!this.discoveredDistricts.has(distName)) {
         this.discoveredDistricts.add(distName);
         this.respect += 150;
@@ -9273,6 +9375,9 @@ export class LeonidaEngine {
         const fwdX = Math.sin(v.heading);
         const fwdZ = Math.cos(v.heading);
         const dpLen = Math.sqrt(vd2);
+        if (this.vipSirenOn && this.currentVehicle && dpLen < 22) {
+          blocked = true;
+        }
         if (dpLen < 7.5 && dpLen > 0.1 && ((-vdx) / dpLen) * fwdX + ((-vdz) / dpLen) * fwdZ > 0.72) {
           blocked = true;
         }
@@ -12116,7 +12221,10 @@ export class LeonidaEngine {
                 ? 'Escobar Intl Terminal'
                 : this.activeInterior === 'vice_mall'
                   ? 'North Point Vice Mall'
-                  : this.world.getDistrictAt(px, pz);
+                  : this.activeIndianStateOverride &&
+                      Math.hypot(px - this.activeIndianStateOverride.x, pz - this.activeIndianStateOverride.z) <= 26
+                    ? this.activeIndianStateOverride.name
+                    : this.world.getDistrictAt(px, pz);
 
     const nearbyZip = this.findNearestZipline(4.8);
     this.onHudUpdate({
@@ -12209,6 +12317,7 @@ export class LeonidaEngine {
       autoDrs: this.autoDrs,
       squadActive: this.squadActive,
       railCrossingClosed: this.railCrossingClosed,
+      vipSirenOn: this.vipSirenOn && Boolean(this.currentVehicle),
       gullyCricketState: this.gullyCricketState ? { ...this.gullyCricketState } : null,
       activeMission: this.activeMission
         ? {

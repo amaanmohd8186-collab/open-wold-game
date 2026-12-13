@@ -150,6 +150,8 @@ interface GameHUDProps {
   onToggleAutoDrs: () => void;
   onToggleFestivalMode: () => void;
   onSwingCricketBat: () => void;
+  onTravelToIndiaState: (stateId: string) => void;
+  onToggleVipSiren: () => void;
 }
 
 const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
@@ -313,6 +315,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onToggleAutoDrs,
   onToggleFestivalMode,
   onSwingCricketBat,
+  onTravelToIndiaState,
+  onToggleVipSiren,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -990,6 +994,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 >
                   <span>60FPS {hud.autoDrs ? 'AUTO' : '100%'}</span>
                 </button>
+                {hud.mode === 'driving' && (
+                  <button
+                    type="button"
+                    onClick={onToggleVipSiren}
+                    className={`flex min-h-[38px] items-center justify-center gap-1 rounded-lg border px-1 text-xs font-medium ${
+                      hud.vipSirenOn
+                        ? 'animate-pulse border-[#ef4444] bg-[#ef4444]/25 text-[#fca5a5]'
+                        : 'border-white/15 bg-[#141c2b] text-[#fde68a]'
+                    }`}
+                  >
+                    <span>Lal Batti {hud.vipSirenOn ? 'ON' : 'OFF'}</span>
+                  </button>
+                )}
               </div>
               {hud.lastFailedChapterId && (
                 <button
@@ -1595,14 +1612,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   [Z] Dual
                 </button>
                 {hud.mode === 'driving' && (
-                  <button
-                    type="button"
-                    onClick={onTriggerHydraulics}
-                    title="Bounce Car Hydraulics (L)"
-                    className="cursor-pointer rounded border border-[#22d3ee]/40 bg-[#141c2b] px-1.5 py-0.5 text-[10px] font-semibold text-[#67e8f9] whitespace-nowrap"
-                  >
-                    [L] Bounce
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={onTriggerHydraulics}
+                      title="Bounce Car Hydraulics (L)"
+                      className="cursor-pointer rounded border border-[#22d3ee]/40 bg-[#141c2b] px-1.5 py-0.5 text-[10px] font-semibold text-[#67e8f9] whitespace-nowrap"
+                    >
+                      [L] Bounce
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleVipSiren}
+                      title="Toggle VIP Lal Batti Siren & Traffic Clear (V)"
+                      className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                        hud.vipSirenOn
+                          ? 'animate-pulse border-[#ef4444] bg-[#ef4444]/25 text-[#fca5a5]'
+                          : 'border-white/15 bg-[#141c2b] text-[#fde68a]'
+                      }`}
+                    >
+                      [V] Lal Batti {hud.vipSirenOn ? 'ON' : ''}
+                    </button>
+                  </>
                 )}
                 {hud.sharpshooterActive && (
                   <span className="rounded bg-[#facc15]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#fde047]">
@@ -2268,6 +2299,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onSetWaypoint={(x, z) => onSetWaypoint(x, z)}
           onClearWaypoint={onClearWaypoint}
           onFastTravel={onFastTravel}
+          onTravelToIndiaState={onTravelToIndiaState}
         />
       )}
     </div>

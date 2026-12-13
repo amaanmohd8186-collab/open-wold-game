@@ -255,6 +255,23 @@ export interface AchievementDef {
   unlocked: boolean;
 }
 
+export type IndiaRegionId = 'North' | 'West' | 'Central' | 'East' | 'South' | 'North-East' | 'Islands';
+
+export interface IndiaStateInfo {
+  id: string;
+  name: string;
+  shortName: string;
+  capital: string;
+  landmark: string;
+  region: IndiaRegionId;
+  isUT?: boolean;
+  mapX: number;
+  mapY: number;
+  worldX: number;
+  worldZ: number;
+  accentColor: string;
+}
+
 export interface AudioMixerSettings {
   sfx: number;
   radio: number;
@@ -612,6 +629,7 @@ export interface HudSnapshot {
   autoDrs: boolean;
   squadActive: boolean;
   railCrossingClosed: boolean;
+  vipSirenOn: boolean;
   gullyCricketState: {
     ballsLeft: number;
     runs: number;

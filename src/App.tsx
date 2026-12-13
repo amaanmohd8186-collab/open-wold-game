@@ -41,7 +41,7 @@ const INITIAL_HUD: HudSnapshot = {
   fitnessLevel: 1,
   stamina: 100,
   wantedStars: 0,
-  district: 'Vice Central Plaza',
+  district: 'Delhi NCR (India Gate)',
   playerX: 0,
   playerZ: 28,
   playerHeading: 0,
@@ -74,7 +74,7 @@ const INITIAL_HUD: HudSnapshot = {
   damageIndicator: null,
   actionPopups: [],
   hudMinimal: false,
-  discoveredDistricts: ['Vice Central Plaza'],
+  discoveredDistricts: ['Delhi NCR (India Gate)'],
   totalDistricts: ALL_LEONIDA_DISTRICTS.length,
   specialMeter: 100,
   specialActive: false,
@@ -170,6 +170,7 @@ const INITIAL_HUD: HudSnapshot = {
   autoDrs: true,
   squadActive: false,
   railCrossingClosed: false,
+  vipSirenOn: false,
   gullyCricketState: null,
 };
 
@@ -380,6 +381,8 @@ export default function App() {
           onToggleAutoDrs={() => engineRef.current?.toggleAutoDrs()}
           onToggleFestivalMode={() => engineRef.current?.toggleFestivalMode()}
           onSwingCricketBat={() => engineRef.current?.swingCricketBat()}
+          onTravelToIndiaState={(id) => engineRef.current?.travelToIndiaState(id)}
+          onToggleVipSiren={() => engineRef.current?.toggleVipSiren()}
         />
       )}
 

@@ -1,4 +1,4 @@
-import { VehicleSpec, ChapterMissionDef, FinaleChoice } from './types';
+import { VehicleSpec, ChapterMissionDef, FinaleChoice, IndiaStateInfo } from './types';
 
 export const RACE_CHECKPOINTS: Array<{ x: number; z: number; label: string }> = [
   { x: 76, z: 18, label: 'Ocean Drive Strip' },
@@ -762,30 +762,60 @@ export const CHAPTER_MISSIONS: ChapterMissionDef[] = [
   }),
 ];
 
-export const ALL_LEONIDA_DISTRICTS: string[] = [
-  'Vice Central Plaza',
-  'Ocean Drive Strip',
-  'Little Cuba',
-  'Akhaada & Kirana Chowk',
-  'Vice Beach Boardwalk',
-  'Port & Marina Pier',
-  'Vice Heights & Penthouses',
-  'Leonida Keys · Highway',
-  'Grassrivers Everglades',
-  'Escobar Intl Airport',
+export const INDIA_STATES_DATA: IndiaStateInfo[] = [
+  { id: 'jk', name: 'Jammu & Kashmir (Srinagar)', shortName: 'J&K', capital: 'Srinagar / Jammu', landmark: 'Dal Lake & Gulmarg Snow Ridge', region: 'North', isUT: true, mapX: 160, mapY: 56, worldX: -24, worldZ: -112, accentColor: '#38bdf8' },
+  { id: 'ladakh', name: 'Ladakh (Pangong & Leh)', shortName: 'LA', capital: 'Leh', landmark: 'Pangong Lake & Khardung La', region: 'North', isUT: true, mapX: 196, mapY: 50, worldX: 34, worldZ: -116, accentColor: '#60a5fa' },
+  { id: 'hp', name: 'Himachal Pradesh (Shimla & Manali)', shortName: 'HP', capital: 'Shimla', landmark: 'Rohtang Pass & Mall Road', region: 'North', mapX: 184, mapY: 94, worldX: -54, worldZ: -110, accentColor: '#34d399' },
+  { id: 'punjab', name: 'Punjab (Amritsar)', shortName: 'PB', capital: 'Amritsar / Chandigarh', landmark: 'Golden Temple & Akhaada Fields', region: 'North', mapX: 152, mapY: 108, worldX: 108, worldZ: -102, accentColor: '#fbbf24' },
+  { id: 'chandigarh', name: 'Chandigarh (UT)', shortName: 'CH', capital: 'Chandigarh', landmark: 'Rock Garden & Sukhna Lake', region: 'North', isUT: true, mapX: 170, mapY: 112, worldX: 172, worldZ: -117, accentColor: '#a3e635' },
+  { id: 'uttarakhand', name: 'Uttarakhand (Rishikesh)', shortName: 'UK', capital: 'Dehradun', landmark: 'Kedarnath & Ganga Aarti', region: 'North', mapX: 204, mapY: 118, worldX: 60, worldZ: -108, accentColor: '#2dd4bf' },
+  { id: 'haryana', name: 'Haryana (Gurugram CyberHub)', shortName: 'HR', capital: 'Gurugram / Chandigarh', landmark: 'CyberHub & Sultanpur Park', region: 'North', mapX: 164, mapY: 138, worldX: -20, worldZ: -44, accentColor: '#fb923c' },
+  { id: 'delhi', name: 'Delhi NCR (India Gate)', shortName: 'DL', capital: 'New Delhi', landmark: 'India Gate & Red Fort Plaza', region: 'North', isUT: true, mapX: 180, mapY: 146, worldX: 0, worldZ: -12, accentColor: '#f43f5e' },
+  { id: 'rajasthan', name: 'Rajasthan (Jaipur & Thar)', shortName: 'RJ', capital: 'Jaipur', landmark: 'Hawa Mahal & Thar Dunes', region: 'West', mapX: 114, mapY: 178, worldX: -64, worldZ: 22, accentColor: '#f472b6' },
+  { id: 'up', name: 'Uttar Pradesh (Taj Mahal)', shortName: 'UP', capital: 'Lucknow / Agra', landmark: 'Taj Mahal & Varanasi Ghats', region: 'North', mapX: 222, mapY: 170, worldX: 214, worldZ: -14, accentColor: '#f8fafc' },
+  { id: 'bihar', name: 'Bihar (Patna & Nalanda)', shortName: 'BR', capital: 'Patna', landmark: 'Nalanda Ruins & Mahabodhi', region: 'East', mapX: 288, mapY: 186, worldX: -48, worldZ: 56, accentColor: '#fbbf24' },
+  { id: 'sikkim', name: 'Sikkim (Gangtok)', shortName: 'SK', capital: 'Gangtok', landmark: 'Kanchenjunga & Nathu La', region: 'North-East', mapX: 334, mapY: 150, worldX: 18, worldZ: -106, accentColor: '#67e8f9' },
+  { id: 'arunachal', name: 'Arunachal Pradesh (Tawang)', shortName: 'AR', capital: 'Itanagar', landmark: 'Tawang Monastery & Sela Pass', region: 'North-East', mapX: 416, mapY: 144, worldX: 78, worldZ: -106, accentColor: '#38bdf8' },
+  { id: 'assam', name: 'Assam (Guwahati)', shortName: 'AS', capital: 'Dispur / Guwahati', landmark: 'Kaziranga & Brahmaputra River', region: 'North-East', mapX: 392, mapY: 174, worldX: 158, worldZ: -104, accentColor: '#4ade80' },
+  { id: 'nagaland', name: 'Nagaland (Kohima)', shortName: 'NL', capital: 'Kohima', landmark: 'Dzukou Valley & Hornbill Fest', region: 'North-East', mapX: 432, mapY: 178, worldX: 192, worldZ: -124, accentColor: '#fb7185' },
+  { id: 'manipur', name: 'Manipur (Loktak Lake)', shortName: 'MN', capital: 'Imphal', landmark: 'Loktak Floating Islands', region: 'North-East', mapX: 428, mapY: 202, worldX: 144, worldZ: -130, accentColor: '#2dd4bf' },
+  { id: 'mizoram', name: 'Mizoram (Aizawl)', shortName: 'MZ', capital: 'Aizawl', landmark: 'Vantawng Falls & Blue Hills', region: 'North-East', mapX: 418, mapY: 228, worldX: 162, worldZ: -138, accentColor: '#818cf8' },
+  { id: 'tripura', name: 'Tripura (Agartala)', shortName: 'TR', capital: 'Agartala', landmark: 'Neermahal Water Palace', region: 'North-East', mapX: 396, mapY: 222, worldX: 108, worldZ: -116, accentColor: '#f59e0b' },
+  { id: 'meghalaya', name: 'Meghalaya (Shillong)', shortName: 'ML', capital: 'Shillong', landmark: 'Living Root Bridges & Nohkalikai', region: 'North-East', mapX: 382, mapY: 190, worldX: -72, worldZ: -102, accentColor: '#34d399' },
+  { id: 'west_bengal', name: 'West Bengal (Kolkata)', shortName: 'WB', capital: 'Kolkata', landmark: 'Howrah Bridge & Sundarbans', region: 'East', mapX: 326, mapY: 222, worldX: 126, worldZ: -54, accentColor: '#38bdf8' },
+  { id: 'jharkhand', name: 'Jharkhand (Ranchi)', shortName: 'JH', capital: 'Ranchi', landmark: 'Hundru Falls & Coal Belt', region: 'East', mapX: 294, mapY: 218, worldX: -102, worldZ: -64, accentColor: '#a3e635' },
+  { id: 'odisha', name: 'Odisha (Puri & Konark)', shortName: 'OD', capital: 'Bhubaneswar', landmark: 'Konark Sun Temple & Chilika', region: 'East', mapX: 288, mapY: 264, worldX: 124, worldZ: -22, accentColor: '#fb923c' },
+  { id: 'chhattisgarh', name: 'Chhattisgarh (Raipur)', shortName: 'CG', capital: 'Raipur', landmark: 'Chitrakote Niagara Falls', region: 'Central', mapX: 248, mapY: 256, worldX: -46, worldZ: -24, accentColor: '#4ade80' },
+  { id: 'madhya_pradesh', name: 'Madhya Pradesh (Bhopal)', shortName: 'MP', capital: 'Bhopal / Indore', landmark: 'Khajuraho & Sanchi Stupa', region: 'Central', mapX: 186, mapY: 228, worldX: 0, worldZ: 18, accentColor: '#facc15' },
+  { id: 'gujarat', name: 'Gujarat (Statue of Unity)', shortName: 'GJ', capital: 'Gandhinagar / Ahmedabad', landmark: 'Statue of Unity & Rann of Kutch', region: 'West', mapX: 78, mapY: 236, worldX: 102, worldZ: 138, accentColor: '#f97316' },
+  { id: 'dnh_dd', name: 'Daman & Diu / DNH (UT)', shortName: 'DD', capital: 'Daman', landmark: 'Diu Fort & Jampore Beach', region: 'West', isUT: true, mapX: 98, mapY: 274, worldX: 66, worldZ: 112, accentColor: '#22d3ee' },
+  { id: 'maharashtra', name: 'Maharashtra (Mumbai Marine Drive)', shortName: 'MH', capital: 'Mumbai', landmark: 'Gateway of India & Marine Drive', region: 'West', mapX: 148, mapY: 292, worldX: 76, worldZ: 0, accentColor: '#f43f5e' },
+  { id: 'goa', name: 'Goa (Calangute Coast)', shortName: 'GA', capital: 'Panaji', landmark: 'Baga Beach & Aguada Fort', region: 'West', mapX: 124, mapY: 354, worldX: 224, worldZ: 48, accentColor: '#fb7185' },
+  { id: 'telangana', name: 'Telangana (Hyderabad)', shortName: 'TS', capital: 'Hyderabad', landmark: 'Charminar & HITEC City', region: 'South', mapX: 204, mapY: 312, worldX: 188, worldZ: 170, accentColor: '#c084fc' },
+  { id: 'andhra_pradesh', name: 'Andhra Pradesh (Vizag)', shortName: 'AP', capital: 'Amaravati / Vizag', landmark: 'Tirupati & RK Beach Port', region: 'South', mapX: 220, mapY: 356, worldX: 86, worldZ: 134, accentColor: '#38bdf8' },
+  { id: 'karnataka', name: 'Karnataka (Bengaluru Hub)', shortName: 'KA', capital: 'Bengaluru', landmark: 'Vidhana Soudha & Mysore Palace', region: 'South', mapX: 152, mapY: 374, worldX: -124, worldZ: 16, accentColor: '#22d3ee' },
+  { id: 'tamil_nadu', name: 'Tamil Nadu (Chennai Marina)', shortName: 'TN', capital: 'Chennai', landmark: 'Marina Beach & Meenakshi Temple', region: 'South', mapX: 194, mapY: 422, worldX: 94, worldZ: 58, accentColor: '#f59e0b' },
+  { id: 'puducherry', name: 'Puducherry (French Colony UT)', shortName: 'PY', capital: 'Puducherry', landmark: 'White Town & Auroville Dome', region: 'South', isUT: true, mapX: 214, mapY: 416, worldX: 148, worldZ: 36, accentColor: '#f472b6' },
+  { id: 'kerala', name: 'Kerala (Alleppey Backwaters)', shortName: 'KL', capital: 'Thiruvananthapuram', landmark: 'Houseboat Lagoons & Munnar', region: 'South', mapX: 156, mapY: 444, worldX: -44, worldZ: 148, accentColor: '#10b981' },
+  { id: 'lakshadweep', name: 'Lakshadweep Islands (UT)', shortName: 'LD', capital: 'Kavaratti', landmark: 'Coral Reef Lagoons & Atolls', region: 'Islands', isUT: true, mapX: 100, mapY: 448, worldX: 148, worldZ: 92, accentColor: '#06b6d4' },
+  { id: 'andaman', name: 'Andaman & Nicobar (UT)', shortName: 'AN', capital: 'Port Blair', landmark: 'Radhanagar Beach & Lighthouse', region: 'Islands', isUT: true, mapX: 418, mapY: 418, worldX: 204, worldZ: 190, accentColor: '#34d399' },
 ];
 
+export const ALL_LEONIDA_DISTRICTS: string[] = INDIA_STATES_DATA.map((s) => s.name);
+
 export const ACHIEVEMENTS_CATALOG: Array<{ id: string; title: string; desc: string }> = [
-  { id: 'first_blood', title: 'Vice Enforcer', desc: 'Take down 10 hostile targets across Leonida' },
+  { id: 'first_blood', title: 'Vice Enforcer', desc: 'Take down 10 hostile targets across Bharat' },
   { id: 'story_hero', title: 'Chapter Legend', desc: 'Complete 5 story operations with any medal' },
   { id: 'gold_ace', title: 'Golden Touch', desc: 'Earn your first Gold Medal on a mission' },
-  { id: 'high_roller', title: 'Vice Millionaire', desc: 'Accumulate $100,000 lifetime earnings' },
+  { id: 'high_roller', title: 'Crorepati King', desc: 'Accumulate $100,000 lifetime earnings' },
   { id: 'speed_demon', title: '220+ Interceptor', desc: 'Reach 220 km/h top speed in any vehicle' },
-  { id: 'explorer', title: 'Atlas Pathfinder', desc: 'Discover 6 distinct Leonida districts' },
+  { id: 'explorer', title: 'Bharat Pathfinder', desc: 'Discover 6 distinct Indian States & UTs' },
+  { id: 'bharat_yatri', title: 'Bharat Yatri (18 States)', desc: 'Explore 18 Indian States & UTs (+$25,000 Bonus)' },
+  { id: 'bharat_ratna', title: 'All-India Legend (36/36)', desc: 'Visit every single Indian State & UT (+$100,000 Bonus)' },
   { id: 'stunt_king', title: 'Skyborne Legend', desc: 'Clear 3 unique stunt jumps' },
   { id: 'event_hunter', title: 'Street Responder', desc: 'Complete 2 dynamic free-roam World Events' },
   { id: 'k9_squad', title: 'Good Boy Rex', desc: 'Deploy your K9 companion on patrol' },
-  { id: 'shutterbug', title: 'Vice Paparazzi', desc: 'Use Photo Mode to frame a Neon Vice shot' },
+  { id: 'shutterbug', title: 'Street Paparazzi', desc: 'Use Photo Mode to frame an Incredible India shot' },
   { id: 'bhaichara_squad', title: 'Bhaichara Squad', desc: 'Call your Desi SUV backup squad on the phone' },
   { id: 'cricket_star', title: 'Gully Master Blaster', desc: 'Win a Gully Cricket match on the street pitch' },
 ];
