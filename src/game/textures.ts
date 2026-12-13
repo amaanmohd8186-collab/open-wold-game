@@ -117,8 +117,9 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     return n - Math.floor(n);
   };
 
-  // 1. Ultra-Crisp 1024px Boulevard Asphalt + Tire Polishing + Normal/Roughness Maps
-  const [roadCanvas, rCtx] = makeCanvas(1024);
+  // 1. Crisp 512px Boulevard Asphalt + Tire Polishing + Normal/Roughness Maps
+  const [roadCanvas, rCtx] = makeCanvas(512);
+  rCtx.scale(0.5, 0.5);
   rCtx.fillStyle = '#1b1f27';
   rCtx.fillRect(0, 0, 1024, 1024);
 
@@ -137,7 +138,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   drawTireTrack(834);
 
   // High-frequency crushed granite asphalt aggregate grain
-  for (let i = 0; i < 38000; i++) {
+  for (let i = 0; i < 16000; i++) {
     const x = (i * 131 + (i % 13) * 19) % 1024;
     const y = (i * 271 + (i % 17) * 23) % 1024;
     const v = 20 + (i % 28);
@@ -184,10 +185,11 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const asphalt = finalizeColorTexture(roadCanvas, anisotropy, 1, 1);
 
   // 1A-bis. Clean Asphalt Intersection Patch (no yellow crossing lines!)
-  const [interCanvas, iCtx] = makeCanvas(512);
+  const [interCanvas, iCtx] = makeCanvas(256);
+  iCtx.scale(0.5, 0.5);
   iCtx.fillStyle = '#1b1f27';
   iCtx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 16000; i++) {
+  for (let i = 0; i < 6000; i++) {
     const x = (i * 89 + (i % 7) * 13) % 512;
     const y = (i * 197 + (i % 11) * 17) % 512;
     const v = 20 + (i % 26);
@@ -204,15 +206,18 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   asphaltIntersection.wrapS = THREE.ClampToEdgeWrapping;
   asphaltIntersection.wrapT = THREE.ClampToEdgeWrapping;
 
-  // Asphalt Normal & Roughness Maps (512px)
-  const asphaltNormalCanvas = buildNormalMapCanvas(512, 2.2, (x, y) => {
-    const grain = hash2(Math.floor(x / 2), Math.floor(y / 2)) * 0.65 + hash2(x, y) * 0.35;
-    const curb = x < 14 || x > 498 ? 0.35 : 0;
+  // Asphalt Normal & Roughness Maps (256px)
+  const asphaltNormalCanvas = buildNormalMapCanvas(256, 2.2, (x, y) => {
+    const sx = x * 2;
+    const sy = y * 2;
+    const grain = hash2(Math.floor(sx / 2), Math.floor(sy / 2)) * 0.65 + hash2(sx, sy) * 0.35;
+    const curb = sx < 14 || sx > 498 ? 0.35 : 0;
     return grain + curb;
   });
   const asphaltNormal = finalizeDataTexture(asphaltNormalCanvas, anisotropy, 1, 1);
 
-  const [asphRoughCanvas, arCtx] = makeCanvas(512);
+  const [asphRoughCanvas, arCtx] = makeCanvas(256);
+  arCtx.scale(0.5, 0.5);
   arCtx.fillStyle = '#d4d4d4'; // ~0.83 rough aggregate
   arCtx.fillRect(0, 0, 512, 512);
   // Polished tire tracks (lower roughness = smoother reflections)
@@ -224,7 +229,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   // Glossy painted lane lines
   arCtx.fillStyle = '#707070';
   arCtx.fillRect(246, 0, 20, 512);
-  for (let i = 0; i < 6500; i++) {
+  for (let i = 0; i < 3200; i++) {
     const x = (i * 97) % 512;
     const y = (i * 151) % 512;
     const v = 165 + (i % 75);
@@ -233,8 +238,9 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const asphaltRoughness = finalizeDataTexture(asphRoughCanvas, anisotropy, 1, 1);
 
-  // 1B. Crisp Pedestrian Zebra Crosswalk Strip (1024x256)
-  const [cwCanvas, cwCtx] = makeCanvas(1024, 256);
+  // 1B. Crisp Pedestrian Zebra Crosswalk Strip (512x128)
+  const [cwCanvas, cwCtx] = makeCanvas(512, 128);
+  cwCtx.scale(0.5, 0.5);
   cwCtx.clearRect(0, 0, 1024, 256);
   cwCtx.fillStyle = 'rgba(248, 250, 252, 0.92)';
   for (let x = 44; x < 980; x += 92) {
@@ -244,9 +250,11 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   crosswalk.wrapS = THREE.ClampToEdgeWrapping;
   crosswalk.wrapT = THREE.ClampToEdgeWrapping;
 
-  // 2. Ultra-HD 2048px Urban Pastel & Indian Commercial Facade (4K Resolution) + Architectural Cornices & Normal Map
-  const [decoCanvas, dCtx] = makeCanvas(2048);
-  const [decoEmCanvas, deCtx] = makeCanvas(2048);
+  // 2. Crisp 1024px Urban Pastel & Indian Commercial Facade + Architectural Cornices & Normal Map
+  const [decoCanvas, dCtx] = makeCanvas(1024);
+  const [decoEmCanvas, deCtx] = makeCanvas(1024);
+  dCtx.scale(0.5, 0.5);
+  deCtx.scale(0.5, 0.5);
   dCtx.fillStyle = '#efe0d4';
   dCtx.fillRect(0, 0, 2048, 2048);
   deCtx.fillStyle = '#030408';
@@ -266,7 +274,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
 
   // Fine weathered plaster & travertine grain
-  for (let i = 0; i < 84000; i++) {
+  for (let i = 0; i < 36000; i++) {
     const x = (i * 173 + (i % 7) * 29) % 2048;
     const y = (i * 257 + (i % 11) * 31) % 2048;
     dCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(110,84,70,0.09)';
@@ -371,11 +379,13 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const artDecoFacade = finalizeColorTexture(decoCanvas, anisotropy, 2, 2);
   const artDecoEmissive = finalizeColorTexture(decoEmCanvas, anisotropy, 2, 2);
 
-  // True 2048px Architectural Facade Normal Map (deep recessed windows + sills + cornice bands)
-  const facadeNormalCanvas = buildNormalMapCanvas(2048, 3.1, (x, y) => {
-    const row = Math.floor(y / 170);
-    const gx = x % 170;
-    const gy = y % 170;
+  // True 1024px Architectural Facade Normal Map (deep recessed windows + sills + cornice bands)
+  const facadeNormalCanvas = buildNormalMapCanvas(1024, 3.1, (x, y) => {
+    const sx = x * 2;
+    const sy = y * 2;
+    const row = Math.floor(sy / 170);
+    const gx = sx % 170;
+    const gy = sy % 170;
     // Concrete floor cornice band protruding out
     if (gy < 15) return 0.98;
     if (row >= 1 && row < 11) {
@@ -388,14 +398,17 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
         return onMullion ? 0.62 : 0.14;
       }
     }
-    return 0.78 + hash2(x >> 1, y >> 1) * 0.06;
+    return 0.78 + hash2(sx >> 1, sy >> 1) * 0.06;
   });
   const facadeNormal = finalizeDataTexture(facadeNormalCanvas, anisotropy, 2, 2);
 
-  // 3. Ultra-HD 2048px Curtain-Wall Glass Skyscraper (4K Resolution + Normal + Roughness Maps)
-  const [glassCanvas, gCtx] = makeCanvas(2048);
-  const [glassEmCanvas, geCtx] = makeCanvas(2048);
-  const [glassRoughCanvas, grgCtx] = makeCanvas(1024);
+  // 3. Crisp 1024px Curtain-Wall Glass Skyscraper + Normal + Roughness Maps
+  const [glassCanvas, gCtx] = makeCanvas(1024);
+  const [glassEmCanvas, geCtx] = makeCanvas(1024);
+  const [glassRoughCanvas, grgCtx] = makeCanvas(512);
+  gCtx.scale(0.5, 0.5);
+  geCtx.scale(0.5, 0.5);
+  grgCtx.scale(0.5, 0.5);
 
   // Metallic dark titanium structural spandrel frame background
   gCtx.fillStyle = '#141e2e';
@@ -465,16 +478,19 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const glassTowerEmissive = finalizeColorTexture(glassEmCanvas, anisotropy, 2, 4);
   const glassTowerRoughness = finalizeDataTexture(glassRoughCanvas, anisotropy, 2, 4);
 
-  const glassNormalCanvas = buildNormalMapCanvas(1024, 2.8, (x, y) => {
-    const gx = x % 85;
-    const gy = y % 42;
+  const glassNormalCanvas = buildNormalMapCanvas(512, 2.8, (x, y) => {
+    const sx = x * 2;
+    const sy = y * 2;
+    const gx = sx % 85;
+    const gy = sy % 42;
     const inGlass = gx >= 4 && gx <= 81 && gy >= 8 && gy <= 39 && Math.abs(gx - 42) > 2;
     return inGlass ? 0.16 : 0.92;
   });
   const glassTowerNormal = finalizeDataTexture(glassNormalCanvas, anisotropy, 2, 4);
 
-  // 4. Terrazzo & Concrete Paving Sidewalk (1024px + Normal Map)
-  const [tileCanvas, tCtx] = makeCanvas(1024);
+  // 4. Terrazzo & Concrete Paving Sidewalk (512px + Normal Map)
+  const [tileCanvas, tCtx] = makeCanvas(512);
+  tCtx.scale(0.5, 0.5);
   tCtx.fillStyle = '#bfb9ae';
   tCtx.fillRect(0, 0, 1024, 1024);
   for (let y = 0; y < 8; y++) {
@@ -486,7 +502,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       tCtx.strokeRect(x * 128 + 5, y * 128 + 5, 118, 118);
     }
   }
-  for (let i = 0; i < 12000; i++) {
+  for (let i = 0; i < 5000; i++) {
     const sx = (i * 113) % 1024;
     const sy = (i * 179) % 1024;
     tCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.2)' : 'rgba(60,60,70,0.14)';
@@ -494,23 +510,26 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const sidewalkTile = finalizeColorTexture(tileCanvas, anisotropy, 14, 14);
 
-  const sidewalkNormalCanvas = buildNormalMapCanvas(512, 1.8, (x, y) => {
-    const gx = x % 64;
-    const gy = y % 64;
+  const sidewalkNormalCanvas = buildNormalMapCanvas(256, 1.8, (x, y) => {
+    const sx = x * 2;
+    const sy = y * 2;
+    const gx = sx % 64;
+    const gy = sy % 64;
     const joint = gx < 3 || gy < 3 ? 0.1 : 0.75;
-    return joint + hash2(x, y) * 0.12;
+    return joint + hash2(sx, sy) * 0.12;
   });
   const sidewalkNormal = finalizeDataTexture(sidewalkNormalCanvas, anisotropy, 14, 14);
 
-  // 4B. Lush Mowed Park Lawn Texture (1024px)
-  const [grassCanvas, grCtx] = makeCanvas(1024);
+  // 4B. Lush Mowed Park Lawn Texture (512px)
+  const [grassCanvas, grCtx] = makeCanvas(512);
+  grCtx.scale(0.5, 0.5);
   grCtx.fillStyle = '#2d6a4f';
   grCtx.fillRect(0, 0, 1024, 1024);
   for (let stripe = 0; stripe < 8; stripe++) {
     grCtx.fillStyle = stripe % 2 === 0 ? '#327557' : '#286147';
     grCtx.fillRect(stripe * 128, 0, 128, 1024);
   }
-  for (let i = 0; i < 22000; i++) {
+  for (let i = 0; i < 8000; i++) {
     const gx = (i * 73) % 1024;
     const gy = (i * 179) % 1024;
     grCtx.fillStyle = i % 3 === 0 ? 'rgba(134, 239, 172, 0.14)' : 'rgba(20, 48, 34, 0.2)';
@@ -518,15 +537,16 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const parkGrass = finalizeColorTexture(grassCanvas, anisotropy, 4, 4);
 
-  // 5. Golden Coastal Sand with Wind Ripples (1024px)
-  const [sandCanvas, sCtx] = makeCanvas(1024);
+  // 5. Golden Coastal Sand with Wind Ripples (512px)
+  const [sandCanvas, sCtx] = makeCanvas(512);
+  sCtx.scale(0.5, 0.5);
   sCtx.fillStyle = '#e7cd9e';
   sCtx.fillRect(0, 0, 1024, 1024);
   for (let y = 0; y < 1024; y += 24) {
     sCtx.fillStyle = 'rgba(205, 168, 114, 0.14)';
     sCtx.fillRect(0, y, 1024, 7);
   }
-  for (let i = 0; i < 16000; i++) {
+  for (let i = 0; i < 6500; i++) {
     const x = (i * 113) % 1024;
     const y = (i * 227) % 1024;
     sCtx.fillStyle = i % 2 === 0 ? 'rgba(255,250,235,0.28)' : 'rgba(165,130,82,0.18)';
@@ -534,15 +554,16 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const beachSand = finalizeColorTexture(sandCanvas, anisotropy, 16, 16);
 
-  // 5B. Atlantic Turquoise Water Surface Texture (1024px) + Crisp Ocean Ripple Normal Map
-  const [oceanCanvas, oCtx] = makeCanvas(1024);
+  // 5B. Atlantic Turquoise Water Surface Texture (512px) + Crisp Ocean Ripple Normal Map
+  const [oceanCanvas, oCtx] = makeCanvas(512);
+  oCtx.scale(0.5, 0.5);
   const oGrad = oCtx.createLinearGradient(0, 0, 1024, 0);
   oGrad.addColorStop(0, '#0ea5e9');
   oGrad.addColorStop(0.25, '#0891b2');
   oGrad.addColorStop(1, '#0369a1');
   oCtx.fillStyle = oGrad;
   oCtx.fillRect(0, 0, 1024, 1024);
-  for (let i = 0; i < 1600; i++) {
+  for (let i = 0; i < 800; i++) {
     const wx = (i * 137) % 1024;
     const wy = (i * 211) % 1024;
     oCtx.fillStyle = i % 2 === 0 ? 'rgba(224, 242, 254, 0.16)' : 'rgba(12, 74, 110, 0.18)';
@@ -550,9 +571,9 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const oceanWater = finalizeColorTexture(oceanCanvas, anisotropy, 6, 10);
 
-  const oceanNormalCanvas = buildNormalMapCanvas(512, 1.9, (x, y) => {
-    const u = (x / 512) * Math.PI * 2;
-    const v = (y / 512) * Math.PI * 2;
+  const oceanNormalCanvas = buildNormalMapCanvas(256, 1.9, (x, y) => {
+    const u = (x / 256) * Math.PI * 2;
+    const v = (y / 256) * Math.PI * 2;
     return (
       Math.sin(u * 4 + v * 2) * 0.35 +
       Math.cos(u * 3 - v * 5) * 0.3 +
@@ -561,8 +582,9 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   });
   const oceanNormal = finalizeDataTexture(oceanNormalCanvas, anisotropy, 10, 16);
 
-  // 6. Concrete Wall (1024px) + Formwork Normal Map
-  const [concCanvas, cCtx] = makeCanvas(1024);
+  // 6. Concrete Wall (512px) + Formwork Normal Map
+  const [concCanvas, cCtx] = makeCanvas(512);
+  cCtx.scale(0.5, 0.5);
   cCtx.fillStyle = '#8b9098';
   cCtx.fillRect(0, 0, 1024, 1024);
   for (let y = 0; y < 8; y++) {
@@ -576,19 +598,22 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       cCtx.fill();
     }
   }
-  for (let i = 0; i < 8000; i++) {
+  for (let i = 0; i < 3600; i++) {
     cCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(20,24,30,0.08)';
     cCtx.fillRect((i * 149) % 1024, (i * 263) % 1024, 3, 2);
   }
   const concreteWall = finalizeColorTexture(concCanvas, anisotropy, 3, 2);
-  const concreteNormalCanvas = buildNormalMapCanvas(512, 2.0, (x, y) => {
-    const seam = y % 64 < 3 ? 0.25 : 0.78;
-    return seam + hash2(x, y) * 0.14;
+  const concreteNormalCanvas = buildNormalMapCanvas(256, 2.0, (x, y) => {
+    const sx = x * 2;
+    const sy = y * 2;
+    const seam = sy % 64 < 3 ? 0.25 : 0.78;
+    return seam + hash2(sx, sy) * 0.14;
   });
   const concreteWallNormal = finalizeDataTexture(concreteNormalCanvas, anisotropy, 3, 2);
 
-  // 7. Marina Timber Deck (1024px)
-  const [woodCanvas, wCtx] = makeCanvas(1024);
+  // 7. Marina Timber Deck (512px)
+  const [woodCanvas, wCtx] = makeCanvas(512);
+  wCtx.scale(0.5, 0.5);
   wCtx.fillStyle = '#7c5338';
   wCtx.fillRect(0, 0, 1024, 1024);
   for (let y = 0; y < 1024; y += 64) {

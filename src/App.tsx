@@ -377,6 +377,9 @@ export default function App() {
           onFastTravel={(x, z, label, cost) => engineRef.current?.fastTravelTo(x, z, label, cost)}
           onOpenPhotoMode={() => engineRef.current?.togglePhotoMode(true)}
           onOpenStats={() => setStatsOpen(true)}
+          onToggleAutoDrs={() => engineRef.current?.toggleAutoDrs()}
+          onToggleFestivalMode={() => engineRef.current?.toggleFestivalMode()}
+          onSwingCricketBat={() => engineRef.current?.swingCricketBat()}
         />
       )}
 
@@ -402,6 +405,7 @@ export default function App() {
           onRetryLastMission={() => engineRef.current?.retryLastMission()}
           onOpenPhotoMode={() => engineRef.current?.togglePhotoMode(true)}
           onOpenStats={() => setStatsOpen(true)}
+          onToggleAutoDrs={() => engineRef.current?.toggleAutoDrs()}
         />
       )}
 

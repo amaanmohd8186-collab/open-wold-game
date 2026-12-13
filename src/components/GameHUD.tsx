@@ -107,7 +107,7 @@ interface GameHUDProps {
   onToggleHeistMask: () => void;
   onFlightControl: (dir: 'ascend' | 'descend', pressed: boolean) => void;
   onApplyVehicleMod: (
-    action: 'color' | 'turbo' | 'neon' | 'spoiler' | 'rim' | 'suspension' | 'tint' | 'horn',
+    action: 'color' | 'turbo' | 'neon' | 'spoiler' | 'rim' | 'suspension' | 'tint' | 'horn' | 'truck_art',
   ) => void;
   onSpawnGarageVehicle: (kind: 'pegassi' | 'bike' | 'rickshaw' | 'truck') => void;
   onSpawnSunshineVehicle: (kind: VehicleKind) => void;
@@ -118,7 +118,7 @@ interface GameHUDProps {
   onBuyGearPack: (pack: 'armor' | 'medkit') => void;
   onStartSideJob: (kind: SideJobKind) => void;
   onBuyProperty: (id: string) => void;
-  onCallPhoneContact: (contact: 'brian' | 'cal' | 'kallu' | 'verma') => void;
+  onCallPhoneContact: (contact: 'brian' | 'cal' | 'kallu' | 'verma' | 'squad') => void;
   onUploadGlb: (file: File) => void;
   onClearGlb: () => void;
   onSetWaypoint: (x: number, z: number) => void;
@@ -147,6 +147,9 @@ interface GameHUDProps {
   onFastTravel: (x: number, z: number, label: string, cost?: number) => void;
   onOpenPhotoMode: () => void;
   onOpenStats: () => void;
+  onToggleAutoDrs: () => void;
+  onToggleFestivalMode: () => void;
+  onSwingCricketBat: () => void;
 }
 
 const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
@@ -307,6 +310,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onFastTravel,
   onOpenPhotoMode,
   onOpenStats,
+  onToggleAutoDrs,
+  onToggleFestivalMode,
+  onSwingCricketBat,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -379,9 +385,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                                       ? Target
                                       : hud.nearbySpot?.kind === 'dance'
                                         ? Music
-                                        : hud.nearbySpot?.kind === 'interior_exit'
-                                          ? DoorOpen
-                                          : Store;
+                                        : hud.nearbySpot?.kind === 'gully_cricket'
+                                          ? Trophy
+                                          : hud.nearbySpot?.kind === 'interior_exit'
+                                            ? DoorOpen
+                                            : Store;
 
   const WeatherIcon =
     hud.weather === 'storm' ? CloudLightning : hud.weather === 'rain' ? CloudRain : Sun;
@@ -960,6 +968,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <Trophy className="h-3.5 w-3.5" />
                   <span>Stats</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={onToggleFestivalMode}
+                  className={`flex min-h-[38px] items-center justify-center gap-1 rounded-lg border px-1 text-xs font-medium ${
+                    hud.festivalMode
+                      ? 'border-[#fbbf24] bg-[#fbbf24]/20 text-[#fde68a]'
+                      : 'border-white/15 bg-[#141c2b] text-[#f8fafc]'
+                  }`}
+                >
+                  <span>Diwali {hud.festivalMode ? 'ON' : 'OFF'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleAutoDrs}
+                  className={`flex min-h-[38px] items-center justify-center gap-1 rounded-lg border px-1 text-xs font-medium ${
+                    hud.autoDrs
+                      ? 'border-[#10b981] bg-[#10b981]/20 text-[#6ee7b7]'
+                      : 'border-white/15 bg-[#141c2b] text-[#f8fafc]'
+                  }`}
+                >
+                  <span>60FPS {hud.autoDrs ? 'AUTO' : '100%'}</span>
+                </button>
               </div>
               {hud.lastFailedChapterId && (
                 <button
@@ -1058,6 +1088,39 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+
+          {hud.railCrossingClosed && (
+            <div className="flex items-center gap-1.5 rounded-lg border border-[#ef4444]/80 bg-[#450a0a]/92 px-3 py-1 text-[11px] font-bold tracking-wide text-[#fecaca] shadow-lg">
+              <TrainFront className="h-3.5 w-3.5 text-[#facc15]" />
+              <span>RAILWAY PHATAK CLOSED · EXPRESS TRAIN CROSSING</span>
+            </div>
+          )}
+
+          {hud.gullyCricketState && (
+            <div className="pointer-events-auto w-[264px] rounded-xl border border-[#22c55e]/75 bg-[#0b101a]/95 p-3 text-center shadow-2xl">
+              <div className="flex items-center justify-between text-[10px] font-bold tracking-wider text-[#34d399] uppercase">
+                <span>GULLY CRICKET MATCH</span>
+                <span className="font-mono-num text-[#fbbf24]">
+                  BALLS LEFT: {hud.gullyCricketState.ballsLeft}
+                </span>
+              </div>
+              <div className="mt-1.5 flex items-baseline justify-center gap-2">
+                <span className="font-mono-num text-2xl font-black text-[#f8fafc]">
+                  {hud.gullyCricketState.runs}
+                </span>
+                <span className="text-xs font-semibold text-[#94a3b8]">
+                  / {hud.gullyCricketState.targetRuns} TARGET · ${hud.gullyCricketState.prize.toLocaleString()}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onSwingCricketBat}
+                className="mt-2.5 flex min-h-[42px] w-full cursor-pointer items-center justify-center rounded-xl bg-[#22c55e] text-xs font-extrabold tracking-wide text-[#052e16] uppercase shadow-md hover:bg-[#4ade80] active:scale-[0.98]"
+              >
+                SWING BAT [SPACE]
+              </button>
             </div>
           )}
 
@@ -1604,6 +1667,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   }`}
                 >
                   K9 {hud.k9Active ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleFestivalMode}
+                  title="Toggle Diwali Sky Lanterns across Vice City"
+                  className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${
+                    hud.festivalMode
+                      ? 'border-[#fbbf24] bg-[#fbbf24]/20 text-[#fde68a]'
+                      : 'border-white/15 bg-[#0b101a]/88 text-[#cbd5e1]'
+                  }`}
+                >
+                  Diwali {hud.festivalMode ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleAutoDrs}
+                  title="Toggle Dynamic Resolution 60 FPS Lock"
+                  className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${
+                    hud.autoDrs
+                      ? 'border-[#10b981] bg-[#10b981]/20 text-[#6ee7b7]'
+                      : 'border-white/15 bg-[#0b101a]/88 text-[#cbd5e1]'
+                  }`}
+                >
+                  Auto-DRS {hud.autoDrs ? 'ON' : 'OFF'}
                 </button>
                 <button
                   type="button"

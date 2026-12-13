@@ -676,8 +676,13 @@ export class LeonidaEngine {
   private adaptiveDprScale = 1.0;
   private fpsAdjustCooldown = 2.0;
   private throttledShadows = false;
-  private readonly _topLightIdx = new Int16Array(8);
-  private readonly _topLightD2 = new Float64Array(8);
+  private readonly _topLightIdx = new Int16Array(4);
+  private readonly _topLightD2 = new Float64Array(4);
+  private playerHeadlightSpot: THREE.SpotLight;
+  private chopperSpotlight: THREE.SpotLight;
+  private nightPoolLights: THREE.PointLight[] = [];
+  private interiorPoolLights: THREE.PointLight[] = [];
+  private movingGroundVehicles: WorldVehicle[] = [];
 
   // Game state
   private phase: GamePhase = 'title';
@@ -690,7 +695,6 @@ export class LeonidaEngine {
   private wetness = 0;
   private lightningFlash = 0;
   private lightningTimer = 6;
-  private oceanWaveTimer = 0;
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private sunOffsetX = -85;
@@ -769,6 +773,7 @@ export class LeonidaEngine {
   private superJumpCheat = false;
   private lowGravityCheat = false;
   private isTouchDevice = false;
+  private contextLost = false;
   private freefallTimer = 0;
   private plantedC4: Array<{ x: number; y: number; z: number; mesh: THREE.Group }> = [];
   private molotovFires: Array<{ x: number; y: number; z: number; timer: number; tickTimer: number }> = [];
@@ -1080,7 +1085,7 @@ export class LeonidaEngine {
       (container.clientWidth || window.innerWidth) /
         (container.clientHeight || window.innerHeight),
       0.5,
-      920,
+      480,
     );
 
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
@@ -1111,6 +1116,24 @@ export class LeonidaEngine {
     this.rimLight = new THREE.DirectionalLight(0xf472b6, 0.55);
     this.rimLight.position.set(70, 42, -80);
     this.scene.add(this.rimLight);
+
+    // Fixed always-visible scene light pool (intensity=0 when unused -> zero runtime shader recompilation)
+    this.playerHeadlightSpot = new THREE.SpotLight(0xfff0d4, 0, 46, Math.PI / 4, 0.45, 1.5);
+    this.scene.add(this.playerHeadlightSpot, this.playerHeadlightSpot.target);
+
+    this.chopperSpotlight = new THREE.SpotLight(0xe0f2fe, 0, 85, Math.PI / 5, 0.45, 1.1);
+    this.scene.add(this.chopperSpotlight, this.chopperSpotlight.target);
+
+    for (let i = 0; i < 4; i++) {
+      const pt = new THREE.PointLight(0xffffff, 0, 42, 1.5);
+      this.scene.add(pt);
+      this.nightPoolLights.push(pt);
+    }
+    for (let i = 0; i < 3; i++) {
+      const pt = new THREE.PointLight(0xffffff, 0, 34, 1.3);
+      this.scene.add(pt);
+      this.interiorPoolLights.push(pt);
+    }
 
     this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
     this.world = buildLeonidaWorld(this.scene, this.textures);
@@ -1318,7 +1341,13 @@ export class LeonidaEngine {
         composer.setPixelRatio(dpr);
         composer.setSize(w, h);
         composer.addPass(new RenderPass(this.scene, this.camera));
-        const bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.18, 0.34, 0.92);
+        const bloomScale = this.isTouchDevice || this.graphicsQuality === 'high' ? 0.5 : 1.0;
+        const bloomPass = new UnrealBloomPass(
+          new THREE.Vector2(Math.max(1, Math.floor(w * bloomScale)), Math.max(1, Math.floor(h * bloomScale))),
+          0.18,
+          0.34,
+          0.92,
+        );
         bloomPass.enabled = this.shouldUseBloom();
         composer.addPass(bloomPass);
         composer.addPass(new OutputPass());
@@ -1342,6 +1371,7 @@ export class LeonidaEngine {
     this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('pointerup', this.handleGlobalPointerUp);
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
 
     this.lastTimestamp = performance.now();
     this.positionLobbyShowcase();
@@ -1441,6 +1471,20 @@ export class LeonidaEngine {
 
   private handleContextLost = (e: Event) => {
     e.preventDefault();
+    this.contextLost = true;
+  };
+
+  private handleContextRestored = () => {
+    this.contextLost = false;
+    this.lastTimestamp = performance.now();
+    this.handleResize();
+    if (!this.isSoftwareGl) {
+      try {
+        this.renderer.compile(this.scene, this.camera);
+      } catch {
+        // Ignore recompile errors on partial context restore
+      }
+    }
   };
 
   private handleContextMenu = (e: MouseEvent) => {
@@ -1454,7 +1498,7 @@ export class LeonidaEngine {
       this.graphicsQuality === 'high'
         ? Math.min(raw, this.isTouchDevice ? 1.25 : 1.5)
         : Math.min(Math.max(raw, 1.25), this.isTouchDevice ? 1.6 : 2.0);
-    return Math.max(1.0, Number((base * this.adaptiveDprScale).toFixed(2)));
+    return Math.max(0.72, Number((base * this.adaptiveDprScale).toFixed(2)));
   }
 
   private applyTargetDpr(): void {
@@ -1483,7 +1527,8 @@ export class LeonidaEngine {
     if (this.composer) {
       this.composer.setPixelRatio(dpr);
       this.composer.setSize(w, h);
-      this.bloomPass?.setSize(w, h);
+      const bloomScale = this.isTouchDevice || this.graphicsQuality === 'high' ? 0.5 : 1.0;
+      this.bloomPass?.setSize(Math.max(1, Math.floor(w * bloomScale)), Math.max(1, Math.floor(h * bloomScale)));
     }
   };
 
@@ -1615,6 +1660,7 @@ export class LeonidaEngine {
       else if (code === 'KeyO') this.useInventoryItem('vest');
       else if (code === 'KeyK') this.useInventoryItem('disguise');
       else if (code === 'KeyJ') this.setFiring(true);
+      else if (code === 'Space' && this.gullyCricketState) this.swingCricketBat();
       else if (code === 'Space' && !this.currentVehicle) this.triggerJump();
     }
   };
@@ -2040,6 +2086,10 @@ export class LeonidaEngine {
     }
     if (this.composer) {
       this.composer.setPixelRatio(dpr);
+      const w = this.container.clientWidth || window.innerWidth;
+      const h = this.container.clientHeight || window.innerHeight;
+      const bloomScale = this.isTouchDevice || this.graphicsQuality === 'high' ? 0.5 : 1.0;
+      this.bloomPass?.setSize(Math.max(1, Math.floor(w * bloomScale)), Math.max(1, Math.floor(h * bloomScale)));
     }
     if (this.bloomPass) {
       this.bloomPass.enabled = this.shouldUseBloom();
@@ -2104,6 +2154,7 @@ export class LeonidaEngine {
     partnerRig.group.visible = true;
 
     this.phase = 'playing';
+    this.updateWorldLodAndCulling(true);
     this.syncEquippedWeaponMesh();
     this.saveCareer();
     this.showBanner(
@@ -2584,7 +2635,7 @@ export class LeonidaEngine {
   }
 
   public applyVehicleMod(
-    action: 'color' | 'turbo' | 'neon' | 'spoiler' | 'rim' | 'suspension' | 'tint' | 'horn',
+    action: 'color' | 'turbo' | 'neon' | 'spoiler' | 'rim' | 'suspension' | 'tint' | 'horn' | 'truck_art',
   ): void {
     gameAudio.init();
     const v = this.getGarageTargetVehicle();
@@ -3757,15 +3808,29 @@ export class LeonidaEngine {
       const hlIntensity =
         broken || this.activeInterior !== null ? 0 : Math.max(headlights, this.wetness * 1.45);
       v.rig.headlightMat.emissiveIntensity = broken ? 0.06 : 0.9;
-      // Only cast live GPU SpotLight for player's active vehicle to prevent multi-light glare & over-brightening
-      if (v.rig.headlightSpot) {
-        v.rig.headlightSpot.intensity = v === this.currentVehicle ? hlIntensity : 0;
-      }
       if (v.rig.headlightBeamGroup && v.rig.headlightBeamMat) {
         const beamAlpha = broken ? 0 : THREE.MathUtils.clamp((hlIntensity / 3.8) * 0.1, 0, 0.1);
         v.rig.headlightBeamGroup.visible = beamAlpha > 0.012;
         v.rig.headlightBeamMat.opacity = beamAlpha;
       }
+    }
+
+    if (
+      this.currentVehicle &&
+      !this.currentVehicle.wrecked &&
+      !this.currentVehicle.headlightBroken &&
+      this.activeInterior === null
+    ) {
+      const cv = this.currentVehicle;
+      const hlIntensity = Math.max(headlights, this.wetness * 1.45);
+      const fwdX = Math.sin(cv.heading);
+      const fwdZ = Math.cos(cv.heading);
+      const frontDist = cv.spec.length * 0.45;
+      this.playerHeadlightSpot.position.set(cv.x + fwdX * frontDist, cv.y + 0.72, cv.z + fwdZ * frontDist);
+      this.playerHeadlightSpot.target.position.set(cv.x + fwdX * 18, cv.y + 0.12, cv.z + fwdZ * 18);
+      this.playerHeadlightSpot.intensity = hlIntensity * 1.85;
+    } else {
+      this.playerHeadlightSpot.intensity = 0;
     }
 
     const nightWeight =
@@ -3779,25 +3844,22 @@ export class LeonidaEngine {
     const poolStrength =
       outdoorScale *
       Math.max(nightWeight, this.weather === 'storm' ? 0.55 : this.weather === 'rain' ? 0.35 : 0);
-    const lights = this.world.nightPointLights;
+    const spots = this.world.nightLightSpots;
     if (poolStrength <= 0.02 || this.activeInterior !== null) {
-      for (let i = 0; i < lights.length; i++) {
-        lights[i].light.intensity = 0;
-        lights[i].light.visible = false;
+      for (let i = 0; i < this.nightPoolLights.length; i++) {
+        this.nightPoolLights[i].intensity = 0;
       }
     } else {
       const lpx = this.currentVehicle ? this.currentVehicle.x : this.playerX;
       const lpz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
-      const maxLights = 8;
+      const maxLights = this.nightPoolLights.length;
       let count = 0;
       let maxSlotIdx = 0;
       let maxSlotD2 = -1;
       const maxRangeSq = 92 * 92;
 
-      for (let i = 0; i < lights.length; i++) {
-        const np = lights[i];
-        np.light.visible = false;
-        np.light.intensity = 0;
+      for (let i = 0; i < spots.length; i++) {
+        const np = spots[i];
         const dx = np.x - lpx;
         const dz = np.z - lpz;
         const d2 = dx * dx + dz * dz;
@@ -3822,12 +3884,19 @@ export class LeonidaEngine {
           }
         }
       }
-      for (let k = 0; k < count; k++) {
-        const np = lights[this._topLightIdx[k]];
+      for (let k = 0; k < maxLights; k++) {
+        const pt = this.nightPoolLights[k];
+        if (k >= count) {
+          pt.intensity = 0;
+          continue;
+        }
+        const np = spots[this._topLightIdx[k]];
         const d2 = this._topLightD2[k];
         const fade = d2 > 72 * 72 ? Math.max(0, 1 - (Math.sqrt(d2) - 72) / 20) : 1;
-        np.light.visible = fade > 0.02;
-        np.light.intensity = np.baseIntensity * poolStrength * fade;
+        pt.position.set(np.x, np.y, np.z);
+        pt.color.setHex(np.colorHex);
+        pt.distance = np.distance;
+        pt.intensity = np.baseIntensity * poolStrength * fade;
       }
     }
     if (this.bloomPass) {
@@ -4850,8 +4919,8 @@ export class LeonidaEngine {
     if (v.rig.headlightBeamGroup) {
       v.rig.headlightBeamGroup.visible = false;
     }
-    if (v.rig.headlightSpot) {
-      v.rig.headlightSpot.intensity = 0;
+    if (v === this.currentVehicle) {
+      this.playerHeadlightSpot.intensity = 0;
     }
 
     gameAudio.playExplosion();
@@ -5210,6 +5279,10 @@ export class LeonidaEngine {
     }
     if (spot.kind === 'dance') {
       this.startDanceMiniGame();
+      return;
+    }
+    if (spot.kind === 'gully_cricket') {
+      this.startGullyCricket();
       return;
     }
 
@@ -5679,6 +5752,12 @@ export class LeonidaEngine {
       gameAudio.updateDrivingAudio(false, 0, false);
     }
     this.activeInterior = id;
+    this.world.malibuInterior.group.visible = id === 'malibu';
+    this.world.bankInterior.group.visible = id === 'bank';
+    this.world.mansionInterior.group.visible = id === 'mansion';
+    this.world.gatorBarInterior.visible = id === 'gator_bar';
+    this.world.airportTerminalInterior.visible = id === 'airport_terminal';
+    this.world.viceMallInterior.visible = id === 'vice_mall';
     this.isSwimming = false;
     this.isCrouching = false;
     this.isParachuting = false;
@@ -5761,6 +5840,7 @@ export class LeonidaEngine {
     }
     this.activeRig.group.position.set(this.playerX, -40, this.playerZ);
     this.activeRig.group.rotation.y = this.playerHeading;
+    this.updateWorldLodAndCulling(true);
     this.emitHud();
   }
 
@@ -5768,6 +5848,15 @@ export class LeonidaEngine {
     const prev = this.activeInterior;
     if (!prev) return;
     this.activeInterior = null;
+    this.world.malibuInterior.group.visible = false;
+    this.world.bankInterior.group.visible = false;
+    this.world.mansionInterior.group.visible = false;
+    this.world.gatorBarInterior.visible = false;
+    this.world.airportTerminalInterior.visible = false;
+    this.world.viceMallInterior.visible = false;
+    for (let i = 0; i < this.interiorPoolLights.length; i++) {
+      this.interiorPoolLights[i].intensity = 0;
+    }
     this.playerVx = 0;
     this.playerVz = 0;
     this.playerVy = 0;
@@ -5812,6 +5901,7 @@ export class LeonidaEngine {
     this.partnerZ = this.playerZ;
     this.activeRig.group.position.set(this.playerX, 0, this.playerZ);
     this.activeRig.group.rotation.y = this.playerHeading;
+    this.updateWorldLodAndCulling(true);
     this.emitHud();
   }
 
@@ -6661,30 +6751,23 @@ export class LeonidaEngine {
   }
 
   private updateRain(dt: number): void {
-    const activeDrops =
-      this.activeInterior !== null
-        ? 0
-        : this.weather === 'storm'
-          ? this.rainDrops.length
-          : this.weather === 'rain'
-            ? 210
-            : 0;
+    if (this.activeInterior !== null || this.weather === 'clear') {
+      this.rainInstanced.visible = false;
+      return;
+    }
+    const activeDrops = this.weather === 'storm' ? this.rainDrops.length : 210;
+    this.rainInstanced.visible = true;
+    this.rainInstanced.count = activeDrops;
     const centerX =
       this.phase === 'title' ? 0 : this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const centerZ =
       this.phase === 'title' ? 0 : this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const baseY = this.currentVehicle ? this.currentVehicle.y : this.playerY;
+    const speedMult = this.weather === 'storm' ? 1.32 : 1.0;
+    const scaleY = this.weather === 'storm' ? 1.25 : 0.95;
 
-    for (let i = 0; i < this.rainDrops.length; i++) {
-      if (i >= activeDrops) {
-        _dummyScale.set(0, 0, 0);
-        _dummyPos.set(0, -40, 0);
-        _dummyMatrix.compose(_dummyPos, _rainQuat, _dummyScale);
-        this.rainInstanced.setMatrixAt(i, _dummyMatrix);
-        continue;
-      }
+    for (let i = 0; i < activeDrops; i++) {
       const d = this.rainDrops[i];
-      const speedMult = this.weather === 'storm' ? 1.32 : 1.0;
       d.y -= d.speed * speedMult * dt;
       d.x -= 2.8 * speedMult * dt;
       if (d.y < 0) {
@@ -6693,40 +6776,22 @@ export class LeonidaEngine {
         d.z = (Math.random() - 0.5) * 62;
       }
       _dummyPos.set(centerX + d.x, baseY + d.y, centerZ + d.z);
-      _dummyScale.set(1, this.weather === 'storm' ? 1.25 : 0.95, 1);
+      _dummyScale.set(1, scaleY, 1);
       _dummyMatrix.compose(_dummyPos, _rainQuat, _dummyScale);
       this.rainInstanced.setMatrixAt(i, _dummyMatrix);
     }
     this.rainInstanced.instanceMatrix.needsUpdate = true;
   }
 
-  private updateOceanWaves(dt: number): void {
+  private updateOceanWaves(_dt: number): void {
     const speedFactor = this.weather === 'storm' ? 1.45 : 1.0;
     this.textures.oceanWater.offset.x = (this.elapsed * 0.015 * speedFactor) % 1;
     this.textures.oceanWater.offset.y = (this.elapsed * 0.022 * speedFactor) % 1;
 
-    this.oceanWaveTimer += dt;
-    if (this.oceanWaveTimer < 0.095) return;
-    this.oceanWaveTimer = 0;
-
-    const pos = this.world.oceanMesh.geometry.attributes.position as THREE.BufferAttribute;
-    const dryMask = this.world.oceanDryMask;
-    const amp = this.weather === 'storm' ? 0.24 : this.weather === 'rain' ? 0.18 : 0.13;
-    const t = this.elapsed * (this.weather === 'storm' ? 2.1 : 1.45);
-    for (let i = 0; i < pos.count; i++) {
-      if (dryMask[i]) {
-        pos.setZ(i, -0.95);
-        continue;
-      }
-      const vx = pos.getX(i);
-      const vy = pos.getY(i);
-      const wave =
-        Math.sin(vx * 0.08 + t) * amp + Math.cos(vy * 0.065 + t * 0.85) * (amp * 0.72);
-      // Keep open-ocean crest <= +0.26 relative to -0.52 base (world Y <= -0.26, never reaches roads!)
-      pos.setZ(i, Math.min(0.26, wave));
-    }
-    pos.needsUpdate = true;
-    this.world.oceanMesh.geometry.computeVertexNormals();
+    this.world.oceanWaveUniforms.uAmp.value =
+      this.weather === 'storm' ? 0.24 : this.weather === 'rain' ? 0.18 : 0.13;
+    this.world.oceanWaveUniforms.uTime.value =
+      this.elapsed * (this.weather === 'storm' ? 2.1 : 1.45);
   }
 
   private updateBullets(dt: number): void {
@@ -6946,6 +7011,7 @@ export class LeonidaEngine {
             this.wantedCooldown = 2;
             this.chopperActive = false;
             this.policeChopper.group.visible = false;
+            this.chopperSpotlight.intensity = 0;
             this.respect += 200;
             this.showBanner('POLICE CHOPPER SHOT DOWN!', 'Direct Stinger Homing Hit! +200 Respect', 'neon');
           }
@@ -8914,7 +8980,8 @@ export class LeonidaEngine {
     }
   }
 
-  private updateWorldLodAndCulling(): void {
+  private updateWorldLodAndCulling(force = false): void {
+    if (!force && this.frameCounter % 3 !== 0) return;
     const px = this.phase === 'title' ? 74 : this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.phase === 'title' ? -10 : this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const inInterior = this.activeInterior !== null;
@@ -8948,46 +9015,70 @@ export class LeonidaEngine {
     const vehicles = this.world.vehicles;
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
+      const dx = v.x - px;
+      const dz = v.z - pz;
+      const d2 = dx * dx + dz * dz;
       if (v === this.currentVehicle) {
         v.rig.group.visible = true;
-        continue;
-      }
-      if (inInterior) {
+      } else if (inInterior) {
         v.rig.group.visible = false;
-        continue;
-      }
-      if (
+      } else if (
         v.spec.kind === 'helicopter' ||
         v.spec.kind === 'fighter_jet' ||
         v.spec.kind === 'seaplane' ||
         (v.isPatrol && this.wantedStars > 0)
       ) {
         v.rig.group.visible = true;
-        continue;
+      } else {
+        v.rig.group.visible = d2 <= 225 * 225;
       }
-      const dx = v.x - px;
-      const dz = v.z - pz;
-      v.rig.group.visible = dx * dx + dz * dz <= 225 * 225;
+      if (v.rig.group.visible) {
+        const nearShadow = v === this.currentVehicle || d2 <= 65 * 65;
+        if (v.rig.group.userData._nearShadow !== nearShadow) {
+          v.rig.group.userData._nearShadow = nearShadow;
+          v.rig.group.traverse((ch) => {
+            if (ch instanceof THREE.Mesh && ch !== v.rig.shadow) {
+              if (nearShadow && ch.userData._origCastShadow === undefined) {
+                ch.userData._origCastShadow = ch.castShadow;
+              }
+              ch.castShadow = nearShadow ? Boolean(ch.userData._origCastShadow) : false;
+            }
+          });
+        }
+      }
     }
 
     const npcs = this.world.npcs;
     for (let i = 0; i < npcs.length; i++) {
       const npc = npcs[i];
+      const dx = npc.x - px;
+      const dz = npc.z - pz;
+      const d2 = dx * dx + dz * dz;
       if (inInterior) {
         npc.rig.group.visible = false;
-        continue;
-      }
-      if (
+      } else if (
         npc.missionEnemy ||
         (npc.role === 'police' && this.wantedStars > 0) ||
         this.boxingState?.npcId === npc.id
       ) {
         npc.rig.group.visible = true;
-        continue;
+      } else {
+        npc.rig.group.visible = d2 <= 145 * 145;
       }
-      const dx = npc.x - px;
-      const dz = npc.z - pz;
-      npc.rig.group.visible = dx * dx + dz * dz <= 145 * 145;
+      if (npc.rig.group.visible) {
+        const nearShadow = d2 <= 45 * 45;
+        if (npc.rig.group.userData._nearShadow !== nearShadow) {
+          npc.rig.group.userData._nearShadow = nearShadow;
+          npc.rig.group.traverse((ch) => {
+            if (ch instanceof THREE.Mesh && ch !== npc.rig.shadow) {
+              if (nearShadow && ch.userData._origCastShadow === undefined) {
+                ch.userData._origCastShadow = ch.castShadow;
+              }
+              ch.castShadow = nearShadow ? Boolean(ch.userData._origCastShadow) : false;
+            }
+          });
+        }
+      }
     }
   }
 
@@ -9297,6 +9388,7 @@ export class LeonidaEngine {
       if (this.chopperActive) {
         this.chopperActive = false;
         this.policeChopper.group.visible = false;
+        this.chopperSpotlight.intensity = 0;
       }
       return;
     }
@@ -9335,17 +9427,16 @@ export class LeonidaEngine {
     this.policeChopper.beaconLeftMat.emissiveIntensity = strobe ? 3.2 : 0.2;
     this.policeChopper.beaconRightMat.emissiveIntensity = strobe ? 0.2 : 3.2;
 
-    // Sweep searchlight cone and SpotLight across player position (dramatically brighter at night/dawn)
+    // Sweep searchlight cone and pooled SpotLight across player position
     const tod = this.getTimeOfDayBand();
     const isDarkSky = tod === 'night' || tod === 'dawn';
-    this.policeChopper.spotlight.intensity = isDarkSky ? 24 : 9.5;
+    this.chopperSpotlight.position.set(this.chopperX, this.chopperY - 1.1, this.chopperZ);
+    this.chopperSpotlight.intensity = isDarkSky ? 24 : 9.5;
     this.policeChopper.beamMat.opacity = isDarkSky ? 0.34 : 0.14;
     const sweepX = px + Math.sin(this.elapsed * 2.1) * 3.4;
     const sweepZ = pz + Math.cos(this.elapsed * 1.7) * 3.4;
     this.policeChopper.beamGroup.lookAt(sweepX, groundY, sweepZ);
-    _dummyPos.set(sweepX, groundY, sweepZ);
-    this.policeChopper.group.worldToLocal(_dummyPos);
-    this.policeChopper.searchTarget.position.copy(_dummyPos);
+    this.chopperSpotlight.target.position.set(sweepX, groundY, sweepZ);
 
     // Periodic downward gunfire at 4-5 stars (paused indoors)
     this.chopperFireTimer -= dt;
@@ -9365,13 +9456,35 @@ export class LeonidaEngine {
   }
 
   private updateInteriors(dt: number): void {
-    // Animate Malibu Club Disco Ball, Neon Tiles, Club Lights & Dancers
-    const club = this.world.malibuInterior;
-    if (this.activeInterior === 'malibu') {
+    const interior = this.activeInterior;
+    const pl0 = this.interiorPoolLights[0];
+    const pl1 = this.interiorPoolLights[1];
+    const pl2 = this.interiorPoolLights[2];
+
+    if (!interior) {
+      pl0.intensity = 0;
+      pl1.intensity = 0;
+      pl2.intensity = 0;
+      return;
+    }
+
+    if (interior === 'malibu') {
+      const club = this.world.malibuInterior;
       club.discoBall.rotation.y += dt * 1.45;
       const beat = (Math.sin(this.elapsed * 8.2) + 1) * 0.5;
-      club.clubLightPink.intensity = 6.5 + beat * 5.5;
-      club.clubLightCyan.intensity = 6.5 + (1 - beat) * 5.5;
+      pl0.position.set(-5, -35.2, -3);
+      pl0.color.setHex(0xf43f5e);
+      pl0.distance = 26;
+      pl0.intensity = 6.5 + beat * 5.5;
+      pl1.position.set(5, -35.2, -3);
+      pl1.color.setHex(0x22d3ee);
+      pl1.distance = 26;
+      pl1.intensity = 6.5 + (1 - beat) * 5.5;
+      pl2.position.set(0, -34.5, 4);
+      pl2.color.setHex(0xfde68a);
+      pl2.distance = 26;
+      pl2.intensity = 3.5;
+
       for (let i = 0; i < club.danceMats.length; i++) {
         club.danceMats[i].emissiveIntensity =
           0.32 + ((Math.sin(this.elapsed * 6.5 + i * 0.7) + 1) * 0.5) * 0.55;
@@ -9386,23 +9499,82 @@ export class LeonidaEngine {
         d.rightForearm.rotation.x = -0.9;
         d.headGroup.rotation.y = Math.sin(this.elapsed * 3.1 + i) * 0.28;
       }
-    }
+    } else if (interior === 'bank') {
+      const bank = this.world.bankInterior;
+      const targetDoorAngle = this.heistCooldown > 0 ? -Math.PI * 0.65 : 0;
+      this.vaultDoorAngle += (targetDoorAngle - this.vaultDoorAngle) * (1 - Math.exp(-3.4 * dt));
+      bank.vaultDoorPivot.rotation.y = this.vaultDoorAngle;
 
-    // Animate Leonida Reserve Bank Titanium Vault Door & Heist Alarm Beacon
-    const bank = this.world.bankInterior;
-    const targetDoorAngle = this.heistCooldown > 0 ? -Math.PI * 0.65 : 0;
-    this.vaultDoorAngle += (targetDoorAngle - this.vaultDoorAngle) * (1 - Math.exp(-3.4 * dt));
-    bank.vaultDoorPivot.rotation.y = this.vaultDoorAngle;
+      const alarmActive = this.heistCooldown > 0 && this.wantedStars > 0;
+      const alarmFlash = alarmActive && Math.sin(this.elapsed * 14) > 0;
+      bank.alarmBeaconMat.emissiveIntensity = alarmFlash ? 2.4 : 0.25;
 
-    const alarmActive = this.heistCooldown > 0 && this.wantedStars > 0 && this.activeInterior === 'bank';
-    const alarmFlash = alarmActive && Math.sin(this.elapsed * 14) > 0;
-    bank.alarmLight.intensity = alarmFlash ? 14 : 0;
-    bank.alarmBeaconMat.emissiveIntensity = alarmFlash ? 2.4 : 0.25;
-
-    // Gentle sparkle rotation on Vercetti Mansion Chandeliers when inside
-    if (this.activeInterior === 'mansion') {
+      pl0.position.set(60, -34.2, -7.2);
+      pl0.color.setHex(alarmFlash ? 0xef4444 : 0xe2e8f0);
+      pl0.distance = 28;
+      pl0.intensity = alarmFlash ? 14 : 4.2;
+      pl1.position.set(54, -34.0, 2);
+      pl1.color.setHex(0xf8fafc);
+      pl1.distance = 28;
+      pl1.intensity = 5.0;
+      pl2.position.set(66, -34.0, 2);
+      pl2.color.setHex(0xf8fafc);
+      pl2.distance = 28;
+      pl2.intensity = 5.0;
+    } else if (interior === 'mansion') {
       this.world.mansionInterior.chandelierA.rotation.y += dt * 0.22;
       this.world.mansionInterior.chandelierB.rotation.y -= dt * 0.18;
+      pl0.position.set(-60, -33.5, 0);
+      pl0.color.setHex(0xfef08a);
+      pl0.distance = 32;
+      pl0.intensity = 7.2;
+      pl1.position.set(-66, -34.0, 4);
+      pl1.color.setHex(0xfde68a);
+      pl1.distance = 28;
+      pl1.intensity = 4.8;
+      pl2.position.set(-54, -34.0, 4);
+      pl2.color.setHex(0xfde68a);
+      pl2.distance = 28;
+      pl2.intensity = 4.8;
+    } else if (interior === 'gator_bar') {
+      pl0.position.set(120, -35.8, -2);
+      pl0.color.setHex(0xf59e0b);
+      pl0.distance = 24;
+      pl0.intensity = 6.2;
+      pl1.position.set(116, -36.2, 2);
+      pl1.color.setHex(0x22c55e);
+      pl1.distance = 20;
+      pl1.intensity = 4.2;
+      pl2.position.set(124, -36.2, 1);
+      pl2.color.setHex(0xfbbf24);
+      pl2.distance = 20;
+      pl2.intensity = 3.8;
+    } else if (interior === 'airport_terminal') {
+      pl0.position.set(-120, -34.2, 0);
+      pl0.color.setHex(0xe0f2fe);
+      pl0.distance = 32;
+      pl0.intensity = 7.5;
+      pl1.position.set(-126, -34.8, 3);
+      pl1.color.setHex(0xf8fafc);
+      pl1.distance = 28;
+      pl1.intensity = 5.0;
+      pl2.position.set(-114, -34.8, 3);
+      pl2.color.setHex(0xf8fafc);
+      pl2.distance = 28;
+      pl2.intensity = 5.0;
+    } else {
+      pl0.position.set(-180, -33.6, 0);
+      pl0.color.setHex(0xf472b6);
+      pl0.distance = 34;
+      pl0.intensity = 6.5;
+      pl1.position.set(-188, -34.2, 2);
+      pl1.color.setHex(0x22d3ee);
+      pl1.distance = 30;
+      pl1.intensity = 5.5;
+      pl2.position.set(-172, -34.2, 2);
+      pl2.color.setHex(0xfef08a);
+      pl2.distance = 30;
+      pl2.intensity = 5.5;
     }
   }
 
@@ -9410,6 +9582,16 @@ export class LeonidaEngine {
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const pMeleeActive = !this.currentVehicle && this.activeInterior === null && this.attackAnimTimer > 0.12;
+
+    this.movingGroundVehicles.length = 0;
+    if (this.activeInterior === null) {
+      for (let i = 0; i < this.world.vehicles.length; i++) {
+        const v = this.world.vehicles[i];
+        if (!v.wrecked && v.spec.kind !== 'boat' && v.spec.kind !== 'helicopter' && v.y <= 1.2 && Math.abs(v.speed) >= 4.5) {
+          this.movingGroundVehicles.push(v);
+        }
+      }
+    }
 
     for (const prop of this.world.destructibleProps) {
       if (prop.intact) {
@@ -9436,10 +9618,9 @@ export class LeonidaEngine {
           }
         }
 
-        if (!hitTriggered) {
-          for (const v of this.world.vehicles) {
-            if (v.wrecked || v.spec.kind === 'boat' || v.spec.kind === 'helicopter' || v.y > 1.2) continue;
-            if (Math.abs(v.speed) < 4.5) continue;
+        if (!hitTriggered && this.movingGroundVehicles.length > 0) {
+          for (let i = 0; i < this.movingGroundVehicles.length; i++) {
+            const v = this.movingGroundVehicles[i];
             if (Math.abs(prop.x - v.x) > 4 || Math.abs(prop.z - v.z) > 4) continue;
             hitRad = prop.radius + (v.spec.kind === 'bike' ? 0.8 : 1.45);
             const dx = prop.x - v.x;
@@ -11647,6 +11828,13 @@ export class LeonidaEngine {
 
   public toggleAutoDrs(): void {
     this.autoDrs = !this.autoDrs;
+    if (!this.autoDrs) {
+      this.adaptiveDprScale = 1.0;
+      this.throttledShadows = false;
+      this.renderer.shadowMap.autoUpdate = true;
+      this.renderer.shadowMap.needsUpdate = true;
+      this.applyTargetDpr();
+    }
     this.showBanner('Auto FPS Lock', this.autoDrs ? 'Dynamic Resolution Scaling (DRS) Active for 60 FPS' : 'DRS Locked to 100%', 'sunset');
     this.emitHud();
   }
@@ -12161,7 +12349,11 @@ export class LeonidaEngine {
   }
 
   private afterDraw(cb: () => void): void {
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const gl = this.renderer.getContext() as WebGL2RenderingContext | null;
+    if (!gl || typeof gl.fenceSync !== 'function') {
+      this.frameId = window.setTimeout(cb, 80);
+      return;
+    }
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
     const poll = () => {
@@ -12179,6 +12371,10 @@ export class LeonidaEngine {
 
   private tick = () => {
     if (this.disposed) return;
+    if (this.contextLost) {
+      this.frameId = window.setTimeout(this.tick, 250);
+      return;
+    }
     this.frameCounter += 1;
     const now = performance.now();
     const rawDt = (now - this.lastTimestamp) / 1000;
@@ -12187,7 +12383,7 @@ export class LeonidaEngine {
     this.avgFrameMs = this.avgFrameMs * 0.92 + frameMsSample * 0.08;
     const rawClampedDt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
-    if (!this.isSoftwareGl && this.phase === 'playing') {
+    if (this.autoDrs && !this.isSoftwareGl && this.phase === 'playing') {
       this.fpsAdjustCooldown = Math.max(0, this.fpsAdjustCooldown - rawClampedDt);
       if (this.fpsAdjustCooldown <= 0) {
         if (this.avgFrameMs > 23.5) {
@@ -12195,8 +12391,8 @@ export class LeonidaEngine {
             this.throttledShadows = true;
             this.renderer.shadowMap.autoUpdate = false;
           }
-          if (this.adaptiveDprScale > 0.78) {
-            this.adaptiveDprScale = Math.max(0.78, Number((this.adaptiveDprScale - 0.08).toFixed(2)));
+          if (this.adaptiveDprScale > 0.72) {
+            this.adaptiveDprScale = Math.max(0.72, Number((this.adaptiveDprScale - 0.08).toFixed(2)));
             this.applyTargetDpr();
           }
           this.fpsAdjustCooldown = 2.0;
@@ -12286,6 +12482,7 @@ export class LeonidaEngine {
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('pointerup', this.handleGlobalPointerUp);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
     gameAudio.setRainAmbience(0);
     gameAudio.dispose();

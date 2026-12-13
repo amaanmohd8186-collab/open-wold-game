@@ -24,6 +24,7 @@ interface PauseModalProps {
   onRetryLastMission?: () => void;
   onOpenPhotoMode?: () => void;
   onOpenStats?: () => void;
+  onToggleAutoDrs?: () => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
@@ -38,6 +39,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onRetryLastMission,
   onOpenPhotoMode,
   onOpenStats,
+  onToggleAutoDrs,
 }) => {
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0b0e17]/84 p-4">
@@ -141,6 +143,21 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               ))}
             </div>
           </div>
+
+          {onToggleAutoDrs && (
+            <button
+              type="button"
+              onClick={onToggleAutoDrs}
+              className={`flex min-h-[38px] w-full cursor-pointer items-center justify-between rounded-lg border px-3 text-[11px] font-semibold ${
+                hud.autoDrs
+                  ? 'border-[#10b981]/60 bg-[#10b981]/15 text-[#6ee7b7]'
+                  : 'border-white/10 bg-[#141c2b] text-[#94a3b8]'
+              }`}
+            >
+              <span>Auto 60 FPS Lock (Dynamic Resolution)</span>
+              <span>{hud.autoDrs ? 'ACTIVE' : '100% LOCKED'}</span>
+            </button>
+          )}
 
           <div className="flex items-center gap-2.5">
             <button

@@ -442,15 +442,15 @@ export interface BuiltWorld {
   gpsDots: THREE.InstancedMesh;
   boats: Array<{ group: THREE.Group; baseY: number; phase: number }>;
   oceanMesh: THREE.Mesh;
-  oceanDryMask: Uint8Array;
-  oceanMat: THREE.MeshPhysicalMaterial;
+  oceanWaveUniforms: { uTime: { value: number }; uAmp: { value: number } };
+  oceanMat: THREE.MeshStandardMaterial;
   oceanFoamStrip: THREE.Mesh;
   fountainWater: THREE.Mesh;
   ferrisWheel: THREE.Group;
   sidewalkMat: THREE.MeshStandardMaterial;
   roadMaterials: THREE.MeshStandardMaterial[];
-  puddleMat: THREE.MeshPhysicalMaterial;
-  nightPointLights: Array<{ light: THREE.PointLight; baseIntensity: number; x: number; z: number }>;
+  puddleMat: THREE.MeshStandardMaterial;
+  nightLightSpots: Array<{ x: number; y: number; z: number; colorHex: number; distance: number; baseIntensity: number }>;
   cullableProps: Array<{ obj: THREE.Object3D; x: number; z: number; maxDistSq: number }>;
   celestialOrb: THREE.Mesh;
   celestialMat: THREE.MeshBasicMaterial;
@@ -615,10 +615,10 @@ export function buildLeonidaWorld(
     colliders.push({ minX: 91.75, maxX: 92.65, minZ, maxZ, label: 'Ocean Drive Seawall' });
   }
 
-  // 2. Atlantic Turquoise Ocean + Land-Masked Vertex Waves (never floods roads/islands!)
+  // 2. Atlantic Turquoise Ocean + Land-Masked GPU Vertex Waves (never floods roads/islands!)
   const oceanGeo = new THREE.PlaneGeometry(512, 920, 44, 64);
   const oceanPos = oceanGeo.attributes.position as THREE.BufferAttribute;
-  const oceanDryMask = new Uint8Array(oceanPos.count);
+  const oceanDryMaskAttr = new Float32Array(oceanPos.count);
   for (let i = 0; i < oceanPos.count; i++) {
     const wx = 352 + oceanPos.getX(i);
     const wz = -oceanPos.getY(i);
@@ -630,22 +630,48 @@ export function buildLeonidaWorld(
       (wx >= 174 && wx <= 282 && wz >= -76 && wz <= 76) || // Starfish Island
       (wx >= 140 && wx <= 238 && wz >= 154 && wz <= 218); // South Keys Island
     if (onDryLand) {
-      oceanDryMask[i] = 1;
+      oceanDryMaskAttr[i] = 1;
       oceanPos.setZ(i, -0.95);
     }
   }
+  oceanGeo.setAttribute('aDryMask', new THREE.BufferAttribute(oceanDryMaskAttr, 1));
   oceanPos.needsUpdate = true;
   oceanGeo.computeVertexNormals();
 
-  const oceanMat = new THREE.MeshPhysicalMaterial({
+  const oceanWaveUniforms = {
+    uTime: { value: 0 },
+    uAmp: { value: 0.13 },
+  };
+  const oceanMat = new THREE.MeshStandardMaterial({
     map: textures.oceanWater,
     normalMap: textures.oceanNormal,
     normalScale: new THREE.Vector2(0.55, 0.55),
     roughness: 0.08,
     metalness: 0.72,
-    clearcoat: 0.94,
-    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.45,
   });
+  oceanMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = oceanWaveUniforms.uTime;
+    shader.uniforms.uAmp = oceanWaveUniforms.uAmp;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aDryMask;
+        uniform float uTime;
+        uniform float uAmp;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        if (aDryMask > 0.5) {
+          transformed.z = -0.95;
+        } else {
+          float wave = sin(transformed.x * 0.08 + uTime) * uAmp + cos(transformed.y * 0.065 + uTime * 0.85) * (uAmp * 0.72);
+          transformed.z = min(0.26, wave);
+        }`,
+      );
+  };
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
   oceanMesh.rotation.x = -Math.PI / 2;
   oceanMesh.position.set(352, -0.52, 0);
@@ -665,10 +691,12 @@ export function buildLeonidaWorld(
   oceanFoamStrip.position.set(106.5, -0.24, 0);
   scene.add(oceanFoamStrip);
 
-  // 3. Realistic 8K PBR Road Grid + Raised Concrete Curbs + Cat's-Eye Studs + Clean Intersections
+  // 3. Realistic PBR Road Grid + Deduplicated Material Cache + Curbs + Intersections
   const roadMaterials: THREE.MeshStandardMaterial[] = [];
-  const makeRoad = (x: number, z: number, len: number, width: number, horizontal: boolean) => {
-    const repY = Math.max(1, Math.round(len / 14));
+  const roadMatByRep = new Map<number, THREE.MeshStandardMaterial>();
+  const getRoadMat = (repY: number) => {
+    const cached = roadMatByRep.get(repY);
+    if (cached) return cached;
     const tex = textures.asphalt.clone();
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
@@ -692,7 +720,13 @@ export function buildLeonidaWorld(
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
+    roadMatByRep.set(repY, mat);
     roadMaterials.push(mat);
+    return mat;
+  };
+  const makeRoad = (x: number, z: number, len: number, width: number, horizontal: boolean) => {
+    const repY = Math.max(1, Math.round(len / 14));
+    const mat = getRoadMat(repY);
     const geo = new THREE.PlaneGeometry(width, len);
     geo.rotateX(-Math.PI / 2);
     if (horizontal) geo.rotateY(Math.PI / 2);
@@ -752,11 +786,11 @@ export function buildLeonidaWorld(
   scene.add(overseasBridge);
 
   // GTA 6 Map Expansion: Grassrivers Swamp & Gator Marshland (South z = 98..208, x = -126..16, well west of Vice Port)
-  const swampWaterMat = new THREE.MeshPhysicalMaterial({
+  const swampWaterMat = new THREE.MeshStandardMaterial({
     color: 0x115e59,
-    roughness: 0.16,
-    metalness: 0.45,
-    clearcoat: 0.78,
+    roughness: 0.14,
+    metalness: 0.5,
+    envMapIntensity: 1.25,
   });
   const swampWater = new THREE.Mesh(new THREE.PlaneGeometry(142, 110), swampWaterMat);
   swampWater.rotation.x = -Math.PI / 2;
@@ -1289,11 +1323,11 @@ export function buildLeonidaWorld(
   }
 
   // Glossy Reflective Rain Puddles (invisible in clear weather, fade in during rain)
-  const puddleMat = new THREE.MeshPhysicalMaterial({
+  const puddleMat = new THREE.MeshStandardMaterial({
     color: 0x0f172a,
-    roughness: 0.04,
+    roughness: 0.06,
     metalness: 0.88,
-    clearcoat: 1.0,
+    envMapIntensity: 1.5,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -2504,11 +2538,10 @@ export function buildLeonidaWorld(
       dir?: 1 | -1;
       trafficMin?: number;
       trafficMax?: number;
-      spotlight?: boolean;
     } = {},
   ) => {
     const spec = VEHICLE_SPECS[specKey];
-    const rig = createVehicleMesh(spec, textures, Boolean(opts.spotlight));
+    const rig = createVehicleMesh(spec, textures, false);
     const initY = spec.kind === 'boat' ? -0.12 : 0;
     rig.group.position.set(x, initY, z);
     rig.group.rotation.y = heading;
@@ -2585,52 +2618,52 @@ export function buildLeonidaWorld(
   };
 
   // Hero Parked Rides + Sports Bikes + Auto-Rickshaws + Speedboat + Flyable Helicopters + Vice City Specials
-  spawnVehicle('plaza_pegassi', 'pegassi', 14, 32, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('plaza_cabrio', 'convertible', -14, 32, Math.PI / 2, { spotlight: true });
-  spawnVehicle('plaza_bike', 'bike', -6, 32, 0, { spotlight: true });
-  spawnVehicle('ocean_bike', 'bike', 81, -8, 0, { spotlight: true });
-  spawnVehicle('plaza_rickshaw', 'rickshaw', 8, 32, 0, { spotlight: true });
-  spawnVehicle('kirana_rickshaw', 'rickshaw', 25, 43, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('keys_truck', 'truck', 58, 44, 0, { spotlight: true });
-  spawnVehicle('ocean_pegassi', 'pegassi', 81, 14, 0, { spotlight: true });
-  spawnVehicle('prison_truck', 'truck', -52, -38, Math.PI / 2, { spotlight: true });
-  spawnVehicle('downtown_patrol', 'patrol', 38, -28, Math.PI, { spotlight: true });
-  spawnVehicle('marina_boat', 'boat', 118, 46, 0.25, { spotlight: true });
-  spawnVehicle('marina_jetski', 'jetski', 114, 65, 0.35, { spotlight: true });
-  spawnVehicle('bay_jetski', 'jetski', 162, 22, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('downtown_chopper', 'helicopter', 28, -44, Math.PI, { spotlight: true });
-  spawnVehicle('beach_chopper', 'helicopter', 97, -44, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('escobar_seaplane', 'seaplane', -132, 48, Math.PI, { spotlight: true });
-  spawnVehicle('bay_seaplane', 'seaplane', 146, -24, Math.PI / 2, { spotlight: true });
-  spawnVehicle('airboat_swamp', 'airboat', -18, 126, Math.PI, { spotlight: true });
-  spawnVehicle('airboat_gator', 'airboat', -50, 174, Math.PI / 2, { spotlight: true });
-  spawnVehicle('vice_cheetah', 'cheetah', 72, -48, 0, { spotlight: true });
-  spawnVehicle('medical_ambulance', 'ambulance', -43, 28, Math.PI, { spotlight: true });
-  spawnVehicle('vice_firetruck', 'firetruck', -28, 44, Math.PI / 2, { spotlight: true });
-  spawnVehicle('army_rhino_tank', 'rhino', -118, -32, Math.PI / 2, { spotlight: true });
-  spawnVehicle('ocean_pizza_boy', 'pizza_boy', 66, 18, 0, { spotlight: true });
-  spawnVehicle('plaza_pizza_boy', 'pizza_boy', 24, 34, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('golf_caddy_1', 'golf_caddy', 162, -120, 0, { spotlight: true });
-  spawnVehicle('golf_caddy_2', 'golf_caddy', 172, -112, -Math.PI / 2, { spotlight: true });
+  spawnVehicle('plaza_pegassi', 'pegassi', 14, 32, -Math.PI / 2);
+  spawnVehicle('plaza_cabrio', 'convertible', -14, 32, Math.PI / 2);
+  spawnVehicle('plaza_bike', 'bike', -6, 32, 0);
+  spawnVehicle('ocean_bike', 'bike', 81, -8, 0);
+  spawnVehicle('plaza_rickshaw', 'rickshaw', 8, 32, 0);
+  spawnVehicle('kirana_rickshaw', 'rickshaw', 25, 43, -Math.PI / 2);
+  spawnVehicle('keys_truck', 'truck', 58, 44, 0);
+  spawnVehicle('ocean_pegassi', 'pegassi', 81, 14, 0);
+  spawnVehicle('prison_truck', 'truck', -52, -38, Math.PI / 2);
+  spawnVehicle('downtown_patrol', 'patrol', 38, -28, Math.PI);
+  spawnVehicle('marina_boat', 'boat', 118, 46, 0.25);
+  spawnVehicle('marina_jetski', 'jetski', 114, 65, 0.35);
+  spawnVehicle('bay_jetski', 'jetski', 162, 22, -Math.PI / 2);
+  spawnVehicle('downtown_chopper', 'helicopter', 28, -44, Math.PI);
+  spawnVehicle('beach_chopper', 'helicopter', 97, -44, -Math.PI / 2);
+  spawnVehicle('escobar_seaplane', 'seaplane', -132, 48, Math.PI);
+  spawnVehicle('bay_seaplane', 'seaplane', 146, -24, Math.PI / 2);
+  spawnVehicle('airboat_swamp', 'airboat', -18, 126, Math.PI);
+  spawnVehicle('airboat_gator', 'airboat', -50, 174, Math.PI / 2);
+  spawnVehicle('vice_cheetah', 'cheetah', 72, -48, 0);
+  spawnVehicle('medical_ambulance', 'ambulance', -43, 28, Math.PI);
+  spawnVehicle('vice_firetruck', 'firetruck', -28, 44, Math.PI / 2);
+  spawnVehicle('army_rhino_tank', 'rhino', -118, -32, Math.PI / 2);
+  spawnVehicle('ocean_pizza_boy', 'pizza_boy', 66, 18, 0);
+  spawnVehicle('plaza_pizza_boy', 'pizza_boy', 24, 34, -Math.PI / 2);
+  spawnVehicle('golf_caddy_1', 'golf_caddy', 162, -120, 0);
+  spawnVehicle('golf_caddy_2', 'golf_caddy', 172, -112, -Math.PI / 2);
 
   // Part 2: Starfish Island Fleet + Vice Port + South Keys Fleet
-  spawnVehicle('starfish_pegassi', 'pegassi', 222, -20, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('starfish_cabrio', 'convertible', 202, 42, Math.PI, { spotlight: true });
-  spawnVehicle('starfish_bike', 'bike', 225, 42, Math.PI, { spotlight: true });
-  spawnVehicle('starfish_chopper', 'helicopter', 254, 16, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('starfish_boat', 'boat', 162, 10, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('port_truck', 'truck', 84, 144, 0, { spotlight: true });
-  spawnVehicle('keys_cabrio', 'convertible', 198, 193, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('keys_boat', 'boat', 132, 184, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('keys_jetski', 'jetski', 140, 198, -Math.PI / 2, { spotlight: true });
+  spawnVehicle('starfish_pegassi', 'pegassi', 222, -20, -Math.PI / 2);
+  spawnVehicle('starfish_cabrio', 'convertible', 202, 42, Math.PI);
+  spawnVehicle('starfish_bike', 'bike', 225, 42, Math.PI);
+  spawnVehicle('starfish_chopper', 'helicopter', 254, 16, -Math.PI / 2);
+  spawnVehicle('starfish_boat', 'boat', 162, 10, -Math.PI / 2);
+  spawnVehicle('port_truck', 'truck', 84, 144, 0);
+  spawnVehicle('keys_cabrio', 'convertible', 198, 193, -Math.PI / 2);
+  spawnVehicle('keys_boat', 'boat', 132, 184, -Math.PI / 2);
+  spawnVehicle('keys_jetski', 'jetski', 140, 198, -Math.PI / 2);
 
   // 6 New Special Vehicles: Tejas Jet, Submarine, Monster Truck, Mafia Scorpio SUV, Desi Highway Truck, Superbike
-  spawnVehicle('escobar_fighter_jet', 'fighter_jet', -132, 0, Math.PI, { spotlight: true });
-  spawnVehicle('marina_submarine', 'submarine', 124, 66, Math.PI / 2, { spotlight: true });
-  spawnVehicle('north_monster_truck', 'monster_truck', -54, -72, 0, { spotlight: true });
-  spawnVehicle('starfish_mafia_suv', 'mafia_suv', 212, -26, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('highway_desi_truck', 'desi_truck', 82, -32, 0, { spotlight: true });
-  spawnVehicle('plaza_superbike', 'superbike', 18, 22, -Math.PI / 2, { spotlight: true });
+  spawnVehicle('escobar_fighter_jet', 'fighter_jet', -132, 0, Math.PI);
+  spawnVehicle('marina_submarine', 'submarine', 124, 66, Math.PI / 2);
+  spawnVehicle('north_monster_truck', 'monster_truck', -54, -72, 0);
+  spawnVehicle('starfish_mafia_suv', 'mafia_suv', 212, -26, -Math.PI / 2);
+  spawnVehicle('highway_desi_truck', 'desi_truck', 82, -32, 0);
+  spawnVehicle('plaza_superbike', 'superbike', 18, 22, -Math.PI / 2);
 
   // Parked Roadside Cars (Realistic street atmosphere & instant getaway rides)
   spawnVehicle('parked_ocean_1', 'convertible', 82.2, -30, 0);
@@ -2657,19 +2690,19 @@ export function buildLeonidaWorld(
   spawnVehicle('patrol_1', 'patrol', 79, 45, Math.PI, { isPatrol: true, axis: 'z', laneCoord: 79, dir: -1 });
   spawnVehicle('patrol_2', 'patrol', -40, 79, Math.PI / 2, { isPatrol: true, axis: 'x', laneCoord: 79, dir: 1 });
   spawnVehicle('swat_1', 'swat_van', -45, -45, Math.PI / 2, { isPatrol: true, axis: 'x', laneCoord: -38, dir: 1 });
-  spawnVehicle('yacht_jetski', 'jetski', 232.5, 116, -Math.PI / 2, { spotlight: true });
+  spawnVehicle('yacht_jetski', 'jetski', 232.5, 116, -Math.PI / 2);
 
   // Next-Level India Vehicles Fleet (Kaali-Peeli Taxi, Thar 4x4, Royal Bullet 350, Bharat Police Scorpio, Heavy Tractor)
-  spawnVehicle('india_kaali_peeli_1', 'kaali_peeli', 32, 32, Math.PI / 2, { spotlight: true });
+  spawnVehicle('india_kaali_peeli_1', 'kaali_peeli', 32, 32, Math.PI / 2);
   spawnVehicle('traffic_kaali_peeli', 'kaali_peeli', -35, -18, Math.PI, { isTraffic: true, axis: 'z', laneCoord: -35, dir: -1 });
-  spawnVehicle('india_thar_1', 'thar_4x4', -92, -46, 0, { spotlight: true });
-  spawnVehicle('india_thar_2', 'thar_4x4', 194, 24, -Math.PI / 2, { spotlight: true });
-  spawnVehicle('india_bullet_1', 'bullet_350', -28, 48, Math.PI, { spotlight: true });
-  spawnVehicle('india_bullet_2', 'bullet_350', -94, 14, Math.PI / 2, { spotlight: true });
-  spawnVehicle('india_scorpio_police', 'scorpio_police', 34, -44, -Math.PI / 2, { spotlight: true });
+  spawnVehicle('india_thar_1', 'thar_4x4', -92, -46, 0);
+  spawnVehicle('india_thar_2', 'thar_4x4', 194, 24, -Math.PI / 2);
+  spawnVehicle('india_bullet_1', 'bullet_350', -28, 48, Math.PI);
+  spawnVehicle('india_bullet_2', 'bullet_350', -94, 14, Math.PI / 2);
+  spawnVehicle('india_scorpio_police', 'scorpio_police', 34, -44, -Math.PI / 2);
   spawnVehicle('patrol_scorpio', 'scorpio_police', 73, 12, 0, { isPatrol: true, axis: 'z', laneCoord: 73, dir: 1 });
-  spawnVehicle('india_tractor_1', 'tractor', -92, -34, Math.PI / 2, { spotlight: true });
-  spawnVehicle('india_tractor_2', 'tractor', 84, 98, 0, { spotlight: true });
+  spawnVehicle('india_tractor_1', 'tractor', -92, -34, Math.PI / 2);
+  spawnVehicle('india_tractor_2', 'tractor', 84, 98, 0);
 
   // Part 10: 3 AI Street Race Rivals (hidden until Vice Midnight Sprint race starts)
   const rivalConfigs: Array<{ id: string; name: string; kind: 'pegassi' | 'convertible'; color: number; maxSpeed: number }> = [
@@ -3678,12 +3711,23 @@ export function buildLeonidaWorld(
     return 0;
   }
 
-  const nightPointLights: Array<{ light: THREE.PointLight; baseIntensity: number; x: number; z: number }> = [];
-  const addNightPool = (lx: number, ly: number, lz: number, colorHex: number, dist: number, baseIntensity: number) => {
-    const pt = new THREE.PointLight(colorHex, 0, dist, 1.5);
-    pt.position.set(lx, ly, lz);
-    scene.add(pt);
-    nightPointLights.push({ light: pt, baseIntensity, x: lx, z: lz });
+  const nightLightSpots: Array<{
+    x: number;
+    y: number;
+    z: number;
+    colorHex: number;
+    distance: number;
+    baseIntensity: number;
+  }> = [];
+  const addNightPool = (
+    lx: number,
+    ly: number,
+    lz: number,
+    colorHex: number,
+    distance: number,
+    baseIntensity: number,
+  ) => {
+    nightLightSpots.push({ x: lx, y: ly, z: lz, colorHex, distance, baseIntensity });
   };
   addNightPool(72, 6, -19, 0x22d3ee, 40, 7); // Ocean Drive Neon Cyan Hotel
   addNightPool(72, 6, 19, 0xf43f5e, 40, 7); // Ocean Drive Neon Pink Hotel
@@ -3702,29 +3746,35 @@ export function buildLeonidaWorld(
   celestialOrb.position.set(220, 72, -80);
   scene.add(celestialOrb);
 
-  // Part 4 + Part 6 + Vice Mall: Underground Enterable Interiors Studio (y = -40)
+  // Part 4 + Part 6 + Vice Mall: Underground Enterable Interiors Studio (y = -40, hidden when outdoors!)
   const malibuInterior = createMalibuClubInterior(textures);
   malibuInterior.group.position.set(0, -40, 0);
+  malibuInterior.group.visible = false;
   scene.add(malibuInterior.group);
 
   const bankInterior = createBankVaultInterior(textures);
   bankInterior.group.position.set(60, -40, 0);
+  bankInterior.group.visible = false;
   scene.add(bankInterior.group);
 
   const mansionInterior = createMansionInterior(textures);
   mansionInterior.group.position.set(-60, -40, 0);
+  mansionInterior.group.visible = false;
   scene.add(mansionInterior.group);
 
   const gatorBarInterior = createGatorBarInterior(textures);
   gatorBarInterior.position.set(120, -40, 0);
+  gatorBarInterior.visible = false;
   scene.add(gatorBarInterior);
 
   const airportTerminalInterior = createAirportTerminalInterior(textures);
   airportTerminalInterior.position.set(-120, -40, 0);
+  airportTerminalInterior.visible = false;
   scene.add(airportTerminalInterior);
 
   const viceMallInterior = createViceMallInterior(textures);
   viceMallInterior.position.set(-180, -40, 0);
+  viceMallInterior.visible = false;
   scene.add(viceMallInterior);
 
   const interiorColliders: Record<Exclude<InteriorId, null>, ColliderBox[]> = {
@@ -3999,6 +4049,66 @@ export function buildLeonidaWorld(
     return queryScratch;
   }
 
+  // Freeze static world matrices so Three.js skips thousands of redundant transform updates per frame
+  const dynamicRoots = new Set<THREE.Object3D>([
+    coastGuardBoat.group,
+    escobarHub.radarDish,
+    southKeysHub.beaconBeam,
+    gpsDots,
+    oceanFoamStrip,
+    fountainWater,
+    ferrisPier.wheel,
+    celestialOrb,
+    missionBeaconGroup,
+    waypointBeaconGroup,
+    jobBeaconGroup,
+    raceBeaconGroup,
+    boatRaceBeaconGroup,
+    metro.trainGroup,
+    expressRail.group,
+    festivalLanternCluster.group,
+    treasureChest.mesh,
+    malibuInterior.group,
+    bankInterior.group,
+    mansionInterior.group,
+    gatorBarInterior,
+    airportTerminalInterior,
+    viceMallInterior,
+  ]);
+  for (const v of vehicles) dynamicRoots.add(v.rig.group);
+  for (const r of raceRivals) dynamicRoots.add(r.rig.group);
+  for (const n of npcs) dynamicRoots.add(n.rig.group);
+  for (const s of shopkeepers) dynamicRoots.add(s.rig.group);
+  for (const g of alligators) dynamicRoots.add(g.rig.group);
+  for (const m of marineLife) dynamicRoots.add(m.rig.group);
+  for (const c of strayCows) dynamicRoots.add(c.mesh);
+  for (const st of stashes) dynamicRoots.add(st.mesh);
+  for (const rm of rampages) dynamicRoots.add(rm.mesh);
+  for (const ld of lootDrops) dynamicRoots.add(ld.mesh);
+  for (const dp of destructibleProps) dynamicRoots.add(dp.mesh);
+  for (const rb of policeRoadblocks) dynamicRoots.add(rb.rig.group);
+  for (const b of boats) dynamicRoots.add(b.group);
+  for (const t of shootingRangeBooth.targets) dynamicRoots.add(t);
+  for (const tf of turfs) dynamicRoots.add(tf.ringMesh);
+  for (const gs of gasStations) {
+    for (const p of gs.pumps) dynamicRoots.add(p.mesh);
+  }
+  const freezeStaticBranch = (obj: THREE.Object3D) => {
+    if (dynamicRoots.has(obj)) {
+      obj.updateMatrixWorld(true);
+      return;
+    }
+    obj.updateMatrix();
+    obj.matrixAutoUpdate = false;
+    for (let i = 0; i < obj.children.length; i++) {
+      freezeStaticBranch(obj.children[i]);
+    }
+  };
+  for (let i = 0; i < scene.children.length; i++) {
+    freezeStaticBranch(scene.children[i]);
+  }
+  scene.updateMatrixWorld(true);
+
   return {
     colliders,
     vehicles,
@@ -4022,7 +4132,7 @@ export function buildLeonidaWorld(
     gpsDots,
     boats,
     oceanMesh,
-    oceanDryMask,
+    oceanWaveUniforms,
     oceanMat,
     oceanFoamStrip,
     fountainWater,
@@ -4030,7 +4140,7 @@ export function buildLeonidaWorld(
     sidewalkMat,
     roadMaterials,
     puddleMat,
-    nightPointLights,
+    nightLightSpots,
     cullableProps,
     celestialOrb,
     celestialMat,

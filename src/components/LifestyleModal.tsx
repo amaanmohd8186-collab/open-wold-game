@@ -35,7 +35,7 @@ interface LifestyleModalProps {
   onToggleSunglasses: () => void;
   onToggleHeistMask: () => void;
   onApplyVehicleMod: (
-    action: 'color' | 'turbo' | 'neon' | 'spoiler' | 'rim' | 'suspension' | 'tint' | 'horn',
+    action: 'color' | 'turbo' | 'neon' | 'spoiler' | 'rim' | 'suspension' | 'tint' | 'horn' | 'truck_art',
   ) => void;
   onSpawnGarageVehicle: (kind: 'pegassi' | 'bike' | 'rickshaw' | 'truck') => void;
   onSpawnSunshineVehicle?: (kind: VehicleKind) => void;
@@ -641,6 +641,8 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                     <span className="capitalize">Tint: {hud.currentVehicleMod.windowTint}</span>
                     <span>·</span>
                     <span className="capitalize">Horn: {hud.currentVehicleMod.hornStyle.replace('_', ' ')}</span>
+                    <span>·</span>
+                    <span>Truck Art: {hud.currentVehicleMod.truckArt ? 'DESI KIT' : 'Stock'}</span>
                   </div>
                 </div>
               )}
@@ -741,7 +743,29 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                   <Music className="h-4 w-4 text-[#fbbf24]" />
                   <span>Cycle Musical / Air Horn</span>
                 </span>
-                <span className="font-mono-num font-bold text-[#fbbf24]">$220</span>
+                <span className="font-mono-num font-bold text-[#fbbf24]">$120</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onApplyVehicleMod('truck_art')}
+                className={`flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border px-4 text-xs font-semibold ${
+                  hud.currentVehicleMod?.truckArt
+                    ? 'border-[#f59e0b] bg-[#f59e0b]/15 text-[#fde68a]'
+                    : 'border-white/15 bg-[#141c2b] text-[#f8fafc] hover:border-[#f59e0b]'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Sparkles className="h-4 w-4 text-[#f59e0b]" />
+                  <span>
+                    {hud.currentVehicleMod?.truckArt
+                      ? 'Remove Desi Truck Art Kit'
+                      : 'Desi Truck Art Kit (Mala & Horn OK Please)'}
+                  </span>
+                </span>
+                <span className="font-mono-num font-bold text-[#fbbf24]">
+                  {hud.currentVehicleMod?.truckArt ? 'FITTED' : '$200'}
+                </span>
               </button>
             </div>
           )}

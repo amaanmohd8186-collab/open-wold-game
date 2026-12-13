@@ -41,7 +41,7 @@ interface PhoneModalProps {
   hud: HudSnapshot;
   onClose: () => void;
   onSwitchProtagonist: (target?: ProtagonistId) => void;
-  onCallContact: (contact: 'brian' | 'cal' | 'kallu' | 'verma') => void;
+  onCallContact: (contact: 'brian' | 'cal' | 'kallu' | 'verma' | 'squad') => void;
   onStartSideJob: (kind: SideJobKind) => void;
   onBuyProperty: (id: string) => void;
   onCollectEmpireCash: () => void;
@@ -276,6 +276,32 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                   </div>
                 </div>
                 <span className="font-mono-num text-xs font-bold text-[#fbbf24]">$100</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onCallContact('squad');
+                  onClose();
+                }}
+                className={`flex min-h-[56px] w-full cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-left ${
+                  hud.squadActive
+                    ? 'border-[#f59e0b] bg-[#f59e0b]/15'
+                    : 'border-white/10 bg-[#141c2b] hover:border-[#f59e0b]'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#f59e0b]/15 text-[#fbbf24]">
+                    <Users className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-[#f8fafc]">Bhaichara Squad Backup</div>
+                    <div className="text-[11px] text-[#94a3b8]">Deploy 2 armed street allies to fight with you</div>
+                  </div>
+                </div>
+                <span className="font-mono-num text-xs font-bold text-[#fbbf24]">
+                  {hud.squadActive ? 'ACTIVE' : '$500'}
+                </span>
               </button>
             </div>
           )}

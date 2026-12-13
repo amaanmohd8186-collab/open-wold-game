@@ -51,9 +51,9 @@ export interface VehicleRig {
   tailRotor?: THREE.Group;
   exhaustFlames?: THREE.Group;
   exhaustOuterMat?: THREE.MeshBasicMaterial;
-  paintMat: THREE.MeshPhysicalMaterial;
+  paintMat: THREE.MeshStandardMaterial;
   rimMat?: THREE.MeshStandardMaterial;
-  glassMat?: THREE.MeshPhysicalMaterial;
+  glassMat?: THREE.MeshStandardMaterial;
   spoilerMesh?: THREE.Group;
   truckArtGroup?: THREE.Group;
   taillightMat: THREE.MeshStandardMaterial;
@@ -62,7 +62,6 @@ export interface VehicleRig {
   neonMat?: THREE.MeshBasicMaterial;
   beaconLeftMat?: THREE.MeshStandardMaterial;
   beaconRightMat?: THREE.MeshStandardMaterial;
-  headlightSpot?: THREE.SpotLight;
   headlightBeamGroup?: THREE.Group;
   headlightBeamMat?: THREE.MeshBasicMaterial;
   shadow: THREE.Mesh;
@@ -638,11 +637,11 @@ export function createProtagonistCharacter(
     roughness: 0.2,
     metalness: 0.9,
   });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: 0x0f172a,
     metalness: 0.85,
     roughness: 0.1,
-    clearcoat: 1.0,
+    envMapIntensity: 1.45,
   });
 
   const hipGroup = new THREE.Group();
@@ -1677,18 +1676,17 @@ export function createNpcCharacter(
 export function createVehicleMesh(
   spec: VehicleSpec,
   textures: ProceduralTextureSet,
-  attachSpotlight = false,
+  _attachSpotlight = false,
 ): VehicleRig {
   const group = new THREE.Group();
   const bodyTilt = new THREE.Group();
   group.add(bodyTilt);
 
-  const paintMat = new THREE.MeshPhysicalMaterial({
+  const paintMat = new THREE.MeshStandardMaterial({
     color: spec.primaryColor,
     metalness: spec.kind === 'rickshaw' ? 0.45 : 0.78,
-    roughness: spec.kind === 'rickshaw' ? 0.35 : 0.18,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.12,
+    roughness: spec.kind === 'rickshaw' ? 0.32 : 0.14,
+    envMapIntensity: 1.35,
   });
   const trimMat = new THREE.MeshStandardMaterial({
     color: spec.accentColor,
@@ -1700,13 +1698,13 @@ export function createVehicleMesh(
     metalness: 0.35,
     roughness: 0.74,
   });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: 0x0f1f33,
-    metalness: 0.15,
-    roughness: 0.06,
-    clearcoat: 1.0,
+    metalness: 0.25,
+    roughness: 0.08,
     transparent: true,
     opacity: 0.45,
+    envMapIntensity: 1.4,
   });
   const interiorMat = new THREE.MeshStandardMaterial({
     color: 0x1e2430,
@@ -1827,11 +1825,10 @@ export function createVehicleMesh(
 
   if (isRhino) {
     // Heavy Armored Rhino Battle Tank with Rotating Turret (assigned to mainRotor) & 120mm Barrel
-    const armorMat = new THREE.MeshPhysicalMaterial({
+    const armorMat = new THREE.MeshStandardMaterial({
       color: spec.primaryColor,
       roughness: 0.62,
       metalness: 0.38,
-      clearcoat: 0.05,
     });
     const hull = new THREE.Mesh(new THREE.BoxGeometry(w * 0.88, 0.96, len * 0.92), armorMat);
     hull.position.set(0, 0.88, 0);
@@ -1888,14 +1885,6 @@ export function createVehicleMesh(
     const rearLeftWheel = makeBogie(-w * 0.46, -len * 0.34);
     const rearRightWheel = makeBogie(w * 0.46, -len * 0.34);
 
-    let headlightSpot: THREE.SpotLight | undefined;
-    if (attachSpotlight) {
-      headlightSpot = new THREE.SpotLight(0xfff0d4, 0, 42, Math.PI / 4, 0.45, 1.5);
-      headlightSpot.position.set(0, 1.2, len * 0.5);
-      headlightSpot.target.position.set(0, 0, len * 0.5 + 16);
-      group.add(headlightSpot, headlightSpot.target);
-    }
-
     const shadow = createContactShadow(textures.contactShadow, w * 1.35, len * 1.22, 0.62);
     group.add(shadow);
 
@@ -1910,7 +1899,6 @@ export function createVehicleMesh(
       paintMat: armorMat,
       taillightMat,
       headlightMat,
-      headlightSpot,
       shadow,
     };
   }
@@ -2004,7 +1992,6 @@ export function createVehicleMesh(
       pivot.position.set(0, 0.34, z);
       const tire = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.09, 10, 20), tireMat);
       tire.rotation.y = Math.PI / 2;
-      tire.castShadow = true;
       const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.08, 12), rimMat);
       rim.rotation.z = Math.PI / 2;
       pivot.add(tire, rim);
@@ -2017,14 +2004,6 @@ export function createVehicleMesh(
     const rearLeftWheel = makeBikeWheel(-0.78);
     const rearRightWheel = makeBikeWheel(-0.78);
     rearRightWheel.visible = false;
-
-    let headlightSpot: THREE.SpotLight | undefined;
-    if (attachSpotlight) {
-      headlightSpot = new THREE.SpotLight(0xfff0d4, 0, 38, Math.PI / 4, 0.45, 1.5);
-      headlightSpot.position.set(0, 0.9, 1.0);
-      headlightSpot.target.position.set(0, 0, 14);
-      group.add(headlightSpot, headlightSpot.target);
-    }
 
     const headlightBeamMat = new THREE.MeshBasicMaterial({
       color: 0xfff5d6,
@@ -2066,7 +2045,6 @@ export function createVehicleMesh(
       headlightMat,
       neonStrip,
       neonMat,
-      headlightSpot,
       headlightBeamGroup,
       headlightBeamMat,
       shadow,
@@ -2281,14 +2259,6 @@ export function createVehicleMesh(
       1.1,
     );
 
-    let headlightSpot: THREE.SpotLight | undefined;
-    if (attachSpotlight) {
-      headlightSpot = new THREE.SpotLight(0xfff5d6, 0, 72, Math.PI / 4, 0.4, 1.3);
-      headlightSpot.position.set(0, 1.2, 3.0);
-      headlightSpot.target.position.set(0, -6, 24);
-      group.add(headlightSpot, headlightSpot.target);
-    }
-
     const makeEmptyWheel = () => new THREE.Group();
     const shadow = createContactShadow(textures.contactShadow, 3.6, 5.8, 0.42);
     group.add(shadow);
@@ -2305,7 +2275,6 @@ export function createVehicleMesh(
       paintMat,
       taillightMat,
       headlightMat,
-      headlightSpot,
       shadow,
     };
   }
@@ -2570,14 +2539,6 @@ export function createVehicleMesh(
     hl.position.set(0, 0.95, 2.25);
     bodyTilt.add(hl);
 
-    let headlightSpot: THREE.SpotLight | undefined;
-    if (attachSpotlight) {
-      headlightSpot = new THREE.SpotLight(0xfff5d6, 0, 68, Math.PI / 4, 0.4, 1.3);
-      headlightSpot.position.set(0, 0.9, 2.35);
-      headlightSpot.target.position.set(0, -8, 22);
-      group.add(headlightSpot, headlightSpot.target);
-    }
-
     const makeEmptyWheel = () => new THREE.Group();
     const shadow = createContactShadow(textures.contactShadow, w * 1.4, len * 1.25, 0.45);
     group.add(shadow);
@@ -2594,7 +2555,6 @@ export function createVehicleMesh(
       paintMat,
       taillightMat,
       headlightMat,
-      headlightSpot,
       shadow,
     };
   }
@@ -3054,14 +3014,6 @@ export function createVehicleMesh(
     rearRightWheel.position.y = wheelRadius * 1.55;
   }
 
-  let headlightSpot: THREE.SpotLight | undefined;
-  if (attachSpotlight) {
-    headlightSpot = new THREE.SpotLight(0xfff0d4, 0, 42, Math.PI / 4, 0.45, 1.5);
-    headlightSpot.position.set(0, 0.85, halfL + 0.1);
-    headlightSpot.target.position.set(0, 0, halfL + 14);
-    group.add(headlightSpot, headlightSpot.target);
-  }
-
   const headlightBeamMat = new THREE.MeshBasicMaterial({
     color: 0xfff5d6,
     transparent: true,
@@ -3105,7 +3057,6 @@ export function createVehicleMesh(
     const deckZ = -halfL + 0.22;
     const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(w * 0.98, 0.055, 0.28), trimMat);
     wingBlade.position.set(0, deckY + 0.18, deckZ);
-    wingBlade.castShadow = true;
     for (const sx of [-w * 0.34, w * 0.34]) {
       const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.14), chassisMat);
       strut.position.set(sx, deckY + 0.08, deckZ);
@@ -3136,7 +3087,6 @@ export function createVehicleMesh(
     neonMat,
     beaconLeftMat,
     beaconRightMat,
-    headlightSpot,
     headlightBeamGroup,
     headlightBeamMat,
     shadow,
@@ -3877,16 +3827,30 @@ export function createWatchtower(textures: ProceduralTextureSet): THREE.Group {
   return group;
 }
 
+let _palmShared: {
+  trunkMat: THREE.MeshStandardMaterial;
+  frondMat: THREE.MeshStandardMaterial;
+  frondGeo: THREE.BufferGeometry;
+} | null = null;
+
 // 9. Palm Tree
 export function createPalmTree(textures: ProceduralTextureSet, heightScale = 1): THREE.Group {
+  if (!_palmShared) {
+    const frondGeo = new THREE.ConeGeometry(0.6, 3.6, 5);
+    frondGeo.rotateX(Math.PI * 0.43);
+    frondGeo.translate(0, -0.3, 1.6);
+    _palmShared = {
+      trunkMat: new THREE.MeshStandardMaterial({ color: 0x6f513b, roughness: 0.9, metalness: 0.02 }),
+      frondMat: new THREE.MeshStandardMaterial({
+        color: 0x228b4d,
+        roughness: 0.64,
+        metalness: 0.06,
+        side: THREE.DoubleSide,
+      }),
+      frondGeo,
+    };
+  }
   const group = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6f513b, roughness: 0.9, metalness: 0.02 });
-  const frondMat = new THREE.MeshStandardMaterial({
-    color: 0x228b4d,
-    roughness: 0.64,
-    metalness: 0.06,
-    side: THREE.DoubleSide,
-  });
 
   const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0),
@@ -3894,7 +3858,7 @@ export function createPalmTree(textures: ProceduralTextureSet, heightScale = 1):
     new THREE.Vector3(0.7, 5.8 * heightScale, 0.25),
     new THREE.Vector3(0.5, 8.2 * heightScale, 0.1),
   ]);
-  const trunk = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.26, 8, false), trunkMat);
+  const trunk = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.26, 8, false), _palmShared.trunkMat);
   trunk.castShadow = true;
   group.add(trunk);
 
@@ -3902,15 +3866,10 @@ export function createPalmTree(textures: ProceduralTextureSet, heightScale = 1):
   crown.position.set(0.5, 8.2 * heightScale, 0.1);
   group.add(crown);
 
-  const frondGeo = new THREE.ConeGeometry(0.6, 3.6, 5);
-  frondGeo.rotateX(Math.PI * 0.43);
-  frondGeo.translate(0, -0.3, 1.6);
-
   for (let i = 0; i < 8; i++) {
-    const f = new THREE.Mesh(frondGeo, frondMat);
+    const f = new THREE.Mesh(_palmShared.frondGeo, _palmShared.frondMat);
     f.rotation.y = (i / 8) * Math.PI * 2;
     f.rotation.x = 0.25 + (i % 2) * 0.18;
-    f.castShadow = true;
     crown.add(f);
   }
 
@@ -3923,7 +3882,7 @@ export function createPalmTree(textures: ProceduralTextureSet, heightScale = 1):
 // 10. Speedboat
 export function createSpeedboat(): THREE.Group {
   const group = new THREE.Group();
-  const hullMat = new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.24, metalness: 0.25, clearcoat: 0.9 });
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.3, envMapIntensity: 1.3 });
   const stripeMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3, metalness: 0.5 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.8 });
 
@@ -3959,25 +3918,42 @@ export function createSpeedboat(): THREE.Group {
   return group;
 }
 
+let _streetLampShared: {
+  poleMat: THREE.MeshStandardMaterial;
+  baseGeo: THREE.CylinderGeometry;
+  shaftGeo: THREE.CylinderGeometry;
+  armGeo: THREE.CylinderGeometry;
+  housingGeo: THREE.BoxGeometry;
+  bulbGeo: THREE.BoxGeometry;
+} | null = null;
+
 // 11. Street Lamp Post (Arched urban boulevard pole with emissive lamp head)
 export function createStreetLamp(lampMat: THREE.MeshStandardMaterial): THREE.Group {
+  if (!_streetLampShared) {
+    _streetLampShared = {
+      poleMat: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.78 }),
+      baseGeo: new THREE.CylinderGeometry(0.18, 0.24, 0.55, 8),
+      shaftGeo: new THREE.CylinderGeometry(0.08, 0.12, 5.6, 8),
+      armGeo: new THREE.CylinderGeometry(0.055, 0.07, 1.85, 8),
+      housingGeo: new THREE.BoxGeometry(0.62, 0.14, 0.34),
+      bulbGeo: new THREE.BoxGeometry(0.5, 0.08, 0.26),
+    };
+  }
   const group = new THREE.Group();
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.78 });
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.55, 10), poleMat);
+  const base = new THREE.Mesh(_streetLampShared.baseGeo, _streetLampShared.poleMat);
   base.position.y = 0.275;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.6, 10), poleMat);
+  const shaft = new THREE.Mesh(_streetLampShared.shaftGeo, _streetLampShared.poleMat);
   shaft.position.y = 3.05;
-  shaft.castShadow = true;
 
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 1.85, 8), poleMat);
+  const arm = new THREE.Mesh(_streetLampShared.armGeo, _streetLampShared.poleMat);
   arm.rotation.z = Math.PI * 0.42;
   arm.position.set(0.82, 5.75, 0);
 
-  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.34), poleMat);
+  const housing = new THREE.Mesh(_streetLampShared.housingGeo, _streetLampShared.poleMat);
   housing.position.set(1.58, 5.98, 0);
 
-  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.26), lampMat);
+  const bulb = new THREE.Mesh(_streetLampShared.bulbGeo, lampMat);
   bulb.position.set(1.58, 5.89, 0);
 
   group.add(base, shaft, arm, housing, bulb);
@@ -4674,13 +4650,13 @@ export function createVercettiMansion(
   poolRim.position.set(-13.8, 0.22, -7.8);
   const poolWater = new THREE.Mesh(
     new THREE.PlaneGeometry(7.2, 12.0),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x06b6d4,
       emissive: 0x0891b2,
       emissiveIntensity: 0.35,
       roughness: 0.08,
-      metalness: 0.4,
-      clearcoat: 0.9,
+      metalness: 0.45,
+      envMapIntensity: 1.3,
     }),
   );
   poolWater.rotation.x = -Math.PI / 2;
@@ -4820,8 +4796,6 @@ export interface PoliceChopperRig {
   group: THREE.Group;
   mainRotor: THREE.Group;
   tailRotor: THREE.Group;
-  searchTarget: THREE.Object3D;
-  spotlight: THREE.SpotLight;
   beamGroup: THREE.Group;
   beamMat: THREE.MeshBasicMaterial;
   beaconLeftMat: THREE.MeshStandardMaterial;
@@ -4833,11 +4807,11 @@ export function createPoliceChopper(): PoliceChopperRig {
   const group = new THREE.Group();
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.4 });
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, metalness: 0.25 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: 0x082f49,
     roughness: 0.12,
-    metalness: 0.2,
-    clearcoat: 0.85,
+    metalness: 0.28,
+    envMapIntensity: 1.3,
   });
 
   const fuselage = new THREE.Mesh(new THREE.SphereGeometry(1.18, 16, 12), darkMat);
@@ -4897,7 +4871,7 @@ export function createPoliceChopper(): PoliceChopperRig {
   bR.position.set(0.62, 0.95, -0.4);
   group.add(bL, bR);
 
-  // Volumetric Searchlight Cone + Real SpotLight
+  // Volumetric Searchlight Cone (live SpotLight comes from pooled engine light)
   const beamGroup = new THREE.Group();
   beamGroup.position.set(0, 0.72, 1.9);
   const beamMat = new THREE.MeshBasicMaterial({
@@ -4914,20 +4888,10 @@ export function createPoliceChopper(): PoliceChopperRig {
   beamGroup.add(beamCone);
   group.add(beamGroup);
 
-  const searchTarget = new THREE.Object3D();
-  group.add(searchTarget);
-
-  const spotlight = new THREE.SpotLight(0xe0f2fe, 9.5, 85, Math.PI / 5, 0.45, 1.1);
-  spotlight.position.set(0, 0.72, 1.9);
-  spotlight.target = searchTarget;
-  group.add(spotlight);
-
   return {
     group,
     mainRotor,
     tailRotor,
-    searchTarget,
-    spotlight,
     beamGroup,
     beamMat,
     beaconLeftMat,
@@ -4940,8 +4904,6 @@ export interface MalibuInteriorRig {
   discoBall: THREE.Mesh;
   danceMats: THREE.MeshStandardMaterial[];
   dancers: CharacterRig[];
-  clubLightPink: THREE.PointLight;
-  clubLightCyan: THREE.PointLight;
 }
 
 // 26. Part 4: Enterable Malibu Club Interior (Disco Floor, Mirror Ball, DJ Booth, Bar, VIP Lounge)
@@ -5096,21 +5058,12 @@ export function createMalibuClubInterior(textures: ProceduralTextureSet): Malibu
     dancers.push(dancer);
   }
 
-  const clubLightPink = new THREE.PointLight(0xf43f5e, 11, 28, 1.35);
-  clubLightPink.position.set(-5.5, 6.2, 0);
-  const clubLightCyan = new THREE.PointLight(0x22d3ee, 11, 28, 1.35);
-  clubLightCyan.position.set(5.5, 6.2, 0);
-  const warmBarLight = new THREE.PointLight(0xfbbf24, 6, 16, 1.4);
-  warmBarLight.position.set(9.2, 4.5, -1.0);
-  group.add(clubLightPink, clubLightCyan, warmBarLight);
-
-  return { group, discoBall, danceMats, dancers, clubLightPink, clubLightCyan };
+  return { group, discoBall, danceMats, dancers };
 }
 
 export interface BankInteriorRig {
   group: THREE.Group;
   vaultDoorPivot: THREE.Group;
-  alarmLight: THREE.PointLight;
   alarmBeaconMat: THREE.MeshStandardMaterial;
 }
 
@@ -5127,12 +5080,12 @@ export function createBankVaultInterior(textures: ProceduralTextureSet): BankInt
     emissive: 0x10b981,
     emissiveIntensity: 0.65,
   });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: 0x93c5fd,
     transparent: true,
     opacity: 0.32,
     roughness: 0.08,
-    metalness: 0.1,
+    metalness: 0.15,
   });
 
   // Floor, Ceiling, Enclosing Walls (26m x 28m x 8.4m)
@@ -5235,14 +5188,7 @@ export function createBankVaultInterior(textures: ProceduralTextureSet): BankInt
   exitDoor.position.set(0, 1.35, 13.75);
   group.add(bankSign, exitSign, exitDoor);
 
-  // Lighting + Heist Alarm Beacon
-  const lobbyLightA = new THREE.PointLight(0xf8fafc, 11, 30, 1.35);
-  lobbyLightA.position.set(0, 6.8, 4.0);
-  const lobbyLightB = new THREE.PointLight(0x34d399, 8, 24, 1.35);
-  lobbyLightB.position.set(0, 6.4, -7.5);
-  const vaultGoldLight = new THREE.PointLight(0xfbbf24, 7, 16, 1.35);
-  vaultGoldLight.position.set(0, 3.8, -12.4);
-
+  // Heist Alarm Beacon (lights driven by engine's pooled interiorPointLights)
   const alarmBeaconMat = new THREE.MeshStandardMaterial({
     color: 0xef4444,
     emissive: 0xef4444,
@@ -5250,11 +5196,9 @@ export function createBankVaultInterior(textures: ProceduralTextureSet): BankInt
   });
   const beaconMesh = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), alarmBeaconMat);
   beaconMesh.position.set(0, 7.6, -8.8);
-  const alarmLight = new THREE.PointLight(0xef4444, 0, 26, 1.35);
-  alarmLight.position.set(0, 7.4, -8.5);
-  group.add(lobbyLightA, lobbyLightB, vaultGoldLight, beaconMesh, alarmLight);
+  group.add(beaconMesh);
 
-  return { group, vaultDoorPivot, alarmLight, alarmBeaconMat };
+  return { group, vaultDoorPivot, alarmBeaconMat };
 }
 
 // 28. Part 6: Street Fire Hydrant Prop (Destructible with Pressurized Water Geyser)
@@ -5407,14 +5351,6 @@ export function createMansionInterior(textures: ProceduralTextureSet): MansionIn
   const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.7, 0.2), goldMat);
   exitDoor.position.set(0, 1.35, 12.75);
   group.add(exitSign, exitDoor);
-
-  const warmLightA = new THREE.PointLight(0xfef08a, 12, 30, 1.3);
-  warmLightA.position.set(0, 6.8, -1.5);
-  const warmLightB = new THREE.PointLight(0xfdba74, 10, 28, 1.3);
-  warmLightB.position.set(0, 6.8, 5.5);
-  const crimsonAccent = new THREE.PointLight(0xf43f5e, 6, 22, 1.35);
-  crimsonAccent.position.set(0, 4.5, -8.5);
-  group.add(warmLightA, warmLightB, crimsonAccent);
 
   return { group, chandelierA, chandelierB };
 }
@@ -5717,10 +5653,10 @@ export function createRaceStartArch(textures: ProceduralTextureSet): THREE.Group
 export function createBusStopShelter(textures: ProceduralTextureSet): THREE.Group {
   const group = new THREE.Group();
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.28 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: 0xbae6fd,
     roughness: 0.08,
-    metalness: 0.1,
+    metalness: 0.15,
     transparent: true,
     opacity: 0.38,
   });
@@ -5877,12 +5813,12 @@ export function createEscobarTowerAndHangar(textures: ProceduralTextureSet): {
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.78 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.4 });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.52, roughness: 0.45 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     emissive: 0x0284c7,
     emissiveIntensity: 0.35,
     roughness: 0.08,
-    metalness: 0.2,
+    metalness: 0.25,
     transparent: true,
     opacity: 0.68,
   });
@@ -5935,14 +5871,31 @@ export function createEscobarTowerAndHangar(textures: ProceduralTextureSet): {
   return { group, radarDish };
 }
 
+let _cypressShared: {
+  barkMat: THREE.MeshStandardMaterial;
+  canopyMat: THREE.MeshStandardMaterial;
+  mossMat: THREE.MeshStandardMaterial;
+  trunkGeo: THREE.CylinderGeometry;
+  crownGeo: THREE.DodecahedronGeometry;
+  drapeGeo: THREE.ConeGeometry;
+} | null = null;
+
 // 39. GTA 6 Map Expansion: Grassrivers Swamp Cypress Tree with Flared Buttress Trunk & Moss
 export function createCypressTree(scale = 1): THREE.Group {
+  if (!_cypressShared) {
+    _cypressShared = {
+      barkMat: new THREE.MeshStandardMaterial({ color: 0x4b382a, roughness: 0.94 }),
+      canopyMat: new THREE.MeshStandardMaterial({ color: 0x1e5631, roughness: 0.82 }),
+      mossMat: new THREE.MeshStandardMaterial({ color: 0x6b7f5e, roughness: 0.9, side: THREE.DoubleSide }),
+      trunkGeo: new THREE.CylinderGeometry(0.32, 0.95, 6.2, 8),
+      crownGeo: new THREE.DodecahedronGeometry(1, 1),
+      drapeGeo: new THREE.ConeGeometry(0.18, 1.6, 5),
+    };
+  }
   const group = new THREE.Group();
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x4b382a, roughness: 0.94 });
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x1e5631, roughness: 0.82 });
-  const mossMat = new THREE.MeshStandardMaterial({ color: 0x6b7f5e, roughness: 0.9, side: THREE.DoubleSide });
 
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * scale, 0.95 * scale, 6.2 * scale, 10), barkMat);
+  const trunk = new THREE.Mesh(_cypressShared.trunkGeo, _cypressShared.barkMat);
+  trunk.scale.setScalar(scale);
   trunk.position.y = 3.1 * scale;
   trunk.castShadow = true;
   group.add(trunk);
@@ -5952,16 +5905,16 @@ export function createCypressTree(scale = 1): THREE.Group {
     [-1.4, 5.9, 0.9, 1.9],
     [1.5, 6.1, -0.8, 2.0],
   ]) {
-    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(cr * scale, 1), canopyMat);
-    crown.scale.set(1.2, 0.65, 1.2);
+    const crown = new THREE.Mesh(_cypressShared.crownGeo, _cypressShared.canopyMat);
+    crown.scale.set(1.2 * cr * scale, 0.65 * cr * scale, 1.2 * cr * scale);
     crown.position.set(cx * scale, cy * scale, cz * scale);
-    crown.castShadow = true;
     group.add(crown);
   }
 
   for (let m = 0; m < 4; m++) {
     const ang = (m / 4) * Math.PI * 2 + 0.4;
-    const drape = new THREE.Mesh(new THREE.ConeGeometry(0.18 * scale, 1.6 * scale, 5), mossMat);
+    const drape = new THREE.Mesh(_cypressShared.drapeGeo, _cypressShared.mossMat);
+    drape.scale.setScalar(scale);
     drape.rotation.x = Math.PI;
     drape.position.set(Math.cos(ang) * 1.55 * scale, 4.7 * scale, Math.sin(ang) * 1.55 * scale);
     group.add(drape);
@@ -6491,12 +6444,6 @@ export function createGatorBarInterior(textures: ProceduralTextureSet): THREE.Gr
   exitDoor.position.set(0, 1.2, 7.82);
   group.add(exitSign, exitDoor);
 
-  const lightA = new THREE.PointLight(0xa3e635, 8, 22, 1.35);
-  lightA.position.set(-2, 4.3, -2);
-  const lightB = new THREE.PointLight(0xfbbf24, 7, 22, 1.35);
-  lightB.position.set(3.5, 4.3, 1.5);
-  group.add(lightA, lightB);
-
   return group;
 }
 
@@ -6560,12 +6507,6 @@ export function createAirportTerminalInterior(textures: ProceduralTextureSet): T
   const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.5, 0.2), cyanMat);
   exitDoor.position.set(0, 1.25, 9.82);
   group.add(exitSign, exitDoor);
-
-  const lightA = new THREE.PointLight(0xe0f2fe, 10, 28, 1.3);
-  lightA.position.set(-4, 5.2, -2);
-  const lightB = new THREE.PointLight(0x38bdf8, 8, 26, 1.3);
-  lightB.position.set(5, 5.2, 3);
-  group.add(lightA, lightB);
 
   return group;
 }
@@ -6724,7 +6665,7 @@ export function createViceMallBuilding(textures: ProceduralTextureSet): THREE.Gr
 
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(8.5, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, roughness: 0.08, clearcoat: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, roughness: 0.08, metalness: 0.25, envMapIntensity: 1.3 }),
   );
   dome.scale.set(1.4, 0.65, 1.0);
   dome.position.set(0, 10.5, 0);
@@ -6802,12 +6743,6 @@ export function createViceMallInterior(textures: ProceduralTextureSet): THREE.Gr
   const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.6, 0.2), neonPink);
   exitDoor.position.set(0, 1.3, 11.82);
   group.add(exitSign, exitDoor);
-
-  const lightA = new THREE.PointLight(0xfdf2f8, 10, 32, 1.3);
-  lightA.position.set(-4, 6.2, -2);
-  const lightB = new THREE.PointLight(0xbae6fd, 10, 32, 1.3);
-  lightB.position.set(4, 6.2, 2);
-  group.add(lightA, lightB);
 
   return group;
 }
@@ -7456,15 +7391,15 @@ export function createZiplineRig(
 // 70. Vice Bay Luxury Superyacht (Helipad, Infinity Pool, Bridge Tower & Safe Vault)
 export function createSuperyachtMesh(textures: ProceduralTextureSet): THREE.Group {
   const g = new THREE.Group();
-  const hullMat = new THREE.MeshPhysicalMaterial({
+  const hullMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
-    roughness: 0.18,
-    metalness: 0.15,
-    clearcoat: 0.9,
+    roughness: 0.16,
+    metalness: 0.2,
+    envMapIntensity: 1.3,
   });
   const navyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.35 });
   const teakMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: 0x0ea5e9,
     metalness: 0.3,
     roughness: 0.08,
@@ -7601,7 +7536,7 @@ export function createMetroStationPlatform(textures: ProceduralTextureSet, label
     emissive: 0x0284c7,
     emissiveIntensity: 1.35,
   });
-  const roofMat = new THREE.MeshPhysicalMaterial({
+  const roofMat = new THREE.MeshStandardMaterial({
     color: 0x0f172a,
     roughness: 0.25,
     metalness: 0.45,
@@ -7976,7 +7911,7 @@ export function createRailwayPhatakAndTrain(textures: ProceduralTextureSet): Rai
 
   // Vande Bharat Express Train (Locomotive + 2 Passenger Coaches)
   const trainGroup = new THREE.Group();
-  const bodyWhiteMat = new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, clearcoat: 0.8, roughness: 0.2 });
+  const bodyWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.2, roughness: 0.18, envMapIntensity: 1.25 });
   const saffronMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35 });
   const blueStripeMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35 });
   const winMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.7 });
