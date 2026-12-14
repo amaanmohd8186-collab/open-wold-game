@@ -3901,9 +3901,110 @@ export function buildLeonidaWorld(
     scene.add(gaushala);
 
     // Village Panchayat Signboard & Chai Tapri Interactive Spot
-    const signBoard = createHighwaySignGantry('SWADES KISAN GAON · BHARAT VILLAGE', 'KHET · GAUSHALA · CHAUPAL · KUAN', textures);
+    const signBoard = createHighwaySignGantry('SWADES KISAN GAON · BHARAT VILLAGE', 'KHET · GAUSHALA · CHAUPAL · 5G PANCHAYAT', textures);
     signBoard.position.set(-101, 0, -80);
     scene.add(signBoard);
+
+    // Modern Real-India Village Upgrades ("Aaj Ka Gaon": Pucca House + Water Tank + DTH Dish + 5G Tower + Solar Lights + Panchayat School)
+    const puccaBrickMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85 });
+    const cementPlasterMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78 });
+    const blackTankMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.2 });
+    const solarMat = new THREE.MeshStandardMaterial({
+      color: 0x1d4ed8,
+      emissive: 0x1e3a8a,
+      emissiveIntensity: 0.35,
+      metalness: 0.65,
+      roughness: 0.25,
+    });
+    const solarLedMat = new THREE.MeshStandardMaterial({
+      color: 0xfef9c3,
+      emissive: 0xfde047,
+      emissiveIntensity: 1.2,
+    });
+    const towerRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+    const towerWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+
+    // A. Modern Pucca Brick-Cement House with Rooftop Black Water Tank & Satellite DTH Dish at (-144, -89)
+    const puccaHouse = new THREE.Group();
+    const pBody = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.2, 5.2), cementPlasterMat);
+    pBody.position.y = 1.6;
+    pBody.castShadow = true;
+    pBody.receiveShadow = true;
+    const pBrickTrim = new THREE.Mesh(new THREE.BoxGeometry(6.9, 1.0, 5.3), puccaBrickMat);
+    pBrickTrim.position.y = 0.5;
+    const pParapet = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.55, 5.4), puccaBrickMat);
+    pParapet.position.y = 3.45;
+    const waterTank = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 1.25, 12), blackTankMat);
+    waterTank.position.set(-1.8, 4.35, -1.0);
+    const dishMast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6), stoneMat);
+    dishMast.position.set(2.1, 4.1, 1.2);
+    const dishCone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.22, 10), cementPlasterMat);
+    dishCone.rotation.x = Math.PI * 0.62;
+    dishCone.position.set(2.1, 4.48, 1.28);
+    const pDoor = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.1, 0.14), bambooMat);
+    pDoor.position.set(0, 1.05, 2.64);
+    puccaHouse.add(pBody, pBrickTrim, pParapet, waterTank, dishMast, dishCone, pDoor);
+    puccaHouse.position.set(-144, 0, -89);
+    scene.add(puccaHouse);
+    colliders.push({ minX: -147.6, maxX: -140.4, minZ: -91.8, maxZ: -86.2, label: 'Pucca Village Home' });
+
+    // B. Gram Panchayat & Sarkari School Bhavan at (-123, -89)
+    const panchayat = new THREE.Group();
+    const paWall = new THREE.Mesh(new THREE.BoxGeometry(7.8, 3.3, 5.0), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.82 }));
+    paWall.position.y = 1.65;
+    paWall.castShadow = true;
+    paWall.receiveShadow = true;
+    const paBand = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.45, 5.1), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.7 }));
+    paBand.position.y = 2.95;
+    const paGreenBand = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.45, 5.1), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7 }));
+    paGreenBand.position.y = 0.35;
+    const paBoard = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.85, 0.18), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.5 }));
+    paBoard.position.set(0, 2.35, -2.55);
+    panchayat.add(paWall, paBand, paGreenBand, paBoard);
+    panchayat.position.set(-123, 0, -89);
+    scene.add(panchayat);
+    colliders.push({ minX: -127.1, maxX: -118.9, minZ: -91.7, maxZ: -86.3, label: 'Gram Panchayat Bhavan' });
+
+    // C. 5G Telecom Tower (Red & White Lattice Mast) at (-165, -124)
+    const tower = new THREE.Group();
+    for (let seg = 0; seg < 6; seg++) {
+      const rBot = 1.15 - seg * 0.14;
+      const rTop = 1.15 - (seg + 1) * 0.14;
+      const segMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(rTop, rBot, 2.4, 4),
+        seg % 2 === 0 ? towerRedMat : towerWhiteMat,
+      );
+      segMesh.position.y = 1.2 + seg * 2.4;
+      tower.add(segMesh);
+    }
+    const antennaRing = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.8, 8), cementPlasterMat);
+    antennaRing.position.y = 14.9;
+    const beaconTip = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 2.0 }),
+    );
+    beaconTip.position.y = 15.8;
+    tower.add(antennaRing, beaconTip);
+    tower.position.set(-165, 0, -124);
+    scene.add(tower);
+    colliders.push({ minX: -166.4, maxX: -163.6, minZ: -125.4, maxZ: -122.6, label: '5G Village Tower' });
+
+    // D. Solar LED Street Lights along Village Roads
+    for (const [lx, lz] of [
+      [-140, -117],
+      [-131, -106],
+      [-120, -117],
+      [-131, -93],
+    ]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 4.4, 6), stoneMat);
+      pole.position.set(lx, 2.2, lz);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.62), solarMat);
+      panel.position.set(lx, 4.55, lz);
+      panel.rotation.x = 0.3;
+      const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.25), solarLedMat);
+      bulb.position.set(lx, 4.25, lz + 0.35);
+      scene.add(pole, panel, bulb);
+    }
 
     spots.push(
       {

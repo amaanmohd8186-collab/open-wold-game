@@ -9,6 +9,7 @@ import {
   Plane,
   Radar,
   RotateCcw,
+  Satellite,
   Search,
   Trash2,
   X,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { INDIA_STATES_DATA } from '../game/data';
 import { HudSnapshot, IndiaRegionId, IndiaStateInfo } from '../game/types';
+import { REAL_INDIA_PRESETS, RealIndiaMapPanel } from './RealIndiaMapPanel';
 
 interface WorldMapModalProps {
   hud: HudSnapshot;
@@ -25,9 +27,13 @@ interface WorldMapModalProps {
   onClearWaypoint: () => void;
   onFastTravel?: (x: number, z: number, label: string, cost?: number) => void;
   onTravelToIndiaState?: (stateId: string) => void;
+  onSyncRealIndianPlace?: (name: string, lat: number, lng: number, isVillageHint?: boolean) => void;
+  onToggleRealIndiaSync?: () => void;
+  onEnterRealWorldLocation?: (name: string, lat: number, lng: number, isVillageHint?: boolean) => void;
+  onExitRealWorldMode?: () => void;
 }
 
-type AtlasMode = 'bharat' | 'radar';
+type AtlasMode = 'bharat' | 'real_india' | 'radar';
 type MapCategoryFilter = 'all' | 'missions' | 'shops' | 'enemies' | 'vehicles' | 'collectibles';
 type RegionFilter = 'All' | IndiaRegionId;
 
@@ -48,6 +54,10 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   onClearWaypoint,
   onFastTravel,
   onTravelToIndiaState,
+  onSyncRealIndianPlace,
+  onToggleRealIndiaSync,
+  onEnterRealWorldLocation,
+  onExitRealWorldMode,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [atlasMode, setAtlasMode] = useState<AtlasMode>('bharat');
@@ -229,7 +239,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Switch between Bharat Atlas SVG Map and Live 3D Sector Radar */}
+            {/* Switch between Bharat Atlas SVG Map, Real-World Google Maps, and Live 3D Sector Radar */}
             <div className="flex items-center rounded-xl border border-white/15 bg-[#141c2b] p-0.5">
               <button
                 type="button"
@@ -245,6 +255,18 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => setAtlasMode('real_india')}
+                className={`flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
+                  atlasMode === 'real_india'
+                    ? 'bg-[#10b981] text-[#052e16]'
+                    : 'text-[#cbd5e1] hover:text-white'
+                }`}
+              >
+                <Satellite className="h-3.5 w-3.5" />
+                <span>Real India (Live Maps)</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setAtlasMode('radar')}
                 className={`flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
                   atlasMode === 'radar'
@@ -256,6 +278,20 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 <span>3D City Radar</span>
               </button>
             </div>
+
+            {hud.realWorldMode && onExitRealWorldMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  onExitRealWorldMode();
+                  onClose();
+                }}
+                className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#f43f5e]/60 bg-[#4c0519]/90 px-3 text-xs font-bold text-[#ffe4e6] transition-colors hover:bg-[#881337]"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-[#fda4af]" />
+                <span>Exit Live GPS</span>
+              </button>
+            )}
 
             {onTravelToIndiaState && (
               <button
@@ -355,7 +391,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               <span className="text-[#34d399]">+$100,000 Bharat Ratna</span>
             </div>
           </div>
-        ) : (
+        ) : atlasMode === 'radar' ? (
           <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 bg-[#0b101a] px-4 py-2">
             {(
               [
@@ -381,9 +417,33 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               </button>
             ))}
           </div>
-        )}
+        ) : null}
 
         {/* Main Content Split: Map + Sidebar */}
+        {atlasMode === 'real_india' ? (
+          <RealIndiaMapPanel
+            hud={hud}
+            selectedPreset={{
+              name: hud.realWeatherInfo?.placeName ?? REAL_INDIA_PRESETS[0].name,
+              subtitle: 'Real-Time India Location',
+              lat: hud.realWeatherInfo?.lat ?? REAL_INDIA_PRESETS[0].lat,
+              lng: hud.realWeatherInfo?.lng ?? REAL_INDIA_PRESETS[0].lng,
+              isVillage: false,
+            }}
+            onSelectPlace={() => {}}
+            onSyncAndTeleport={(place) => {
+              onSyncRealIndianPlace?.(place.name, place.lat, place.lng, place.isVillage);
+              onClose();
+            }}
+            onToggleRealIndiaSync={() => {
+              onToggleRealIndiaSync?.();
+            }}
+            onDriveInsidePlace={(place) => {
+              onEnterRealWorldLocation?.(place.name, place.lat, place.lng, place.isVillage);
+              onClose();
+            }}
+          />
+        ) : (
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           {atlasMode === 'bharat' ? (
             /* ALL-INDIA INTERACTIVE SVG MAP (ALL 28 STATES + 8 UTs) */
@@ -1032,6 +1092,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

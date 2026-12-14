@@ -441,6 +441,15 @@ export interface SocialPost {
   timeStr: string;
 }
 
+export interface RealWorldRoadSegment {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  width: number;
+  isDirt: boolean;
+}
+
 export interface HudSnapshot {
   phase: GamePhase;
   protagonist: ProtagonistId;
@@ -635,6 +644,21 @@ export interface HudSnapshot {
   squadActive: boolean;
   railCrossingClosed: boolean;
   vipSirenOn: boolean;
+  realIndiaSync: boolean;
+  istTimeFormatted: string;
+  realWeatherInfo: {
+    placeName: string;
+    lat: number;
+    lng: number;
+    tempC: number;
+    windKmh: number;
+    condition: string;
+    weatherType: WeatherType;
+  } | null;
+  realWorldMode: boolean;
+  realWorldPlaceName: string | null;
+  realWorldLoading: boolean;
+  realWorldRoads: RealWorldRoadSegment[];
   gullyCricketState: {
     ballsLeft: number;
     runs: number;

@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { gameAudio } from './audio';
 import { LoadedGlbCharacter, loadCustomGlbCharacter } from './glbLoader';
-import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS, INDIA_STATES_DATA } from './data';
+import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS, INDIA_STATES_DATA, VEHICLE_SPECS } from './data';
 import {
   CharacterRig,
   createK9DogMesh,
@@ -14,9 +14,17 @@ import {
   createNpcCharacter,
   createPoliceChopper,
   createProtagonistCharacter,
+  createVehicleMesh,
   K9DogRig,
   PoliceChopperRig,
 } from './models';
+import {
+  buildRealWorldSector,
+  BuiltRealWorldSector,
+  REAL_WORLD_HALF_EXTENT,
+  REAL_WORLD_ORIGIN_X,
+  REAL_WORLD_ORIGIN_Z,
+} from './realWorldOsm';
 import { createProceduralTextures, ProceduralTextureSet } from './textures';
 import {
   AchievementDef,
@@ -45,6 +53,7 @@ import {
   PlayerSkills,
   ProtagonistId,
   RadioStationId,
+  RealWorldRoadSegment,
   RimStyleId,
   SideJobKind,
   SideJobState,
@@ -692,6 +701,17 @@ export class LeonidaEngine {
   private weather: WeatherType = 'clear';
   private weatherAuto = true;
   private weatherAutoTimer = 55;
+  private realIndiaSync = false;
+  private realWeatherInfo: HudSnapshot['realWeatherInfo'] = null;
+  private istClockSyncTimer = 0;
+  private realWorldMode = false;
+  private realWorldLoading = false;
+  private realWorldPlaceName: string | null = null;
+  private realWorldSector: BuiltRealWorldSector | null = null;
+  private realWorldColliders: ColliderBox[] = [];
+  private realWorldRoads: RealWorldRoadSegment[] = [];
+  private realWorldSpawnedVehicles: WorldVehicle[] = [];
+  private realWorldRequestId = 0;
   private wetness = 0;
   private lightningFlash = 0;
   private lightningTimer = 6;
@@ -3033,6 +3053,413 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
+  private getIndiaIstClock(): { hoursFloat: number; formatted: string } {
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(new Date());
+      const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? '12') % 24;
+      const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? '0') % 60;
+      return {
+        hoursFloat: hh + mm / 60,
+        formatted: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+      };
+    } catch {
+      const now = new Date();
+      const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+      const ist = new Date(utcMs + 5.5 * 3600 * 1000);
+      const hh = ist.getHours();
+      const mm = ist.getMinutes();
+      return {
+        hoursFloat: hh + mm / 60,
+        formatted: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+      };
+    }
+  }
+
+  private resolveClosest3DStateId(lat: number, lng: number, isVillageHint: boolean): string {
+    if (isVillageHint) return 'village';
+    const anchors: Array<{ id: string; lat: number; lng: number }> = [
+      { id: 'jk', lat: 34.08, lng: 74.79 },
+      { id: 'ladakh', lat: 34.15, lng: 77.57 },
+      { id: 'hp', lat: 31.1, lng: 77.17 },
+      { id: 'punjab', lat: 31.62, lng: 74.87 },
+      { id: 'chandigarh', lat: 30.73, lng: 76.77 },
+      { id: 'uttarakhand', lat: 30.1, lng: 78.26 },
+      { id: 'haryana', lat: 28.45, lng: 77.02 },
+      { id: 'delhi', lat: 28.61, lng: 77.22 },
+      { id: 'rajasthan', lat: 26.91, lng: 75.78 },
+      { id: 'up', lat: 27.17, lng: 78.04 },
+      { id: 'bihar', lat: 25.59, lng: 85.13 },
+      { id: 'sikkim', lat: 27.33, lng: 88.61 },
+      { id: 'arunachal', lat: 27.58, lng: 91.85 },
+      { id: 'assam', lat: 26.14, lng: 91.73 },
+      { id: 'meghalaya', lat: 25.57, lng: 91.89 },
+      { id: 'west_bengal', lat: 22.57, lng: 88.36 },
+      { id: 'jharkhand', lat: 23.34, lng: 85.3 },
+      { id: 'odisha', lat: 20.29, lng: 85.82 },
+      { id: 'chhattisgarh', lat: 21.25, lng: 81.62 },
+      { id: 'madhya_pradesh', lat: 23.25, lng: 77.41 },
+      { id: 'gujarat', lat: 21.83, lng: 73.71 },
+      { id: 'maharashtra', lat: 18.92, lng: 72.83 },
+      { id: 'goa', lat: 15.49, lng: 73.82 },
+      { id: 'telangana', lat: 17.36, lng: 78.47 },
+      { id: 'andhra_pradesh', lat: 17.68, lng: 83.21 },
+      { id: 'karnataka', lat: 12.97, lng: 77.59 },
+      { id: 'tamil_nadu', lat: 13.08, lng: 80.27 },
+      { id: 'puducherry', lat: 11.94, lng: 79.8 },
+      { id: 'kerala', lat: 9.49, lng: 76.33 },
+      { id: 'lakshadweep', lat: 10.56, lng: 72.64 },
+      { id: 'andaman', lat: 11.62, lng: 92.72 },
+    ];
+    let bestId = 'delhi';
+    let bestD2 = Infinity;
+    for (const a of anchors) {
+      const d2 = (lat - a.lat) * (lat - a.lat) + (lng - a.lng) * (lng - a.lng);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestId = a.id;
+      }
+    }
+    return bestId;
+  }
+
+  private fetchLiveIndiaWeather(placeName: string, lat: number, lng: number): void {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lng.toFixed(4)}&current=temperature_2m,weather_code,wind_speed_10m`;
+    fetch(url)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Weather unavailable'))))
+      .then((data) => {
+        if (this.disposed || !data?.current) return;
+        const code = Number(data.current.weather_code ?? 0);
+        const tempC = Math.round(Number(data.current.temperature_2m ?? 28));
+        const windKmh = Math.round(Number(data.current.wind_speed_10m ?? 10));
+        let condition = 'Clear Sky';
+        let weatherType: WeatherType = 'clear';
+        if (code >= 95) {
+          condition = 'Thunderstorm';
+          weatherType = 'storm';
+        } else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+          condition = 'Rain / Monsoon';
+          weatherType = 'rain';
+        } else if (code >= 71 && code <= 77) {
+          condition = 'Snow / Cold';
+          weatherType = 'rain';
+        } else if (code >= 1 && code <= 3) {
+          condition = 'Partly Cloudy';
+        }
+        this.realWeatherInfo = {
+          placeName,
+          lat,
+          lng,
+          tempC,
+          windKmh,
+          condition,
+          weatherType,
+        };
+        if (this.realIndiaSync) {
+          this.weather = weatherType;
+          this.weatherAuto = false;
+          this.updateDayNightLighting();
+          this.pushPopup(`${placeName}: ${tempC}°C ${condition}`, 'cyan');
+        }
+        this.emitHud();
+      })
+      .catch(() => {
+        // Keep current weather quietly if offline or blocked
+      });
+  }
+
+  public toggleRealIndiaSync(): void {
+    gameAudio.init();
+    this.realIndiaSync = !this.realIndiaSync;
+    if (this.realIndiaSync) {
+      const ist = this.getIndiaIstClock();
+      this.gameTimeHours = ist.hoursFloat;
+      this.dayCycleAuto = false;
+      this.weatherAuto = false;
+      this.updateDayNightLighting();
+      const target = this.realWeatherInfo ?? {
+        placeName: 'New Delhi, India',
+        lat: 28.6129,
+        lng: 77.2295,
+      };
+      this.fetchLiveIndiaWeather(target.placeName, target.lat, target.lng);
+      this.showBanner(
+        'Real India Live Sync ON',
+        `Synced to ${ist.formatted} IST · Live India Weather`,
+        'neon',
+      );
+    } else {
+      this.dayCycleAuto = true;
+      this.weatherAuto = true;
+      this.showBanner('Real India Sync OFF', 'Game 24h day-night & weather cycle restored', 'sunset');
+    }
+    this.emitHud();
+  }
+
+  public syncRealIndianPlace(name: string, lat: number, lng: number, isVillageHint = false): void {
+    gameAudio.init();
+    const stateId = this.resolveClosest3DStateId(lat, lng, isVillageHint);
+    this.realIndiaSync = true;
+    this.dayCycleAuto = false;
+    this.weatherAuto = false;
+    const ist = this.getIndiaIstClock();
+    this.gameTimeHours = ist.hoursFloat;
+    this.travelToIndiaState(stateId);
+    this.activeIndianStateOverride = {
+      name,
+      x: this.playerX,
+      z: this.playerZ,
+    };
+    this.updateDayNightLighting();
+    this.fetchLiveIndiaWeather(name, lat, lng);
+    this.showBanner(`Live India: ${name}`, `${ist.formatted} IST · Syncing real weather...`, 'neon');
+    this.emitHud();
+  }
+
+  private cleanupRealWorldSector(): void {
+    if (this.realWorldSpawnedVehicles.length > 0) {
+      for (const rv of this.realWorldSpawnedVehicles) {
+        if (this.currentVehicle === rv) {
+          this.currentVehicle = null;
+          this.vipSirenOn = false;
+        }
+        const idx = this.world.vehicles.indexOf(rv);
+        if (idx >= 0) this.world.vehicles.splice(idx, 1);
+        this.scene.remove(rv.rig.group);
+        rv.rig.group.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose();
+            if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+            else obj.material.dispose();
+          }
+        });
+      }
+      this.realWorldSpawnedVehicles = [];
+    }
+    if (this.realWorldSector) {
+      this.scene.remove(this.realWorldSector.group);
+      this.realWorldSector.dispose();
+      this.realWorldSector = null;
+    }
+    this.realWorldColliders = [];
+    this.realWorldRoads = [];
+  }
+
+  public async enterRealWorldLocation(
+    name: string,
+    lat: number,
+    lng: number,
+    isVillageHint = false,
+  ): Promise<void> {
+    gameAudio.init();
+    if (this.activeMission || this.activeRace || this.activeBoatRace) {
+      this.showBanner(
+        'Live GPS Locked',
+        'Complete or exit your active mission/race before entering Live GPS 3D!',
+        'alert',
+      );
+      this.emitHud();
+      return;
+    }
+
+    const reqId = ++this.realWorldRequestId;
+    this.realWorldLoading = true;
+    this.realWorldPlaceName = name;
+    this.activeModal = null;
+    this.showBanner(
+      'Generating Live GPS 3D World...',
+      `Fetching real streets & buildings for ${name}`,
+      'neon',
+    );
+    this.emitHud();
+
+    try {
+      const sector = await buildRealWorldSector(name, lat, lng, isVillageHint);
+      if (this.disposed || reqId !== this.realWorldRequestId) {
+        sector.dispose();
+        return;
+      }
+
+      if (this.currentVehicle) {
+        this.currentVehicle.speed = 0;
+        this.currentVehicle = null;
+        this.vipSirenOn = false;
+        gameAudio.updateDrivingAudio(false, 0, false);
+      }
+      this.activeInterior = null;
+      this.isSwimming = false;
+      this.isDiving = false;
+      this.isParachuting = false;
+      this.parachuteOpen = false;
+      this.isRidingFerris = false;
+      this.isRidingMetro = false;
+
+      this.cleanupRealWorldSector();
+      this.scene.add(sector.group);
+      this.realWorldSector = sector;
+      this.realWorldColliders = sector.colliders;
+      this.realWorldRoads = sector.roads;
+      this.realWorldMode = true;
+      this.realWorldLoading = false;
+      this.realWorldPlaceName = name;
+      this.world.oceanMesh.visible = false;
+
+      this.playerX = sector.spawnPoint.x;
+      this.playerZ = sector.spawnPoint.z;
+      this.playerY = 0;
+      this.playerVx = 0;
+      this.playerVz = 0;
+      this.playerVy = 0;
+      this.playerGrounded = true;
+      this.playerHeading = sector.spawnPoint.heading;
+      this.activeRig.group.visible = true;
+      this.activeRig.group.position.set(this.playerX, 0, this.playerZ);
+      this.activeRig.group.rotation.y = this.playerHeading;
+      this.partnerX = this.playerX + 1.6;
+      this.partnerZ = this.playerZ - 1.4;
+      this.k9X = this.playerX - 1.6;
+      this.k9Z = this.playerZ - 1.2;
+      this.prevTrackX = this.playerX;
+      this.prevTrackZ = this.playerZ;
+      this.activeIndianStateOverride = null;
+      this.customWaypoint = null;
+
+      // Spawn 4 desi rides neatly along the real road
+      for (let i = 0; i < sector.vehicleSpawns.length; i++) {
+        const vs = sector.vehicleSpawns[i];
+        const spec = VEHICLE_SPECS[vs.kind];
+        if (!spec) continue;
+        const rig = createVehicleMesh(spec, this.textures, false);
+        rig.group.position.set(vs.x, 0, vs.z);
+        rig.group.rotation.y = vs.heading;
+        this.scene.add(rig.group);
+        const wv: WorldVehicle = {
+          id: `realworld_${reqId}_${i}_${vs.kind}`,
+          spec,
+          rig,
+          x: vs.x,
+          y: 0,
+          z: vs.z,
+          heading: vs.heading,
+          speed: 0,
+          vy: 0,
+          vx: 0,
+          vz: 0,
+          steerAngle: 0,
+          wheelSpin: 0,
+          rotorSpin: 0,
+          isTraffic: false,
+          isPatrol: false,
+          modColorIndex: 0,
+          turbo: false,
+          neon: false,
+          spoiler: false,
+          truckArt: false,
+          rimStyle: 'alloy',
+          suspensionMode: 'stock',
+          windowTint: 'clear',
+          hornStyle: 'stock',
+          hp: 160,
+          maxHp: 160,
+          wrecked: false,
+          wreckTimer: 0,
+          fuel: 100,
+          maxFuel: 100,
+          suspY: 0,
+          suspVy: 0,
+          deformPitch: 0,
+          headlightBroken: false,
+          spawnX: vs.x,
+          spawnZ: vs.z,
+          spawnHeading: vs.heading,
+          baseColor: rig.paintMat.color.getHex(),
+        };
+        this.world.vehicles.push(wv);
+        this.realWorldSpawnedVehicles.push(wv);
+      }
+
+      this.realIndiaSync = true;
+      this.dayCycleAuto = false;
+      this.weatherAuto = false;
+      const ist = this.getIndiaIstClock();
+      this.gameTimeHours = ist.hoursFloat;
+      this.updateDayNightLighting();
+      this.fetchLiveIndiaWeather(name, lat, lng);
+      this.updateWorldLodAndCulling(true);
+
+      gameAudio.playWhooshZoom();
+      this.spawnBurst(this.playerX, 1.2, this.playerZ, 18, 0x22d3ee, 6.2);
+      this.showBanner(
+        `LIVE GPS 3D: ${name}`,
+        `${sector.stats.roadCount} ${sector.stats.fromOsm ? 'Real OSM GPS Roads' : 'Desi GPS Roads'} · ${sector.stats.buildingCount} Buildings · Thar/Bullet/Tractor Ready!`,
+        'neon',
+      );
+      this.emitHud();
+    } catch {
+      if (!this.disposed && reqId === this.realWorldRequestId) {
+        this.realWorldLoading = false;
+        this.showBanner(
+          'Live GPS Fetch Error',
+          'Could not build 3D sector right now. Try again!',
+          'alert',
+        );
+        this.emitHud();
+      }
+    }
+  }
+
+  public exitRealWorldMode(): void {
+    gameAudio.init();
+    this.realWorldRequestId++;
+    this.realWorldLoading = false;
+    if (!this.realWorldMode) {
+      this.emitHud();
+      return;
+    }
+    if (this.currentVehicle) {
+      this.currentVehicle.speed = 0;
+      this.currentVehicle = null;
+      this.vipSirenOn = false;
+      gameAudio.updateDrivingAudio(false, 0, false);
+    }
+    this.cleanupRealWorldSector();
+    this.realWorldMode = false;
+    this.realWorldPlaceName = null;
+    this.world.oceanMesh.visible = true;
+
+    this.playerX = 0;
+    this.playerZ = 28;
+    this.playerY = 0;
+    this.playerVx = 0;
+    this.playerVz = 0;
+    this.playerVy = 0;
+    this.playerGrounded = true;
+    this.playerHeading = 0;
+    this.activeRig.group.visible = true;
+    this.activeRig.group.position.set(0, 0, 28);
+    this.activeRig.group.rotation.y = 0;
+    this.partnerX = 2.4;
+    this.partnerZ = 26.8;
+    this.k9X = -1.6;
+    this.k9Z = 26.8;
+    this.prevTrackX = 0;
+    this.prevTrackZ = 28;
+    this.activeIndianStateOverride = null;
+    this.updateDayNightLighting();
+    this.updateWorldLodAndCulling(true);
+    gameAudio.playWhooshZoom();
+    this.showBanner(
+      'Returned to 36-State Bharat',
+      'Back in Delhi NCR (India Gate) open world!',
+      'sunset',
+    );
+    this.emitHud();
+  }
+
   public toggleVipSiren(): void {
     gameAudio.init();
     if (!this.currentVehicle) {
@@ -3898,10 +4325,12 @@ export class LeonidaEngine {
     }
 
     // Horizon Sun/Moon Celestial Disc
+    const sunAnchorX = this.realWorldMode ? REAL_WORLD_ORIGIN_X : 0;
+    const sunAnchorZ = this.realWorldMode ? REAL_WORLD_ORIGIN_Z : 0;
     this.world.celestialOrb.position.set(
-      this.sunOffsetX * 2.1,
+      sunAnchorX + this.sunOffsetX * 2.1,
       Math.max(18, this.sunOffsetY * 0.92),
-      this.sunOffsetZ - 145,
+      sunAnchorZ + this.sunOffsetZ - 145,
     );
     this.world.celestialOrb.visible = this.weather !== 'storm' && this.activeInterior === null;
     this.world.celestialMat.color.setHex(
@@ -6089,6 +6518,7 @@ export class LeonidaEngine {
   }
 
   private isWaterAt(x: number, z: number): boolean {
+    if (this.realWorldMode) return false;
     if (this.activeInterior !== null) return false;
     if (this.world.getSurfaceHeight(x, z) > 0.2) return false;
     // Vice Port Container Docks, South Keys Island, Sunshine Autos, North Point Mall & Leaf Links Golf Island are dry land
@@ -6248,7 +6678,9 @@ export class LeonidaEngine {
     const extentZ = halfW * Math.abs(sinH) + halfL * Math.abs(cosH);
 
     let activeColliders = colliders;
-    if (this.activeInterior) {
+    if (this.realWorldMode) {
+      activeColliders = this.realWorldColliders;
+    } else if (this.activeInterior) {
       activeColliders = this.world.interiorColliders[this.activeInterior];
     } else if (colliders === this.world.colliders) {
       activeColliders = this.world.queryColliders(nx, nz, boundR + 2.5);
@@ -6382,7 +6814,17 @@ export class LeonidaEngine {
       regionClamp = false;
     }
 
-    if (regionClamp && allowWater) {
+    if (this.realWorldMode && regionClamp) {
+      const minX = REAL_WORLD_ORIGIN_X - REAL_WORLD_HALF_EXTENT + radius;
+      const maxX = REAL_WORLD_ORIGIN_X + REAL_WORLD_HALF_EXTENT - radius;
+      const minZ = REAL_WORLD_ORIGIN_Z - REAL_WORLD_HALF_EXTENT + radius;
+      const maxZ = REAL_WORLD_ORIGIN_Z + REAL_WORLD_HALF_EXTENT - radius;
+      const clampedX = THREE.MathUtils.clamp(nx, minX, maxX);
+      const clampedZ = THREE.MathUtils.clamp(nz, minZ, maxZ);
+      if (clampedX !== nx || clampedZ !== nz) hit = true;
+      nx = clampedX;
+      nz = clampedZ;
+    } else if (regionClamp && allowWater) {
       const clampedX = THREE.MathUtils.clamp(nx, -169 + radius, 308 - radius);
       const clampedZ = THREE.MathUtils.clamp(nz, -148 + radius, 218 - radius);
       if (clampedX !== nx || clampedZ !== nz) hit = true;
@@ -6467,8 +6909,9 @@ export class LeonidaEngine {
       }
     }
 
-    const activeColliders =
-      !this.activeInterior && colliders === this.world.colliders
+    const activeColliders = this.realWorldMode
+      ? this.realWorldColliders
+      : !this.activeInterior && colliders === this.world.colliders
         ? this.world.queryColliders(nx, nz, radius + 2.5)
         : colliders;
 
@@ -6506,12 +6949,18 @@ export class LeonidaEngine {
   private updateSimulation(dt: number): void {
     this.elapsed += dt;
 
-    if (this.dayCycleAuto && (this.phase === 'playing' || this.phase === 'title')) {
+    if (this.realIndiaSync) {
+      this.istClockSyncTimer -= dt;
+      if (this.istClockSyncTimer <= 0) {
+        this.istClockSyncTimer = 4.0;
+        this.gameTimeHours = this.getIndiaIstClock().hoursFloat;
+      }
+    } else if (this.dayCycleAuto && (this.phase === 'playing' || this.phase === 'title')) {
       this.gameTimeHours = (this.gameTimeHours + dt * 0.14) % 24;
     }
 
     // Dynamic Tropical Weather Auto-Cycle + Wetness + Lightning
-    if (this.weatherAuto && (this.phase === 'playing' || this.phase === 'title')) {
+    if (!this.realIndiaSync && this.weatherAuto && (this.phase === 'playing' || this.phase === 'title')) {
       this.weatherAutoTimer -= dt;
       if (this.weatherAutoTimer <= 0) {
         const order: WeatherType[] = ['clear', 'rain', 'storm', 'clear'];
@@ -6934,7 +7383,7 @@ export class LeonidaEngine {
     }
     this.prevTrackX = px;
     this.prevTrackZ = pz;
-    if (!this.activeInterior) {
+    if (!this.activeInterior && !this.realWorldMode) {
       let distName = this.world.getDistrictAt(px, pz);
       if (this.activeIndianStateOverride) {
         if (Math.hypot(px - this.activeIndianStateOverride.x, pz - this.activeIndianStateOverride.z) <= 26) {
@@ -8463,8 +8912,12 @@ export class LeonidaEngine {
       : this.world.getSurfaceHeight(this.playerX, this.playerZ);
     const absY = curSurface + this.playerY + this.playerVy * dt;
 
-    const nextX = THREE.MathUtils.clamp(this.playerX + this.playerVx * dt, -172, 300);
-    const nextZ = THREE.MathUtils.clamp(this.playerZ + this.playerVz * dt, -116, 214);
+    const minPx = this.realWorldMode ? REAL_WORLD_ORIGIN_X - REAL_WORLD_HALF_EXTENT : -172;
+    const maxPx = this.realWorldMode ? REAL_WORLD_ORIGIN_X + REAL_WORLD_HALF_EXTENT : 300;
+    const minPz = this.realWorldMode ? REAL_WORLD_ORIGIN_Z - REAL_WORLD_HALF_EXTENT : -116;
+    const maxPz = this.realWorldMode ? REAL_WORLD_ORIGIN_Z + REAL_WORLD_HALF_EXTENT : 214;
+    const nextX = THREE.MathUtils.clamp(this.playerX + this.playerVx * dt, minPx, maxPx);
+    const nextZ = THREE.MathUtils.clamp(this.playerZ + this.playerVz * dt, minPz, maxPz);
     const res =
       absY < 15
         ? this.resolveCollisions(nextX, nextZ, 0.68, this.world.colliders, true, Math.max(0, absY), true)
@@ -8704,12 +9157,16 @@ export class LeonidaEngine {
       v.vy += (targetVy - v.vy) * (1 - Math.exp(-5.5 * dt));
       v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, floorY, isJet ? 110 : 84);
 
-      nx = THREE.MathUtils.clamp(nx, -188, 305);
-      nz = THREE.MathUtils.clamp(nz, -135, 225);
+      const minAx = this.realWorldMode ? REAL_WORLD_ORIGIN_X - REAL_WORLD_HALF_EXTENT : -188;
+      const maxAx = this.realWorldMode ? REAL_WORLD_ORIGIN_X + REAL_WORLD_HALF_EXTENT : 305;
+      const minAz = this.realWorldMode ? REAL_WORLD_ORIGIN_Z - REAL_WORLD_HALF_EXTENT : -135;
+      const maxAz = this.realWorldMode ? REAL_WORLD_ORIGIN_Z + REAL_WORLD_HALF_EXTENT : 225;
+      nx = THREE.MathUtils.clamp(nx, minAx, maxAx);
+      nz = THREE.MathUtils.clamp(nz, minAz, maxAz);
       if (v.y < floorY + 14) {
         const res = this.resolveCollisions(nx, nz, isJet ? 2.6 : isSeaplane ? 2.5 : 2.2, this.world.colliders, false);
-        nx = THREE.MathUtils.clamp(res.x, -188, 305);
-        nz = THREE.MathUtils.clamp(res.z, -135, 225);
+        nx = THREE.MathUtils.clamp(res.x, minAx, maxAx);
+        nz = THREE.MathUtils.clamp(res.z, minAz, maxAz);
       }
       v.x = nx;
       v.z = nz;
@@ -9119,11 +9576,12 @@ export class LeonidaEngine {
       this.spawnBurst(rearX, 0.15, rearZ, 2, 0xe0f2fe, 2.2);
     } else if (!isAirCraft && !isWaterCraft && !isAirborne && Math.abs(v.speed) > 9) {
       const onVillageOrDesertDirt =
+        this.realWorldMode ||
         (v.x <= -96 && v.z <= -80) ||
         (v.x < -34 && v.z > -32 && v.z < 32) ||
         (v.x > 84 && v.x < 108 && Math.abs(v.z) < 92) ||
         (v.x > 250 && Math.abs(v.z) < 70);
-      if (onVillageOrDesertDirt && Math.random() < 0.42) {
+      if (onVillageOrDesertDirt && Math.random() < (this.realWorldMode ? 0.24 : 0.42)) {
         this.spawnBurst(rearX, v.y + 0.18, rearZ, 2, 0xd6b07a, 2.4);
       } else if (this.weather !== 'clear' && Math.abs(v.speed) > 15 && Math.random() < 0.34) {
         this.spawnBurst(rearX, v.y + 0.2, rearZ, 1, 0xcbd5e1, 2.0);
@@ -12358,22 +12816,24 @@ export class LeonidaEngine {
                   ? -100
                   : pz;
     const districtLabel =
-      this.activeInterior === 'malibu'
-        ? 'Malibu Club Interior'
-        : this.activeInterior === 'bank'
-          ? 'Reserve Bank Vault'
-          : this.activeInterior === 'mansion'
-            ? 'Vercetti Mansion Hall'
-            : this.activeInterior === 'gator_bar'
-              ? 'Grassrivers Gator Bar'
-              : this.activeInterior === 'airport_terminal'
-                ? 'Escobar Intl Terminal'
-                : this.activeInterior === 'vice_mall'
-                  ? 'North Point Vice Mall'
-                  : this.activeIndianStateOverride &&
-                      Math.hypot(px - this.activeIndianStateOverride.x, pz - this.activeIndianStateOverride.z) <= 26
-                    ? this.activeIndianStateOverride.name
-                    : this.world.getDistrictAt(px, pz);
+      this.realWorldMode && this.realWorldPlaceName
+        ? `LIVE GPS · ${this.realWorldPlaceName}`
+        : this.activeInterior === 'malibu'
+          ? 'Malibu Club Interior'
+          : this.activeInterior === 'bank'
+            ? 'Reserve Bank Vault'
+            : this.activeInterior === 'mansion'
+              ? 'Vercetti Mansion Hall'
+              : this.activeInterior === 'gator_bar'
+                ? 'Grassrivers Gator Bar'
+                : this.activeInterior === 'airport_terminal'
+                  ? 'Escobar Intl Terminal'
+                  : this.activeInterior === 'vice_mall'
+                    ? 'North Point Vice Mall'
+                    : this.activeIndianStateOverride &&
+                        Math.hypot(px - this.activeIndianStateOverride.x, pz - this.activeIndianStateOverride.z) <= 26
+                      ? this.activeIndianStateOverride.name
+                      : this.world.getDistrictAt(px, pz);
 
     const nearbyZip = this.findNearestZipline(4.8);
     this.onHudUpdate({
@@ -12540,6 +13000,13 @@ export class LeonidaEngine {
       dayCycleAuto: this.dayCycleAuto,
       weather: this.weather,
       weatherAuto: this.weatherAuto,
+      realIndiaSync: this.realIndiaSync,
+      istTimeFormatted: this.getIndiaIstClock().formatted,
+      realWeatherInfo: this.realWeatherInfo ? { ...this.realWeatherInfo } : null,
+      realWorldMode: this.realWorldMode,
+      realWorldPlaceName: this.realWorldPlaceName,
+      realWorldLoading: this.realWorldLoading,
+      realWorldRoads: this.realWorldRoads,
       timeOfDay: this.getTimeOfDayBand(),
       cameraMode: this.cameraMode,
       muted: gameAudio.isMuted(),
@@ -12742,6 +13209,7 @@ export class LeonidaEngine {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
+    this.cleanupRealWorldSector();
     gameAudio.setRainAmbience(0);
     gameAudio.dispose();
     this.textures.dispose();

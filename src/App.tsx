@@ -171,6 +171,13 @@ const INITIAL_HUD: HudSnapshot = {
   squadActive: false,
   railCrossingClosed: false,
   vipSirenOn: false,
+  realIndiaSync: false,
+  istTimeFormatted: '12:00',
+  realWeatherInfo: null,
+  realWorldMode: false,
+  realWorldPlaceName: null,
+  realWorldLoading: false,
+  realWorldRoads: [],
   gullyCricketState: null,
 };
 
@@ -383,6 +390,14 @@ export default function App() {
           onSwingCricketBat={() => engineRef.current?.swingCricketBat()}
           onTravelToIndiaState={(id) => engineRef.current?.travelToIndiaState(id)}
           onToggleVipSiren={() => engineRef.current?.toggleVipSiren()}
+          onSyncRealIndianPlace={(name, lat, lng, isVillageHint) =>
+            engineRef.current?.syncRealIndianPlace(name, lat, lng, isVillageHint)
+          }
+          onToggleRealIndiaSync={() => engineRef.current?.toggleRealIndiaSync()}
+          onEnterRealWorldLocation={(name, lat, lng, isVillageHint) => {
+            void engineRef.current?.enterRealWorldLocation(name, lat, lng, isVillageHint);
+          }}
+          onExitRealWorldMode={() => engineRef.current?.exitRealWorldMode()}
         />
       )}
 

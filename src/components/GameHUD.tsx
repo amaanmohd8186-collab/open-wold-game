@@ -23,6 +23,7 @@ import {
   Flag,
   Gamepad2,
   Landmark,
+  Loader2,
   Map as MapIcon,
   Maximize2,
   Moon,
@@ -30,6 +31,7 @@ import {
   Pause,
   Radio,
   RotateCw,
+  Satellite,
   Scissors,
   Shield,
   ShieldAlert,
@@ -152,6 +154,10 @@ interface GameHUDProps {
   onSwingCricketBat: () => void;
   onTravelToIndiaState: (stateId: string) => void;
   onToggleVipSiren: () => void;
+  onSyncRealIndianPlace: (name: string, lat: number, lng: number, isVillageHint?: boolean) => void;
+  onToggleRealIndiaSync: () => void;
+  onEnterRealWorldLocation: (name: string, lat: number, lng: number, isVillageHint?: boolean) => void;
+  onExitRealWorldMode: () => void;
 }
 
 const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
@@ -317,6 +323,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onSwingCricketBat,
   onTravelToIndiaState,
   onToggleVipSiren,
+  onSyncRealIndianPlace,
+  onToggleRealIndiaSync,
+  onEnterRealWorldLocation,
+  onExitRealWorldMode,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -799,6 +809,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             blips={hud.blips}
             landmarks={hud.landmarks}
             customWaypoint={hud.customWaypoint}
+            realWorldMode={hud.realWorldMode}
+            realWorldRoads={hud.realWorldRoads}
             onOpenWorldMap={() => setMapOpen(true)}
           />
         ) : (
@@ -1159,6 +1171,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               [LMB / Melee] SILENT STEALTH TAKEDOWN READY
             </div>
           )}
+
+          {hud.realWorldLoading && (
+            <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#10b981]/60 bg-[#052e16]/95 px-3.5 py-2 text-xs font-bold text-[#a7f3d0] shadow-xl">
+              <Loader2 className="h-4 w-4 animate-spin text-[#34d399]" />
+              <span>Building Live 3D GPS Roads &amp; Houses...</span>
+            </div>
+          )}
+
+          {hud.realWorldMode && !hud.realWorldLoading && (
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[#10b981]/60 bg-[#0b101a]/92 px-3 py-1.5 shadow-xl">
+              <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-[#34d399]">
+                <Satellite className="h-3.5 w-3.5" />
+                <span className="max-w-[160px] truncate">{hud.realWorldPlaceName ?? 'Live GPS 3D'}</span>
+              </span>
+              <button
+                type="button"
+                onClick={onExitRealWorldMode}
+                className="flex min-h-[28px] cursor-pointer items-center gap-1 rounded-lg border border-[#f43f5e]/55 bg-[#4c0519]/90 px-2.5 text-[11px] font-bold text-[#ffe4e6] hover:bg-[#881337]"
+              >
+                <ArrowLeft className="h-3 w-3" />
+                <span>Exit to Bharat</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Top-Right Compact GTA San Andreas Cluster */}
@@ -1187,7 +1223,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <div className="flex items-center gap-1.5">
                 <div className="text-right">
                   <div className="flex items-center justify-end gap-1 text-[10px] font-semibold">
-                    <span className="font-mono-num text-[#fbbf24]">{hud.gameTimeFormatted}</span>
+                    <span className="font-mono-num text-[#fbbf24]">
+                      {hud.realIndiaSync ? `${hud.istTimeFormatted} IST` : hud.gameTimeFormatted}
+                    </span>
                     <button
                       type="button"
                       onClick={() => onSwitchProtagonist()}
@@ -1200,6 +1238,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <div className="font-mono-num text-base font-extrabold leading-tight tracking-tight text-[#22c55e] sm:text-lg">
                     ${hud.cash.toLocaleString()}
                   </div>
+                  {hud.realIndiaSync && hud.realWeatherInfo && (
+                    <div className="truncate text-[9px] font-semibold text-[#6ee7b7]">
+                      {hud.realWeatherInfo.tempC}°C · {hud.realWeatherInfo.condition}
+                    </div>
+                  )}
                 </div>
                 <ProtagonistPortrait
                   who={hud.protagonist}
@@ -1556,6 +1599,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 blips={hud.blips}
                 landmarks={hud.landmarks}
                 customWaypoint={hud.customWaypoint}
+                realWorldMode={hud.realWorldMode}
+                realWorldRoads={hud.realWorldRoads}
                 onOpenWorldMap={() => setMapOpen(true)}
               />
               <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-lg border border-white/12 bg-[#0b101a]/86 px-1.5 py-1 shadow-md">
@@ -2313,6 +2358,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onClearWaypoint={onClearWaypoint}
           onFastTravel={onFastTravel}
           onTravelToIndiaState={onTravelToIndiaState}
+          onSyncRealIndianPlace={onSyncRealIndianPlace}
+          onToggleRealIndiaSync={onToggleRealIndiaSync}
+          onEnterRealWorldLocation={onEnterRealWorldLocation}
+          onExitRealWorldMode={onExitRealWorldMode}
         />
       )}
     </div>
