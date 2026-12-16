@@ -16,6 +16,12 @@ export interface ProceduralTextureSet {
   sidewalkTile: THREE.CanvasTexture;
   sidewalkNormal: THREE.CanvasTexture;
   parkGrass: THREE.CanvasTexture;
+  grassNormal: THREE.CanvasTexture;
+  barkNormal: THREE.CanvasTexture;
+  corrugatedNormal: THREE.CanvasTexture;
+  woodDeckNormal: THREE.CanvasTexture;
+  basketball: THREE.CanvasTexture;
+  basketballBump: THREE.CanvasTexture;
   beachSand: THREE.CanvasTexture;
   oceanWater: THREE.CanvasTexture;
   oceanNormal: THREE.CanvasTexture;
@@ -520,22 +526,142 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   });
   const sidewalkNormal = finalizeDataTexture(sidewalkNormalCanvas, anisotropy, 14, 14);
 
-  // 4B. Lush Mowed Park Lawn Texture (512px)
+  // 4B. Lush Organic Park Lawn Texture (512px) — soft natural patches, clover & fine blades
   const [grassCanvas, grCtx] = makeCanvas(512);
   grCtx.scale(0.5, 0.5);
-  grCtx.fillStyle = '#2d6a4f';
+  grCtx.fillStyle = '#2d6846';
   grCtx.fillRect(0, 0, 1024, 1024);
-  for (let stripe = 0; stripe < 8; stripe++) {
-    grCtx.fillStyle = stripe % 2 === 0 ? '#327557' : '#286147';
-    grCtx.fillRect(stripe * 128, 0, 128, 1024);
+  // Very subtle soft-feathered natural lawn variation (no harsh rectangular stripes)
+  for (let p = 0; p < 85; p++) {
+    const px = hash2(p * 1.7, 3.1) * 1024;
+    const py = hash2(p * 2.9, 7.3) * 1024;
+    const pr = 55 + hash2(p, 11.4) * 140;
+    const warm = p % 5 === 0;
+    const dark = p % 3 === 0;
+    const rg = grCtx.createRadialGradient(px, py, 8, px, py, pr);
+    rg.addColorStop(
+      0,
+      warm
+        ? 'rgba(84, 128, 62, 0.22)'
+        : dark
+          ? 'rgba(26, 68, 42, 0.24)'
+          : 'rgba(68, 146, 88, 0.2)',
+    );
+    rg.addColorStop(1, 'rgba(45, 104, 70, 0)');
+    grCtx.fillStyle = rg;
+    for (const ox of [-1024, 0, 1024]) {
+      for (const oy of [-1024, 0, 1024]) {
+        if (px + ox + pr >= 0 && px + ox - pr <= 1024 && py + oy + pr >= 0 && py + oy - pr <= 1024) {
+          grCtx.beginPath();
+          grCtx.arc(px + ox, py + oy, pr, 0, Math.PI * 2);
+          grCtx.fill();
+        }
+      }
+    }
   }
-  for (let i = 0; i < 8000; i++) {
-    const gx = (i * 73) % 1024;
-    const gy = (i * 179) % 1024;
-    grCtx.fillStyle = i % 3 === 0 ? 'rgba(134, 239, 172, 0.14)' : 'rgba(20, 48, 34, 0.2)';
-    grCtx.fillRect(gx, gy, 2, 4);
+  // Organic micro grass blades & occasional pale clover/sunlit tips
+  for (let i = 0; i < 16000; i++) {
+    const gx = (i * 73 + (i % 19) * 13) % 1024;
+    const gy = (i * 179 + (i % 23) * 11) % 1024;
+    const pick = i % 7;
+    if (pick === 0) grCtx.fillStyle = 'rgba(134, 239, 172, 0.2)';
+    else if (pick === 1) grCtx.fillStyle = 'rgba(163, 230, 53, 0.14)';
+    else if (pick === 2 || pick === 3) grCtx.fillStyle = 'rgba(18, 52, 32, 0.28)';
+    else if (pick === 4) grCtx.fillStyle = 'rgba(72, 58, 36, 0.12)';
+    else grCtx.fillStyle = 'rgba(52, 128, 76, 0.22)';
+    const lean = (i % 3) - 1;
+    grCtx.fillRect(gx, gy, 2, 5 + (i % 4));
+    if (lean !== 0) grCtx.fillRect(gx + lean, gy - 2, 2, 3);
   }
-  const parkGrass = finalizeColorTexture(grassCanvas, anisotropy, 4, 4);
+  // Tiny scattered meadow clover/daisy flecks
+  for (let f = 0; f < 160; f++) {
+    const fx = hash2(f * 5.3, 19.1) * 1024;
+    const fy = hash2(f * 8.7, 2.7) * 1024;
+    grCtx.fillStyle = f % 4 === 0 ? 'rgba(254, 249, 195, 0.34)' : 'rgba(187, 247, 208, 0.28)';
+    grCtx.beginPath();
+    grCtx.arc(fx, fy, 1.5 + (f % 2), 0, Math.PI * 2);
+    grCtx.fill();
+  }
+  const parkGrass = finalizeColorTexture(grassCanvas, anisotropy, 5, 5);
+
+  const grassNormalCanvas = buildNormalMapCanvas(256, 2.4, (x, y) => {
+    const u = (x / 256) * Math.PI * 2;
+    const v = (y / 256) * Math.PI * 2;
+    const tuft = Math.sin(u * 12 + Math.cos(v * 9) * 1.4) * 0.22 + Math.cos(v * 14 - u * 7) * 0.18;
+    const grain = hash2(x, y) * 0.45 + hash2(x >> 1, y >> 1) * 0.3;
+    return tuft + grain;
+  });
+  const grassNormal = finalizeDataTexture(grassNormalCanvas, anisotropy, 5, 5);
+
+  // 4C. Tree Bark, Corrugated Steel, Wood Deck & Pebbled Basketball PBR Maps
+  const barkNormalCanvas = buildNormalMapCanvas(256, 2.8, (x, y) => {
+    const u = (x / 256) * Math.PI * 2;
+    const v = (y / 256) * Math.PI * 2;
+    const ridges = Math.sin(u * 18 + Math.sin(v * 4) * 1.2) * 0.42;
+    const rings = Math.sin(v * 22) * 0.24;
+    return ridges + rings + hash2(x, y >> 1) * 0.28;
+  });
+  const barkNormal = finalizeDataTexture(barkNormalCanvas, anisotropy, 2, 4);
+
+  const corrugatedNormalCanvas = buildNormalMapCanvas(256, 4.2, (x, y) => {
+    const u = (x / 256) * Math.PI * 2;
+    const wave = Math.sin(u * 26);
+    const flatTop = Math.max(-0.7, Math.min(0.7, wave * 1.35));
+    const seam = y < 4 || y > 251 ? -0.35 : 0;
+    return flatTop + seam + hash2(x, y) * 0.04;
+  });
+  const corrugatedNormal = finalizeDataTexture(corrugatedNormalCanvas, anisotropy, 2, 1);
+
+  const woodDeckNormalCanvas = buildNormalMapCanvas(256, 2.4, (x, y) => {
+    const gy = y % 32;
+    const groove = gy < 2 ? 0.08 : 0.78;
+    const grain = Math.sin((y + Math.sin(x * 0.08) * 1.8) * 1.9) * 0.1 + hash2(x >> 1, y) * 0.12;
+    return groove + grain;
+  });
+  const woodDeckNormal = finalizeDataTexture(woodDeckNormalCanvas, anisotropy, 4, 4);
+
+  const [bballCanvas, bbCtx] = makeCanvas(256, 128);
+  const [bballBumpCanvas, bbbCtx] = makeCanvas(256, 128);
+  bbCtx.fillStyle = '#ea580c';
+  bbCtx.fillRect(0, 0, 256, 128);
+  bbbCtx.fillStyle = '#c8c8c8';
+  bbbCtx.fillRect(0, 0, 256, 128);
+  for (let i = 0; i < 4200; i++) {
+    const bx = (i * 53) % 256;
+    const by = (i * 97) % 128;
+    bbCtx.fillStyle = i % 2 === 0 ? 'rgba(251,146,60,0.35)' : 'rgba(154,52,18,0.28)';
+    bbCtx.fillRect(bx, by, 1.5, 1.5);
+    bbbCtx.fillStyle = i % 2 === 0 ? '#e6e6e6' : '#a0a0a0';
+    bbbCtx.fillRect(bx, by, 1.5, 1.5);
+  }
+  const drawBballSeams = (ctx: CanvasRenderingContext2D, color: string, width: number) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(0, 64);
+    ctx.lineTo(256, 64);
+    ctx.moveTo(64, 0);
+    ctx.lineTo(64, 128);
+    ctx.moveTo(192, 0);
+    ctx.lineTo(192, 128);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(128, 64, 42, -Math.PI * 0.42, Math.PI * 0.42);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 64, 42, -Math.PI * 0.42, Math.PI * 0.42);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(256, 64, 42, Math.PI * 0.58, Math.PI * 1.42);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(128, 64, 42, Math.PI * 0.58, Math.PI * 1.42);
+    ctx.stroke();
+  };
+  drawBballSeams(bbCtx, '#1c1917', 3.5);
+  drawBballSeams(bbbCtx, '#202020', 4);
+  const basketball = finalizeColorTexture(bballCanvas, anisotropy, 1, 1);
+  const basketballBump = finalizeDataTexture(bballBumpCanvas, anisotropy, 1, 1);
 
   // 5. Golden Coastal Sand with Wind Ripples (512px)
   const [sandCanvas, sCtx] = makeCanvas(512);
@@ -684,6 +810,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     sidewalkTile,
     sidewalkNormal,
     parkGrass,
+    grassNormal,
+    barkNormal,
+    corrugatedNormal,
+    woodDeckNormal,
+    basketball,
+    basketballBump,
     beachSand,
     oceanWater,
     oceanNormal,
@@ -708,6 +840,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       sidewalkTile.dispose();
       sidewalkNormal.dispose();
       parkGrass.dispose();
+      grassNormal.dispose();
+      barkNormal.dispose();
+      corrugatedNormal.dispose();
+      woodDeckNormal.dispose();
+      basketball.dispose();
+      basketballBump.dispose();
       beachSand.dispose();
       oceanWater.dispose();
       oceanNormal.dispose();

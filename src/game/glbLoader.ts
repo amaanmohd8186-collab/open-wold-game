@@ -135,7 +135,7 @@ function median(values: number[], fallback: number): number {
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) * 0.5;
 }
 
-function baseNameLower(path: string): string {
+export function baseNameLower(path: string): string {
   const parts = path.replace(/\\/g, '/').split('/');
   const last = (parts[parts.length - 1] || '').split('?')[0];
   try {
@@ -145,11 +145,11 @@ function baseNameLower(path: string): string {
   }
 }
 
-function isImageFile(name: string): boolean {
+export function isImageFile(name: string): boolean {
   return /\.(png|jpe?g|webp|bmp|gif)$/i.test(name);
 }
 
-function pickPrimaryColorImage(files: File[]): File | null {
+export function pickPrimaryColorImage(files: File[]): File | null {
   if (files.length === 0) return null;
   const preferred = files.find((f) =>
     /(albedo|diffuse|basecolor|base_color|color|col|skin|tex)/i.test(f.name) &&
@@ -162,7 +162,7 @@ function pickPrimaryColorImage(files: File[]): File | null {
   return nonData ?? files[0];
 }
 
-function pickNormalImage(files: File[]): File | null {
+export function pickNormalImage(files: File[]): File | null {
   return files.find((f) => /(normal|nrm|bump)/i.test(f.name)) ?? null;
 }
 
@@ -258,7 +258,7 @@ function dampBoneZ(bind: BoneBind | null, offsetZ: number, lambda: number, dt: n
   bind.node.rotation.z = THREE.MathUtils.damp(bind.node.rotation.z, bind.restZ + offsetZ, lambda, dt);
 }
 
-function convertObjMaterialToPbr(
+export function convertObjMaterialToPbr(
   mat: THREE.Material,
   hasVertexColors: boolean,
   hasMtl: boolean,
@@ -1096,7 +1096,7 @@ function buildAutoHumanoidRig(model: THREE.Group): AutoHumanoidRig | null {
   };
 }
 
-function loadTextureFromFile(
+export function loadTextureFromFile(
   file: File,
   isColor: boolean,
   objectUrls: string[],

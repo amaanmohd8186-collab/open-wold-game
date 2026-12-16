@@ -103,6 +103,8 @@ export const BIOME_LABELS: Record<StateBiomeId, string> = {
   varanasi: 'Taj Mahal & Ganga Aarti Ghats',
   mumbai: 'Marine Drive & Bandra–Worli Sea Link',
   punjab: 'Golden Temple & Sarson Fields',
+  kolkata: 'Howrah Bridge, Victoria Memorial & Trams',
+  hyderabad: 'Charminar, Temple Gopuram & Hussain Sagar',
 };
 
 export const STATE_TRAVEL_META: Record<string, StateTravelMeta> = {
@@ -117,7 +119,7 @@ export const STATE_TRAVEL_META: Record<string, StateTravelMeta> = {
   delhi: { biome: 'main', iata: 'DEL', airportName: 'Indira Gandhi Intl', cityLabel: 'New Delhi', tempC: 27, weatherLabel: 'Sunny' },
   rajasthan: { biome: 'rajasthan', iata: 'JAI', airportName: 'Jaipur Pink City Intl', cityLabel: 'Jaipur', tempC: 36, weatherLabel: 'Golden Haze' },
   up: { biome: 'varanasi', iata: 'VNS', airportName: 'Kashi-Taj Heritage Intl', cityLabel: 'Agra · Varanasi', tempC: 24, weatherLabel: 'Ganga Twilight' },
-  bihar: { biome: 'varanasi', iata: 'PAT', airportName: 'Jay Prakash Narayan', cityLabel: 'Patna · Ghats', tempC: 25, weatherLabel: 'Warm Dusk' },
+  bihar: { biome: 'kolkata', iata: 'PAT', airportName: 'Jay Prakash Narayan', cityLabel: 'Patna · East Heritage', tempC: 25, weatherLabel: 'Warm Dusk' },
   sikkim: { biome: 'ladakh', iata: 'PYG', airportName: 'Pakyong Mountain', cityLabel: 'Gangtok', tempC: 2, weatherLabel: 'Mountain Air' },
   arunachal: { biome: 'ladakh', iata: 'HGI', airportName: 'Donyi Polo Highland', cityLabel: 'Tawang', tempC: 0, weatherLabel: 'Cold Ridge' },
   assam: { biome: 'northeast', iata: 'GAU', airportName: 'Lokpriya Guwahati Intl', cityLabel: 'Guwahati', tempC: 21, weatherLabel: 'Monsoon Mist' },
@@ -126,20 +128,20 @@ export const STATE_TRAVEL_META: Record<string, StateTravelMeta> = {
   mizoram: { biome: 'northeast', iata: 'AJL', airportName: 'Lengpui Ridge Airport', cityLabel: 'Aizawl', tempC: 19, weatherLabel: 'Light Rain' },
   tripura: { biome: 'northeast', iata: 'IXA', airportName: 'Maharaja Bir Bikram', cityLabel: 'Agartala', tempC: 22, weatherLabel: 'Soft Shower' },
   meghalaya: { biome: 'northeast', iata: 'SHL', airportName: 'Shillong Umroi Airport', cityLabel: 'Shillong', tempC: 17, weatherLabel: 'Cloud Falls' },
-  west_bengal: { biome: 'kerala', iata: 'CCU', airportName: 'Netaji Subhas Kolkata', cityLabel: 'Kolkata', tempC: 26, weatherLabel: 'River Breeze' },
-  jharkhand: { biome: 'main', iata: 'IXR', airportName: 'Birsa Munda Ranchi', cityLabel: 'Ranchi', tempC: 26, weatherLabel: 'Clear' },
-  odisha: { biome: 'goa', iata: 'BBI', airportName: 'Biju Patnaik Coastal', cityLabel: 'Puri', tempC: 29, weatherLabel: 'Sea Breeze' },
+  west_bengal: { biome: 'kolkata', iata: 'CCU', airportName: 'Netaji Subhas Kolkata', cityLabel: 'Kolkata', tempC: 26, weatherLabel: 'River Breeze' },
+  jharkhand: { biome: 'kolkata', iata: 'IXR', airportName: 'Birsa Munda Ranchi', cityLabel: 'Ranchi', tempC: 26, weatherLabel: 'Clear' },
+  odisha: { biome: 'kolkata', iata: 'BBI', airportName: 'Biju Patnaik Coastal', cityLabel: 'Puri · Bhubaneswar', tempC: 29, weatherLabel: 'Sea Breeze' },
   chhattisgarh: { biome: 'main', iata: 'RPR', airportName: 'Swami Vivekananda', cityLabel: 'Raipur', tempC: 28, weatherLabel: 'Sunny' },
   madhya_pradesh: { biome: 'rajasthan', iata: 'BHO', airportName: 'Raja Bhoj Heritage', cityLabel: 'Bhopal', tempC: 33, weatherLabel: 'Warm Sun' },
   gujarat: { biome: 'rajasthan', iata: 'AMD', airportName: 'Sardar Patel Intl', cityLabel: 'Kutch', tempC: 35, weatherLabel: 'Desert Sun' },
   dnh_dd: { biome: 'mumbai', iata: 'NMB', airportName: 'Daman-Diu Coastal', cityLabel: 'Diu', tempC: 29, weatherLabel: 'Sunny Coast' },
   maharashtra: { biome: 'mumbai', iata: 'BOM', airportName: 'Chhatrapati Shivaji Intl', cityLabel: 'Mumbai', tempC: 30, weatherLabel: 'Arabian Sunset' },
   goa: { biome: 'goa', iata: 'GOI', airportName: 'Goa Dabolim Intl', cityLabel: 'Panaji', tempC: 30, weatherLabel: 'Tropical Sun' },
-  telangana: { biome: 'main', iata: 'HYD', airportName: 'Rajiv Gandhi Intl', cityLabel: 'Hyderabad', tempC: 30, weatherLabel: 'Clear' },
-  andhra_pradesh: { biome: 'goa', iata: 'VTZ', airportName: 'Visakhapatnam Bay', cityLabel: 'Vizag', tempC: 30, weatherLabel: 'Bay Breeze' },
-  karnataka: { biome: 'main', iata: 'BLR', airportName: 'Kempegowda Intl', cityLabel: 'Bengaluru', tempC: 23, weatherLabel: 'Pleasant' },
-  tamil_nadu: { biome: 'goa', iata: 'MAA', airportName: 'Chennai Marina Intl', cityLabel: 'Chennai', tempC: 31, weatherLabel: 'Warm Breeze' },
-  puducherry: { biome: 'goa', iata: 'PNY', airportName: 'Puducherry Coastal', cityLabel: 'Puducherry', tempC: 29, weatherLabel: 'Sea Sun' },
+  telangana: { biome: 'hyderabad', iata: 'HYD', airportName: 'Rajiv Gandhi Intl', cityLabel: 'Hyderabad', tempC: 30, weatherLabel: 'Golden Dusk' },
+  andhra_pradesh: { biome: 'hyderabad', iata: 'VTZ', airportName: 'Visakhapatnam Bay', cityLabel: 'Vizag', tempC: 30, weatherLabel: 'Bay Breeze' },
+  karnataka: { biome: 'hyderabad', iata: 'BLR', airportName: 'Kempegowda Intl', cityLabel: 'Bengaluru', tempC: 23, weatherLabel: 'Pleasant' },
+  tamil_nadu: { biome: 'hyderabad', iata: 'MAA', airportName: 'Chennai Marina Intl', cityLabel: 'Chennai', tempC: 31, weatherLabel: 'Warm Breeze' },
+  puducherry: { biome: 'hyderabad', iata: 'PNY', airportName: 'Puducherry Coastal', cityLabel: 'Puducherry', tempC: 29, weatherLabel: 'Sea Sun' },
   kerala: { biome: 'kerala', iata: 'COK', airportName: 'Cochin International', cityLabel: 'Alleppey', tempC: 26, weatherLabel: 'Lush Mist' },
   lakshadweep: { biome: 'goa', iata: 'AGX', airportName: 'Agatti Coral Atoll', cityLabel: 'Kavaratti', tempC: 29, weatherLabel: 'Lagoon Clear' },
   andaman: { biome: 'goa', iata: 'IXZ', airportName: 'Veer Savarkar Port Blair', cityLabel: 'Port Blair', tempC: 28, weatherLabel: 'Island Sun' },
@@ -227,6 +229,7 @@ export interface ActiveBiomeWorld {
   vehicles: WorldVehicle[];
   npcs: AnimatedBiomeNpc[];
   gondola: GondolaRig | null;
+  movingTram?: { group: THREE.Group; minZ: number; maxZ: number; speed: number; dir: number } | null;
   missionDef: MissionDef;
   getHeight: (x: number, z: number) => number;
   isWater: (x: number, z: number) => boolean;
@@ -608,7 +611,11 @@ function buildRegionalAirport(
                   ? 0xfde8d0
                   : biome === 'punjab'
                     ? 0xf8fafc
-                    : 0xfef9c3;
+                    : biome === 'kolkata'
+                      ? 0xfef3c7
+                      : biome === 'hyderabad'
+                        ? 0xfde68a
+                        : 0xfef9c3;
   const roofHex =
     biome === 'kashmir'
       ? 0xe2e8f0
@@ -620,9 +627,13 @@ function buildRegionalAirport(
             ? 0x991b1b
             : biome === 'punjab'
               ? 0xd97706
-              : biome === 'goa' || biome === 'kerala'
-                ? 0xb45309
-                : 0x166534;
+              : biome === 'kolkata'
+                ? 0x0f766e
+                : biome === 'hyderabad'
+                  ? 0xb45309
+                  : biome === 'goa' || biome === 'kerala'
+                    ? 0xb45309
+                    : 0x166534;
 
   const wallMat = new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.8 });
   const roofMat = new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.68, metalness: 0.08 });
@@ -1009,6 +1020,7 @@ function buildBiomeWorld(
   let waterfallTex: THREE.CanvasTexture | null = null;
   let beaconGroup: THREE.Object3D | null = null;
   let gondola: GondolaRig | null = null;
+  let movingTram: ActiveBiomeWorld['movingTram'] = null;
   let weather: WeatherParticles | null = null;
 
   const waterLevel = -0.35;
@@ -1505,6 +1517,116 @@ function buildBiomeWorld(
       ],
     };
     stallMessage = 'Amritsari Kulcha, Makki di Roti & Sweet Lassi! Full Health!';
+  } else if (biome === 'kolkata') {
+    gripMultiplier = 0.96;
+    atmosphere = {
+      skyHex: 0x60a5fa,
+      hemiSkyHex: 0xfef3c7,
+      hemiGroundHex: 0x3f6212,
+      fogHex: 0xfde68a,
+      fogDensity: 0.0019,
+      sunTintHex: 0xffedd5,
+    };
+    rawHeight = (x, z) => {
+      const flat = airportFlattenMask(x, z);
+      const r = Math.hypot(x, z);
+      const rim = smoothstep(148, 210, r);
+      let h = 0.26 + rim * 9;
+      // Hooghly River channel running N-S around x = 52
+      const riverDist = Math.abs(x - (52 + Math.sin(z * 0.02) * 8));
+      if (riverDist < 20) {
+        h = lerp(h, -3.2, 1 - smoothstep(11, 20, riverDist));
+      }
+      // Victoria Memorial reflecting pool centered at (-6, -24)
+      if (Math.abs(x + 6) < 12 && Math.abs(z + 24) < 5.5) {
+        h = -1.2;
+      }
+      return lerp(h, 0, flat);
+    };
+    bridgeHeight = (x, z) => {
+      // Drivable Howrah Bridge steel deck spanning Hooghly River at z = -8..8, x = 22..84
+      if (x >= 22 && x <= 84 && z >= -7.5 && z <= 7.5) {
+        const rampL = smoothstep(22, 34, x);
+        const rampR = 1 - smoothstep(72, 84, x);
+        return 0.4 + Math.min(rampL, rampR) * 4.4;
+      }
+      return -999;
+    };
+    colorAt = (x, z, y, out) => {
+      if (y < -0.45) out.setHex(0x0e7490);
+      else if (Math.abs(x + 28) < 5.5 && z >= -72 && z <= 76) out.setHex(0x334155); // Park Street & Tram Avenue
+      else if (x >= -64 && x <= 28 && Math.abs(z) < 6) out.setHex(0x475569); // Howrah approach road
+      else if (x >= -64 && x <= -22 && Math.abs(z - 42) < 5.5) out.setHex(0x475569);
+      else if (Math.abs(x + 6) < 28 && Math.abs(z + 36) < 28) out.setHex(0x16a34a); // Victoria Maidan lawns
+      else out.setHex(0x65a30d).lerp(_tmpCol.setHex(0x4d7c0f), 0.35);
+    };
+    isDirtOrSandFn = (x, z) => Math.abs(x + 28) > 10 && Math.abs(z) > 10 && Math.abs(x + 6) > 26;
+    missionDef = {
+      title: 'Howrah Bridge & Tram Dash',
+      rewardCash: 6000,
+      timeLimit: 95,
+      points: [
+        { x: -28, z: 24 },
+        { x: -28, z: -34 },
+        { x: 18, z: 0 },
+        { x: 52, z: 0 },
+        { x: 92, z: 12 },
+      ],
+    };
+    stallMessage = 'Kolkata Kathi Roll, Phuchka & Warm Rosogolla! Full Health!';
+  } else if (biome === 'hyderabad') {
+    gripMultiplier = 0.96;
+    atmosphere = {
+      skyHex: 0x38bdf8,
+      hemiSkyHex: 0xfde68a,
+      hemiGroundHex: 0x78350f,
+      fogHex: 0xfef3c7,
+      fogDensity: 0.0018,
+      sunTintHex: 0xfef08a,
+    };
+    rawHeight = (x, z) => {
+      const flat = airportFlattenMask(x, z);
+      const r = Math.hypot(x, z);
+      const rim = smoothstep(148, 210, r);
+      let h = 0.28 + rim * 12;
+      // Hussain Sagar Lake centered at (58, -10)
+      const ld = Math.hypot((x - 58) / 30, (z + 10) / 36);
+      if (ld < 1.15) {
+        h = lerp(h, -3.0, 1 - smoothstep(0.75, 1.15, ld));
+      }
+      // Gibraltar Rock central island for Buddha statue (58, -10)
+      if (Math.hypot(x - 58, z + 10) < 7.5) {
+        h = 0.8;
+      }
+      return lerp(h, 0, flat);
+    };
+    bridgeHeight = (x, z) => {
+      // Necklace Road causeway jetty toward Hussain Sagar Buddha island
+      if (x >= 26 && x <= 56 && Math.abs(z + 10) < 3.4) return 0.55;
+      return -999;
+    };
+    colorAt = (x, z, y, out) => {
+      if (y < -0.45) out.setHex(0x0284c7);
+      else if (Math.abs(x + 6) < 6 && z >= -70 && z <= 70) out.setHex(0x475569); // Charminar N-S avenue
+      else if (Math.abs(z + 10) < 6 && x >= -62 && x <= 34) out.setHex(0x475569); // Laad Bazaar E-W road
+      else if (Math.hypot(x + 6, z + 10) < 18) out.setHex(0xd6d3d1); // Charminar stone plaza
+      else if (x >= -64 && x <= -12 && Math.abs(z - 42) < 5.5) out.setHex(0x475569);
+      else out.setHex(0xca8a04).lerp(_tmpCol.setHex(0x65a30d), 0.48); // Deccan plateau earth & greens
+    };
+    isDirtOrSandFn = (x, z) => Math.abs(x + 6) > 10 && Math.abs(z + 10) > 10;
+    missionDef = {
+      title: 'Charminar & Deccan Heritage Run',
+      rewardCash: 6200,
+      timeLimit: 95,
+      points: [
+        { x: -6, z: 24 },
+        { x: -6, z: -10 },
+        { x: -6, z: -52 },
+        { x: 24, z: -10 },
+        { x: 52, z: -10 },
+      ],
+    };
+    stallMessage = 'Hyderabadi Dum Biryani & Osmania Irani Chai! Full Health!';
   } else {
     // northeast
     gripMultiplier = 0.80;
@@ -1632,7 +1754,11 @@ function buildBiomeWorld(
                   ? 0x0e7490
                   : biome === 'punjab'
                     ? 0x0284c7
-                    : 0x06b6d4;
+                    : biome === 'kolkata'
+                      ? 0x0e7490
+                      : biome === 'hyderabad'
+                        ? 0x0369a1
+                        : 0x06b6d4;
   const waterMat = new THREE.MeshStandardMaterial({
     color: waterHex,
     emissive: waterHex,
@@ -2118,6 +2244,287 @@ function buildBiomeWorld(
         { x: -6, z: 68, r: 5 },
       ],
       [0xf97316, 0xfacc15, 0x2563eb, 0xec4899, 0x16a34a, 0xf8fafc],
+      [0xf8fafc, 0x1e293b],
+      true,
+    );
+  } else if (biome === 'kolkata') {
+    // 1. Howrah Bridge (twin-tower steel cantilever truss spanning Hooghly River x=22..84, z=0)
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.42, metalness: 0.72 });
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    const midDeck = new THREE.Mesh(new THREE.BoxGeometry(38, 0.7, 14.5), deckMat);
+    midDeck.position.set(53, 4.45, 0);
+    group.add(midDeck);
+    const rampL = new THREE.Mesh(new THREE.BoxGeometry(13.5, 0.7, 14.5), deckMat);
+    rampL.position.set(28, 2.4, 0);
+    rampL.rotation.z = 0.34;
+    const rampR = new THREE.Mesh(new THREE.BoxGeometry(13.5, 0.7, 14.5), deckMat);
+    rampR.position.set(78, 2.4, 0);
+    rampR.rotation.z = -0.34;
+    group.add(rampL, rampR);
+
+    for (const tx of [36, 70]) {
+      for (const tz of [-6.8, 6.8]) {
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(2.2, 26, 2.0), steelMat);
+        tower.position.set(tx, 13, tz);
+        tower.castShadow = true;
+        group.add(tower);
+        colliders.push({ minX: tx - 1.2, maxX: tx + 1.2, minZ: tz - 1.1, maxZ: tz + 1.1, label: 'Howrah Tower' });
+      }
+      const crossTop = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.2, 15.8), steelMat);
+      crossTop.position.set(tx, 24.5, 0);
+      const crossMid = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.5, 15.2), steelMat);
+      crossMid.position.set(tx, 16.5, 0);
+      group.add(crossTop, crossMid);
+    }
+    // Cantilever arch truss chords & vertical suspenders
+    for (const tz of [-6.8, 6.8]) {
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        const bx = 36 + t * 34;
+        const archY = 12 + Math.abs(t - 0.5) * 24;
+        const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.45, archY - 4.4, 0.45), steelMat);
+        hanger.position.set(bx, 4.4 + (archY - 4.4) / 2, tz);
+        group.add(hanger);
+      }
+      const chordL = new THREE.Mesh(new THREE.BoxGeometry(19, 1.1, 0.9), steelMat);
+      chordL.position.set(44.5, 18.2, tz);
+      chordL.rotation.z = -0.6;
+      const chordR = new THREE.Mesh(new THREE.BoxGeometry(19, 1.1, 0.9), steelMat);
+      chordR.position.set(61.5, 18.2, tz);
+      chordR.rotation.z = 0.6;
+      const sideL = new THREE.Mesh(new THREE.BoxGeometry(14, 0.95, 0.8), steelMat);
+      sideL.position.set(30, 18.5, tz);
+      sideL.rotation.z = 0.88;
+      const sideR = new THREE.Mesh(new THREE.BoxGeometry(14, 0.95, 0.8), steelMat);
+      sideR.position.set(76, 18.5, tz);
+      sideR.rotation.z = -0.88;
+      group.add(chordL, chordR, sideL, sideR);
+    }
+
+    // 2. Victoria Memorial (white Makrana marble dome + 4 corner chhatris at (-6, -44))
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.08 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 });
+    const vx = -6;
+    const vz = -44;
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(30, 1.6, 20), trimMat);
+    plinth.position.set(vx, 0.8, vz);
+    const vBody = new THREE.Mesh(new THREE.BoxGeometry(26, 9.2, 16), marbleMat);
+    vBody.position.set(vx, 6.0, vz);
+    vBody.castShadow = true;
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.6, 4.5, 16), marbleMat);
+    drum.position.set(vx, 12.8, vz);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(5.1, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), marbleMat);
+    dome.position.set(vx, 15.0, vz);
+    const angel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.3, 3.2, 8),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.2 })
+    );
+    angel.position.set(vx, 21.4, vz);
+    group.add(plinth, vBody, drum, dome, angel);
+    for (const cx of [-11.5, 11.5]) {
+      for (const cz of [-6.8, 6.8]) {
+        const ch = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.1, 3.8, 10), marbleMat);
+        ch.position.set(vx + cx, 12.5, vz + cz);
+        const cd = new THREE.Mesh(new THREE.SphereGeometry(2.0, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), marbleMat);
+        cd.position.set(vx + cx, 14.4, vz + cz);
+        group.add(ch, cd);
+      }
+    }
+    colliders.push({ minX: vx - 14.5, maxX: vx + 14.5, minZ: vz - 9.5, maxZ: vz + 9.5, label: 'Victoria Memorial' });
+
+    // 3. Vintage Blue/Cream Kolkata Tram gliding on Park Street rails (x = -28)
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 });
+    for (const rx of [-29.0, -27.0]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 140), railMat);
+      rail.position.set(rx, 0.3, 0);
+      group.add(rail);
+    }
+    const tram = new THREE.Group();
+    const tramLow = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 1.4, 11.5),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 })
+    );
+    tramLow.position.y = 1.1;
+    const tramTop = new THREE.Mesh(
+      new THREE.BoxGeometry(2.38, 1.35, 11.4),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 })
+    );
+    tramTop.position.y = 2.45;
+    const tramWin = new THREE.Mesh(
+      new THREE.BoxGeometry(2.44, 0.72, 10.2),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15 })
+    );
+    tramWin.position.y = 2.42;
+    const panto = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.5, 1.4), steelMat);
+    panto.position.y = 3.8;
+    tram.add(tramLow, tramTop, tramWin, panto);
+    tram.position.set(-28, 0.32, -30);
+    group.add(tram);
+    movingTram = { group: tram, minZ: -64, maxZ: 64, speed: 6.8, dir: 1 };
+
+    // 4. Park Street colonial buildings along west side
+    const colColors = [0xfef3c7, 0xfde68a, 0xfed7aa, 0xfecdd3];
+    for (let i = 0; i < 6; i++) {
+      const bz = -48 + i * 20;
+      const b = new THREE.Mesh(
+        new THREE.BoxGeometry(10, 9 + (i % 3) * 3, 14),
+        new THREE.MeshStandardMaterial({ color: colColors[i % colColors.length], roughness: 0.72 })
+      );
+      b.position.set(-44, (9 + (i % 3) * 3) / 2, bz);
+      group.add(b);
+      colliders.push({ minX: -49.2, maxX: -38.8, minZ: bz - 7.2, maxZ: bz + 7.2, label: 'Park Street Heritage' });
+    }
+
+    addLocalStall(group, ownedTextures, spots, -16, 0.3, 28, 'KOLKATA KATHI ROLL', 'Egg Roll · Phuchka · Rosogolla', 0x0284c7, '#fde047', 'Eat Kathi Roll & Sweet', colliders);
+    addMissionPodium(group, spots, -20, 0.3, 14, missionDef, 0xeab308);
+
+    vehicles.push(
+      createBiomeVehicle('kol_taxi_1', 'kaali_peeli', -20, 0.3, 38, 0, textures, 0xfacc15),
+      createBiomeVehicle('kol_taxi_2', 'kaali_peeli', -14, 0.3, 44, Math.PI / 2, textures, 0xeab308),
+      createBiomeVehicle('kol_auto', 'rickshaw', -36, 0.3, 52, Math.PI / 2, textures, 0x16a34a),
+      createBiomeVehicle('kol_bullet', 'bullet_350', -36, 0.3, 42, Math.PI / 2, textures, 0x18181b),
+      createBiomeVehicle('kol_boat', 'boat', 52, waterLevel + 0.15, 28, 0, textures, 0x7c2d12),
+    );
+    npcs = spawnBiomeNpcs(
+      group,
+      textures,
+      getHeight,
+      [
+        { x: -16, z: 18, r: 5 },
+        { x: -12, z: -12, r: 6 },
+        { x: 4, z: -16, r: 6 },
+        { x: -20, z: -4, r: 5 },
+        { x: 14, z: 16, r: 5 },
+        { x: -18, z: 48, r: 5 },
+      ],
+      [0xf8fafc, 0xfacc15, 0xe11d48, 0x0284c7, 0xf97316, 0x10b981],
+      [0xf8fafc, 0x1e293b],
+      true,
+    );
+  } else if (biome === 'hyderabad') {
+    // 1. Charminar at (-6, -10): 4 tall minarets, open pointed arches on all 4 sides, twin balconies, domes
+    const limeMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.62 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.68 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.78 });
+    const chX = -6;
+    const chZ = -10;
+    // Upper double-story deck above open arches (drive right through!)
+    const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(15.6, 5.4, 15.6), limeMat);
+    upperDeck.position.set(chX, 11.4, chZ);
+    upperDeck.castShadow = true;
+    const topDeck = new THREE.Mesh(new THREE.BoxGeometry(16.2, 2.2, 16.2), stoneMat);
+    topDeck.position.set(chX, 15.2, chZ);
+    group.add(upperDeck, topDeck);
+    // 4 corner minarets with colliders
+    for (const mx of [-7.4, 7.4]) {
+      for (const mz of [-7.4, 7.4]) {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 10.5, 3.2), limeMat);
+        base.position.set(chX + mx, 5.25, chZ + mz);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.6, 17, 14), limeMat);
+        shaft.position.set(chX + mx, 18.8, chZ + mz);
+        const bal1 = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.0, 0.75, 14), stoneMat);
+        bal1.position.set(chX + mx, 17.5, chZ + mz);
+        const bal2 = new THREE.Mesh(new THREE.CylinderGeometry(1.95, 1.85, 0.7, 14), stoneMat);
+        bal2.position.set(chX + mx, 23.2, chZ + mz);
+        const mDome = new THREE.Mesh(new THREE.SphereGeometry(1.45, 12, 10), limeMat);
+        mDome.position.set(chX + mx, 27.9, chZ + mz);
+        const finial = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.8, 8), goldMat);
+        finial.position.set(chX + mx, 29.8, chZ + mz);
+        group.add(base, shaft, bal1, bal2, mDome, finial);
+        colliders.push({
+          minX: chX + mx - 1.7,
+          maxX: chX + mx + 1.7,
+          minZ: chZ + mz - 1.7,
+          maxZ: chZ + mz + 1.7,
+          label: 'Charminar Minaret',
+        });
+      }
+    }
+
+    // 2. Towering colorful stepped South Indian Temple Gopuram at (-6, -68)
+    const gx = -6;
+    const gz = -68;
+    const gopColors = [0xf59e0b, 0xe11d48, 0x0ea5e9, 0x10b981, 0xf97316, 0x8b5cf6];
+    for (let tier = 0; tier < 6; tier++) {
+      const w = 18 - tier * 2.2;
+      const d = 10 - tier * 1.1;
+      const h = 3.6;
+      const tm = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: gopColors[tier % gopColors.length], roughness: 0.55 })
+      );
+      tm.position.set(gx, h / 2 + tier * h, gz);
+      group.add(tm);
+    }
+    // Golden kalasham finials along top crest
+    const crest = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 8.2, 12), goldMat);
+    crest.rotation.z = Math.PI / 2;
+    crest.position.set(gx, 22.8, gz);
+    group.add(crest);
+    for (const kx of [-2.8, -1.4, 0, 1.4, 2.8]) {
+      const kal = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.6, 8), goldMat);
+      kal.position.set(gx + kx, 25.0, gz);
+      group.add(kal);
+    }
+    colliders.push({ minX: gx - 9.2, maxX: gx + 9.2, minZ: gz - 5.2, maxZ: gz + 5.2, label: 'Temple Gopuram' });
+
+    // 3. Hussain Sagar Lake causeway + Golden Buddha statue on central island (58, -10)
+    const causeway = new THREE.Mesh(new THREE.BoxGeometry(30, 0.7, 6.4), stoneMat);
+    causeway.position.set(41, 0.25, -10);
+    group.add(causeway);
+    const bx = 58;
+    const bz = -10;
+    const lotus = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.6, 6.4, 2.2, 16),
+      new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.45 })
+    );
+    lotus.position.set(bx, 1.5, bz);
+    const bTorso = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.9, 10.5, 14), goldMat);
+    bTorso.position.set(bx, 7.8, bz);
+    const bHead = new THREE.Mesh(new THREE.SphereGeometry(1.9, 14, 12), goldMat);
+    bHead.position.set(bx, 14.5, bz);
+    const bCrown = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), goldMat);
+    bCrown.position.set(bx, 16.4, bz);
+    group.add(lotus, bTorso, bHead, bCrown);
+    colliders.push({ minX: bx - 4.8, maxX: bx + 4.8, minZ: bz - 4.8, maxZ: bz + 4.8, label: 'Buddha Statue' });
+
+    // 4. Laad Bazaar colorful bangle stalls along E-W road
+    const awningCols = [0xec4899, 0xf59e0b, 0x06b6d4, 0x10b981];
+    for (let i = 0; i < 4; i++) {
+      const sx = -40 + i * 10;
+      const stall = new THREE.Mesh(
+        new THREE.BoxGeometry(6.5, 3.8, 4.8),
+        new THREE.MeshStandardMaterial({ color: awningCols[i], roughness: 0.6 })
+      );
+      stall.position.set(sx, 1.9, -22);
+      group.add(stall);
+      colliders.push({ minX: sx - 3.4, maxX: sx + 3.4, minZ: -24.5, maxZ: -19.5, label: 'Laad Bazaar' });
+    }
+
+    addInstancedPalms(group, 42, rawHeight, isWater, rng, (x, z) => Math.abs(x + 6) > 16 && Math.abs(z + 10) > 16 && Math.hypot(x - 58, z + 10) > 36, colliders);
+    addLocalStall(group, ownedTextures, spots, -22, 0.3, 14, 'PARADISE DUM BIRYANI', 'Biryani · Haleem · Irani Chai', 0xb45309, '#fde047', 'Eat Biryani & Chai', colliders);
+    addMissionPodium(group, spots, 14, 0.3, 12, missionDef, 0xf59e0b);
+
+    vehicles.push(
+      createBiomeVehicle('hyd_auto', 'rickshaw', -28, 0.3, 44, Math.PI / 2, textures, 0x16a34a),
+      createBiomeVehicle('hyd_thar', 'thar_4x4', -38, 0.3, 50, Math.PI / 2, textures, 0xf8fafc),
+      createBiomeVehicle('hyd_bike', 'superbike', -18, 0.3, 48, 0, textures, 0xe11d48),
+      createBiomeVehicle('hyd_taxi', 'kaali_peeli', 12, 0.3, 30, 0, textures, 0xfacc15),
+      createBiomeVehicle('hyd_boat', 'boat', 48, waterLevel + 0.15, 16, Math.PI / 2, textures, 0x38bdf8),
+    );
+    npcs = spawnBiomeNpcs(
+      group,
+      textures,
+      getHeight,
+      [
+        { x: -16, z: 4, r: 5 },
+        { x: 6, z: 4, r: 5 },
+        { x: 10, z: -20, r: 5 },
+        { x: -24, z: -12, r: 6 },
+        { x: -6, z: -36, r: 6 },
+        { x: 24, z: -18, r: 5 },
+      ],
+      [0xf8fafc, 0xf59e0b, 0xec4899, 0x10b981, 0x38bdf8, 0xe11d48],
       [0xf8fafc, 0x1e293b],
       true,
     );
@@ -3470,6 +3877,7 @@ function buildBiomeWorld(
     vehicles,
     npcs,
     gondola,
+    movingTram,
     missionDef,
     getHeight,
     isWater,
@@ -3707,6 +4115,21 @@ export class StateWorldManager {
       g.cabin.position.lerpVectors(g.start, g.end, g.t);
       g.cabin.position.y -= sag;
       g.cabin.rotation.z = Math.sin(this.elapsed * 1.2) * 0.03;
+    }
+
+    // Vintage Kolkata Tram gliding smoothly along Park Street rails
+    if (world.movingTram) {
+      const tr = world.movingTram;
+      tr.group.position.z += tr.dir * tr.speed * dt;
+      if (tr.group.position.z >= tr.maxZ) {
+        tr.group.position.z = tr.maxZ;
+        tr.dir = -1;
+        tr.group.rotation.y = Math.PI;
+      } else if (tr.group.position.z <= tr.minZ) {
+        tr.group.position.z = tr.minZ;
+        tr.dir = 1;
+        tr.group.rotation.y = 0;
+      }
     }
 
     // Local NPCs strolling with solid collider, vehicle, player, and rain-umbrella awareness

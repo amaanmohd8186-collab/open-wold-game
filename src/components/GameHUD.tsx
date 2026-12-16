@@ -5,7 +5,9 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Banknote,
   BedDouble,
+  BusFront,
   Camera,
   ChevronDown,
   ChevronUp,
@@ -22,6 +24,7 @@ import {
   EyeOff,
   Flag,
   Gamepad2,
+  Hand,
   Landmark,
   Map as MapIcon,
   Maximize2,
@@ -33,8 +36,10 @@ import {
   Scissors,
   Shield,
   ShieldAlert,
+  Ship,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Store,
   Sun,
   Sunrise,
@@ -44,6 +49,7 @@ import {
   TrainFront,
   Trophy,
   Users,
+  Vault,
   Volume2,
   VolumeX,
   Waves,
@@ -56,8 +62,13 @@ import {
 } from 'lucide-react';
 import {
   BeardStyleId,
+  CustomMapSettings,
   EmoteId,
+  Gta6InteriorId,
   HairStyleId,
+  HeistApproach,
+  HeistCrewSelection,
+  HeistTargetId,
   HudSnapshot,
   InventoryItemId,
   OutfitId,
@@ -67,12 +78,15 @@ import {
   SideJobKind,
   TattooId,
   TimeOfDay,
+  TransitMode,
   TurnSignalMode,
   VehicleKind,
   WeaponAttachmentFlags,
   WeaponId,
 } from '../game/types';
 import { CHAPTER_MISSIONS } from '../game/world';
+import { HeistPlannerModal } from './HeistPlannerModal';
+import { Item3dThumb } from './Item3dThumb';
 import { LifestyleModal } from './LifestyleModal';
 import { Minimap } from './Minimap';
 import { MobileTouchControls } from './MobileTouchControls';
@@ -81,6 +95,7 @@ import { WorldMapModal } from './WorldMapModal';
 
 interface GameHUDProps {
   hud: HudSnapshot;
+  itemIcons?: Record<string, string>;
   onSetTimeOfDay: (tod: TimeOfDay) => void;
   onSetDayCycleAuto: (auto: boolean) => void;
   onCycleWeather: () => void;
@@ -208,6 +223,10 @@ interface GameHUDProps {
   onUploadCustomVehicle?: (files: File | File[]) => void;
   onFlipCustomVehicleFacing?: () => void;
   onClearCustomVehicle?: () => void;
+  onUploadCustomMap?: (files: File | File[]) => void;
+  onUpdateCustomMapSettings?: (patch: Partial<CustomMapSettings>) => void;
+  onTeleportToCustomMap?: () => void;
+  onClearCustomMap?: () => void;
   onUploadCustomPlaylist?: (files: File | File[]) => void;
   onTogglePlaylistPlayback?: () => void;
   onNextPlaylistTrack?: () => void;
@@ -222,6 +241,29 @@ interface GameHUDProps {
   onSpawnFunRide?: (kind: RideableKind) => void;
   onExitFunRide?: () => void;
   onOpenBharatMap?: () => void;
+  onToggleVoiceMuted?: () => void;
+  onNpcSocialAction?: (action: 'greet' | 'threaten' | 'rob') => void;
+  onIntimidateWitness?: () => void;
+  onSurrenderToPolice?: () => void;
+  onBribePolice?: () => void;
+  onTriggerRandomStreetEvent?: () => void;
+  onInteractStreetEvent?: () => void;
+  onEnterGta6Interior?: (id: Exclude<Gta6InteriorId, null>) => void;
+  onExitGta6Interior?: () => void;
+  onShowroomTestDrive?: (kind: VehicleKind) => void;
+  onShowroomBuy?: (kind: VehicleKind) => void;
+  onSupermartBuy?: (item: 'chai' | 'lassi' | 'medkit') => void;
+  onSupermartRob?: () => void;
+  onPenthouseAction?: (action: 'sit' | 'tv' | 'wardrobe' | 'sleep' | 'heal') => void;
+  onTravelByTransit?: (stateId: string, mode: TransitMode, startAtHub?: boolean) => void;
+  onAutoToTransitHub?: () => void;
+  onSkipTransitJourney?: () => void;
+  onCancelTransitJourney?: () => void;
+  onOpenHeistPlanner?: () => void;
+  onStartPlannedHeist?: (target: HeistTargetId, approach: HeistApproach, crew: HeistCrewSelection) => void;
+  onAutoStageHeist?: () => void;
+  onTriggerHeistBreach?: () => void;
+  onCancelPlannedHeist?: () => void;
 }
 
 const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
@@ -435,6 +477,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onUploadCustomVehicle,
   onFlipCustomVehicleFacing,
   onClearCustomVehicle,
+  onUploadCustomMap,
+  onUpdateCustomMapSettings,
+  onTeleportToCustomMap,
+  onClearCustomMap,
   onUploadCustomPlaylist,
   onTogglePlaylistPlayback,
   onNextPlaylistTrack,
@@ -449,13 +495,39 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onSpawnFunRide,
   onExitFunRide,
   onOpenBharatMap,
+  onToggleVoiceMuted,
+  onNpcSocialAction,
+  onIntimidateWitness,
+  onSurrenderToPolice,
+  onBribePolice,
+  onTriggerRandomStreetEvent,
+  onInteractStreetEvent,
+  onEnterGta6Interior,
+  onExitGta6Interior,
+  onShowroomTestDrive,
+  onShowroomBuy,
+  onSupermartBuy,
+  onSupermartRob,
+  onPenthouseAction,
+  onTravelByTransit,
+  onAutoToTransitHub,
+  onSkipTransitJourney,
+  onCancelTransitJourney,
+  onOpenHeistPlanner,
+  onStartPlannedHeist,
+  onAutoStageHeist,
+  onTriggerHeistBreach,
+  onCancelPlannedHeist,
+  itemIcons,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const [heistPlannerOpen, setHeistPlannerOpen] = useState(false);
   const [touchMode, setTouchMode] = useState<boolean>(isCompactTouchDevice);
   const lastOpenMapSignalRef = useRef(hud.openMapSignal);
+  const lastHeistSignalRef = useRef(hud.gta6.openHeistPlannerSignal);
 
   useEffect(() => {
     onPhoneOpenChange?.(phoneOpen);
@@ -467,6 +539,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       setMapOpen(true);
     }
   }, [hud.openMapSignal]);
+
+  useEffect(() => {
+    if (hud.gta6.openHeistPlannerSignal !== lastHeistSignalRef.current) {
+      lastHeistSignalRef.current = hud.gta6.openHeistPlannerSignal;
+      setHeistPlannerOpen(true);
+    }
+  }, [hud.gta6.openHeistPlannerSignal]);
 
   useEffect(() => {
     const syncTouchMode = () => {
@@ -649,15 +728,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       onToggleWeaponWheel(false);
                     }}
                     style={{ left: `${left}%`, top: `${top}%` }}
-                    className={`absolute flex h-12 w-16 -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center justify-center rounded-xl border px-1 text-center transition-transform hover:scale-105 ${
+                    className={`absolute flex h-14 w-16 -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center justify-center rounded-xl border px-1 text-center transition-transform hover:scale-105 ${
                       selected
                         ? 'border-[#f43f5e] bg-[#f43f5e] text-white shadow-lg'
                         : 'border-white/15 bg-[#141c2b] text-[#e2e8f0] hover:border-[#22d3ee]'
                     }`}
                   >
-                    <span className="truncate text-[10px] font-bold">{w.shortName}</span>
+                    {w.id !== 'fists' && (
+                      <Item3dThumb id={w.id} icons={itemIcons} label={w.shortName} size="xs" className="mb-0.5 h-5 w-5 border-0 shadow-none" />
+                    )}
+                    <span className="max-w-full truncate text-[9px] leading-tight font-bold">{w.shortName}</span>
                     {!w.isMelee && (
-                      <span className="font-mono-num text-[9px] opacity-85">
+                      <span className="font-mono-num text-[8px] leading-tight opacity-85">
                         {w.ammo + w.reserveAmmo}
                       </span>
                     )}
@@ -1702,17 +1784,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 type="button"
                 onClick={onCycleWeapon}
                 title="Cycle Weapon (Q / Wheel)"
-                className="pointer-events-auto flex h-10 min-w-[58px] cursor-pointer flex-col items-center justify-center rounded-lg border border-white/20 bg-[#141c2b] px-1.5 hover:border-[#22d3ee]"
+                className="pointer-events-auto flex h-10 min-w-[66px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/20 bg-[#141c2b] px-1.5 hover:border-[#22d3ee]"
               >
-                <span className="max-w-[54px] truncate text-[10px] font-bold tracking-wide text-[#fbbf24] uppercase">
-                  {activeWeapon?.shortName ?? 'Fist'}
-                </span>
-                <span className="font-mono-num text-[9px] text-[#cbd5e1]">
-                  {activeWeapon?.isMelee
-                    ? 'MELEE'
-                    : hud.reloading
-                      ? 'RELOAD'
-                      : `${activeWeapon?.ammo ?? 0}/${activeWeapon?.reserveAmmo ?? 0}`}
+                {activeWeapon && activeWeapon.id !== 'fists' && (
+                  <Item3dThumb id={activeWeapon.id} icons={itemIcons} label={activeWeapon.shortName} size="xs" />
+                )}
+                <span className="flex flex-col items-center leading-tight">
+                  <span className="max-w-[44px] truncate text-[9px] font-bold tracking-wide text-[#fbbf24] uppercase">
+                    {activeWeapon?.shortName ?? 'Fist'}
+                  </span>
+                  <span className="font-mono-num text-[8px] text-[#cbd5e1]">
+                    {activeWeapon?.isMelee
+                      ? 'MELEE'
+                      : hud.reloading
+                        ? 'RELOAD'
+                        : `${activeWeapon?.ammo ?? 0}/${activeWeapon?.reserveAmmo ?? 0}`}
+                  </span>
                 </span>
               </button>
 
@@ -2092,6 +2179,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             weapons={hud.weapons}
             reloading={hud.reloading}
             inventory={hud.inventory}
+            itemIcons={itemIcons}
             aimTargetHostile={hud.aimTargetHostile}
             isAiming={hud.isAiming}
             isCrouching={hud.isCrouching}
@@ -2174,13 +2262,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       disabled={item.count <= 0}
                       onClick={() => onUseItem(item.id)}
                       title={`${item.name} (${item.effectLabel}) [${hotkeyMap[item.id]}]`}
-                      className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded border px-1 py-0.5 text-[10px] font-medium whitespace-nowrap ${
                         item.count > 0
                           ? 'border-white/15 bg-[#141c2b] text-[#f8fafc] hover:border-[#22d3ee]'
                           : 'cursor-not-allowed border-white/5 bg-[#141c2b]/40 text-[#64748b]'
                       }`}
                     >
-                      <span className="font-mono-num text-[#94a3b8]">{hotkeyMap[item.id]}</span>{' '}
+                      <Item3dThumb id={item.id} icons={itemIcons} label={item.shortName} size="xs" />
+                      <span className="font-mono-num text-[#94a3b8]">{hotkeyMap[item.id]}</span>
                       <span className="font-mono-num font-bold text-[#fbbf24]">×{item.count}</span>
                     </button>
                   );
@@ -3014,6 +3103,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onUploadCustomVehicle={onUploadCustomVehicle}
           onFlipCustomVehicleFacing={onFlipCustomVehicleFacing}
           onClearCustomVehicle={onClearCustomVehicle}
+          onUploadCustomMap={onUploadCustomMap}
+          onUpdateCustomMapSettings={onUpdateCustomMapSettings}
+          onTeleportToCustomMap={onTeleportToCustomMap}
+          onClearCustomMap={onClearCustomMap}
           onUploadCustomPlaylist={onUploadCustomPlaylist}
           onTogglePlaylistPlayback={onTogglePlaylistPlayback}
           onNextPlaylistTrack={onNextPlaylistTrack}
@@ -3027,12 +3120,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onThrowGulal={onThrowGulal}
           onSpawnFunRide={onSpawnFunRide}
           onOpenBharatMap={onOpenBharatMap}
+          onToggleVoiceMuted={onToggleVoiceMuted}
+          onEnterGta6Interior={onEnterGta6Interior}
+          onTriggerRandomStreetEvent={onTriggerRandomStreetEvent}
+          onOpenHeistPlanner={() => {
+            setHeistPlannerOpen(true);
+            onOpenHeistPlanner?.();
+          }}
         />
       )}
 
       {hud.activeModal && (
         <LifestyleModal
           hud={hud}
+          itemIcons={itemIcons}
           onClose={onCloseLifestyleModal}
           onSleep={onSleepAtSafehouse}
           onSetOutfit={onSetOutfit}
@@ -3224,6 +3325,401 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <span>Skip to Arrival</span>
                 </button>
               )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Subtle Radial High-Speed Lines Overlay */}
+      {hud.gta6.speedLineOpacity > 0.02 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-10 bg-[repeating-conic-gradient(from_0deg,rgba(255,255,255,0.28)_0deg_1.1deg,transparent_1.1deg_9deg)] [mask-image:radial-gradient(circle,transparent_48%,black_94%)]"
+          style={{ opacity: hud.gta6.speedLineOpacity }}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Volvo Bus / Sagarika Cruise Transition Veil */}
+      {hud.transitJourney && hud.transitJourney.fadeAlpha > 0.01 && (
+        <div
+          className={`pointer-events-none fixed inset-0 z-30 transition-opacity duration-150 ${
+            hud.transitJourney.mode === 'cruise' ? 'bg-[#bae6fd]' : 'bg-[#d1fae5]'
+          }`}
+          style={{ opacity: hud.transitJourney.fadeAlpha }}
+        />
+      )}
+
+      {/* Release / Sleep Fade Veil */}
+      {hud.gta6.releaseFlashAlpha > 0.02 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-30 bg-[#020617]"
+          style={{ opacity: hud.gta6.releaseFlashAlpha }}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Volvo AC Bus & Sagarika Cruise Live Boarding Strip */}
+      {hud.transitJourney && !hud.airportFlight && !hud.railwayJourney && (
+        <div
+          className={`pointer-events-auto fixed left-1/2 top-16 z-40 w-[min(92vw,440px)] -translate-x-1/2 rounded-xl border bg-[#0b101a] px-4 py-2.5 text-[#f8fafc] shadow-2xl ${
+            hud.transitJourney.mode === 'cruise' ? 'border-sky-400/50' : 'border-emerald-400/50'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px] font-bold tracking-wider">
+            <div
+              className={`flex items-center gap-1.5 ${
+                hud.transitJourney.mode === 'cruise' ? 'text-sky-300' : 'text-emerald-300'
+              }`}
+            >
+              {hud.transitJourney.mode === 'cruise' ? (
+                <Ship className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <BusFront className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="truncate">
+                {hud.transitJourney.mode === 'cruise' ? 'SAGARIKA CRUISE' : 'VOLVO AC BUS'} {hud.transitJourney.serviceCode}
+              </span>
+            </div>
+            <div className="shrink-0 font-mono text-xs font-extrabold">
+              {hud.transitJourney.fromCode} → {hud.transitJourney.toCode}
+            </div>
+            <div className="shrink-0 text-[10px] text-slate-400">{hud.transitJourney.bayLabel}</div>
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <span className="truncate text-xs font-semibold text-slate-200">{hud.transitJourney.statusText}</span>
+            <span className="shrink-0 font-mono text-[11px] font-bold text-amber-300">
+              {hud.transitJourney.phase === 'going_to_hub'
+                ? `${hud.transitJourney.distanceToHubM}m`
+                : `${hud.transitJourney.progressPct}%`}
+            </span>
+          </div>
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className={`h-full transition-all duration-200 ${
+                hud.transitJourney.mode === 'cruise' ? 'bg-sky-400' : 'bg-emerald-400'
+              }`}
+              style={{ width: `${hud.transitJourney.progressPct}%` }}
+            />
+          </div>
+          {hud.transitJourney.announcement && (
+            <p className="mt-1 truncate text-[10px] text-slate-400">{hud.transitJourney.announcement}</p>
+          )}
+          <div className="mt-2 flex items-center justify-end gap-2">
+            {hud.transitJourney.canCancel && (
+              <button
+                type="button"
+                onClick={onCancelTransitJourney}
+                className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-md border border-slate-700 bg-[#141c2b] px-2.5 text-[11px] font-semibold whitespace-nowrap text-slate-200"
+              >
+                <X className="h-3 w-3" />
+                <span>Cancel</span>
+              </button>
+            )}
+            {hud.transitJourney.canAutoToHub && (
+              <button
+                type="button"
+                onClick={onAutoToTransitHub}
+                className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-md bg-sky-400 px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+              >
+                <Car className="h-3.5 w-3.5" />
+                <span>{hud.transitJourney.mode === 'cruise' ? 'Cab to Port' : 'Auto to Stand'}</span>
+              </button>
+            )}
+            {hud.transitJourney.canSkip && (
+              <button
+                type="button"
+                onClick={onSkipTransitJourney}
+                className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-md bg-amber-400 px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+              >
+                <FastForward className="h-3.5 w-3.5" />
+                <span>Skip to Arrival</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Witness / Roadblock / Police Surrender & Bribe Strip */}
+      {(hud.gta6.witness || hud.gta6.canSurrender || hud.gta6.roadblockAheadM !== null) &&
+        !hud.transitJourney &&
+        !hud.airportFlight &&
+        !hud.railwayJourney && (
+          <div className="pointer-events-auto fixed left-1/2 top-16 z-30 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl border border-rose-500/45 bg-[#0b101a] px-3 py-2 text-xs text-white shadow-xl">
+            {hud.gta6.roadblockAheadM !== null && (
+              <span className="flex items-center gap-1 font-bold whitespace-nowrap text-amber-300">
+                <ShieldAlert className="h-3.5 w-3.5" />
+                Roadblock <span className="font-mono">{hud.gta6.roadblockAheadM}m</span>
+              </span>
+            )}
+            {hud.gta6.witness && (
+              <>
+                <span className="flex items-center gap-1 font-bold whitespace-nowrap text-rose-300">
+                  <Smartphone className="h-3.5 w-3.5" />
+                  Witness calling 100 · <span className="font-mono">{hud.gta6.witness.timeLeft}s</span> ·{' '}
+                  <span className="font-mono">{hud.gta6.witness.distanceM}m</span>
+                </span>
+                {hud.gta6.witness.canIntimidate && (
+                  <button
+                    type="button"
+                    onClick={onIntimidateWitness}
+                    className="min-h-[34px] cursor-pointer rounded-md bg-rose-500 px-2.5 text-[11px] font-extrabold whitespace-nowrap text-white"
+                  >
+                    Intimidate [E]
+                  </button>
+                )}
+              </>
+            )}
+            {hud.gta6.canSurrender && (
+              <>
+                <button
+                  type="button"
+                  onClick={onSurrenderToPolice}
+                  className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-md border border-slate-600 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                >
+                  <Hand className="h-3.5 w-3.5 text-amber-300" />
+                  <span>
+                    Surrender <span className="font-mono">(${hud.gta6.surrenderFine})</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onBribePolice}
+                  className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-md bg-emerald-500 px-2.5 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                >
+                  <Banknote className="h-3.5 w-3.5" />
+                  <span>
+                    Bribe <span className="font-mono">${hud.gta6.bribeCost}</span>
+                  </span>
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
+      {/* Active Random Street Event Strip */}
+      {hud.gta6.streetEvent && !hud.activeHeist && !hud.transitJourney && !hud.airportFlight && !hud.railwayJourney && (
+        <div className="pointer-events-auto fixed left-1/2 top-28 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-xl border border-cyan-400/45 bg-[#0b101a] px-3 py-2 text-xs text-white shadow-xl">
+          <Sparkles className="h-4 w-4 shrink-0 text-cyan-300" />
+          <div className="min-w-0">
+            <div className="truncate font-bold">{hud.gta6.streetEvent.title}</div>
+            <div className="font-mono text-[10px] text-slate-300">
+              {hud.gta6.streetEvent.distanceM}m · {hud.gta6.streetEvent.timeLeft}s · +${hud.gta6.streetEvent.rewardCash}
+            </div>
+          </div>
+          {hud.gta6.streetEvent.canInteract && (
+            <button
+              type="button"
+              onClick={onInteractStreetEvent}
+              className="min-h-[36px] cursor-pointer rounded-md bg-cyan-400 px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+            >
+              {hud.gta6.streetEvent.interactLabel}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Active Multi-Stage Planned Heist Tracker */}
+      {hud.activeHeist && !hud.transitJourney && (
+        <div className="pointer-events-auto fixed left-1/2 top-28 z-30 flex max-w-[92vw] -translate-x-1/2 flex-wrap items-center gap-2 rounded-xl border border-amber-400/55 bg-[#0b101a] px-3 py-2 text-xs text-white shadow-xl">
+          <Vault className="h-4 w-4 shrink-0 text-amber-400" />
+          <div className="min-w-0">
+            <div className="truncate font-bold text-amber-200">
+              {hud.activeHeist.stageLabel} · {hud.activeHeist.targetName}
+            </div>
+            <div className="truncate text-[10px] text-slate-300">
+              {hud.activeHeist.objective} · <span className="font-mono">{hud.activeHeist.distanceM}m</span> · Net{' '}
+              <span className="font-mono text-emerald-300">${hud.activeHeist.netTake.toLocaleString()}</span>
+            </div>
+            {hud.activeHeist.breachPct > 0 && (
+              <div className="mt-1 h-1.5 w-36 overflow-hidden rounded-full bg-slate-800">
+                <div className="h-full bg-cyan-400" style={{ width: `${hud.activeHeist.breachPct}%` }} />
+              </div>
+            )}
+          </div>
+          {hud.activeHeist.canAutoStage && (
+            <button
+              type="button"
+              onClick={onAutoStageHeist}
+              className="min-h-[36px] cursor-pointer rounded-md bg-amber-400 px-2.5 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+            >
+              Auto-Stage
+            </button>
+          )}
+          {hud.activeHeist.canTriggerBreach && (
+            <button
+              type="button"
+              onClick={onTriggerHeistBreach}
+              className="min-h-[36px] cursor-pointer rounded-md bg-rose-500 px-2.5 text-[11px] font-extrabold whitespace-nowrap text-white"
+            >
+              {hud.activeHeist.approach === 'stealth' ? 'Hack Vault' : 'Plant C4'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onCancelPlannedHeist}
+            className="flex min-h-[34px] min-w-[34px] cursor-pointer items-center justify-center rounded-md border border-slate-700 bg-[#141c2b] text-slate-300"
+            aria-label="Cancel heist"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Living NPC Social Bar (Greet / Threaten / Rob) */}
+      {hud.gta6.nearbyNpcSocial &&
+        !hud.gta6.activeGta6Interior &&
+        hud.mode === 'foot' &&
+        !hud.transitJourney &&
+        !hud.airportFlight &&
+        !hud.railwayJourney && (
+          <div className="pointer-events-auto fixed bottom-28 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-xl border border-slate-700 bg-[#0b101a] p-1.5 shadow-xl">
+            <button
+              type="button"
+              onClick={() => onNpcSocialAction?.('greet')}
+              className="min-h-[36px] cursor-pointer rounded-lg bg-emerald-500/20 px-3 text-[11px] font-bold whitespace-nowrap text-emerald-200 hover:bg-emerald-500/30"
+            >
+              Greet
+            </button>
+            <button
+              type="button"
+              onClick={() => onNpcSocialAction?.('threaten')}
+              className="min-h-[36px] cursor-pointer rounded-lg bg-amber-500/20 px-3 text-[11px] font-bold whitespace-nowrap text-amber-200 hover:bg-amber-500/30"
+            >
+              Threaten
+            </button>
+            <button
+              type="button"
+              onClick={() => onNpcSocialAction?.('rob')}
+              className="min-h-[36px] cursor-pointer rounded-lg bg-rose-500/20 px-3 text-[11px] font-bold whitespace-nowrap text-rose-200 hover:bg-rose-500/30"
+            >
+              Rob
+            </button>
+          </div>
+        )}
+
+      {/* Walkable 3D Interior Action Panel (Showroom / 24x7 Supermart / Sea-View Penthouse) */}
+      {hud.gta6.activeGta6Interior && (
+        <div className="pointer-events-auto fixed left-1/2 top-16 z-30 flex max-w-[92vw] -translate-x-1/2 flex-col items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-400/45 bg-[#0b101a] px-3 py-2 text-xs text-white shadow-xl">
+            <span className="font-bold whitespace-nowrap text-amber-300">{hud.gta6.interiorLabel}</span>
+
+            {hud.gta6.activeGta6Interior === 'showroom' &&
+              (hud.gta6.nearbyShowroomCar ? (
+                <>
+                  <span className="font-semibold whitespace-nowrap text-slate-200">
+                    {hud.gta6.nearbyShowroomCar.name}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onShowroomTestDrive?.(hud.gta6.nearbyShowroomCar!.kind)}
+                    className="min-h-[34px] cursor-pointer rounded-md bg-cyan-400 px-2.5 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                  >
+                    Test Drive
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onShowroomBuy?.(hud.gta6.nearbyShowroomCar!.kind)}
+                    className="min-h-[34px] cursor-pointer rounded-md bg-emerald-400 px-2.5 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                  >
+                    Buy <span className="font-mono">${hud.gta6.nearbyShowroomCar.price.toLocaleString()}</span>
+                  </button>
+                </>
+              ) : (
+                <span className="text-[11px] text-slate-400">Walk near any rotating car</span>
+              ))}
+
+            {hud.gta6.activeGta6Interior === 'supermart' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSupermartBuy?.('chai')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-slate-700 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-amber-200"
+                >
+                  Chai $40
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSupermartBuy?.('lassi')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-slate-700 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-sky-200"
+                >
+                  Lassi $60
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSupermartBuy?.('medkit')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-slate-700 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-emerald-200"
+                >
+                  Medkit $250
+                </button>
+                {hud.gta6.supermartNearCounter && (
+                  <button
+                    type="button"
+                    onClick={onSupermartRob}
+                    disabled={hud.gta6.supermartRobPct > 0 || hud.gta6.supermartRobCooldown > 0}
+                    className="min-h-[34px] cursor-pointer rounded-md bg-rose-500 px-2.5 text-[11px] font-extrabold whitespace-nowrap text-white disabled:opacity-50"
+                  >
+                    {hud.gta6.supermartRobPct > 0
+                      ? `Robbing ${hud.gta6.supermartRobPct}%`
+                      : hud.gta6.supermartRobCooldown > 0
+                        ? `Wait ${hud.gta6.supermartRobCooldown}s`
+                        : 'Rob Register'}
+                  </button>
+                )}
+              </>
+            )}
+
+            {hud.gta6.activeGta6Interior === 'penthouse' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onPenthouseAction?.('sit')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-slate-700 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                >
+                  Sofa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPenthouseAction?.('tv')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-slate-700 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                >
+                  TV/Radio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPenthouseAction?.('wardrobe')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-slate-700 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                >
+                  Outfit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPenthouseAction?.('sleep')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-amber-500/40 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-amber-200"
+                >
+                  Save &amp; Sleep
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPenthouseAction?.('heal')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-emerald-500/40 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-emerald-200"
+                >
+                  Bar Drink
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={onExitGta6Interior}
+              className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-md bg-rose-600 px-3 text-[11px] font-extrabold whitespace-nowrap text-white"
+            >
+              <DoorOpen className="h-3.5 w-3.5" />
+              <span>Exit</span>
+            </button>
+          </div>
+          {hud.gta6.supermartRobPct > 0 && (
+            <div className="h-2 w-56 overflow-hidden rounded-full border border-rose-500/50 bg-[#0b101a]">
+              <div className="h-full bg-rose-500" style={{ width: `${hud.gta6.supermartRobPct}%` }} />
             </div>
           )}
         </div>
@@ -3762,8 +4258,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onFastTravel={onFastTravel}
           onTravelToIndiaState={onTravelToIndiaState}
           onTravelByTrain={onTravelByTrain}
+          onTravelByTransit={onTravelByTransit}
+          onUploadCustomMap={onUploadCustomMap}
+          onUpdateCustomMapSettings={onUpdateCustomMapSettings}
+          onTeleportToCustomMap={onTeleportToCustomMap}
+          onClearCustomMap={onClearCustomMap}
         />
       )}
+
+      <HeistPlannerModal
+        open={heistPlannerOpen}
+        onClose={() => setHeistPlannerOpen(false)}
+        onLaunch={(target, approach, crew) => {
+          onStartPlannedHeist?.(target, approach, crew);
+        }}
+      />
     </div>
   );
 };

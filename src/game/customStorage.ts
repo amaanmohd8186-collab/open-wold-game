@@ -1,12 +1,14 @@
-import type { ProtagonistId, VehicleKind } from './types';
+import type { CustomMapSettings, ProtagonistId, VehicleKind } from './types';
 
 const DB_NAME = 'leonida_custom_assets_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_CHARACTERS = 'characters';
 const STORE_VEHICLES = 'vehicles';
 const STORE_PLAYLIST = 'playlist';
+const STORE_MAPS = 'maps';
 const MAX_PLAYLIST_BYTES = 80 * 1024 * 1024;
 const MAX_MODEL_BYTES = 120 * 1024 * 1024;
+const MAX_MAP_BYTES = 260 * 1024 * 1024;
 
 export interface StoredFileBlob {
   name: string;
@@ -33,6 +35,12 @@ export interface StoredPlaylistAsset {
   updatedAt: number;
 }
 
+export interface StoredMapAsset {
+  files: StoredFileBlob[];
+  settings: CustomMapSettings;
+  updatedAt: number;
+}
+
 function openAssetDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
@@ -48,6 +56,9 @@ function openAssetDb(): Promise<IDBDatabase | null> {
         }
         if (!db.objectStoreNames.contains(STORE_PLAYLIST)) {
           db.createObjectStore(STORE_PLAYLIST);
+        }
+        if (!db.objectStoreNames.contains(STORE_MAPS)) {
+          db.createObjectStore(STORE_MAPS);
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -273,4 +284,35 @@ export async function loadPlaylistAssets(): Promise<StoredPlaylistAsset | null> 
 
 export async function deletePlaylistAssets(): Promise<void> {
   await idbDelete(STORE_PLAYLIST, 'tracks');
+}
+
+export async function saveMapAsset(
+  files: File[],
+  settings: CustomMapSettings,
+): Promise<{ ok: boolean; quotaExceeded: boolean; tooLarge?: boolean }> {
+  const blobs = await filesToStoredBlobs(files, MAX_MAP_BYTES);
+  if (!blobs) return { ok: false, quotaExceeded: false, tooLarge: true };
+  return idbPut<StoredMapAsset>(STORE_MAPS, 'active', {
+    files: blobs,
+    settings,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function updateMapSettings(patch: Partial<CustomMapSettings>): Promise<void> {
+  const existing = await idbGet<StoredMapAsset>(STORE_MAPS, 'active');
+  if (!existing) return;
+  await idbPut<StoredMapAsset>(STORE_MAPS, 'active', {
+    ...existing,
+    settings: { ...existing.settings, ...patch },
+    updatedAt: Date.now(),
+  });
+}
+
+export async function loadMapAsset(): Promise<StoredMapAsset | null> {
+  return idbGet<StoredMapAsset>(STORE_MAPS, 'active');
+}
+
+export async function deleteMapAsset(): Promise<void> {
+  await idbDelete(STORE_MAPS, 'active');
 }

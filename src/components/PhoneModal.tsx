@@ -3,6 +3,7 @@ import {
   Anchor,
   Briefcase,
   Building2,
+  BusFront,
   Camera,
   Car,
   CheckCircle2,
@@ -15,6 +16,7 @@ import {
   FlipHorizontal2,
   Gamepad2,
   Glasses,
+  Globe2,
   Heart,
   HeartPulse,
   ImagePlus,
@@ -25,25 +27,32 @@ import {
   Phone,
   Play,
   RotateCcw,
+  RotateCw,
   Shield,
   ShieldAlert,
   Shirt,
   SkipBack,
   SkipForward,
   Sparkles,
+  Store,
   Terminal,
   TrainFront,
   Trash2,
   Trophy,
   Upload,
   Users,
+  Vault,
   Video,
+  Volume2,
+  VolumeX,
   Wallet,
   X,
   Zap,
 } from 'lucide-react';
 import {
+  CustomMapSettings,
   EmoteId,
+  Gta6InteriorId,
   HairStyleId,
   HudSnapshot,
   OutfitId,
@@ -88,6 +97,10 @@ interface PhoneModalProps {
   onUploadCustomVehicle?: (files: File | File[]) => void;
   onFlipCustomVehicleFacing?: () => void;
   onClearCustomVehicle?: () => void;
+  onUploadCustomMap?: (files: File | File[]) => void;
+  onUpdateCustomMapSettings?: (patch: Partial<CustomMapSettings>) => void;
+  onTeleportToCustomMap?: () => void;
+  onClearCustomMap?: () => void;
   onUploadCustomPlaylist?: (files: File | File[]) => void;
   onTogglePlaylistPlayback?: () => void;
   onNextPlaylistTrack?: () => void;
@@ -101,6 +114,10 @@ interface PhoneModalProps {
   onThrowGulal?: () => void;
   onSpawnFunRide?: (kind: RideableKind) => void;
   onOpenBharatMap?: () => void;
+  onToggleVoiceMuted?: () => void;
+  onEnterGta6Interior?: (id: Exclude<Gta6InteriorId, null>) => void;
+  onTriggerRandomStreetEvent?: () => void;
+  onOpenHeistPlanner?: () => void;
 }
 
 type PhoneTab = 'contacts' | 'jobs' | 'fun' | 'reels' | 'cheats' | 'character';
@@ -118,6 +135,12 @@ const QUICK_CHEATS: Array<{ code: string; title: string; desc: string }> = [
   { code: 'CAMEL', title: 'CAMEL', desc: 'Spawn Rideable Desert Camel' },
   { code: 'SKATE', title: 'SKATE', desc: 'Spawn Trick Skateboard' },
   { code: 'HOVER', title: 'HOVER', desc: 'Spawn Neon Hoverboard' },
+  { code: 'SHOWROOM', title: 'SHOWROOM', desc: 'Visit Luxury Car Showroom' },
+  { code: 'PENTHOUSE', title: 'PENTHOUSE', desc: 'Visit Sea-View Penthouse Suite' },
+  { code: 'EVENT', title: 'EVENT', desc: 'Trigger Random Street Event' },
+  { code: 'HEIST', title: 'HEIST', desc: 'Open Grand Heist Planning Board' },
+  { code: 'BUS', title: 'BUS', desc: 'Board Volvo AC Sleeper Bus' },
+  { code: 'CRUISE', title: 'CRUISE', desc: 'Board Sagarika Luxury Cruise' },
   { code: 'HESOYAM', title: 'HESOYAM', desc: '+$25,000 + Full HP & Armor' },
   { code: 'NUTTERTOOLS', title: 'NUTTERTOOLS', desc: 'Unlock All 18 Weapons + Ammo' },
   { code: 'FULLNOS', title: 'FULLNOS', desc: 'Refill 100% Car Nitro Boost' },
@@ -183,6 +206,10 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   onUploadCustomVehicle,
   onFlipCustomVehicleFacing,
   onClearCustomVehicle,
+  onUploadCustomMap,
+  onUpdateCustomMapSettings,
+  onTeleportToCustomMap,
+  onClearCustomMap,
   onUploadCustomPlaylist,
   onTogglePlaylistPlayback,
   onNextPlaylistTrack,
@@ -196,12 +223,17 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   onThrowGulal,
   onSpawnFunRide,
   onOpenBharatMap,
+  onToggleVoiceMuted,
+  onEnterGta6Interior,
+  onTriggerRandomStreetEvent,
+  onOpenHeistPlanner,
 }) => {
   const [tab, setTab] = useState<PhoneTab>('contacts');
   const [cheatInput, setCheatInput] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const texInputRef = useRef<HTMLInputElement | null>(null);
   const vehicleInputRef = useRef<HTMLInputElement | null>(null);
+  const mapInputRef = useRef<HTMLInputElement | null>(null);
   const playlistInputRef = useRef<HTMLInputElement | null>(null);
 
   const pid = hud.protagonist;
@@ -212,6 +244,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   const customGlb = hud.customGlbName[pid];
   const customGlbMeta = hud.customGlbMeta?.[pid] ?? null;
   const fun = hud.funExtras;
+  const customMap = fun.customMap;
   const glbScale = fun.customGlbScale[pid] ?? 1;
   const glbArmRelax = fun.customGlbArmRelax[pid] ?? 0;
 
@@ -235,6 +268,14 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
     const list = e.target.files ? Array.from(e.target.files) : [];
     if (list.length > 0) {
       onUploadCustomVehicle?.(list);
+    }
+    e.target.value = '';
+  };
+
+  const handleMapFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const list = e.target.files ? Array.from(e.target.files) : [];
+    if (list.length > 0) {
+      onUploadCustomMap?.(list);
     }
     e.target.value = '';
   };
@@ -902,24 +943,127 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#141c2b] px-3 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-[#141c2b] px-3 py-2.5 text-xs">
                 <div>
-                  <div className="font-bold text-[#f8fafc]">Leonida Reserve Bank Heist</div>
-                  <div className="text-[11px] text-[#94a3b8]">Location: Bank Vault (-19, -32) · $18,500</div>
+                  <div className="font-bold text-[#f8fafc]">Grand Heist · Reserve Bank &amp; Diamonds</div>
+                  <div className="text-[11px] text-[#94a3b8]">Pick Target, Stealth/Loud &amp; 3-Crew Cut · Up to $45,000</div>
                 </div>
-                <span
-                  className={`font-mono-num text-xs font-bold ${
-                    hud.heistCooldownSec > 0 ? 'text-[#fb7185]' : 'text-[#34d399]'
-                  }`}
-                >
-                  {hud.heistCooldownSec > 0 ? `${hud.heistCooldownSec}s` : 'READY'}
-                </span>
+                {onOpenHeistPlanner && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenHeistPlanner();
+                    }}
+                    className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-amber-400"
+                  >
+                    <Vault className="h-3.5 w-3.5 shrink-0" />
+                    <span>Plan Grand Heist</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
 
           {tab === 'fun' && (
             <div className="flex flex-col gap-3">
+              {/* GTA 6 Living City Quick Access */}
+              <div className="rounded-xl border border-emerald-500/35 bg-[#141c2b] p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                    <Sparkles className="h-4 w-4 shrink-0" />
+                    <span>City Life, Interiors &amp; Transit</span>
+                  </div>
+                  {onToggleVoiceMuted && (
+                    <button
+                      type="button"
+                      onClick={onToggleVoiceMuted}
+                      className={`flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-bold whitespace-nowrap ${
+                        hud.gta6.voiceMuted
+                          ? 'border-rose-500/40 bg-[#0b101a] text-rose-300'
+                          : 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                      }`}
+                    >
+                      {hud.gta6.voiceMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                      <span>Voice {hud.gta6.voiceMuted ? 'OFF' : 'ON'}</span>
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onEnterGta6Interior?.('showroom');
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-amber-400/40 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-amber-200 hover:bg-amber-500/15"
+                  >
+                    <Car className="h-3.5 w-3.5 shrink-0" />
+                    <span>Showroom</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onEnterGta6Interior?.('supermart');
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-emerald-400/40 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-emerald-200 hover:bg-emerald-500/15"
+                  >
+                    <Store className="h-3.5 w-3.5 shrink-0" />
+                    <span>24x7 Mart</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onEnterGta6Interior?.('penthouse');
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-sky-400/40 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-sky-200 hover:bg-sky-500/15"
+                  >
+                    <Building2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>Penthouse</span>
+                  </button>
+                </div>
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onTriggerRandomStreetEvent?.();
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-rose-400/40 bg-[#0b101a] px-2.5 text-[11px] font-semibold whitespace-nowrap text-rose-200 hover:bg-rose-500/15"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                    <span>Street Event</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenBharatMap?.();
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-cyan-400/40 bg-[#0b101a] px-2.5 text-[11px] font-semibold whitespace-nowrap text-cyan-200 hover:bg-cyan-500/15"
+                  >
+                    <BusFront className="h-3.5 w-3.5 shrink-0" />
+                    <span>Bus / Cruise</span>
+                  </button>
+                </div>
+                {onUploadCustomMap && (
+                  <button
+                    type="button"
+                    onClick={() => setTab('character')}
+                    className="mt-1.5 flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sky-400/45 bg-[#0c1929] px-2.5 text-[11px] font-bold whitespace-nowrap text-sky-200 hover:bg-sky-500/20"
+                  >
+                    <Globe2 className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                    <span>
+                      {customMap.active
+                        ? `Custom 3D Map Active: ${customMap.fileName}`
+                        : 'Custom 3D Map GLB (Import)'}
+                    </span>
+                  </button>
+                )}
+              </div>
+
               {/* My MP3 Radio */}
               <div className="rounded-xl border border-[#22d3ee]/40 bg-[#141c2b] p-3">
                 <div className="flex items-center justify-between gap-2">
@@ -1547,6 +1691,211 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* Custom 3D Map Importer (GLB / GLTF / FBX / OBJ) */}
+              {onUploadCustomMap && (
+                <div className="rounded-xl border border-[#38bdf8]/45 bg-[#111827] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#7dd3fc]">
+                      <Globe2 className="h-4 w-4 shrink-0 text-[#38bdf8]" />
+                      <span>Custom 3D Map (GLB / OBJ / FBX)</span>
+                    </div>
+                    {customMap.active && (
+                      <span className="font-mono text-[10px] font-semibold text-[#34d399] uppercase">
+                        {customMap.savedLocally ? 'Saved offline' : 'Session only'}
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="mt-1 text-[11px] leading-relaxed text-[#cbd5e1]/85">
+                    {customMap.loading
+                      ? 'Importing 3D map & building walkable collision grid...'
+                      : customMap.active
+                        ? `${customMap.fileName} · ${customMap.widthM}×${customMap.depthM}m · ${customMap.meshCount} meshes`
+                        : 'Upload a .glb, .gltf (+ .bin/textures), .fbx, or .obj (+ .mtl/.png) city map with auto ground & wall collision.'}
+                  </p>
+
+                  {customMap.error && (
+                    <p className="mt-1.5 rounded-lg border border-[#f43f5e]/45 bg-[#f43f5e]/12 px-2.5 py-1.5 text-[11px] font-medium text-[#fda4af]">
+                      {customMap.error}
+                    </p>
+                  )}
+
+                  <input
+                    ref={mapInputRef}
+                    type="file"
+                    accept=".glb,.gltf,.fbx,.obj,.mtl,.bin,.png,.jpg,.jpeg,.webp"
+                    multiple
+                    onChange={handleMapFileChange}
+                    className="hidden"
+                  />
+
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={customMap.loading}
+                      onClick={() => mapInputRef.current?.click()}
+                      className="flex min-h-[42px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#38bdf8] px-3 text-xs font-bold whitespace-nowrap text-[#0b101a] disabled:opacity-60"
+                    >
+                      <Upload className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {customMap.loading
+                          ? 'Loading Map...'
+                          : customMap.active
+                            ? 'Change 3D Map'
+                            : 'Upload 3D Map'}
+                      </span>
+                    </button>
+                    {customMap.active && (
+                      <button
+                        type="button"
+                        onClick={() => onClearCustomMap?.()}
+                        className="flex min-h-[42px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#f43f5e]/50 bg-[#1e293b] px-3 text-xs font-semibold whitespace-nowrap text-[#fda4af]"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Reset Map</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {customMap.active && !customMap.loading && (
+                    <div className="mt-3 flex flex-col gap-2.5 border-t border-white/10 pt-2.5">
+                      {/* Mode & Orientation Toggles */}
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateCustomMapSettings?.({
+                              hideDefaultCity: !customMap.settings.hideDefaultCity,
+                            })
+                          }
+                          className={`min-h-[38px] cursor-pointer rounded-lg border px-2 text-[11px] font-bold whitespace-nowrap ${
+                            customMap.settings.hideDefaultCity
+                              ? 'border-[#38bdf8] bg-[#0284c7]/25 text-[#e0f2fe]'
+                              : 'border-white/15 bg-[#1e293b] text-[#cbd5e1]'
+                          }`}
+                        >
+                          {customMap.settings.hideDefaultCity ? 'Replace City: ON' : 'Overlay on City'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateCustomMapSettings?.({
+                              autoCollision: !customMap.settings.autoCollision,
+                            })
+                          }
+                          className={`min-h-[38px] cursor-pointer rounded-lg border px-2 text-[11px] font-bold whitespace-nowrap ${
+                            customMap.settings.autoCollision
+                              ? 'border-[#34d399]/60 bg-[#065f46]/35 text-[#a7f3d0]'
+                              : 'border-white/15 bg-[#1e293b] text-[#94a3b8]'
+                          }`}
+                        >
+                          Auto-Collision: {customMap.settings.autoCollision ? 'ON' : 'OFF'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateCustomMapSettings?.({
+                              flipZUp: !customMap.settings.flipZUp,
+                            })
+                          }
+                          className={`min-h-[38px] cursor-pointer rounded-lg border px-2 text-[11px] font-bold whitespace-nowrap ${
+                            customMap.settings.flipZUp
+                              ? 'border-[#fbbf24]/60 bg-[#78350f]/40 text-[#fde68a]'
+                              : 'border-white/15 bg-[#1e293b] text-[#cbd5e1]'
+                          }`}
+                        >
+                          Flip Z-Up: {customMap.settings.flipZUp ? 'ON' : 'OFF'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateCustomMapSettings?.({
+                              rotationDeg: (customMap.settings.rotationDeg + 90) % 360,
+                            })
+                          }
+                          className="flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/15 bg-[#1e293b] px-2 text-[11px] font-bold whitespace-nowrap text-[#e2e8f0]"
+                        >
+                          <RotateCw className="h-3.5 w-3.5 text-[#38bdf8]" />
+                          <span>Rotate 90° ({customMap.settings.rotationDeg}°)</span>
+                        </button>
+                      </div>
+
+                      {/* Scale Slider + Presets */}
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-[#cbd5e1]">Map Scale</span>
+                          <span className="font-mono-num font-bold text-[#7dd3fc]">
+                            {customMap.settings.scale.toFixed(2)}x
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.1}
+                          max={6}
+                          step={0.05}
+                          value={customMap.settings.scale}
+                          onChange={(e) =>
+                            onUpdateCustomMapSettings?.({ scale: parseFloat(e.target.value) })
+                          }
+                          className="h-2 w-full cursor-pointer accent-[#38bdf8]"
+                        />
+                        <div className="mt-1.5 grid grid-cols-5 gap-1">
+                          {[0.25, 0.5, 1, 2, 4].map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => onUpdateCustomMapSettings?.({ scale: preset })}
+                              className={`min-h-[30px] cursor-pointer rounded-md border text-[10px] font-bold ${
+                                Math.abs(customMap.settings.scale - preset) < 0.02
+                                  ? 'border-[#38bdf8] bg-[#38bdf8]/25 text-white'
+                                  : 'border-white/10 bg-[#0b101a] text-[#94a3b8]'
+                              }`}
+                            >
+                              {preset}x
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Height Offset (Y) Slider */}
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-[#cbd5e1]">Height Offset (Y)</span>
+                          <span className="font-mono-num font-bold text-[#7dd3fc]">
+                            {customMap.settings.offsetY >= 0 ? '+' : ''}
+                            {customMap.settings.offsetY.toFixed(1)}m
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-60}
+                          max={80}
+                          step={0.5}
+                          value={customMap.settings.offsetY}
+                          onChange={(e) =>
+                            onUpdateCustomMapSettings?.({ offsetY: parseFloat(e.target.value) })
+                          }
+                          className="h-2 w-full cursor-pointer accent-[#38bdf8]"
+                        />
+                      </div>
+
+                      {/* Teleport CTA */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTeleportToCustomMap?.();
+                          onClose();
+                        }}
+                        className="flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#22d3ee] px-3 text-xs font-bold whitespace-nowrap text-[#0b101a]"
+                      >
+                        <MapPin className="h-4 w-4 shrink-0" />
+                        <span>Teleport to Center</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Wardrobe Outfits */}
               <div>

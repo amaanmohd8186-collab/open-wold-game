@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  BusFront,
   Camera,
   CheckCircle2,
   Compass,
@@ -10,8 +11,10 @@ import {
   Radar,
   RotateCcw,
   Search,
+  Ship,
   TrainFront,
   Trash2,
+  Upload,
   X,
   ZoomIn,
   ZoomOut,
@@ -19,7 +22,14 @@ import {
 import { INDIA_STATES_DATA } from '../game/data';
 import { getStationMeta } from '../game/railwaySystem';
 import { BIOME_LABELS, getStateTravelMeta } from '../game/stateWorlds';
-import { HudSnapshot, IndiaRegionId, IndiaStateInfo } from '../game/types';
+import { isCoastalState } from '../game/transitSystem';
+import {
+  CustomMapSettings,
+  HudSnapshot,
+  IndiaRegionId,
+  IndiaStateInfo,
+  TransitMode,
+} from '../game/types';
 
 interface WorldMapModalProps {
   hud: HudSnapshot;
@@ -29,6 +39,11 @@ interface WorldMapModalProps {
   onFastTravel?: (x: number, z: number, label: string, cost?: number) => void;
   onTravelToIndiaState?: (stateId: string, startAtGate?: boolean) => void;
   onTravelByTrain?: (stateId: string, startAtStation?: boolean) => void;
+  onTravelByTransit?: (stateId: string, mode: TransitMode, startAtHub?: boolean) => void;
+  onUploadCustomMap?: (files: File | File[]) => void;
+  onUpdateCustomMapSettings?: (patch: Partial<CustomMapSettings>) => void;
+  onTeleportToCustomMap?: () => void;
+  onClearCustomMap?: () => void;
 }
 
 type AtlasMode = 'bharat' | 'radar';
@@ -53,8 +68,15 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   onFastTravel,
   onTravelToIndiaState,
   onTravelByTrain,
+  onTravelByTransit,
+  onUploadCustomMap,
+  onUpdateCustomMapSettings,
+  onTeleportToCustomMap,
+  onClearCustomMap,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const mapFileInputRef = useRef<HTMLInputElement | null>(null);
+  const customMap = hud.funExtras.customMap;
   const [atlasMode, setAtlasMode] = useState<AtlasMode>('bharat');
   const [regionFilter, setRegionFilter] = useState<RegionFilter>('All');
   const [selectedState, setSelectedState] = useState<IndiaStateInfo>(
@@ -276,6 +298,35 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               </button>
             )}
 
+            {onUploadCustomMap && (
+              <>
+                <input
+                  ref={mapFileInputRef}
+                  type="file"
+                  accept=".glb,.gltf,.fbx,.obj,.mtl,.bin,.png,.jpg,.jpeg,.webp"
+                  multiple
+                  onChange={(e) => {
+                    const list = e.target.files ? Array.from(e.target.files) : [];
+                    if (list.length > 0) onUploadCustomMap(list);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => mapFileInputRef.current?.click()}
+                  className={`flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-bold whitespace-nowrap transition-colors ${
+                    customMap.active
+                      ? 'border-[#38bdf8] bg-[#0284c7] text-white hover:bg-[#0369a1]'
+                      : 'border-[#38bdf8]/60 bg-[#0c4a6e]/80 text-[#e0f2fe] hover:bg-[#0369a1]'
+                  }`}
+                >
+                  <Upload className="h-3.5 w-3.5 shrink-0" />
+                  <span>{customMap.loading ? 'Loading 3D...' : customMap.active ? 'Change 3D Map' : '3D Map GLB'}</span>
+                </button>
+              </>
+            )}
+
             <div className="hidden items-center gap-2.5 rounded-xl border border-white/10 bg-[#141c2b] px-3 py-1.5 text-xs xl:flex">
               <span className="flex items-center gap-1 font-mono-num text-[#facc15]">
                 <Camera className="h-3.5 w-3.5" />
@@ -333,6 +384,120 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Custom 3D Map Inline Control Strip */}
+        {(customMap.active || customMap.loading || customMap.error) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#38bdf8]/30 bg-[#0c1929] px-4 py-2 text-xs">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="rounded bg-[#0284c7] px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase">
+                Custom 3D Map
+              </span>
+              {customMap.loading ? (
+                <span className="font-semibold text-[#7dd3fc]">
+                  Importing 3D map &amp; building collision grid...
+                </span>
+              ) : customMap.error ? (
+                <span className="font-semibold text-[#fda4af]">{customMap.error}</span>
+              ) : (
+                <span className="truncate font-semibold text-[#e0f2fe]">
+                  {customMap.fileName}{' '}
+                  <span className="font-mono-num text-[11px] text-[#7dd3fc]">
+                    · {customMap.widthM}×{customMap.depthM}m · {customMap.meshCount} meshes
+                  </span>
+                </span>
+              )}
+            </div>
+            {customMap.active && !customMap.loading && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateCustomMapSettings?.({ hideDefaultCity: !customMap.settings.hideDefaultCity })
+                  }
+                  className={`min-h-[32px] cursor-pointer rounded-lg border px-2 text-[11px] font-bold whitespace-nowrap ${
+                    customMap.settings.hideDefaultCity
+                      ? 'border-[#38bdf8] bg-[#0284c7]/30 text-[#e0f2fe]'
+                      : 'border-white/15 bg-[#141c2b] text-[#cbd5e1]'
+                  }`}
+                >
+                  {customMap.settings.hideDefaultCity ? 'Replace City' : 'Overlay City'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateCustomMapSettings?.({ autoCollision: !customMap.settings.autoCollision })
+                  }
+                  className={`min-h-[32px] cursor-pointer rounded-lg border px-2 text-[11px] font-bold whitespace-nowrap ${
+                    customMap.settings.autoCollision
+                      ? 'border-[#34d399]/60 bg-[#065f46]/40 text-[#a7f3d0]'
+                      : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
+                  }`}
+                >
+                  Collision {customMap.settings.autoCollision ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateCustomMapSettings?.({ flipZUp: !customMap.settings.flipZUp })
+                  }
+                  className={`min-h-[32px] cursor-pointer rounded-lg border px-2 text-[11px] font-bold whitespace-nowrap ${
+                    customMap.settings.flipZUp
+                      ? 'border-[#fbbf24]/60 bg-[#78350f]/45 text-[#fde68a]'
+                      : 'border-white/15 bg-[#141c2b] text-[#cbd5e1]'
+                  }`}
+                >
+                  Flip Z
+                </button>
+                <div className="flex items-center overflow-hidden rounded-lg border border-white/15 bg-[#141c2b]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateCustomMapSettings?.({
+                        scale: Math.max(0.1, +(customMap.settings.scale - 0.25).toFixed(2)),
+                      })
+                    }
+                    className="min-h-[32px] cursor-pointer px-2 text-xs font-bold text-white hover:bg-[#1e293b]"
+                  >
+                    −
+                  </button>
+                  <span className="px-1.5 font-mono-num text-[11px] font-bold text-[#7dd3fc]">
+                    {customMap.settings.scale.toFixed(2)}x
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateCustomMapSettings?.({
+                        scale: Math.min(6, +(customMap.settings.scale + 0.25).toFixed(2)),
+                      })
+                    }
+                    className="min-h-[32px] cursor-pointer px-2 text-xs font-bold text-white hover:bg-[#1e293b]"
+                  >
+                    +
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTeleportToCustomMap?.();
+                    onClose();
+                  }}
+                  className="flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg bg-[#22d3ee] px-2.5 text-[11px] font-bold whitespace-nowrap text-[#0b101a]"
+                >
+                  <MapPin className="h-3.5 w-3.5" />
+                  <span>Teleport</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onClearCustomMap?.()}
+                  className="flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-[#f43f5e]/55 bg-[#f43f5e]/15 px-2 text-[11px] font-bold whitespace-nowrap text-[#fda4af]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Remove</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Filter Strip */}
         {atlasMode === 'bharat' ? (
@@ -613,6 +778,34 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                           </button>
                         </>
                       )}
+                      {onTravelByTransit && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onTravelByTransit(selectedState.id, 'bus', true);
+                              onClose();
+                            }}
+                            className="flex min-h-[36px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#10b981] px-2.5 text-xs font-extrabold text-[#0b101a] hover:bg-[#34d399]"
+                          >
+                            <BusFront className="h-3.5 w-3.5 shrink-0" />
+                            <span>Volvo Bus</span>
+                          </button>
+                          {isCoastalState(selectedState.id) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onTravelByTransit(selectedState.id, 'cruise', true);
+                                onClose();
+                              }}
+                              className="flex min-h-[36px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0ea5e9] px-2.5 text-xs font-extrabold text-[#0b101a] hover:bg-[#38bdf8]"
+                            >
+                              <Ship className="h-3.5 w-3.5 shrink-0" />
+                              <span>Cruise Ship</span>
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -846,6 +1039,8 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   <text x={toSvgX(108)} y={toSvgY(-102)} fill="#fde047">PUNJAB</text>
                   <text x={toSvgX(173)} y={toSvgY(-118)} fill="#86efac">CHANDIGARH</text>
                   <text x={toSvgX(-143)} y={toSvgY(-60)} fill="#fde047">RAILWAY JN</text>
+                  <text x={toSvgX(-58)} y={toSvgY(18)} fill="#34d399">ISBT BUS</text>
+                  <text x={toSvgX(108)} y={toSvgY(122)} fill="#38bdf8">SEA PORT</text>
                   <text x={toSvgX(-132)} y={toSvgY(-42)}>BENGALURU / IGI</text>
                   <text x={toSvgX(-106)} y={toSvgY(-24)} fill="#f472b6">BOLLYWOOD STUDIO</text>
                   <text x={toSvgX(-58)} y={toSvgY(24)} fill="#fb923c">HAWA MAHAL · RJ</text>

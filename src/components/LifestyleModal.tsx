@@ -6,11 +6,9 @@ import {
   Dices,
   Flame,
   Glasses,
-  HeartPulse,
   Music,
   Palette,
   Scissors,
-  Shield,
   ShieldAlert,
   Shirt,
   Sparkles,
@@ -28,9 +26,11 @@ import {
   WeaponAttachmentFlags,
   WeaponId,
 } from '../game/types';
+import { Item3dThumb } from './Item3dThumb';
 
 interface LifestyleModalProps {
   hud: HudSnapshot;
+  itemIcons?: Record<string, string>;
   onClose: () => void;
   onSleep: () => void;
   onSetOutfit: (outfit: OutfitId) => void;
@@ -193,6 +193,7 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
   onBuyWeaponAttachment,
   onBuyGearPack,
   onCasinoOutcome,
+  itemIcons,
 }) => {
   const [casinoTab, setCasinoTab] = useState<CasinoTab>('teenpatti');
   const [betAmount, setBetAmount] = useState<number>(200);
@@ -371,7 +372,7 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                   className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border border-[#38bdf8]/45 bg-[#141c2b] px-3 text-xs font-semibold hover:border-[#38bdf8]"
                 >
                   <span className="flex items-center gap-2">
-                    <Shield className="h-4 w-4 text-[#38bdf8]" />
+                    <Item3dThumb id="vest" icons={itemIcons} label="Kevlar Vest" size="sm" />
                     <span>Kevlar Vest</span>
                   </span>
                   <span className="font-mono-num font-bold text-[#fbbf24]">
@@ -384,7 +385,7 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                   className="flex min-h-[48px] cursor-pointer items-center justify-between rounded-xl border border-[#34d399]/45 bg-[#141c2b] px-3 text-xs font-semibold hover:border-[#34d399]"
                 >
                   <span className="flex items-center gap-2">
-                    <HeartPulse className="h-4 w-4 text-[#34d399]" />
+                    <Item3dThumb id="medkit" icons={itemIcons} label="Trauma Medkit" size="sm" />
                     <span>Trauma Medkit</span>
                   </span>
                   <span className="font-mono-num font-bold text-[#fbbf24]">
@@ -453,18 +454,21 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                               : 'border-white/10 bg-[#141c2b]'
                           }`}
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 font-bold text-[#f8fafc]">
-                              <span>{w.name}</span>
-                              {isEquipped && (
-                                <span className="rounded bg-[#f43f5e] px-1.5 py-0.5 text-[9px] font-bold text-white uppercase">
-                                  Equipped
-                                </span>
-                              )}
-                            </div>
-                            <div className="font-mono-num text-[10px] text-[#94a3b8]">
-                              DMG {w.damage} · RNG {w.range}m
-                              {!w.isMelee && w.unlocked && ` · Ammo ${w.ammo}/${w.reserveAmmo}`}
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <Item3dThumb id={w.id} icons={itemIcons} label={w.shortName} size="md" />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 font-bold text-[#f8fafc]">
+                                <span className="truncate">{w.name}</span>
+                                {isEquipped && (
+                                  <span className="shrink-0 rounded bg-[#f43f5e] px-1.5 py-0.5 text-[9px] font-bold text-white uppercase">
+                                    Equipped
+                                  </span>
+                                )}
+                              </div>
+                              <div className="font-mono-num text-[10px] text-[#94a3b8]">
+                                DMG {w.damage} · RNG {w.range}m
+                                {!w.isMelee && w.unlocked && ` · Ammo ${w.ammo}/${w.reserveAmmo}`}
+                              </div>
                             </div>
                           </div>
                           <button

@@ -914,20 +914,42 @@ export function buildLeonidaWorld(
   swampWater.receiveShadow = true;
   scene.add(swampWater);
 
-  const marshDirtMat = new THREE.MeshStandardMaterial({ color: 0x4d412c, roughness: 0.94 });
+  const marshDirtMat = new THREE.MeshStandardMaterial({
+    color: 0x4d412c,
+    normalMap: textures.grassNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.94,
+  });
+  const marshMossMat = new THREE.MeshStandardMaterial({
+    color: 0x3f5e36,
+    map: textures.parkGrass,
+    normalMap: textures.grassNormal,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.92,
+  });
   for (const [mx, mz, mw, md] of [
     [-68, 152, 26, 28],
     [-18, 174, 28, 24],
     [22, 134, 22, 22],
   ]) {
-    const mound = new THREE.Mesh(new THREE.BoxGeometry(mw, 0.35, md), marshDirtMat);
-    mound.position.set(mx, 0.02, mz);
-    mound.receiveShadow = true;
-    scene.add(mound);
+    const baseIslet = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 0.44, 16), marshDirtMat);
+    baseIslet.scale.set(mw, 1, md);
+    baseIslet.position.set(mx, -0.02, mz);
+    baseIslet.receiveShadow = true;
+    const mossCap = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.45, 0.16, 14), marshMossMat);
+    mossCap.scale.set(mw, 1, md);
+    mossCap.position.set(mx, 0.14, mz);
+    mossCap.receiveShadow = true;
+    scene.add(baseIslet, mossCap);
   }
 
   // Wooden Boardwalk connecting South Mainland (0, 93) -> Grassrivers Gator Shack (-68, 152)
-  const boardwalkMat = new THREE.MeshStandardMaterial({ map: textures.woodDeck, roughness: 0.88 });
+  const boardwalkMat = new THREE.MeshStandardMaterial({
+    map: textures.woodDeck,
+    normalMap: textures.woodDeckNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.86,
+  });
   const bwSouth = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.32, 62), boardwalkMat);
   bwSouth.position.set(0, 0.29, 123);
   bwSouth.receiveShadow = true;
@@ -1021,20 +1043,48 @@ export function buildLeonidaWorld(
     [92, 114, 2, true],
     [92, 154, 1, true],
   ];
+  const containerFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.68 });
+  const containerBarMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.32, metalness: 0.85 });
+  const containerMats = containerColors.map(
+    (col) =>
+      new THREE.MeshStandardMaterial({
+        color: col,
+        normalMap: textures.corrugatedNormal,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.5,
+        metalness: 0.42,
+      }),
+  );
   containerStacks.forEach(([bx, bz, tiers, rot], idx) => {
     for (let t = 0; t < tiers; t++) {
+      const cw = rot ? 7.2 : 3.2;
+      const cd = rot ? 3.2 : 7.2;
+      const cy = 1.4 + t * 2.82;
       const box = new THREE.Mesh(
-        new THREE.BoxGeometry(rot ? 7.2 : 3.2, 2.8, rot ? 3.2 : 7.2),
-        new THREE.MeshStandardMaterial({
-          color: containerColors[(idx + t) % containerColors.length],
-          roughness: 0.58,
-          metalness: 0.28,
-        }),
+        new THREE.BoxGeometry(cw, 2.8, cd),
+        containerMats[(idx + t) % containerMats.length],
       );
-      box.position.set(bx, 1.4 + t * 2.82, bz);
+      box.position.set(bx, cy, bz);
       box.castShadow = true;
       box.receiveShadow = true;
       scene.add(box);
+      // Corner steel casting posts & top/bottom rails
+      const hxw = cw * 0.5 - 0.1;
+      const hzd = cd * 0.5 - 0.1;
+      for (const sx of [-hxw, hxw]) {
+        for (const sz of [-hzd, hzd]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.84, 0.24), containerFrameMat);
+          post.position.set(bx + sx, cy, bz + sz);
+          scene.add(post);
+        }
+      }
+      // Vertical steel locking bars on front cargo door
+      for (const off of [-0.55, 0.55]) {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.45, 6), containerBarMat);
+        if (rot) bar.position.set(bx + cw * 0.5 + 0.04, cy, bz + off);
+        else bar.position.set(bx + off, cy, bz + cd * 0.5 + 0.04);
+        scene.add(bar);
+      }
     }
     colliders.push({
       minX: bx - (rot ? 3.8 : 1.8),
@@ -1092,18 +1142,31 @@ export function buildLeonidaWorld(
     { minX: -83.4, maxX: -82.2, minZ: -0.6, maxZ: 0.6, label: 'Wynwood Arch Pillar' },
     { minX: -69.8, maxX: -68.6, minZ: -0.6, maxZ: 0.6, label: 'Wynwood Arch Pillar' },
   );
-  for (const [mx, mz, col] of [
-    [-66.5, -14, 0xf43f5e],
-    [-66.5, 14, 0x22d3ee],
-    [-46.5, -12, 0xa855f7],
-    [-46.5, 12, 0xfacc15],
-  ]) {
-    const mural = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.25, 4.2),
-      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.72 }),
+  const muralFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.78 });
+  for (const [mx, mz, col, label] of [
+    [-66.5, -14, 0xf43f5e, 'WYNWOOD ART'],
+    [-66.5, 14, 0x22d3ee, 'NEON DISTRICT'],
+    [-46.5, -12, 0xa855f7, 'VICE CULTURE'],
+    [-46.5, 12, 0xfacc15, 'STREET STUDIO'],
+  ] as Array<[number, number, number, string]>) {
+    const muralGroup = new THREE.Group();
+    muralGroup.position.set(mx, 2.5, mz);
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.35, 3.6), muralFrameMat);
+    const hexStr = `#${col.toString(16).padStart(6, '0')}`;
+    const artTex = textures.createShopSignTexture(label, 'LEONIDA WALLS', '#0f172a', hexStr);
+    const face = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 3.8, 3.1),
+      new THREE.MeshStandardMaterial({ map: artTex, emissiveMap: artTex, emissive: col, emissiveIntensity: 0.65, roughness: 0.25 }),
     );
-    mural.position.set(mx, 2.5, mz);
-    scene.add(mural);
+    const neonMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.5, roughness: 0.15 });
+    for (const sy of [-2.08, 2.08]) {
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 3.65, 8), neonMat);
+      tube.rotation.x = Math.PI / 2;
+      tube.position.set(0.14, sy, 0);
+      muralGroup.add(tube);
+    }
+    muralGroup.add(backing, face);
+    scene.add(muralGroup);
   }
 
   // Bharat NH Expressway Overhead Highway Sign Gantries
@@ -1365,7 +1428,12 @@ export function buildLeonidaWorld(
   golfSand.receiveShadow = true;
   const golfFairway = new THREE.Mesh(
     new THREE.BoxGeometry(60, 0.4, 56),
-    new THREE.MeshStandardMaterial({ map: textures.parkGrass, roughness: 0.88 }),
+    new THREE.MeshStandardMaterial({
+      map: textures.parkGrass,
+      normalMap: textures.grassNormal,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.86,
+    }),
   );
   golfFairway.position.set(173, -0.18, -117);
   golfFairway.receiveShadow = true;
@@ -1405,11 +1473,16 @@ export function buildLeonidaWorld(
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.7 }),
   );
   flagPole.position.set(190, 1.4, -106);
+  const pennantShape = new THREE.Shape();
+  pennantShape.moveTo(0, -0.26);
+  pennantShape.quadraticCurveTo(0.48, -0.18, 0.96, 0.02);
+  pennantShape.quadraticCurveTo(0.48, 0.22, 0, 0.28);
+  pennantShape.closePath();
   const flagBanner = new THREE.Mesh(
-    new THREE.BoxGeometry(0.9, 0.5, 0.04),
-    new THREE.MeshStandardMaterial({ color: 0xef4444 }),
+    new THREE.ExtrudeGeometry(pennantShape, { depth: 0.03, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 }),
   );
-  flagBanner.position.set(190.45, 2.5, -106);
+  flagBanner.position.set(190.02, 2.52, -106.015);
   scene.add(puttingGreen, flagPole, flagBanner);
 
   for (const [gx, gz] of [
@@ -1672,7 +1745,12 @@ export function buildLeonidaWorld(
   // Central Vice Plaza Park (Textured Lawn + Cross Walkways + Curb + Benches + Fountain Spire)
   const centralPark = new THREE.Mesh(
     new THREE.PlaneGeometry(54, 54),
-    new THREE.MeshStandardMaterial({ map: textures.parkGrass, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({
+      map: textures.parkGrass,
+      normalMap: textures.grassNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.88,
+    }),
   );
   centralPark.rotation.x = -Math.PI / 2;
   centralPark.position.set(0, 0.032, 0);
@@ -1681,7 +1759,9 @@ export function buildLeonidaWorld(
 
   const parkPathMat = new THREE.MeshStandardMaterial({
     map: textures.sidewalkTile,
-    roughness: 0.82,
+    normalMap: textures.sidewalkNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.78,
   });
   const pathNS = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 54), parkPathMat);
   pathNS.rotation.x = -Math.PI / 2;
@@ -1729,39 +1809,144 @@ export function buildLeonidaWorld(
     });
   }
 
-  const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.86 });
-  for (const [hx, hz] of [
+  const hedgeMats = [
+    new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.84 }),
+    new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: 0x228b4d, roughness: 0.78 }),
+  ];
+  const planterStoneMat = new THREE.MeshStandardMaterial({
+    color: 0xd6cfc4,
+    normalMap: textures.concreteWallNormal,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+    roughness: 0.74,
+  });
+  const mulchMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.96 });
+  const bloomMats = [
+    new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.55 }),
+  ];
+  const planterProfile = [
+    new THREE.Vector2(1.12, 0),
+    new THREE.Vector2(1.38, 0),
+    new THREE.Vector2(1.42, 0.24),
+    new THREE.Vector2(1.48, 0.34),
+    new THREE.Vector2(1.36, 0.4),
+    new THREE.Vector2(1.14, 0.36),
+    new THREE.Vector2(1.1, 0.16),
+  ];
+  const planterGeo = new THREE.LatheGeometry(planterProfile, 20);
+  const shrubCoords: Array<[number, number]> = [
     [-14, -14], [14, -14], [-14, 14], [14, 14],
     [-9.5, 9.5], [9.5, 9.5], [-9.5, -9.5], [9.5, -9.5],
-  ]) {
-    const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1, 1), hedgeMat);
-    shrub.scale.set(1.2, 0.72, 1.2);
-    shrub.position.set(hx, 0.55, hz);
-    shrub.castShadow = true;
-    scene.add(shrub);
-    colliders.push({ minX: hx - 1.1, maxX: hx + 1.1, minZ: hz - 1.1, maxZ: hz + 1.1, label: 'Park Hedge' });
-  }
+  ];
+  shrubCoords.forEach(([hx, hz], idx) => {
+    const bed = new THREE.Group();
+    bed.position.set(hx, 0.03, hz);
+    const rim = new THREE.Mesh(planterGeo, planterStoneMat);
+    rim.castShadow = true;
+    rim.receiveShadow = true;
+    const soil = new THREE.Mesh(new THREE.CylinderGeometry(1.16, 1.16, 0.28, 16), mulchMat);
+    soil.position.y = 0.14;
+    bed.add(rim, soil);
+    // Layered organic multi-lobe flowering bush
+    const puffs: Array<[number, number, number, number]> = [
+      [0, 0.78, 0, 0.72],
+      [0.54, 0.56, 0.26, 0.5],
+      [-0.52, 0.58, 0.22, 0.48],
+      [0.14, 0.56, -0.52, 0.48],
+      [-0.3, 0.54, -0.44, 0.44],
+      [0.08, 1.12, -0.05, 0.42],
+    ];
+    puffs.forEach(([px, py, pz, pr], pi) => {
+      const lobe = new THREE.Mesh(new THREE.IcosahedronGeometry(pr, 1), hedgeMats[(idx + pi) % hedgeMats.length]);
+      lobe.position.set(px, py, pz);
+      lobe.scale.set(1.12, 0.84 + (pi % 2) * 0.14, 1.06);
+      lobe.rotation.set(pi * 0.4, idx * 0.7 + pi, pi * 0.2);
+      lobe.castShadow = true;
+      bed.add(lobe);
+    });
+    const bMat = bloomMats[idx % bloomMats.length];
+    for (let f = 0; f < 6; f++) {
+      const a = (f / 6) * Math.PI * 2 + idx * 0.5;
+      const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), bMat);
+      fl.position.set(Math.cos(a) * (0.52 + (f % 2) * 0.24), 0.72 + (f % 3) * 0.16, Math.sin(a) * (0.52 + (f % 2) * 0.24));
+      bed.add(fl);
+    }
+    scene.add(bed);
+    colliders.push({ minX: hx - 1.45, maxX: hx + 1.45, minZ: hz - 1.45, maxZ: hz + 1.45, label: 'Park Planter' });
+  });
 
-  // Central Fountain Monument with Multi-Tier Basin & Spire
-  const fountainStoneMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 });
-  const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 6.2, 1.1, 24), fountainStoneMat);
-  fountainBase.position.set(0, 0.55, 0);
+  // Central Fountain Monument — Sculpted LatheGeometry Multi-Tier Marble Basin & Bronze Finial
+  const fountainStoneMat = new THREE.MeshStandardMaterial({
+    color: 0xe9e3d9,
+    normalMap: textures.concreteWallNormal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.42,
+    metalness: 0.06,
+  });
+  const fountainBronzeMat = new THREE.MeshStandardMaterial({ color: 0x92623a, roughness: 0.3, metalness: 0.86 });
+  const basinProfile = [
+    new THREE.Vector2(4.65, 0),
+    new THREE.Vector2(6.05, 0),
+    new THREE.Vector2(6.05, 0.26),
+    new THREE.Vector2(5.65, 0.34),
+    new THREE.Vector2(5.48, 0.88),
+    new THREE.Vector2(5.78, 1.04),
+    new THREE.Vector2(5.78, 1.2),
+    new THREE.Vector2(4.92, 1.2),
+    new THREE.Vector2(4.78, 0.92),
+    new THREE.Vector2(4.72, 0.25),
+    new THREE.Vector2(0.01, 0.25),
+  ];
+  const fountainBase = new THREE.Mesh(new THREE.LatheGeometry(basinProfile, 36), fountainStoneMat);
   fountainBase.castShadow = true;
+  fountainBase.receiveShadow = true;
   const fountainWater = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.8, 4.8, 1.16, 24),
-    new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.08, metalness: 0.55 }),
+    new THREE.CylinderGeometry(4.86, 4.86, 0.14, 32),
+    new THREE.MeshStandardMaterial({
+      color: 0x06b6d4,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.28,
+      normalMap: textures.oceanNormal,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.08,
+      metalness: 0.65,
+    }),
   );
-  fountainWater.position.set(0, 0.56, 0);
-  const fountainPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.0, 2.4, 14), fountainStoneMat);
-  fountainPillar.position.set(0, 1.75, 0);
-  const upperBowl = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 0.9, 0.5, 18), fountainStoneMat);
-  upperBowl.position.set(0, 2.75, 0);
-  const fountainJet = new THREE.Mesh(
-    new THREE.ConeGeometry(0.55, 1.4, 10),
-    new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.72, roughness: 0.1 }),
+  fountainWater.position.set(0, 0.96, 0);
+  const spireProfile = [
+    new THREE.Vector2(0.01, 0.25),
+    new THREE.Vector2(1.45, 0.25),
+    new THREE.Vector2(1.25, 0.72),
+    new THREE.Vector2(0.72, 1.15),
+    new THREE.Vector2(0.95, 1.52),
+    new THREE.Vector2(0.58, 1.98),
+    new THREE.Vector2(0.76, 2.28),
+    new THREE.Vector2(2.35, 2.55),
+    new THREE.Vector2(2.48, 2.82),
+    new THREE.Vector2(2.12, 2.82),
+    new THREE.Vector2(1.75, 2.58),
+    new THREE.Vector2(0.42, 2.58),
+    new THREE.Vector2(0.52, 3.25),
+    new THREE.Vector2(1.28, 3.55),
+    new THREE.Vector2(1.36, 3.74),
+    new THREE.Vector2(1.05, 3.74),
+    new THREE.Vector2(0.28, 3.62),
+    new THREE.Vector2(0.18, 4.18),
+    new THREE.Vector2(0.01, 4.35),
+  ];
+  const fountainSpire = new THREE.Mesh(new THREE.LatheGeometry(spireProfile, 28), fountainStoneMat);
+  fountainSpire.castShadow = true;
+  const upperWater = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.08, 2.08, 0.08, 24),
+    fountainWater.material,
   );
-  fountainJet.position.set(0, 3.6, 0);
-  scene.add(fountainBase, fountainWater, fountainPillar, upperBowl, fountainJet);
+  upperWater.position.y = 2.72;
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), fountainBronzeMat);
+  finial.position.y = 4.42;
+  scene.add(fountainBase, fountainWater, fountainSpire, upperWater, finial);
   colliders.push({ minX: -6, maxX: 6, minZ: -6, maxZ: 6, label: 'Vice Plaza Fountain' });
 
   // 4. Downtown & Pegassi Tower (North Center: 0, 0, -57)

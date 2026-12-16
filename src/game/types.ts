@@ -281,7 +281,9 @@ export type StateBiomeId =
   | 'northeast'
   | 'varanasi'
   | 'mumbai'
-  | 'punjab';
+  | 'punjab'
+  | 'kolkata'
+  | 'hyderabad';
 
 export type TurnSignalMode = 'off' | 'left' | 'right' | 'hazard';
 
@@ -390,7 +392,148 @@ export interface RailwayJourneyHudState {
   fadeAlpha: number;
 }
 
+export type TransitMode = 'bus' | 'cruise';
+
+export type TransitJourneyPhase =
+  | 'going_to_hub'
+  | 'ticket_queue'
+  | 'boarding'
+  | 'departing'
+  | 'cruising'
+  | 'arriving'
+  | 'deboarding';
+
+export interface TransitJourneyHudState {
+  mode: TransitMode;
+  serviceCode: string;
+  serviceName: string;
+  hubLabel: string;
+  fromStateId: string;
+  fromCode: string;
+  fromCity: string;
+  toStateId: string;
+  toCode: string;
+  toCity: string;
+  toLandmark: string;
+  toBiomeLabel: string;
+  bayLabel: string;
+  seatLabel: string;
+  phase: TransitJourneyPhase;
+  statusText: string;
+  announcement: string;
+  distanceToHubM: number;
+  boardedCount: number;
+  totalPassengers: number;
+  progressPct: number;
+  canSkip: boolean;
+  canAutoToHub: boolean;
+  canCancel: boolean;
+  fadeAlpha: number;
+}
+
+export type Gta6InteriorId = 'showroom' | 'supermart' | 'penthouse' | null;
+
+export interface ShowroomCarState {
+  kind: VehicleKind;
+  name: string;
+  price: number;
+  tagline: string;
+}
+
+export type HeistTargetId = 'rbi_vault' | 'zaveri_diamonds';
+export type HeistApproach = 'stealth' | 'loud';
+export type HeistStage = 'stage_1_getaway' | 'stage_2_breach' | 'stage_3_escape';
+
+export interface HeistCrewSelection {
+  driverId: 'raju' | 'vikram';
+  hackerId: 'neha' | 'kabir';
+  gunmanId: 'bunty' | 'rana';
+}
+
+export interface ActiveHeistHudState {
+  targetId: HeistTargetId;
+  targetName: string;
+  approach: HeistApproach;
+  grossTake: number;
+  crewCutPct: number;
+  netTake: number;
+  stage: HeistStage;
+  stageLabel: string;
+  objective: string;
+  targetX: number;
+  targetZ: number;
+  distanceM: number;
+  enemiesLeft: number;
+  breachPct: number; // 0..100 when hacking
+  canAutoStage: boolean;
+  canTriggerBreach: boolean;
+}
+
+export interface Gta6StreetEventHudState {
+  kind: 'snatcher' | 'breakdown' | 'vip_convoy';
+  title: string;
+  subtitle: string;
+  distanceM: number;
+  timeLeft: number;
+  rewardCash: number;
+  canInteract: boolean;
+  interactLabel: string;
+}
+
+export interface Gta6HudState {
+  speedLineOpacity: number;
+  voiceMuted: boolean;
+  witness: {
+    active: boolean;
+    timeLeft: number;
+    distanceM: number;
+    canIntimidate: boolean;
+  } | null;
+  canSurrender: boolean;
+  surrenderFine: number;
+  bribeCost: number;
+  roadblockAheadM: number | null;
+  nearbyNpcSocial: {
+    npcId: string;
+    label: string;
+  } | null;
+  streetEvent: Gta6StreetEventHudState | null;
+  activeGta6Interior: Gta6InteriorId;
+  interiorLabel: string | null;
+  nearbyShowroomCar: ShowroomCarState | null;
+  supermartNearCounter: boolean;
+  supermartRobPct: number; // 0..100 when robbing
+  supermartRobCooldown: number;
+  penthouseZone: 'sofa' | 'tv' | 'wardrobe' | 'bed' | 'bar' | 'balcony' | null;
+  releaseFlashAlpha: number;
+  openHeistPlannerSignal: number;
+}
+
 export type RideableKind = 'horse' | 'camel' | 'skateboard' | 'hoverboard';
+
+export interface CustomMapSettings {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+  offsetZ: number;
+  rotationDeg: number;
+  flipZUp: boolean;
+  hideDefaultCity: boolean;
+  autoCollision: boolean;
+}
+
+export interface CustomMapHudState {
+  active: boolean;
+  loading: boolean;
+  fileName: string | null;
+  meshCount: number;
+  triangleCount: number;
+  widthM: number;
+  depthM: number;
+  settings: CustomMapSettings;
+  error: string | null;
+  savedLocally: boolean;
+}
 
 export interface FunExtrasHudState {
   grappleActive: boolean;
@@ -411,6 +554,7 @@ export interface FunExtrasHudState {
   customGlbArmRelax: Record<ProtagonistId, number>;
   customVehicleName: string | null;
   customVehicleKind: VehicleKind | null;
+  customMap: CustomMapHudState;
 }
 
 export interface BiomeMissionHudState {
@@ -533,6 +677,11 @@ export interface InteractiveSpot {
     | 'biome_gondola'
     | 'biome_mission'
     | 'biome_railway'
+    | 'gta6_showroom'
+    | 'gta6_supermart'
+    | 'gta6_penthouse'
+    | 'transit_bus'
+    | 'transit_cruise'
     | 'interior_exit';
   name: string;
   actionLabel: string;
@@ -955,4 +1104,7 @@ export interface HudSnapshot {
   baraatNearby: boolean;
   isBaraatDancing: boolean;
   echallanFlashAlpha: number;
+  transitJourney: TransitJourneyHudState | null;
+  activeHeist: ActiveHeistHudState | null;
+  gta6: Gta6HudState;
 }

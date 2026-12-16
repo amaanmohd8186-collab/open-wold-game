@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import {
   Backpack,
   BedDouble,
+  Building2,
+  BusFront,
   CarFront,
   Coffee,
   Crosshair,
@@ -14,6 +16,7 @@ import {
   Scissors,
   Shield,
   ShieldAlert,
+  Ship,
   Smartphone,
   Store,
   Swords,
@@ -31,6 +34,7 @@ import {
   WeaponId,
   WeaponSlotInfo,
 } from '../game/types';
+import { Item3dThumb } from './Item3dThumb';
 
 interface MobileTouchControlsProps {
   mode: 'foot' | 'driving';
@@ -46,6 +50,7 @@ interface MobileTouchControlsProps {
   weapons: WeaponSlotInfo[];
   reloading: boolean;
   inventory: InventoryItemState[];
+  itemIcons?: Record<string, string>;
   aimTargetHostile: boolean;
   isAiming: boolean;
   isCrouching: boolean;
@@ -105,6 +110,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   weapons,
   reloading,
   inventory,
+  itemIcons,
   aimTargetHostile,
   isAiming,
   isCrouching,
@@ -290,7 +296,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
 
           <div className="relative flex flex-col gap-1.5">
             {bagOpen && (
-              <div className="absolute bottom-14 left-0 flex w-48 flex-col gap-1 rounded-xl border border-[#22d3ee]/45 bg-[#0b101a]/95 p-2 shadow-2xl">
+              <div className="absolute bottom-14 left-0 flex w-56 flex-col gap-1 rounded-xl border border-[#22d3ee]/45 bg-[#0b101a]/95 p-2 shadow-2xl">
                 <div className="text-[10px] font-semibold tracking-wider text-[#22d3ee] uppercase">
                   Inventory Bag
                 </div>
@@ -303,17 +309,20 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                       onUseItem(item.id);
                       setBagOpen(false);
                     }}
-                    className={`flex min-h-[38px] items-center justify-between rounded-lg px-2 py-1 text-left text-xs ${
+                    className={`flex min-h-[42px] items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-xs ${
                       item.count > 0
                         ? 'bg-[#141c2b] text-[#f8fafc] active:bg-[#1e293b]'
                         : 'bg-[#141c2b]/40 text-[#64748b]'
                     }`}
                   >
-                    <div>
-                      <div className="font-semibold">{item.shortName}</div>
-                      <div className="text-[10px] text-[#94a3b8]">{item.effectLabel}</div>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Item3dThumb id={item.id} icons={itemIcons} label={item.shortName} size="sm" />
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold">{item.shortName}</div>
+                        <div className="truncate text-[10px] text-[#94a3b8]">{item.effectLabel}</div>
+                      </div>
                     </div>
-                    <span className="font-mono-num font-bold text-[#fbbf24]">×{item.count}</span>
+                    <span className="shrink-0 font-mono-num font-bold text-[#fbbf24]">×{item.count}</span>
                   </button>
                 ))}
               </div>
@@ -423,6 +432,12 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 <Dices className="h-4 w-4" />
               ) : nearbySpot.kind === 'metro_station' || nearbySpot.kind === 'biome_railway' ? (
                 <TrainFront className="h-4 w-4" />
+              ) : nearbySpot.kind === 'transit_bus' ? (
+                <BusFront className="h-4 w-4" />
+              ) : nearbySpot.kind === 'transit_cruise' ? (
+                <Ship className="h-4 w-4" />
+              ) : nearbySpot.kind === 'gta6_showroom' || nearbySpot.kind === 'gta6_penthouse' ? (
+                <Building2 className="h-4 w-4" />
               ) : (
                 <Store className="h-4 w-4" />
               )}

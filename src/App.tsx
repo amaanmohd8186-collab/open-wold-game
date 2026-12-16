@@ -6,9 +6,23 @@ import { PauseModal } from './components/PauseModal';
 import { PHOTO_FILTER_CSS, PhotoModeOverlay } from './components/PhotoModeOverlay';
 import { StatsModal } from './components/StatsModal';
 import { TitleScreen } from './components/TitleScreen';
+import { DEFAULT_CUSTOM_MAP_HUD } from './game/customMapSystem';
 import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './game/data';
 import { LeonidaEngine } from './game/engine';
-import { BeardStyleId, HudSnapshot, RideableKind, TattooId } from './game/types';
+import type { LobbySpawnId } from './game/lobbyStage';
+import {
+  BeardStyleId,
+  CustomMapSettings,
+  Gta6InteriorId,
+  HeistApproach,
+  HeistCrewSelection,
+  HeistTargetId,
+  HudSnapshot,
+  RideableKind,
+  TattooId,
+  TransitMode,
+  VehicleKind,
+} from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'title',
@@ -214,6 +228,7 @@ const INITIAL_HUD: HudSnapshot = {
     customGlbArmRelax: { jason: 0, lucia: 0 },
     customVehicleName: null,
     customVehicleKind: null,
+    customMap: { ...DEFAULT_CUSTOM_MAP_HUD, settings: { ...DEFAULT_CUSTOM_MAP_HUD.settings } },
   },
   activeBiome: 'main',
   activeStateId: 'delhi',
@@ -246,6 +261,28 @@ const INITIAL_HUD: HudSnapshot = {
   baraatNearby: false,
   isBaraatDancing: false,
   echallanFlashAlpha: 0,
+  transitJourney: null,
+  activeHeist: null,
+  gta6: {
+    speedLineOpacity: 0,
+    voiceMuted: false,
+    witness: null,
+    canSurrender: false,
+    surrenderFine: 0,
+    bribeCost: 0,
+    roadblockAheadM: null,
+    nearbyNpcSocial: null,
+    streetEvent: null,
+    activeGta6Interior: null,
+    interiorLabel: null,
+    nearbyShowroomCar: null,
+    supermartNearCounter: false,
+    supermartRobPct: 0,
+    supermartRobCooldown: 0,
+    penthouseZone: null,
+    releaseFlashAlpha: 0,
+    openHeistPlannerSignal: 0,
+  },
 };
 
 const checkPortraitMobile = () => {
@@ -258,6 +295,7 @@ export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<LeonidaEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [itemIcons, setItemIcons] = useState<Record<string, string>>({});
   const [webglError, setWebglError] = useState<string | null>(null);
   const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(checkPortraitMobile);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
@@ -306,6 +344,7 @@ export default function App() {
         setHud(snapshot);
       });
       engineRef.current = engine;
+      setItemIcons(engine.getItem3dIcons());
       return () => {
         engine.dispose();
         engineRef.current = null;
@@ -318,11 +357,11 @@ export default function App() {
     }
   }, []);
 
-  const handleStartGame = (who?: 'jason' | 'lucia') => {
+  const handleStartGame = (who?: 'jason' | 'lucia', spawnId?: LobbySpawnId) => {
     if (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024) {
       void requestLandscapeFullscreen();
     }
-    engineRef.current?.startGame(who);
+    engineRef.current?.startGame(who, spawnId);
   };
 
   const handleContinueCareer = () => {
@@ -370,7 +409,19 @@ export default function App() {
           onSetOutfit={(outfit) => engineRef.current?.setOutfit(outfit)}
           onSetHairStyle={(hair) => engineRef.current?.setHairStyle(hair)}
           onToggleSunglasses={() => engineRef.current?.toggleSunglasses()}
+          onToggleHeistMask={() => engineRef.current?.toggleHeistMask()}
+          onSetBeardStyle={(id) => engineRef.current?.setBeardStyle(id)}
+          onSetTattooStyle={(id) => engineRef.current?.setTattooStyle(id)}
           onSetStarterVehicle={(kind) => engineRef.current?.setLobbyStarterVehicle(kind)}
+          onSetLobbyVehicleStyle={(paintHex, neonOn, spoilerOn) =>
+            engineRef.current?.setLobbyVehicleStyle(paintHex, neonOn, spoilerOn)
+          }
+          onSetTimeOfDay={(tod) => engineRef.current?.setTimeOfDay(tod)}
+          onSetWeather={(w) => engineRef.current?.setWeather(w)}
+          onSetLobbyCameraPreset={(preset) => engineRef.current?.setLobbyCameraPreset(preset)}
+          onOrbitLobbyCamera={(dy, dp) => engineRef.current?.orbitLobbyCamera(dy, dp)}
+          onZoomLobbyCamera={(delta) => engineRef.current?.zoomLobbyCamera(delta)}
+          onPlayLobbyEmote={(emote) => engineRef.current?.playLobbyEmote(emote)}
           onSetGraphicsQuality={(q) => engineRef.current?.setGraphicsQuality(q)}
           onSetMasterVolume={(vol) => engineRef.current?.setMasterVolume(vol)}
           onToggleMute={() => engineRef.current?.toggleMute()}
@@ -378,12 +429,16 @@ export default function App() {
             engineRef.current?.switchProtagonist(who);
             void engineRef.current?.loadCustomGlbForActive(files);
           }}
+          onUploadCustomMap={(files) => {
+            void engineRef.current?.loadCustomMap(files);
+          }}
         />
       )}
 
       {hud.phase === 'playing' && (
         <GameHUD
           hud={hud}
+          itemIcons={itemIcons}
           onSetTimeOfDay={(tod) => engineRef.current?.setTimeOfDay(tod)}
           onSetDayCycleAuto={(auto) => engineRef.current?.setDayCycleAuto(auto)}
           onCycleWeather={() => engineRef.current?.cycleWeather()}
@@ -520,6 +575,14 @@ export default function App() {
           }}
           onFlipCustomVehicleFacing={() => engineRef.current?.flipCustomVehicleFacing()}
           onClearCustomVehicle={() => engineRef.current?.clearCustomVehicleForActive()}
+          onUploadCustomMap={(files) => {
+            void engineRef.current?.loadCustomMap(files);
+          }}
+          onUpdateCustomMapSettings={(patch: Partial<CustomMapSettings>) =>
+            engineRef.current?.updateCustomMapSettings(patch)
+          }
+          onTeleportToCustomMap={() => engineRef.current?.teleportToCustomMap()}
+          onClearCustomMap={() => engineRef.current?.clearCustomMap()}
           onUploadCustomPlaylist={(files) => {
             void engineRef.current?.uploadCustomPlaylist(files);
           }}
@@ -536,6 +599,33 @@ export default function App() {
           onSpawnFunRide={(kind: RideableKind) => engineRef.current?.spawnFunRide(kind)}
           onExitFunRide={() => engineRef.current?.exitFunRide()}
           onOpenBharatMap={() => engineRef.current?.openBharatMap()}
+          onToggleVoiceMuted={() => engineRef.current?.toggleVoiceMuted()}
+          onNpcSocialAction={(action) => engineRef.current?.npcSocialAction(action)}
+          onIntimidateWitness={() => engineRef.current?.intimidateWitness()}
+          onSurrenderToPolice={() => engineRef.current?.surrenderToPolice()}
+          onBribePolice={() => engineRef.current?.bribePolice()}
+          onTriggerRandomStreetEvent={() => engineRef.current?.triggerRandomStreetEvent()}
+          onInteractStreetEvent={() => engineRef.current?.interactStreetEvent()}
+          onEnterGta6Interior={(id: Exclude<Gta6InteriorId, null>) => engineRef.current?.enterGta6Interior(id)}
+          onExitGta6Interior={() => engineRef.current?.exitGta6Interior()}
+          onShowroomTestDrive={(kind: VehicleKind) => engineRef.current?.showroomTestDrive(kind)}
+          onShowroomBuy={(kind: VehicleKind) => engineRef.current?.showroomBuy(kind)}
+          onSupermartBuy={(item) => engineRef.current?.supermartBuy(item)}
+          onSupermartRob={() => engineRef.current?.supermartRob()}
+          onPenthouseAction={(action) => engineRef.current?.penthouseAction(action)}
+          onTravelByTransit={(stateId: string, mode: TransitMode, startAtHub?: boolean) =>
+            engineRef.current?.travelByTransit(stateId, mode, startAtHub)
+          }
+          onAutoToTransitHub={() => engineRef.current?.autoToTransitHub()}
+          onSkipTransitJourney={() => engineRef.current?.skipTransitJourney()}
+          onCancelTransitJourney={() => engineRef.current?.cancelTransitJourney()}
+          onOpenHeistPlanner={() => engineRef.current?.openHeistPlanner()}
+          onStartPlannedHeist={(target: HeistTargetId, approach: HeistApproach, crew: HeistCrewSelection) =>
+            engineRef.current?.startPlannedHeist(target, approach, crew)
+          }
+          onAutoStageHeist={() => engineRef.current?.autoStageHeist()}
+          onTriggerHeistBreach={() => engineRef.current?.triggerHeistBreach()}
+          onCancelPlannedHeist={() => engineRef.current?.cancelPlannedHeist()}
         />
       )}
 
