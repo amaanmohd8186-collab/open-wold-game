@@ -35,7 +35,7 @@ interface TitleScreenProps {
   onSetGraphicsQuality: (quality: GraphicsQuality) => void;
   onSetMasterVolume: (vol: number) => void;
   onToggleMute: () => void;
-  onUploadGlb: (who: ProtagonistId, file: File) => void;
+  onUploadGlb: (who: ProtagonistId, files: File | File[]) => void;
 }
 
 const OUTFITS: Array<{ id: OutfitId; label: string; swatch: string }> = [
@@ -82,9 +82,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const shadesOn = hud.sunglassesOn[selected];
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      onUploadGlb(selected, file);
+    const list = e.target.files ? Array.from(e.target.files) : [];
+    if (list.length > 0) {
+      onUploadGlb(selected, list);
     }
     e.target.value = '';
   };
@@ -218,7 +218,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <input
               ref={fileRef}
               type="file"
-              accept=".glb,.gltf,.fbx,.obj"
+              accept=".glb,.gltf,.fbx,.obj,.mtl,.bin,.png,.jpg,.jpeg,.webp"
+              multiple
               onChange={handleFile}
               className="hidden"
             />

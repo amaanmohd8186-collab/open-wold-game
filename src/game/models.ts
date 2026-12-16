@@ -2156,7 +2156,8 @@ export function createVehicleMesh(
     spec.kind === 'scorpio_police' ||
     spec.kind === 'tractor' ||
     spec.kind === 'harvester' ||
-    spec.kind === 'freight_train';
+    spec.kind === 'freight_train' ||
+    spec.kind === 'double_decker';
   const isPegassi = spec.kind === 'pegassi' || spec.kind === 'cheetah' || spec.kind === 'lowrider';
   const isConvertible = spec.kind === 'convertible' || spec.kind === 'golf_caddy';
   const isPatrol =
@@ -2176,6 +2177,7 @@ export function createVehicleMesh(
   const isQuad = spec.kind === 'quad_bike';
   const isHarvester = spec.kind === 'harvester';
   const isFreightTrain = spec.kind === 'freight_train';
+  const isDoubleDecker = spec.kind === 'double_decker';
   const isBoat = spec.kind === 'boat';
   const isJetski = spec.kind === 'jetski';
   const isAirboat = spec.kind === 'airboat';
@@ -3439,6 +3441,57 @@ export function createVehicleMesh(
     sideSignR.position.x = w * 0.44;
     sideSignR.rotation.y = Math.PI / 2;
     bodyTilt.add(hood, cab, plow, roofVent, sideSignL, sideSignR);
+  } else if (isDoubleDecker) {
+    const busRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.34, metalness: 0.16 });
+    const busStripe = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.36, metalness: 0.12 });
+    const busWin = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      emissive: 0xfef3c7,
+      emissiveIntensity: 0.28,
+      roughness: 0.14,
+      metalness: 0.7,
+    });
+    const lowerDeck = new THREE.Mesh(new THREE.BoxGeometry(w * 0.98, 1.48, len * 0.96), busRed);
+    lowerDeck.position.set(0, 1.18, 0);
+    lowerDeck.castShadow = true;
+    const midStripe = new THREE.Mesh(new THREE.BoxGeometry(w * 1.0, 0.2, len * 0.97), busStripe);
+    midStripe.position.set(0, 1.98, 0);
+    const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 1.42, len * 0.94), busRed);
+    upperDeck.position.set(0, 2.74, -0.02);
+    upperDeck.castShadow = true;
+    const roofCap = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, 0.18, len * 0.9), trimMat);
+    roofCap.position.set(0, 3.52, -0.02);
+    const acPod = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.22, 2.1), chromeMat);
+    acPod.position.set(0, 3.7, -0.4);
+    bodyTilt.add(lowerDeck, midStripe, upperDeck, roofCap, acPod);
+
+    for (const sx of [-w * 0.495, w * 0.495]) {
+      const lowWin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.68, len * 0.8), busWin);
+      lowWin.position.set(sx, 1.38, -0.1);
+      const upWin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.68, len * 0.82), busWin);
+      upWin.position.set(sx, 2.86, -0.04);
+      bodyTilt.add(lowWin, upWin);
+    }
+    const frontLowWin = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 0.72, 0.06), busWin);
+    frontLowWin.position.set(0, 1.42, len * 0.482);
+    const frontUpWin = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 0.66, 0.06), busWin);
+    frontUpWin.position.set(0, 2.88, len * 0.452);
+    const bestTex = textures.createShopSignTexture('BEST · 101 AC', 'MARINE DRIVE — GATEWAY', '#991b1b', '#facc15');
+    const destBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.78, 0.34),
+      new THREE.MeshBasicMaterial({ map: bestTex }),
+    );
+    destBoard.position.set(0, 2.28, len * 0.478);
+    const sideBannerL = new THREE.Mesh(
+      new THREE.PlaneGeometry(len * 0.56, 0.42),
+      new THREE.MeshBasicMaterial({ map: bestTex }),
+    );
+    sideBannerL.position.set(-w * 0.5, 2.24, 0);
+    sideBannerL.rotation.y = -Math.PI / 2;
+    const sideBannerR = sideBannerL.clone();
+    sideBannerR.position.x = w * 0.5;
+    sideBannerR.rotation.y = Math.PI / 2;
+    bodyTilt.add(frontLowWin, frontUpWin, destBoard, sideBannerL, sideBannerR);
   } else if (spec.kind === 'lowrider') {
     const bumperF = new THREE.Mesh(new THREE.BoxGeometry(w * 0.98, 0.18, 0.22), chromeMat);
     bumperF.position.set(0, 0.38, halfL + 0.12);

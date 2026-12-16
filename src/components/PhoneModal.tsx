@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  Anchor,
   Briefcase,
   Building2,
   Camera,
@@ -11,18 +12,28 @@ import {
   Dog,
   Flag,
   Flame,
+  FlipHorizontal2,
+  Gamepad2,
   Glasses,
   Heart,
   HeartPulse,
+  ImagePlus,
   MapPin,
+  Music,
   Package,
+  Pause,
   Phone,
+  Play,
   RotateCcw,
   Shield,
   ShieldAlert,
   Shirt,
+  SkipBack,
+  SkipForward,
   Sparkles,
   Terminal,
+  TrainFront,
+  Trash2,
   Trophy,
   Upload,
   Users,
@@ -37,6 +48,7 @@ import {
   HudSnapshot,
   OutfitId,
   ProtagonistId,
+  RideableKind,
   SideJobKind,
 } from '../game/types';
 
@@ -54,8 +66,10 @@ interface PhoneModalProps {
   onSetHairStyle: (hair: HairStyleId) => void;
   onToggleSunglasses: () => void;
   onToggleHeistMask: () => void;
-  onUploadGlb: (file: File) => void;
+  onUploadGlb: (files: File | File[]) => void;
   onClearGlb: () => void;
+  onFlipGlbFacing?: () => void;
+  onApplyGlbTexture?: (files: File[]) => void;
   onPostSocialReel: () => void;
   onToggleK9?: () => void;
   onTriggerEmote?: (emote: EmoteId) => void;
@@ -69,9 +83,27 @@ interface PhoneModalProps {
   onStartSniperContract?: () => void;
   onBookCabRide?: (preferAuto: boolean) => void;
   onToggleDrone?: () => void;
+  onSetCustomGlbScale?: (scale: number) => void;
+  onSetCustomGlbArmRelax?: (offset: number) => void;
+  onUploadCustomVehicle?: (files: File | File[]) => void;
+  onFlipCustomVehicleFacing?: () => void;
+  onClearCustomVehicle?: () => void;
+  onUploadCustomPlaylist?: (files: File | File[]) => void;
+  onTogglePlaylistPlayback?: () => void;
+  onNextPlaylistTrack?: () => void;
+  onPrevPlaylistTrack?: () => void;
+  onClearCustomPlaylist?: () => void;
+  onFireGrapple?: () => void;
+  onToggleWingsuit?: () => void;
+  onToggleDiwaliMode?: () => void;
+  onToggleHoliMode?: () => void;
+  onLaunchFirework?: () => void;
+  onThrowGulal?: () => void;
+  onSpawnFunRide?: (kind: RideableKind) => void;
+  onOpenBharatMap?: () => void;
 }
 
-type PhoneTab = 'contacts' | 'jobs' | 'reels' | 'cheats' | 'character';
+type PhoneTab = 'contacts' | 'jobs' | 'fun' | 'reels' | 'cheats' | 'character';
 
 const QUICK_CHEATS: Array<{ code: string; title: string; desc: string }> = [
   { code: 'PANZER', title: 'PANZER', desc: 'Spawn Rhino Army Tank' },
@@ -79,6 +111,13 @@ const QUICK_CHEATS: Array<{ code: string; title: string; desc: string }> = [
   { code: 'SUBMARINE', title: 'SUBMARINE', desc: 'Spawn Deep-Sea Submarine' },
   { code: 'MONSTER', title: 'MONSTER', desc: 'Spawn Desi Monster Truck' },
   { code: 'DESIRIDE', title: 'DESIRIDE', desc: 'Spawn Nitro Bajaj Auto' },
+  { code: 'DOUBLEDECKER', title: 'DOUBLEDECKER', desc: 'Spawn Mumbai Red Double-Decker Bus' },
+  { code: 'DIWALI', title: 'DIWALI', desc: 'Toggle Diwali Night & Sky Lanterns' },
+  { code: 'HOLI', title: 'HOLI', desc: 'Toggle Holi Mode & Gulal Colors' },
+  { code: 'HORSE', title: 'HORSE', desc: 'Spawn Rideable Horse' },
+  { code: 'CAMEL', title: 'CAMEL', desc: 'Spawn Rideable Desert Camel' },
+  { code: 'SKATE', title: 'SKATE', desc: 'Spawn Trick Skateboard' },
+  { code: 'HOVER', title: 'HOVER', desc: 'Spawn Neon Hoverboard' },
   { code: 'HESOYAM', title: 'HESOYAM', desc: '+$25,000 + Full HP & Armor' },
   { code: 'NUTTERTOOLS', title: 'NUTTERTOOLS', desc: 'Unlock All 18 Weapons + Ammo' },
   { code: 'FULLNOS', title: 'FULLNOS', desc: 'Refill 100% Car Nitro Boost' },
@@ -124,6 +163,8 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   onToggleHeistMask,
   onUploadGlb,
   onClearGlb,
+  onFlipGlbFacing,
+  onApplyGlbTexture,
   onPostSocialReel,
   onToggleK9,
   onTriggerEmote,
@@ -137,10 +178,31 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   onStartSniperContract,
   onBookCabRide,
   onToggleDrone,
+  onSetCustomGlbScale,
+  onSetCustomGlbArmRelax,
+  onUploadCustomVehicle,
+  onFlipCustomVehicleFacing,
+  onClearCustomVehicle,
+  onUploadCustomPlaylist,
+  onTogglePlaylistPlayback,
+  onNextPlaylistTrack,
+  onPrevPlaylistTrack,
+  onClearCustomPlaylist,
+  onFireGrapple,
+  onToggleWingsuit,
+  onToggleDiwaliMode,
+  onToggleHoliMode,
+  onLaunchFirework,
+  onThrowGulal,
+  onSpawnFunRide,
+  onOpenBharatMap,
 }) => {
   const [tab, setTab] = useState<PhoneTab>('contacts');
   const [cheatInput, setCheatInput] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const texInputRef = useRef<HTMLInputElement | null>(null);
+  const vehicleInputRef = useRef<HTMLInputElement | null>(null);
+  const playlistInputRef = useRef<HTMLInputElement | null>(null);
 
   const pid = hud.protagonist;
   const activeOutfit = hud.activeOutfit[pid];
@@ -148,11 +210,39 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   const shadesOn = hud.sunglassesOn[pid];
   const maskOn = hud.maskOn[pid];
   const customGlb = hud.customGlbName[pid];
+  const customGlbMeta = hud.customGlbMeta?.[pid] ?? null;
+  const fun = hud.funExtras;
+  const glbScale = fun.customGlbScale[pid] ?? 1;
+  const glbArmRelax = fun.customGlbArmRelax[pid] ?? 0;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      onUploadGlb(file);
+    const list = e.target.files ? Array.from(e.target.files) : [];
+    if (list.length > 0) {
+      onUploadGlb(list);
+    }
+    e.target.value = '';
+  };
+
+  const handleTextureChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const list = e.target.files ? Array.from(e.target.files) : [];
+    if (list.length > 0) {
+      onApplyGlbTexture?.(list);
+    }
+    e.target.value = '';
+  };
+
+  const handleVehicleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const list = e.target.files ? Array.from(e.target.files) : [];
+    if (list.length > 0) {
+      onUploadCustomVehicle?.(list);
+    }
+    e.target.value = '';
+  };
+
+  const handlePlaylistChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const list = e.target.files ? Array.from(e.target.files) : [];
+    if (list.length > 0) {
+      onUploadCustomPlaylist?.(list);
     }
     e.target.value = '';
   };
@@ -164,7 +254,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
       aria-modal="true"
       aria-label="Leonida Smartphone"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#22d3ee]/45 bg-[#0b101a] text-[#f8fafc] shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#22d3ee]/45 bg-[#0b101a] text-[#f8fafc] shadow-2xl">
         {/* Phone Top Header */}
         <div className="flex items-center justify-between border-b border-white/10 bg-[#111827] px-4 py-3">
           <div className="flex items-center gap-2.5">
@@ -192,11 +282,12 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
         </div>
 
         {/* Tab Navigation */}
-        <div className="grid grid-cols-5 gap-1 border-b border-white/10 bg-[#0f172a] p-1.5">
+        <div className="grid grid-cols-6 gap-1 border-b border-white/10 bg-[#0f172a] p-1.5">
           {(
             [
               { id: 'contacts', label: 'Calls', icon: Phone },
               { id: 'jobs', label: 'Empire', icon: Briefcase },
+              { id: 'fun', label: 'Fun', icon: Gamepad2 },
               { id: 'reels', label: 'Reels', icon: Video },
               { id: 'cheats', label: 'Cheats', icon: Terminal },
               { id: 'character', label: 'Style', icon: Sparkles },
@@ -206,14 +297,14 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold transition-colors ${
+              className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[10px] font-semibold whitespace-nowrap transition-colors ${
                 tab === id
                   ? 'bg-[#f43f5e] text-white'
                   : 'bg-[#141c2b] text-[#cbd5e1] hover:text-white'
               }`}
             >
               <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{label}</span>
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -827,6 +918,218 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
             </div>
           )}
 
+          {tab === 'fun' && (
+            <div className="flex flex-col gap-3">
+              {/* My MP3 Radio */}
+              <div className="rounded-xl border border-[#22d3ee]/40 bg-[#141c2b] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#67e8f9]">
+                    <Music className="h-4 w-4 shrink-0" />
+                    <span>My MP3 Radio</span>
+                  </div>
+                  <span className="font-mono text-[11px] font-semibold text-[#94a3b8]">
+                    {fun.playlistCount} {fun.playlistCount === 1 ? 'track' : 'tracks'}
+                  </span>
+                </div>
+                <p className="mt-1 truncate text-[11px] text-[#e2e8f0]">
+                  {fun.playlistTrackName
+                    ? `${fun.playlistTrackName} · ${fun.playlistPlaying ? 'Playing' : 'Paused'}`
+                    : 'Add offline MP3/WAV/M4A/OGG songs (saved on device).'}
+                </p>
+                <input
+                  ref={playlistInputRef}
+                  type="file"
+                  accept="audio/*,.mp3,.wav,.m4a,.ogg"
+                  multiple
+                  onChange={handlePlaylistChange}
+                  className="hidden"
+                />
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => playlistInputRef.current?.click()}
+                    className="flex min-h-[40px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#22d3ee] px-3 text-xs font-bold whitespace-nowrap text-[#0b101a]"
+                  >
+                    <Upload className="h-3.5 w-3.5 shrink-0" />
+                    <span>Add MP3</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={fun.playlistCount === 0}
+                    onClick={() => onPrevPlaylistTrack?.()}
+                    aria-label="Previous track"
+                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-[#0b101a] text-[#e2e8f0] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <SkipBack className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={fun.playlistCount === 0}
+                    onClick={() => onTogglePlaylistPlayback?.()}
+                    aria-label={fun.playlistPlaying ? 'Pause music' : 'Play music'}
+                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-[#34d399]/60 bg-[#0b101a] text-[#34d399] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {fun.playlistPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={fun.playlistCount === 0}
+                    onClick={() => onNextPlaylistTrack?.()}
+                    aria-label="Next track"
+                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-[#0b101a] text-[#e2e8f0] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <SkipForward className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={fun.playlistCount === 0}
+                    onClick={() => onClearCustomPlaylist?.()}
+                    aria-label="Clear playlist"
+                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-[#f43f5e]/50 bg-[#0b101a] text-[#fda4af] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Festivals */}
+              <div className="rounded-xl border border-white/10 bg-[#141c2b] p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#fbbf24] uppercase">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Festivals</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onToggleDiwaliMode?.()}
+                    className={`flex min-h-[42px] cursor-pointer items-center justify-between rounded-lg border px-3 text-xs font-semibold whitespace-nowrap ${
+                      fun.diwaliActive
+                        ? 'border-[#f59e0b] bg-[#f59e0b]/20 text-[#fef3c7]'
+                        : 'border-white/15 bg-[#0b101a] text-[#e2e8f0]'
+                    }`}
+                  >
+                    <span>Diwali Night</span>
+                    <span className="font-mono text-[10px] font-bold text-[#fbbf24]">
+                      {fun.diwaliActive ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onLaunchFirework?.();
+                      onClose();
+                    }}
+                    className="flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#fb923c]/50 bg-[#0b101a] px-3 text-xs font-semibold whitespace-nowrap text-[#fed7aa]"
+                  >
+                    <Flame className="h-3.5 w-3.5 shrink-0 text-[#fb923c]" />
+                    <span>Fire Rocket</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleHoliMode?.()}
+                    className={`flex min-h-[42px] cursor-pointer items-center justify-between rounded-lg border px-3 text-xs font-semibold whitespace-nowrap ${
+                      fun.holiActive
+                        ? 'border-[#ec4899] bg-[#ec4899]/20 text-[#fce7f3]'
+                        : 'border-white/15 bg-[#0b101a] text-[#e2e8f0]'
+                    }`}
+                  >
+                    <span>Holi Mode</span>
+                    <span className="font-mono text-[10px] font-bold text-[#f472b6]">
+                      {fun.holiActive ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onThrowGulal?.();
+                      onClose();
+                    }}
+                    className="flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#f472b6]/50 bg-[#0b101a] px-3 text-xs font-semibold whitespace-nowrap text-[#fbcfe8]"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#f472b6]" />
+                    <span>Throw Gulal</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Spawn Rides */}
+              <div className="rounded-xl border border-white/10 bg-[#141c2b] p-3">
+                <div className="mb-2 text-[11px] font-bold tracking-wider text-[#34d399] uppercase">
+                  Spawn Rides
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      { id: 'horse', label: 'Horse', sub: 'Fast gallop' },
+                      { id: 'camel', label: 'Camel', sub: 'Desert mount' },
+                      { id: 'skateboard', label: 'Skateboard', sub: 'Kickflip tricks' },
+                      { id: 'hoverboard', label: 'Hoverboard', sub: 'Neon glide' },
+                    ] as const
+                  ).map((ride) => (
+                    <button
+                      key={ride.id}
+                      type="button"
+                      onClick={() => {
+                        onSpawnFunRide?.(ride.id);
+                        onClose();
+                      }}
+                      className="flex min-h-[44px] cursor-pointer flex-col items-start justify-center rounded-lg border border-white/15 bg-[#0b101a] px-3 py-1.5 text-left hover:border-[#34d399]"
+                    >
+                      <span className="text-xs font-bold whitespace-nowrap text-[#f8fafc]">{ride.label}</span>
+                      <span className="text-[10px] text-[#94a3b8]">{ride.sub}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Gear & Rail */}
+              <div className="rounded-xl border border-white/10 bg-[#141c2b] p-3">
+                <div className="mb-2 text-[11px] font-bold tracking-wider text-[#38bdf8] uppercase">
+                  Gear &amp; Rail
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onFireGrapple?.();
+                      onClose();
+                    }}
+                    className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#38bdf8]/50 bg-[#0b101a] px-3 text-xs font-semibold whitespace-nowrap text-[#bae6fd]"
+                  >
+                    <Anchor className="h-3.5 w-3.5 shrink-0 text-[#38bdf8]" />
+                    <span>Grapple Hook</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleWingsuit?.();
+                      onClose();
+                    }}
+                    className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap ${
+                      fun.wingsuitActive
+                        ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-[#ecfeff]'
+                        : 'border-white/15 bg-[#0b101a] text-[#e2e8f0]'
+                    }`}
+                  >
+                    <Zap className="h-3.5 w-3.5 shrink-0 text-[#22d3ee]" />
+                    <span>{fun.wingsuitActive ? 'Wingsuit ON' : 'Wingsuit'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenBharatMap?.();
+                    }}
+                    className="col-span-2 flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#facc15] px-3 text-xs font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#fde047]"
+                  >
+                    <TrainFront className="h-4 w-4 shrink-0" />
+                    <span>Book Train (Vande Bharat)</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {tab === 'reels' && (
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between rounded-xl border border-[#f43f5e]/45 bg-gradient-to-r from-[#f43f5e]/20 to-[#22d3ee]/15 px-3.5 py-2.5">
@@ -917,7 +1220,9 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                 {QUICK_CHEATS.map((c) => {
                   const isActive =
                     (c.code === 'SUPERJUMP' && hud.cheatsActive.superJump) ||
-                    (c.code === 'MOONWALK' && hud.cheatsActive.lowGravity);
+                    (c.code === 'MOONWALK' && hud.cheatsActive.lowGravity) ||
+                    (c.code === 'DIWALI' && fun.diwaliActive) ||
+                    (c.code === 'HOLI' && fun.holiActive);
                   return (
                     <button
                       key={c.code}
@@ -1065,14 +1370,25 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-[#cbd5e1]/85">
                   Import any <span className="font-semibold text-white">.glb, .gltf, .fbx, or .obj</span> model
-                  offline onto {pid === 'lucia' ? 'Lucia' : 'Jason'}. Auto-scaled with embedded clips, rigged bones,
-                  or script-driven walk/run/jump movement!
+                  offline onto {pid === 'lucia' ? 'Lucia' : 'Jason'}. Static .obj characters are{' '}
+                  <span className="font-semibold text-[#67e8f9]">auto-rigged</span> with real walk, run, jump,
+                  and seated limb animation! Select <span className="text-white">.obj + .mtl + .png</span>{' '}
+                  together for colors.
                 </p>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".glb,.gltf,.fbx,.obj"
+                  accept=".glb,.gltf,.fbx,.obj,.mtl,.bin,.png,.jpg,.jpeg,.webp"
+                  multiple
                   onChange={handleFileChange}
+                  className="hidden"
+                />
+                <input
+                  ref={texInputRef}
+                  type="file"
+                  accept="image/*,.mtl"
+                  multiple
+                  onChange={handleTextureChange}
                   className="hidden"
                 />
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -1082,7 +1398,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                     className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#22d3ee] px-3 text-xs font-bold text-[#0b101a]"
                   >
                     <Upload className="h-4 w-4" />
-                    <span>{customGlb ? 'Change 3D Character' : 'Load 3D Character'}</span>
+                    <span>{customGlb ? 'Change 3D Model' : 'Load 3D Character'}</span>
                   </button>
                   {customGlb && (
                     <button
@@ -1096,10 +1412,140 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                   )}
                 </div>
                 {customGlb && (
-                  <div className="mt-1.5 truncate text-[11px] font-medium text-[#34d399]">
-                    Active 3D Model: {customGlb}
+                  <div className="mt-2 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate font-medium text-[#34d399]">
+                        Active: {customGlb}
+                      </span>
+                      {customGlbMeta && (
+                        <span className="shrink-0 rounded-md border border-[#22d3ee]/40 bg-[#0b101a] px-1.5 py-0.5 text-[10px] font-bold text-[#67e8f9]">
+                          {customGlbMeta.modeLabel}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onFlipGlbFacing?.()}
+                        className="flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-[#1e293b] px-2.5 text-[11px] font-semibold text-white"
+                      >
+                        <FlipHorizontal2 className="h-3.5 w-3.5 text-[#fbbf24]" />
+                        <span>Flip 180°</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => texInputRef.current?.click()}
+                        className="flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-[#1e293b] px-2.5 text-[11px] font-semibold text-white"
+                      >
+                        <ImagePlus className="h-3.5 w-3.5 text-[#34d399]" />
+                        <span>{customGlbMeta?.hasTexture ? 'Change Texture' : '+ Add Texture'}</span>
+                      </button>
+                    </div>
+                    <div className="mt-2 space-y-2 rounded-lg border border-white/10 bg-[#0b101a] p-2.5">
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-[#cbd5e1]">Height / Scale</span>
+                          <span className="font-mono font-bold text-[#22d3ee]">
+                            {glbScale.toFixed(2)}x
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.65}
+                          max={1.45}
+                          step={0.05}
+                          value={glbScale}
+                          onChange={(e) => onSetCustomGlbScale?.(parseFloat(e.target.value))}
+                          aria-label="Custom model height scale"
+                          className="h-2 w-full cursor-pointer accent-[#22d3ee]"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-[#cbd5e1]">Arm Relax</span>
+                          <span className="font-mono font-bold text-[#fbbf24]">
+                            {glbArmRelax >= 0 ? `+${glbArmRelax.toFixed(2)}` : glbArmRelax.toFixed(2)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-0.35}
+                          max={0.55}
+                          step={0.05}
+                          value={glbArmRelax}
+                          onChange={(e) => onSetCustomGlbArmRelax?.(parseFloat(e.target.value))}
+                          aria-label="Custom model arm relax offset"
+                          className="h-2 w-full cursor-pointer accent-[#fbbf24]"
+                        />
+                      </div>
+                      <div className="text-[10px] text-[#94a3b8]">
+                        Auto-saved offline on this device.
+                      </div>
+                    </div>
+                    {customGlbMeta?.format === 'obj' && !customGlbMeta.hasTexture && (
+                      <div className="text-[10px] leading-snug text-[#fde68a]/90">
+                        Model looks grey/white? Tap <span className="font-semibold">+ Add Texture</span> to pick
+                        its .png/.jpg skin image, or use a <span className="font-semibold">.glb</span> file.
+                      </div>
+                    )}
                   </div>
                 )}
+              </div>
+
+              {/* Custom 3D Vehicle Importer */}
+              <div className="rounded-xl border border-[#facc15]/40 bg-[#111827] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#fde047]">
+                    <Car className="h-4 w-4 shrink-0" />
+                    <span>Custom 3D Vehicle</span>
+                  </div>
+                  <span className="font-mono text-[10px] font-semibold text-[#94a3b8] uppercase">
+                    {(fun.customVehicleKind ?? hud.vehicleKind ?? 'Active').replace(/_/g, ' ')}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#cbd5e1]/85">
+                  {fun.customVehicleName
+                    ? `Active: ${fun.customVehicleName} · Saved offline.`
+                    : 'Sit in any vehicle first, then upload a .glb, .gltf, .fbx, or .obj (+ .mtl/.png) model.'}
+                </p>
+                <input
+                  ref={vehicleInputRef}
+                  type="file"
+                  accept=".glb,.gltf,.fbx,.obj,.mtl,.bin,.png,.jpg,.jpeg,.webp"
+                  multiple
+                  onChange={handleVehicleFileChange}
+                  className="hidden"
+                />
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => vehicleInputRef.current?.click()}
+                    className="flex min-h-[42px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#facc15] px-3 text-xs font-bold whitespace-nowrap text-[#0b101a]"
+                  >
+                    <Upload className="h-3.5 w-3.5 shrink-0" />
+                    <span>{fun.customVehicleName ? 'Change Vehicle 3D' : 'Upload Vehicle 3D'}</span>
+                  </button>
+                  {fun.customVehicleName && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onFlipCustomVehicleFacing?.()}
+                        className="flex min-h-[42px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-white/15 bg-[#1e293b] px-2.5 text-xs font-semibold whitespace-nowrap text-white"
+                      >
+                        <FlipHorizontal2 className="h-3.5 w-3.5 text-[#fbbf24]" />
+                        <span>Flip 180°</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onClearCustomVehicle?.()}
+                        className="flex min-h-[42px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#f43f5e]/50 bg-[#1e293b] px-2.5 text-xs font-semibold whitespace-nowrap text-[#fda4af]"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Reset</span>
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
               {/* Wardrobe Outfits */}

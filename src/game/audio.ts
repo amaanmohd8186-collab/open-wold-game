@@ -21,6 +21,10 @@ class GameAudioEngine {
   private masterVolume = 0.7;
   private mixer: AudioMixerSettings = { sfx: 0.9, radio: 0.75, ambience: 0.7, bassBoost: false };
   private initialized = false;
+  private customTracks: Array<{ name: string; url: string }> = [];
+  private customTrackIndex = 0;
+  private customAudioEl: HTMLAudioElement | null = null;
+  private customPlaying = false;
 
   public init(): void {
     if (this.initialized) {
@@ -142,6 +146,12 @@ class GameAudioEngine {
     }
   }
 
+  private syncCustomAudioVolume(): void {
+    if (!this.customAudioEl) return;
+    const v = this.muted ? 0 : Math.max(0, Math.min(1, this.masterVolume * this.mixer.radio));
+    this.customAudioEl.volume = v;
+  }
+
   public setMuted(mute: boolean): void {
     this.muted = mute;
     if (this.masterGain && this.ctx) {
@@ -151,6 +161,7 @@ class GameAudioEngine {
         0.04,
       );
     }
+    this.syncCustomAudioVolume();
   }
 
   public setVolume(vol: number): void {
@@ -158,6 +169,7 @@ class GameAudioEngine {
     if (this.masterGain && this.ctx && !this.muted) {
       this.masterGain.gain.setTargetAtTime(this.masterVolume * 0.65, this.ctx.currentTime, 0.04);
     }
+    this.syncCustomAudioVolume();
   }
 
   public getVolume(): number {
@@ -166,6 +178,7 @@ class GameAudioEngine {
 
   public setAudioMixer(next: Partial<AudioMixerSettings>): void {
     this.mixer = { ...this.mixer, ...next };
+    this.syncCustomAudioVolume();
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     if (this.sfxGain) {
@@ -558,14 +571,6 @@ class GameAudioEngine {
     this.playTone(760, 0.08, 'sawtooth', 0.1, 0);
   }
 
-  public playTrainHorn(): void {
-    this.init();
-    if (!this.ctx || !this.masterGain || this.muted) return;
-    this.playTone(146.83, 0.55, 'sawtooth', 0.11, 0);
-    this.playTone(185.0, 0.55, 'sawtooth', 0.1, 0);
-    this.playTone(220.0, 0.55, 'triangle', 0.08, 0);
-  }
-
   public playCasinoWin(): void {
     this.init();
     [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
@@ -800,16 +805,140 @@ class GameAudioEngine {
   }
 
   public setRadioStation(station: RadioStationId): void {
-    if (this.radioStation === station) return;
+    if (this.radioStation === station && station !== 'my_playlist') return;
     this.radioStation = station;
     if (this.radioTimer !== null) {
       window.clearInterval(this.radioTimer);
       this.radioTimer = null;
     }
+    if (station === 'my_playlist') {
+      this.playCurrentCustomTrack(true);
+      return;
+    }
+    if (this.customAudioEl) {
+      this.customAudioEl.pause();
+    }
+    this.customPlaying = false;
     if (station === 'off') return;
     this.init();
     this.radioStep = 0;
     this.startRadioSequencer();
+  }
+
+  private ensureCustomAudioEl(): HTMLAudioElement | null {
+    if (typeof Audio === 'undefined') return null;
+    if (!this.customAudioEl) {
+      const el = new Audio();
+      el.preload = 'auto';
+      el.addEventListener('ended', () => {
+        if (this.customTracks.length > 0 && this.radioStation === 'my_playlist') {
+          this.nextCustomTrack();
+        } else {
+          this.customPlaying = false;
+        }
+      });
+      this.customAudioEl = el;
+    }
+    return this.customAudioEl;
+  }
+
+  private playCurrentCustomTrack(autoplay: boolean): void {
+    if (this.customTracks.length === 0) {
+      this.customPlaying = false;
+      return;
+    }
+    const el = this.ensureCustomAudioEl();
+    if (!el) return;
+    const idx = ((this.customTrackIndex % this.customTracks.length) + this.customTracks.length) % this.customTracks.length;
+    this.customTrackIndex = idx;
+    const track = this.customTracks[idx];
+    if (el.src !== track.url) {
+      el.src = track.url;
+    }
+    this.syncCustomAudioVolume();
+    if (autoplay) {
+      this.customPlaying = true;
+      void el.play().catch(() => {
+        this.customPlaying = false;
+      });
+    } else {
+      el.pause();
+      this.customPlaying = false;
+    }
+  }
+
+  public setCustomPlaylist(files: File[], autoPlay = false): void {
+    this.clearCustomPlaylist();
+    const audioFiles = files.filter((f) => /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(f.name) || f.type.startsWith('audio/'));
+    this.customTracks = audioFiles.map((f) => ({
+      name: f.name.replace(/\.[^.]+$/, '').slice(0, 48),
+      url: URL.createObjectURL(f),
+    }));
+    this.customTrackIndex = 0;
+    if (autoPlay && this.customTracks.length > 0) {
+      this.setRadioStation('my_playlist');
+    }
+  }
+
+  public clearCustomPlaylist(): void {
+    if (this.customAudioEl) {
+      this.customAudioEl.pause();
+      this.customAudioEl.removeAttribute('src');
+      this.customAudioEl.load();
+    }
+    for (const t of this.customTracks) {
+      try {
+        URL.revokeObjectURL(t.url);
+      } catch {
+        // ignore
+      }
+    }
+    this.customTracks = [];
+    this.customTrackIndex = 0;
+    this.customPlaying = false;
+  }
+
+  public nextCustomTrack(): void {
+    if (this.customTracks.length === 0) return;
+    this.customTrackIndex = (this.customTrackIndex + 1) % this.customTracks.length;
+    this.radioStation = 'my_playlist';
+    if (this.radioTimer !== null) {
+      window.clearInterval(this.radioTimer);
+      this.radioTimer = null;
+    }
+    this.playCurrentCustomTrack(true);
+  }
+
+  public prevCustomTrack(): void {
+    if (this.customTracks.length === 0) return;
+    this.customTrackIndex = (this.customTrackIndex - 1 + this.customTracks.length) % this.customTracks.length;
+    this.radioStation = 'my_playlist';
+    if (this.radioTimer !== null) {
+      window.clearInterval(this.radioTimer);
+      this.radioTimer = null;
+    }
+    this.playCurrentCustomTrack(true);
+  }
+
+  public toggleCustomPlaylistPlayback(): void {
+    if (this.customTracks.length === 0) return;
+    if (this.customPlaying && this.customAudioEl) {
+      this.customAudioEl.pause();
+      this.customPlaying = false;
+    } else {
+      this.radioStation = 'my_playlist';
+      if (this.radioTimer !== null) {
+        window.clearInterval(this.radioTimer);
+        this.radioTimer = null;
+      }
+      this.playCurrentCustomTrack(true);
+    }
+  }
+
+  public getPlaylistInfo(): { count: number; trackName: string | null; playing: boolean } {
+    const count = this.customTracks.length;
+    const trackName = count > 0 ? this.customTracks[this.customTrackIndex]?.name ?? null : null;
+    return { count, trackName, playing: this.customPlaying && count > 0 };
   }
 
   public getRadioStation(): RadioStationId {
@@ -821,7 +950,7 @@ class GameAudioEngine {
       window.clearInterval(this.radioTimer);
       this.radioTimer = null;
     }
-    if (this.radioStation === 'off') return;
+    if (this.radioStation === 'off' || this.radioStation === 'my_playlist') return;
     const stepMs =
       this.radioStation === 'desi_mirchi' || this.radioStation === 'punjabi_bass'
         ? 108
@@ -1270,8 +1399,118 @@ class GameAudioEngine {
     }
   }
 
+  public playTrainHorn(): void {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    for (const freq of [185, 233, 311]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(980, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.09, now + 0.08);
+      g.gain.setValueAtTime(0.085, now + 0.95);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 1.4);
+    }
+  }
+
+  public playTrainWhistle(): void {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(2420, now);
+    osc.frequency.setValueAtTime(2680, now + 0.14);
+    osc.frequency.setValueAtTime(2440, now + 0.28);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.09, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.45);
+  }
+
+  public playTrainChug(vol = 0.09): void {
+    if (this.muted || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const clamped = Math.max(0.01, Math.min(0.24, vol));
+    this.playNoiseBurst(540, 0.09, clamped);
+    this.playTone(72, 0.07, 'triangle', clamped * 0.45, 0);
+  }
+
+  public playFireworkLaunch(): void {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(900, now);
+    bp.frequency.exponentialRampToValueAtTime(3400, now + 0.42);
+    bp.Q.value = 3.2;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + 0.48);
+  }
+
+  public playFireworkBoom(): void {
+    if (this.muted || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    this.playNoiseBurst(420, 0.48, 0.22);
+    this.playTone(96, 0.28, 'sine', 0.16, 0);
+  }
+
+  public playGrappleFire(): void {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1180, now);
+    osc.frequency.exponentialRampToValueAtTime(290, now + 0.22);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.15, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.26);
+    this.playTone(1920, 0.08, 'square', 0.06, 0.12);
+  }
+
+  public playHoofStep(): void {
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    this.playTone(190, 0.045, 'triangle', 0.07, 0);
+    this.playTone(255, 0.04, 'triangle', 0.055, 0.065);
+  }
+
+  public playBurnerFlame(): void {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    this.playNoiseBurst(380, 0.26, 0.14);
+  }
+
   public dispose(): void {
     try {
+      this.clearCustomPlaylist();
+      this.customAudioEl = null;
       if (this.radioTimer !== null) {
         window.clearInterval(this.radioTimer);
         this.radioTimer = null;

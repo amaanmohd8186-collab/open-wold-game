@@ -8,7 +8,7 @@ import { StatsModal } from './components/StatsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './game/data';
 import { LeonidaEngine } from './game/engine';
-import { BeardStyleId, HudSnapshot, TattooId } from './game/types';
+import { BeardStyleId, HudSnapshot, RideableKind, TattooId } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'title',
@@ -58,6 +58,7 @@ const INITIAL_HUD: HudSnapshot = {
   sunglassesOn: { jason: false, lucia: false },
   maskOn: { jason: false, lucia: false },
   customGlbName: { jason: null, lucia: null },
+  customGlbMeta: { jason: null, lucia: null },
   activeJob: null,
   rampageActive: null,
   activeRace: null,
@@ -193,6 +194,27 @@ const INITIAL_HUD: HudSnapshot = {
   burglaryState: null,
   schoolState: null,
   airportFlight: null,
+  railwayJourney: null,
+  funExtras: {
+    grappleActive: false,
+    grappleCooldown: 0,
+    wingsuitActive: false,
+    diwaliActive: false,
+    holiActive: false,
+    activeRide: null,
+    activeRideLabel: null,
+    balloonActive: false,
+    balloonAltM: 0,
+    ropewayActive: false,
+    nearbyFunPrompt: null,
+    playlistCount: 0,
+    playlistTrackName: null,
+    playlistPlaying: false,
+    customGlbScale: { jason: 1, lucia: 1 },
+    customGlbArmRelax: { jason: 0, lucia: 0 },
+    customVehicleName: null,
+    customVehicleKind: null,
+  },
   activeBiome: 'main',
   activeStateId: 'delhi',
   biomeMission: null,
@@ -313,9 +335,16 @@ export default function App() {
   if (webglError) {
     return (
       <div className="flex h-[100dvh] w-screen items-center justify-center bg-[#0b0e17] p-6 text-center">
-        <div className="max-w-md rounded-2xl border border-[#f43f5e]/35 bg-[#111827] p-8">
+        <div className="max-w-md rounded-2xl border border-[#f43f5e]/35 bg-[#111827] p-7 shadow-xl">
           <h1 className="font-display text-2xl font-bold text-[#f8fafc]">Leonida VI</h1>
-          <p className="mt-3 text-sm text-[#cbd5e1]/80">{webglError}</p>
+          <p className="mt-3 text-sm leading-relaxed text-[#cbd5e1]">{webglError}</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 min-h-[44px] cursor-pointer rounded-xl bg-[#f43f5e] px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-white active:scale-[0.98]"
+          >
+            Reload Game
+          </button>
         </div>
       </div>
     );
@@ -345,9 +374,9 @@ export default function App() {
           onSetGraphicsQuality={(q) => engineRef.current?.setGraphicsQuality(q)}
           onSetMasterVolume={(vol) => engineRef.current?.setMasterVolume(vol)}
           onToggleMute={() => engineRef.current?.toggleMute()}
-          onUploadGlb={(who, file) => {
+          onUploadGlb={(who, files) => {
             engineRef.current?.switchProtagonist(who);
-            void engineRef.current?.loadCustomGlbForActive(file);
+            void engineRef.current?.loadCustomGlbForActive(files);
           }}
         />
       )}
@@ -405,10 +434,14 @@ export default function App() {
           onStartSideJob={(kind) => engineRef.current?.startSideJob(kind)}
           onBuyProperty={(id) => engineRef.current?.buyProperty(id)}
           onCallPhoneContact={(contact) => engineRef.current?.callPhoneContact(contact)}
-          onUploadGlb={(file) => {
-            void engineRef.current?.loadCustomGlbForActive(file);
+          onUploadGlb={(files) => {
+            void engineRef.current?.loadCustomGlbForActive(files);
           }}
           onClearGlb={() => engineRef.current?.clearCustomGlbForActive()}
+          onFlipGlbFacing={() => engineRef.current?.flipCustomGlbFacing()}
+          onApplyGlbTexture={(files) => {
+            void engineRef.current?.applyCustomGlbTexture(files);
+          }}
           onSetWaypoint={(x, z) => engineRef.current?.setCustomWaypoint(x, z)}
           onClearWaypoint={() => engineRef.current?.clearCustomWaypoint()}
           onNitroControl={(pressed) => engineRef.current?.setNitroControl(pressed)}
@@ -474,6 +507,35 @@ export default function App() {
           onToggleDrone={() => engineRef.current?.toggleDrone()}
           onDroneEmp={() => engineRef.current?.triggerDroneEmp()}
           onSnapDronePhoto={() => engineRef.current?.snapDronePhoto()}
+          onTravelByTrain={(id, startAtStation) =>
+            engineRef.current?.travelByTrain(id, startAtStation)
+          }
+          onAutoToRailwayStation={() => engineRef.current?.autoToRailwayStation()}
+          onSkipRailwayJourney={() => engineRef.current?.skipRailwayJourney()}
+          onCancelRailwayJourney={() => engineRef.current?.cancelRailwayJourney()}
+          onSetCustomGlbScale={(scale) => engineRef.current?.setCustomGlbScale(scale)}
+          onSetCustomGlbArmRelax={(offset) => engineRef.current?.setCustomGlbArmRelax(offset)}
+          onUploadCustomVehicle={(files) => {
+            void engineRef.current?.loadCustomVehicleForActive(files);
+          }}
+          onFlipCustomVehicleFacing={() => engineRef.current?.flipCustomVehicleFacing()}
+          onClearCustomVehicle={() => engineRef.current?.clearCustomVehicleForActive()}
+          onUploadCustomPlaylist={(files) => {
+            void engineRef.current?.uploadCustomPlaylist(files);
+          }}
+          onTogglePlaylistPlayback={() => engineRef.current?.togglePlaylistPlayback()}
+          onNextPlaylistTrack={() => engineRef.current?.nextPlaylistTrack()}
+          onPrevPlaylistTrack={() => engineRef.current?.prevPlaylistTrack()}
+          onClearCustomPlaylist={() => engineRef.current?.clearCustomPlaylist()}
+          onFireGrapple={() => engineRef.current?.fireGrapple()}
+          onToggleWingsuit={() => engineRef.current?.toggleWingsuit()}
+          onToggleDiwaliMode={() => engineRef.current?.toggleDiwaliMode()}
+          onToggleHoliMode={() => engineRef.current?.toggleHoliMode()}
+          onLaunchFirework={() => engineRef.current?.launchFireworkNow()}
+          onThrowGulal={() => engineRef.current?.throwGulalNow()}
+          onSpawnFunRide={(kind: RideableKind) => engineRef.current?.spawnFunRide(kind)}
+          onExitFunRide={() => engineRef.current?.exitFunRide()}
+          onOpenBharatMap={() => engineRef.current?.openBharatMap()}
         />
       )}
 

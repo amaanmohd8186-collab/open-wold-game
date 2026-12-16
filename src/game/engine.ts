@@ -8,10 +8,47 @@ import { AirportFlightSystem } from './airportSystem';
 import { gameAudio } from './audio';
 import { CityLifeExtrasController } from './cityLifeExtras';
 import { CricketShotKind, RealCricketMatchController } from './cricket';
-import { LoadedGlbCharacter, loadCustomGlbCharacter } from './glbLoader';
+import {
+  appendCharacterTextureFiles,
+  deleteCharacterAsset,
+  deletePlaylistAssets,
+  deleteVehicleAsset,
+  loadAllVehicleAssets,
+  loadCharacterAsset,
+  loadPlaylistAssets,
+  saveCharacterAsset,
+  savePlaylistAssets,
+  saveVehicleAsset,
+  storedBlobsToFiles,
+  updateCharacterSettings,
+  updateVehicleFlipped,
+} from './customStorage';
+import { FunExtrasController } from './funSystems';
+import {
+  LoadedCustomVehicle,
+  LoadedGlbCharacter,
+  loadCustomGlbCharacter,
+  loadCustomVehicleMesh,
+} from './glbLoader';
+import { getStationMeta, RailwayTrainSystem } from './railwaySystem';
 import { RealismAnimationController } from './realismAnimations';
-import { getStateInfo, getStateTravelMeta, MAIN_AIRPORT_ANCHOR, StateWorldManager } from './stateWorlds';
-import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS, BEARD_STYLES, DRIVING_SCHOOL_GATES, FLIGHT_SCHOOL_GATES, INDIA_STATES_DATA, TATTOO_STYLES } from './data';
+import {
+  getStateInfo,
+  getStateTravelMeta,
+  MAIN_AIRPORT_ANCHOR,
+  MAIN_RAILWAY_ANCHOR,
+  StateWorldManager,
+} from './stateWorlds';
+import {
+  ACHIEVEMENTS_CATALOG,
+  ALL_LEONIDA_DISTRICTS,
+  BEARD_STYLES,
+  DRIVING_SCHOOL_GATES,
+  FLIGHT_SCHOOL_GATES,
+  INDIA_STATES_DATA,
+  TATTOO_STYLES,
+  VEHICLE_SPECS,
+} from './data';
 import {
   CharacterRig,
   createDynamicSpikeStripRig,
@@ -20,6 +57,7 @@ import {
   createNpcCharacter,
   createPoliceChopper,
   createProtagonistCharacter,
+  createVehicleMesh,
   K9DogRig,
   PoliceChopperRig,
 } from './models';
@@ -52,6 +90,7 @@ import {
   PlayerSkills,
   ProtagonistId,
   RadioStationId,
+  RideableKind,
   RimStyleId,
   SideJobKind,
   SideJobState,
@@ -762,6 +801,13 @@ export class LeonidaEngine {
   private maskOn: Record<ProtagonistId, boolean> = { jason: false, lucia: false };
   private customGlb: Record<ProtagonistId, LoadedGlbCharacter | null> = { jason: null, lucia: null };
   private customGlbName: Record<ProtagonistId, string | null> = { jason: null, lucia: null };
+  private customGlbScale: Record<ProtagonistId, number> = { jason: 1, lucia: 1 };
+  private customGlbArmRelax: Record<ProtagonistId, number> = { jason: 0, lucia: 0 };
+  private customGlbMeta: Record<
+    ProtagonistId,
+    { modeLabel: string; hasTexture: boolean; format: string } | null
+  > = { jason: null, lucia: null };
+  private customVehicles = new Map<VehicleKind, LoadedCustomVehicle>();
   private activeModal: ActiveLifestyleModal = null;
   private activeJob: SideJobState | null = null;
   private turfIncomeTimer = 25;
@@ -867,6 +913,8 @@ export class LeonidaEngine {
   private mainNpcs: WorldNpc[] = [];
   private stateWorlds!: StateWorldManager;
   private airportSystem!: AirportFlightSystem;
+  private railwaySystem!: RailwayTrainSystem;
+  private funExtras!: FunExtrasController;
   private isRidingGondola = false;
   private openMapSignal = 0;
   private realismAnim!: RealismAnimationController;
@@ -1265,28 +1313,104 @@ export class LeonidaEngine {
     this.onHudUpdate = onHudUpdate;
 
 
+    this.isTouchDevice =
+      typeof window !== 'undefined' &&
+      ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches);
+
+    const contextTiers: WebGLContextAttributes[] = [
+      {
+        antialias: true,
+        alpha: false,
+        depth: true,
+        stencil: true,
+        powerPreference: 'high-performance',
+        failIfMajorPerformanceCaveat: false,
+      },
+      {
+        antialias: false,
+        alpha: false,
+        depth: true,
+        stencil: false,
+        powerPreference: 'default',
+        failIfMajorPerformanceCaveat: false,
+      },
+      {
+        antialias: false,
+        powerPreference: 'low-power',
+        failIfMajorPerformanceCaveat: false,
+        preserveDrawingBuffer: false,
+      },
+    ];
+
+    let createdRenderer: THREE.WebGLRenderer | null = null;
+    let usedLowTier = false;
+    let creationReason = '';
+
+    for (let i = 0; i < contextTiers.length; i++) {
+      const attrs = contextTiers[i];
+      const canvas = document.createElement('canvas');
+      let tierReason = '';
+      const onCreationError = (ev: Event) => {
+        const msg = (ev as { statusMessage?: string }).statusMessage;
+        if (msg) tierReason = msg;
+      };
+      canvas.addEventListener('webglcontextcreationerror', onCreationError);
+      let gl: WebGL2RenderingContext | null = null;
+      try {
+        gl = canvas.getContext('webgl2', attrs);
+      } catch (err) {
+        tierReason = err instanceof Error ? err.message : '';
+      }
+      canvas.removeEventListener('webglcontextcreationerror', onCreationError);
+
+      if (!gl || gl.isContextLost()) {
+        if (tierReason) creationReason = tierReason;
+        continue;
+      }
+
+      try {
+        createdRenderer = new THREE.WebGLRenderer({
+          canvas,
+          context: gl,
+          antialias: Boolean(attrs.antialias),
+          alpha: false,
+          depth: true,
+          stencil: Boolean(attrs.stencil),
+          powerPreference: attrs.powerPreference ?? 'default',
+          failIfMajorPerformanceCaveat: false,
+        });
+        usedLowTier = i > 0;
+        break;
+      } catch (err) {
+        if (err instanceof Error && err.message) creationReason = err.message;
+        try {
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+        } catch {
+          // Ignore cleanup errors on rejected context
+        }
+      }
+    }
+
+    if (!createdRenderer) {
+      const detail = creationReason ? ` (${creationReason.slice(0, 120)})` : '';
+      throw new Error(
+        `3D graphics (WebGL2) could not start on this browser or graphics driver${detail}. Turn on Hardware Acceleration in browser settings, close other 3D tabs, or open the game on a WebGL2-capable browser/device.`,
+      );
+    }
+
+    this.renderer = createdRenderer;
     this.isSoftwareGl = (() => {
       try {
-        const gl = document.createElement('canvas').getContext('webgl2');
-        if (!gl) return true;
+        const gl = this.renderer.getContext();
         const ext = gl.getExtension('WEBGL_debug_renderer_info');
         const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-        const gpu = String(gl.getParameter(param));
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        const gpu = String(gl.getParameter(param) ?? '');
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render|Direct3D9|D3D9Ex|vs_3_0/i.test(gpu);
       } catch {
         return true;
       }
     })();
 
-    this.isTouchDevice =
-      typeof window !== 'undefined' &&
-      ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches);
-
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
@@ -1297,7 +1421,7 @@ export class LeonidaEngine {
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    container.appendChild(this.renderer.domElement);
+    container.replaceChildren(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
@@ -1308,19 +1432,24 @@ export class LeonidaEngine {
       480,
     );
 
-    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.34;
-    pmremGenerator.dispose();
+    try {
+      const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+      this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      this.scene.environmentIntensity = 0.34;
+      pmremGenerator.dispose();
+    } catch {
+      // Skip PMREM environment lighting on constrained WebGL2 drivers
+    }
 
     this.hemiLight = new THREE.HemisphereLight(0x99d5f5, 0x946b54, 1.0);
     this.scene.add(this.hemiLight);
 
     this.keyLight = new THREE.DirectionalLight(0xffcf87, 2.75);
     this.keyLight.position.set(-85, 65, 55);
-    this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.width = 2048;
-    this.keyLight.shadow.mapSize.height = 2048;
+    this.keyLight.castShadow = !this.isSoftwareGl;
+    const shadowRes = this.isSoftwareGl ? 512 : usedLowTier ? 1024 : 2048;
+    this.keyLight.shadow.mapSize.width = shadowRes;
+    this.keyLight.shadow.mapSize.height = shadowRes;
     const d = 62;
     this.keyLight.shadow.camera.left = -d;
     this.keyLight.shadow.camera.right = d;
@@ -1364,17 +1493,30 @@ export class LeonidaEngine {
     this.mainGetSurfaceHeight = this.world.getSurfaceHeight;
     this.mainVehicles = this.world.vehicles;
     this.mainNpcs = this.world.npcs;
-    this.world.spots.push({
-      id: 'spot_air_bharat_gate1',
-      kind: 'biome_airport',
-      name: 'Air Bharat Gate 1 · Check-In',
-      actionLabel: 'Board / Book State Flight',
-      x: MAIN_AIRPORT_ANCHOR.checkInX,
-      z: MAIN_AIRPORT_ANCHOR.checkInZ,
-      cost: 0,
-      rewardRespect: 15,
-      staminaBoost: 0,
-    });
+    this.world.spots.push(
+      {
+        id: 'spot_air_bharat_gate1',
+        kind: 'biome_airport',
+        name: 'Air Bharat Gate 1 · Check-In',
+        actionLabel: 'Board / Book State Flight',
+        x: MAIN_AIRPORT_ANCHOR.checkInX,
+        z: MAIN_AIRPORT_ANCHOR.checkInZ,
+        cost: 0,
+        rewardRespect: 15,
+        staminaBoost: 0,
+      },
+      {
+        id: 'spot_bharat_railway_pf1',
+        kind: 'biome_railway',
+        name: 'Bharat Railway Jn · PF 1',
+        actionLabel: 'Board / Book Vande Bharat Train',
+        x: MAIN_RAILWAY_ANCHOR.ticketX,
+        z: MAIN_RAILWAY_ANCHOR.ticketZ,
+        cost: 0,
+        rewardRespect: 15,
+        staminaBoost: 0,
+      },
+    );
     this.stateWorlds = new StateWorldManager(this.scene, this.textures);
     this.world.getSurfaceHeight = (x: number, z: number) =>
       this.stateWorlds?.active ? this.stateWorlds.active.getHeight(x, z) : this.mainGetSurfaceHeight(x, z);
@@ -1400,7 +1542,64 @@ export class LeonidaEngine {
       onJetRoar: (dur) => {
         gameAudio.playJetTakeoff(dur);
       },
+      onPlayerWalk: (moving, stepDt) => {
+        this.animateCustomGlbWalker(moving, stepDt);
+      },
     });
+    this.railwaySystem = new RailwayTrainSystem(this.scene, this.textures, {
+      onSwapWorld: (destStateId) => {
+        this.applyStateWorldSwap(destStateId);
+      },
+      onArriveComplete: (destStateId, spawnX, spawnZ, heading) => {
+        this.handleTrainArrival(destStateId, spawnX, spawnZ, heading);
+      },
+      onSteamPuff: (x, y, z) => {
+        this.spawnBurst(x, y, z, 8, 0xf1f5f9, 3.6);
+      },
+      onAnnouncement: (speaker, title, subtitle) => {
+        this.showBanner(speaker, subtitle, 'sunset', title);
+      },
+      onChime: () => {
+        gameAudio.playAirportChime();
+      },
+      onTicketBeep: () => {
+        gameAudio.playSecurityBeep();
+      },
+      onTrainHorn: () => {
+        gameAudio.playTrainHorn();
+      },
+      onTrainWhistle: () => {
+        gameAudio.playTrainWhistle();
+      },
+      onTrainChug: (vol) => {
+        gameAudio.playTrainChug(vol);
+      },
+      onPlayerWalk: (moving, stepDt) => {
+        this.animateCustomGlbWalker(moving, stepDt);
+      },
+    });
+    this.funExtras = new FunExtrasController(
+      this.scene,
+      {
+        onGrappleFire: () => gameAudio.playGrappleFire(),
+        onFireworkLaunch: () => gameAudio.playFireworkLaunch(),
+        onFireworkBoom: () => gameAudio.playFireworkBoom(),
+        onHoofStep: () => gameAudio.playHoofStep(),
+        onBurnerFlame: () => gameAudio.playBurnerFlame(),
+        onTrickBonus: (label, cash, respect) => {
+          this.cash += cash;
+          this.respect += respect;
+          gameAudio.playCheckpoint();
+          this.pushPopup(`${label} (+$${cash} · +${respect} Rep)`, 'gold');
+          this.emitHud();
+        },
+        onPopup: (msg, tone) => {
+          this.pushPopup(msg, tone);
+          this.emitHud();
+        },
+      },
+      this.mainGetSurfaceHeight,
+    );
     this.realismAnim = new RealismAnimationController(this.scene);
     this.cityExtras = new CityLifeExtrasController(this.scene, this.mainWorldGroup, this.textures);
 
@@ -1414,6 +1613,7 @@ export class LeonidaEngine {
     this.scene.add(jasonRig.group, luciaRig.group);
     this.rigs = { jason: jasonRig, lucia: luciaRig };
     this.syncEquippedWeaponMesh();
+    void this.restoreSavedCustomAssets();
 
     this.policeChopper = createPoliceChopper();
     this.policeChopper.group.visible = false;
@@ -2137,6 +2337,11 @@ export class LeonidaEngine {
       else if (code === 'Space' && !this.currentVehicle && this.isAiming) {
         this.triggerDodgeRoll();
       }
+      else if (code === 'Quote') this.fireGrapple();
+      else if (code === 'Slash') this.triggerFestivalAction();
+      else if (code === 'Space' && e.shiftKey && this.isParachuting) {
+        this.toggleWingsuit();
+      }
       else if (code === 'Space' && (!this.currentVehicle || this.currentVehicle.spec.kind === 'bmx')) {
         this.triggerJump();
       }
@@ -2465,6 +2670,27 @@ export class LeonidaEngine {
       }
     } else if (code === 'DRONE') {
       this.toggleDrone(true);
+      gameAudio.playCheatUnlock();
+    } else if (code === 'DIWALI') {
+      this.toggleDiwaliMode(!this.funExtras?.isDiwaliActive());
+      gameAudio.playCheatUnlock();
+    } else if (code === 'HOLI') {
+      this.toggleHoliMode(!this.funExtras?.isHoliActive());
+      gameAudio.playCheatUnlock();
+    } else if (code === 'HORSE') {
+      this.spawnFunRide('horse');
+      gameAudio.playCheatUnlock();
+    } else if (code === 'CAMEL') {
+      this.spawnFunRide('camel');
+      gameAudio.playCheatUnlock();
+    } else if (code === 'SKATE') {
+      this.spawnFunRide('skateboard');
+      gameAudio.playCheatUnlock();
+    } else if (code === 'HOVER') {
+      this.spawnFunRide('hoverboard');
+      gameAudio.playCheatUnlock();
+    } else if (code === 'DOUBLEDECKER') {
+      this.spawnDoubleDeckerBus();
       gameAudio.playCheatUnlock();
     } else if (code === 'LEAVEMEALONE') {
       this.wantedStars = 0;
@@ -2922,6 +3148,9 @@ export class LeonidaEngine {
     if (!this.activeInterior && this.airportSystem) {
       testList(this.airportSystem.getParkedColliders());
     }
+    if (!this.activeInterior && this.railwaySystem) {
+      testList(this.railwaySystem.getParkedColliders());
+    }
 
     if (!this.activeInterior) {
       for (const veh of this.world.vehicles) {
@@ -3152,6 +3381,18 @@ export class LeonidaEngine {
       const partnerName = this.protagonist === 'jason' ? 'Lucia' : 'Jason';
       this.nearbyContextPrompt = `Fist-Bump ${partnerName}`;
       return;
+    }
+    if (
+      !this.activeInterior &&
+      !this.funExtras?.getActiveRide() &&
+      !this.funExtras?.isBalloonActive() &&
+      !this.funExtras?.isRopewayActive()
+    ) {
+      const funPrompt = this.funExtras?.getNearbyPrompt(this.playerX, this.playerZ);
+      if (funPrompt) {
+        this.nearbyContextPrompt = funPrompt;
+        return;
+      }
     }
     if (
       !this.activeInterior &&
@@ -3457,13 +3698,18 @@ export class LeonidaEngine {
 
   public cycleRadioStation(): void {
     gameAudio.init();
-    const order: RadioStationId[] = ['off', 'flash_fm', 'fever_105', 'vice_rock', 'desi_mirchi', 'punjabi_bass'];
-    const next = order[(order.indexOf(this.radioStation) + 1) % order.length];
+    const hasCustom = gameAudio.getPlaylistInfo().count > 0;
+    const order: RadioStationId[] = hasCustom
+      ? ['off', 'flash_fm', 'fever_105', 'vice_rock', 'desi_mirchi', 'punjabi_bass', 'my_playlist']
+      : ['off', 'flash_fm', 'fever_105', 'vice_rock', 'desi_mirchi', 'punjabi_bass'];
+    const curIdx = order.indexOf(this.radioStation);
+    const next = order[(curIdx + 1) % order.length];
     this.radioStation = next;
     if (next !== 'off') {
       this.savedCarStation = next;
     }
     gameAudio.setRadioStation(next);
+    const track = gameAudio.getPlaylistInfo().trackName;
     const labels: Record<RadioStationId, string> = {
       off: 'Car Radio · OFF',
       flash_fm: 'FLASH FM · 80s Vice Synthpop',
@@ -3471,6 +3717,7 @@ export class LeonidaEngine {
       vice_rock: 'V-ROCK · Sunset Drive Rock',
       desi_mirchi: 'DESI MIRCHI FM · Bollywood & Bhangra Beats',
       punjabi_bass: 'PUNJABI BASS FM · Heavy Dhol & Desi Trap',
+      my_playlist: track ? `MY PLAYLIST · ${track}` : 'MY PLAYLIST · Own MP3 Radio',
     };
     this.showBanner('Vice FM Tuner', labels[next], next === 'off' ? 'sunset' : 'neon');
     this.emitHud();
@@ -4180,6 +4427,11 @@ export class LeonidaEngine {
       this.updateWorldLodAndCulling(true);
     }
     this.airportSystem.setAnchor(this.stateWorlds.getAnchor(), destStateId);
+    this.railwaySystem?.setAnchor(this.stateWorlds.getRailwayAnchor(), destStateId);
+    this.funExtras?.syncBiome(built ? built.biome : 'main', (x, z) => this.world.getSurfaceHeight(x, z));
+    for (const v of this.world.vehicles) {
+      this.applyCustomVehicleToRig(v);
+    }
     // Toggle auto winter parka/scarf on both protagonists for snowy biomes (Kashmir/Ladakh)
     const isCold = Boolean(built?.isCold);
     if (this.rigs.jason.winterCoatGroup) this.rigs.jason.winterCoatGroup.visible = isCold;
@@ -4243,7 +4495,7 @@ export class LeonidaEngine {
     gameAudio.init();
     const state = INDIA_STATES_DATA.find((s) => s.id === stateId);
     if (!state) return;
-    if (this.airportSystem.isCinematicActive()) return;
+    if (this.airportSystem.isCinematicActive() || this.railwaySystem?.isCinematicActive()) return;
     if (this.activeMission || this.activeRace || this.activeBoatRace) {
       this.showBanner('Flight Locked', 'Complete or exit your active mission/race before flying between states!', 'alert');
       this.emitHud();
@@ -4279,6 +4531,8 @@ export class LeonidaEngine {
     this.isRidingGondola = false;
     this.activeModal = null;
 
+    this.railwaySystem?.cancelTicket();
+    this.funExtras?.cancelAll();
     this.airportSystem.setAnchor(this.stateWorlds.getAnchor(), this.stateWorlds.activeStateId);
     this.airportSystem.bookFlight(this.stateWorlds.activeStateId, stateId, startAtGate);
     if (!startAtGate) {
@@ -4326,6 +4580,135 @@ export class LeonidaEngine {
     this.airportSystem.cancelTicket();
     this.customWaypoint = null;
     this.pushPopup('Flight ticket cancelled', 'alert');
+    this.emitHud();
+  }
+
+  private handleTrainArrival(destStateId: string, spawnX: number, spawnZ: number, heading: number): void {
+    const state = getStateInfo(destStateId);
+    const meta = getStateTravelMeta(destStateId);
+    const stn = getStationMeta(destStateId);
+    this.playerX = spawnX;
+    this.playerZ = spawnZ;
+    this.playerY = 0;
+    this.playerVx = 0;
+    this.playerVz = 0;
+    this.playerVy = 0;
+    this.playerHeading = heading;
+    this.playerGrounded = true;
+    const groundY = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+    this.activeRig.group.visible = true;
+    this.activeRig.group.position.set(this.playerX, groundY, this.playerZ);
+    this.partnerX = this.playerX + 1.6;
+    this.partnerZ = this.playerZ + 1.1;
+    this.k9X = this.playerX - 1.4;
+    this.k9Z = this.playerZ + 1.2;
+    this.prevTrackX = this.playerX;
+    this.prevTrackZ = this.playerZ;
+    this.customWaypoint = null;
+    this.activeIndianStateOverride = { name: state.name, x: this.playerX, z: this.playerZ };
+    if (!this.discoveredDistricts.has(state.name)) {
+      this.discoveredDistricts.add(state.name);
+      this.respect += 150;
+      this.pushPopup(`State Discovered: ${state.shortName} (+150 Respect)`, 'gold');
+      this.checkAchievements();
+    } else {
+      this.pushPopup(`Arrived at ${stn.name} (${stn.code})`, 'cyan');
+    }
+    this.showBanner(
+      `Welcome to ${stn.name}`,
+      `${state.landmark} · ${meta.tempC}°C ${meta.weatherLabel}`,
+      'sunset',
+      `${stn.code} · Vande Bharat Express`,
+    );
+    this.emitHud();
+  }
+
+  public travelByTrain(stateId: string, startAtStation = false): void {
+    gameAudio.init();
+    const state = INDIA_STATES_DATA.find((s) => s.id === stateId);
+    if (!state) return;
+    if (this.railwaySystem?.isCinematicActive() || this.airportSystem.isCinematicActive()) return;
+    if (this.activeMission || this.activeRace || this.activeBoatRace) {
+      this.showBanner('Train Locked', 'Complete or exit your active mission/race before boarding a train!', 'alert');
+      this.emitHud();
+      return;
+    }
+    const curMeta = getStateTravelMeta(this.stateWorlds.activeStateId);
+    const destMeta = getStateTravelMeta(stateId);
+    if (this.stateWorlds.activeStateId === stateId) {
+      this.pushPopup(`You are already in ${destMeta.cityLabel}!`, 'cyan');
+      this.emitHud();
+      return;
+    }
+    if (this.currentVehicle && startAtStation) {
+      this.currentVehicle.speed = 0;
+      this.currentVehicle = null;
+      this.attachedTrailer = null;
+      this.vipSirenOn = false;
+      gameAudio.updateDrivingAudio(false, 0, false);
+    }
+    this.activeInterior = null;
+    this.isSwimming = false;
+    this.isParachuting = false;
+    this.parachuteOpen = false;
+    this.isRidingGondola = false;
+    this.activeModal = null;
+    this.airportSystem.cancelTicket();
+    this.funExtras?.cancelAll();
+
+    this.railwaySystem.setAnchor(this.stateWorlds.getRailwayAnchor(), this.stateWorlds.activeStateId);
+    this.railwaySystem.bookTicket(this.stateWorlds.activeStateId, stateId, startAtStation);
+    const fromStn = getStationMeta(this.stateWorlds.activeStateId);
+    const toStn = getStationMeta(stateId);
+    if (!startAtStation) {
+      const counter = this.railwaySystem.getTicketCounterPos();
+      this.setCustomWaypoint(counter.x, counter.z);
+      this.pushPopup(`Train booked: ${fromStn.code} → ${toStn.code}`, 'gold');
+    } else {
+      this.customWaypoint = null;
+      this.activeRig.group.visible = true;
+    }
+    if (curMeta.biome === 'main' && !startAtStation) {
+      this.showBanner('Vande Bharat Ticket Booked', `Head to Bharat Railway Jn (PF 1) for ${toStn.name}`, 'sunset');
+    }
+    this.emitHud();
+  }
+
+  public autoToRailwayStation(): void {
+    gameAudio.init();
+    if (this.railwaySystem?.getPhase() !== 'going_to_station') return;
+    if (this.currentVehicle) {
+      this.currentVehicle.speed = 0;
+      this.currentVehicle = null;
+      this.attachedTrailer = null;
+      this.vipSirenOn = false;
+      gameAudio.updateDrivingAudio(false, 0, false);
+    }
+    this.activeInterior = null;
+    this.isSwimming = false;
+    this.isRidingGondola = false;
+    this.funExtras?.cancelAll();
+    const counter = this.railwaySystem.getTicketCounterPos();
+    this.playerX = counter.x;
+    this.playerZ = counter.z + 1.2;
+    this.playerY = 0;
+    this.customWaypoint = null;
+    this.activeRig.group.visible = true;
+    this.railwaySystem.beginBoardingIfReady();
+    this.emitHud();
+  }
+
+  public skipRailwayJourney(): void {
+    gameAudio.init();
+    this.railwaySystem?.skipToArrival();
+    this.emitHud();
+  }
+
+  public cancelRailwayJourney(): void {
+    gameAudio.init();
+    this.railwaySystem?.cancelTicket();
+    this.customWaypoint = null;
+    this.pushPopup('Train ticket cancelled', 'alert');
     this.emitHud();
   }
 
@@ -4887,10 +5270,11 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
-  public async loadCustomGlbForActive(file: File): Promise<void> {
+  public async loadCustomGlbForActive(input: File | File[], targetPid?: ProtagonistId, skipSave = false): Promise<void> {
     try {
-      const pid = this.protagonist;
-      const loaded = await loadCustomGlbCharacter(file);
+      const pid = targetPid ?? this.protagonist;
+      const files = Array.isArray(input) ? input : [input];
+      const loaded = await loadCustomGlbCharacter(files);
       const rig = this.rigs[pid];
       if (!rig.customGlbHolder) return;
 
@@ -4899,26 +5283,108 @@ export class LeonidaEngine {
         this.customGlb[pid]!.dispose();
       }
       this.customGlb[pid] = loaded;
-      this.customGlbName[pid] = file.name;
+      this.customGlbName[pid] = loaded.fileName;
+      const st = loaded.getSettings();
+      this.customGlbScale[pid] = st.scale;
+      this.customGlbArmRelax[pid] = st.armRelax;
       rig.customGlbHolder.add(loaded.root);
       rig.customGlbHolder.visible = true;
       rig.bodyPivot.visible = false;
-      this.spawnBurst(this.playerX, 1.4, this.playerZ, 14, 0x22d3ee, 4.5);
       const modeLabel =
         loaded.animationMode === 'embedded_clips'
           ? 'Embedded Clips'
           : loaded.animationMode === 'rigged_bones'
-            ? 'Script Bone Rig'
-            : 'Script Procedural Walk';
-      this.showBanner(
-        `3D Character Loaded (.${loaded.format.toUpperCase()})!`,
-        `${file.name} on ${pid === 'lucia' ? 'Lucia' : 'Jason'} · ${modeLabel}`,
-        'neon',
-      );
+            ? 'Bone Rig'
+            : loaded.animationMode === 'auto_rigged'
+              ? 'Auto-Rigged Skeleton'
+              : 'Smooth Glide';
+      this.customGlbMeta[pid] = {
+        modeLabel,
+        hasTexture: loaded.hasTexture,
+        format: loaded.format,
+      };
+      if (!skipSave) {
+        this.spawnBurst(this.playerX, 1.4, this.playerZ, 14, 0x22d3ee, 4.5);
+        const saveRes = await saveCharacterAsset(pid, files, st);
+        const saveNote = saveRes.ok
+          ? ' · Auto-saved'
+          : saveRes.tooLarge
+            ? ' · Too large to auto-save'
+            : saveRes.quotaExceeded
+              ? ' · Storage full (not saved)'
+              : '';
+        const texNote =
+          loaded.format === 'obj' && !loaded.hasTexture
+            ? ' · Tap + Texture or pick .mtl + .png for colors'
+            : '';
+        this.showBanner(
+          `3D Character Loaded (.${loaded.format.toUpperCase()})!`,
+          `${loaded.fileName} on ${pid === 'lucia' ? 'Lucia' : 'Jason'} · ${modeLabel}${texNote}${saveNote}`,
+          'neon',
+        );
+      }
       this.emitHud();
     } catch {
-      this.showBanner('3D Character Load Failed', 'Please choose a valid .glb, .gltf, .fbx, or .obj character file.', 'alert');
-      this.emitHud();
+      if (!skipSave) {
+        this.showBanner('3D Character Load Failed', 'Please choose a valid .glb, .gltf, .fbx, or .obj character file.', 'alert');
+        this.emitHud();
+      }
+    }
+  }
+
+  public flipCustomGlbFacing(): void {
+    const pid = this.protagonist;
+    const loaded = this.customGlb[pid];
+    if (!loaded) return;
+    const flipped = loaded.flipFacing();
+    void updateCharacterSettings(pid, { flipped });
+    this.showBanner('Character Flipped 180°', 'Facing direction and joint bend direction updated.', 'neon');
+    this.emitHud();
+  }
+
+  public setCustomGlbScale(scale: number): void {
+    const pid = this.protagonist;
+    const clamped = Math.max(0.65, Math.min(1.45, scale));
+    this.customGlbScale[pid] = clamped;
+    const loaded = this.customGlb[pid];
+    if (loaded) {
+      loaded.setScale(clamped);
+      void updateCharacterSettings(pid, { scale: clamped });
+    }
+    this.emitHud();
+  }
+
+  public setCustomGlbArmRelax(offset: number): void {
+    const pid = this.protagonist;
+    const clamped = Math.max(-0.35, Math.min(0.55, offset));
+    this.customGlbArmRelax[pid] = clamped;
+    const loaded = this.customGlb[pid];
+    if (loaded) {
+      loaded.setArmRelaxOffset(clamped);
+      void updateCharacterSettings(pid, { armRelax: clamped });
+    }
+    this.emitHud();
+  }
+
+  public async applyCustomGlbTexture(input: File | File[]): Promise<void> {
+    const pid = this.protagonist;
+    const loaded = this.customGlb[pid];
+    if (!loaded) return;
+    try {
+      const files = Array.isArray(input) ? input : [input];
+      const ok = await loaded.applyTextureFiles(files);
+      if (ok) {
+        if (this.customGlbMeta[pid]) {
+          this.customGlbMeta[pid] = { ...this.customGlbMeta[pid]!, hasTexture: true };
+        }
+        void appendCharacterTextureFiles(pid, files);
+        this.showBanner('Texture Applied!', 'Custom colors/material updated & saved on your 3D character.', 'neon');
+        this.emitHud();
+      } else {
+        this.showBanner('No Texture Found', 'Pick a .png, .jpg, .webp, or .mtl file.', 'alert');
+      }
+    } catch {
+      this.showBanner('Texture Load Failed', 'Please choose a valid .png, .jpg, .webp, or .mtl file.', 'alert');
     }
   }
 
@@ -4931,6 +5397,10 @@ export class LeonidaEngine {
     }
     this.customGlb[pid] = null;
     this.customGlbName[pid] = null;
+    this.customGlbMeta[pid] = null;
+    this.customGlbScale[pid] = 1;
+    this.customGlbArmRelax[pid] = 0;
+    void deleteCharacterAsset(pid);
     if (rig.customGlbHolder) rig.customGlbHolder.visible = false;
     rig.bodyPivot.visible = true;
     this.emitHud();
@@ -5166,8 +5636,13 @@ export class LeonidaEngine {
       }
       return;
     }
+    if (this.funExtras?.getActiveRide()) {
+      if (this.funExtras.triggerRideJump()) gameAudio.playJump();
+      return;
+    }
     if (this.isParachuting) {
       if (!this.parachuteOpen) {
+        this.funExtras?.toggleWingsuit(false);
         this.parachuteOpen = true;
         this.playerVy = Math.max(this.playerVy, -4.8);
         if (this.activeRig.parachuteGroup) {
@@ -5352,7 +5827,9 @@ export class LeonidaEngine {
     _rimColor.setHex(kfA.rimColor).lerp(_rimColorB.setHex(kfB.rimColor), t);
 
     const activeBiome = this.stateWorlds?.active;
-    const isCruise = this.airportSystem?.getPhase() === 'cruising_clouds';
+    const isCruise =
+      this.airportSystem?.getPhase() === 'cruising_clouds' ||
+      this.railwaySystem?.getPhase() === 'cruising_tracks';
     const dayWeight = h >= 6 && h <= 18.5 ? 0.84 : 0.22;
     if (isCruise) {
       _skyColor.lerp(this._biomeScratchCol.setHex(0x60a5fa), 0.78);
@@ -6887,6 +7364,14 @@ export class LeonidaEngine {
       this.exitFerrisRide();
       return;
     }
+    if (this.funExtras?.isRopewayActive()) {
+      this.exitFunRide();
+      return;
+    }
+    if (this.funExtras?.getActiveRide() || this.funExtras?.isBalloonActive() || this.funExtras?.isRopewayActive()) {
+      this.exitFunRide();
+      return;
+    }
     if (this.isRidingMetro) {
       this.exitMetroRide();
       return;
@@ -6907,6 +7392,16 @@ export class LeonidaEngine {
     }
     const spot = this.findNearestInteractiveSpot(6.5);
     if (!spot) {
+      if (!this.currentVehicle && !this.isSwimming && !this.isParachuting && !this.activeInterior) {
+        if (this.funExtras?.tryInteract(this.playerX, this.playerZ, (x, z) => this.world.getSurfaceHeight(x, z))) {
+          this.spotCooldown = 0.45;
+          this.isCrouching = false;
+          this.isInCover = false;
+          gameAudio.playJump();
+          this.emitHud();
+          return;
+        }
+      }
       if (!this.currentVehicle && !this.isSwimming && !this.isParachuting) {
         // (a) Animated Petrol Pump Refueling
         const refuel = this.findRefuelCandidate();
@@ -7105,6 +7600,16 @@ export class LeonidaEngine {
       this.spotCooldown = 0.8;
       if (this.airportSystem.getPhase() === 'going_to_airport') {
         this.cabToAirportGate();
+      } else {
+        this.openMapSignal += 1;
+        this.emitHud();
+      }
+      return;
+    }
+    if (spot.kind === 'biome_railway') {
+      this.spotCooldown = 0.8;
+      if (this.railwaySystem?.getPhase() === 'going_to_station') {
+        this.autoToRailwayStation();
       } else {
         this.openMapSignal += 1;
         this.emitHud();
@@ -7853,6 +8358,10 @@ export class LeonidaEngine {
       this.exitFerrisRide();
       return;
     }
+    if (this.funExtras?.getActiveRide() || this.funExtras?.isBalloonActive() || this.funExtras?.isRopewayActive()) {
+      this.exitFunRide();
+      return;
+    }
     if (this.isRidingMetro) {
       this.exitMetroRide();
       return;
@@ -8541,6 +9050,9 @@ export class LeonidaEngine {
     const airportCols = !this.activeInterior && colliders.length > 0 && this.airportSystem
       ? this.airportSystem.getParkedColliders()
       : null;
+    const railCols = !this.activeInterior && colliders.length > 0 && this.railwaySystem
+      ? this.railwaySystem.getParkedColliders()
+      : null;
 
     const resolveBoxList = (list: ColliderBox[]): boolean => {
       let passHit = false;
@@ -8615,6 +9127,9 @@ export class LeonidaEngine {
       let any = resolveBoxList(activeColliders);
       if (airportCols && airportCols.length > 0) {
         any = resolveBoxList(airportCols) || any;
+      }
+      if (railCols && railCols.length > 0) {
+        any = resolveBoxList(railCols) || any;
       }
       if (!any) break;
     }
@@ -8726,6 +9241,7 @@ export class LeonidaEngine {
         [-94 + radius, 93 - radius, -94 + radius, 94 - radius], // Mainland
         [-78 + radius, 78 - radius, -122 + radius, -82], // Vicewood Hills Switchback & Express Tunnel
         [-116 + radius, -90, -76 + radius, -52 - radius], // Sunshine Autos Forecourt
+        [-168 + radius, -90, -84 + radius, -48 - radius], // Bharat Railway Junction Plaza
         [-172 + radius, -90, -148 + radius, -80], // Swades Kisan Gaon
         [-276 + radius, -164, -230 + radius, -122], // Mount Chiliad Trail & Peak
         [-192 + radius, -138, -162 + radius, -108], // Chiliad Dirt Connector
@@ -8802,6 +9318,10 @@ export class LeonidaEngine {
       !this.activeInterior && colliders.length > 0 && this.airportSystem
         ? this.airportSystem.getParkedColliders()
         : null;
+    const railCols =
+      !this.activeInterior && colliders.length > 0 && this.railwaySystem
+        ? this.railwaySystem.getParkedColliders()
+        : null;
 
     const pushCircleList = (list: ColliderBox[]): boolean => {
       let passHit = false;
@@ -8842,6 +9362,9 @@ export class LeonidaEngine {
       let any = pushCircleList(activeColliders);
       if (airportCols && airportCols.length > 0) {
         any = pushCircleList(airportCols) || any;
+      }
+      if (railCols && railCols.length > 0) {
+        any = pushCircleList(railCols) || any;
       }
       if (!any) break;
     }
@@ -9318,6 +9841,7 @@ export class LeonidaEngine {
       return;
     }
 
+
     if (this.phase !== 'playing') return;
 
     if (this.outcomeState) {
@@ -9351,6 +9875,32 @@ export class LeonidaEngine {
       this.updateParticles(dt);
       return;
     }
+
+    // Real-time Indian Railway (Vande Bharat Express) System
+    this.railwaySystem?.update(dt, apX, apZ, this.activeRig, this._biomeScratchVec);
+    if (this.railwaySystem?.isCinematicActive()) {
+      const ph = this.railwaySystem.getPhase();
+      if (ph === 'ticket_queue' || ph === 'boarding_platform' || ph === 'deboarding') {
+        this.playerX = this._biomeScratchVec.x;
+        this.playerZ = this._biomeScratchVec.z;
+      }
+      if (this.currentVehicle) {
+        this.currentVehicle.speed = 0;
+        this.currentVehicle = null;
+        gameAudio.updateDrivingAudio(false, 0, false);
+      }
+      this.updateCamera(dt);
+      this.keyLight.position.set(
+        this.camera.position.x + this.sunOffsetX,
+        this.sunOffsetY,
+        this.camera.position.z + this.sunOffsetZ,
+      );
+      this.keyLight.target.position.set(this.camera.position.x, 0, this.camera.position.z);
+      this.updateParticles(dt);
+      return;
+    }
+
+    this.funExtras?.updateAmbient(dt, apX, apZ, (x, z) => this.world.getSurfaceHeight(x, z));
 
     this.autoSaveTimer -= dt;
     if (this.autoSaveTimer <= 0) {
@@ -9408,6 +9958,105 @@ export class LeonidaEngine {
       }
     } else if (this.isRidingFerris) {
       this.updateFerrisRide(dt);
+    } else if (this.funExtras?.isGrappling()) {
+      const absY = this.world.getSurfaceHeight(this.playerX, this.playerZ) + this.playerY;
+      const gRes = this.funExtras.updateGrapple(dt, this.playerX, absY, this.playerZ, this._biomeScratchVec);
+      this.playerX = this._biomeScratchVec.x;
+      this.playerZ = this._biomeScratchVec.z;
+      const gGround = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      this.playerY = Math.max(0, this._biomeScratchVec.y - gGround);
+      this.playerHeading = gRes.heading;
+      this.activeRig.group.position.copy(this._biomeScratchVec);
+      this.activeRig.group.rotation.y = this.playerHeading;
+      if (gRes.finished) {
+        if (this.playerY > 5.5) {
+          this.isParachuting = true;
+          this.parachuteOpen = false;
+          this.freefallTimer = 0;
+          this.playerGrounded = false;
+        } else {
+          this.playerGrounded = this.playerY <= 0.15;
+          this.playerVy = 2.2;
+        }
+        this.emitHud();
+      }
+    } else if (this.funExtras?.isBalloonActive()) {
+      const bFwd = (keyFwd ? 1 : 0) - (keyBack ? 1 : 0) !== 0 ? (keyFwd ? 1 : 0) - (keyBack ? 1 : 0) : this.virtualInput.stickY;
+      const bRight = (keyRight ? 1 : 0) - (keyLeft ? 1 : 0) !== 0 ? (keyRight ? 1 : 0) - (keyLeft ? 1 : 0) : this.virtualInput.stickX;
+      const ascend = this.heldKeys.has('Space') || this.virtualInput.ascend;
+      const descend =
+        this.heldKeys.has('ShiftLeft') ||
+        this.heldKeys.has('ShiftRight') ||
+        this.heldKeys.has('ControlLeft') ||
+        this.virtualInput.descend;
+      const camYaw = Math.atan2(this.camera.position.x - this.playerX, this.camera.position.z - this.playerZ);
+      const bRes = this.funExtras.updateBalloon(
+        dt,
+        bFwd,
+        bRight,
+        ascend,
+        descend,
+        camYaw,
+        this.activeRig,
+        (x, z) => this.world.getSurfaceHeight(x, z),
+      );
+      if (bRes) {
+        this.playerX = bRes.x;
+        this.playerZ = bRes.z;
+        this.playerY = Math.max(0, bRes.absY - this.world.getSurfaceHeight(bRes.x, bRes.z));
+        this.activeRig.group.visible = true;
+        this.customGlb[this.protagonist]?.updatePose(dt, {
+          moving: false,
+          sprint: false,
+          grounded: true,
+          swimming: false,
+          crouch: false,
+          speedFactor: 0,
+          cycle: 0,
+          elapsed: this.elapsed,
+          wetness: this.charWetness,
+        });
+      }
+    } else if (this.funExtras?.isRopewayActive()) {
+      if (this.funExtras.getRopewayPassengerPos(this._biomeScratchVec)) {
+        this.playerX = this._biomeScratchVec.x;
+        this.playerZ = this._biomeScratchVec.z;
+        this.playerY = Math.max(0, this._biomeScratchVec.y - this.world.getSurfaceHeight(this.playerX, this.playerZ));
+        this.activeRig.group.visible = false;
+      }
+    } else if (this.funExtras?.getActiveRide()) {
+      const rThrottle = (keyFwd ? 1 : 0) - (keyBack ? 1 : 0) !== 0 ? (keyFwd ? 1 : 0) - (keyBack ? 1 : 0) : this.virtualInput.stickY;
+      const rSteer = (keyLeft ? 1 : 0) - (keyRight ? 1 : 0) !== 0 ? (keyLeft ? 1 : 0) - (keyRight ? 1 : 0) : -this.virtualInput.stickX;
+      const rSprint = this.heldKeys.has('ShiftLeft') || this.heldKeys.has('ShiftRight') || this.virtualInput.action;
+      const rRes = this.funExtras.updateActiveRide(
+        dt,
+        rThrottle,
+        rSteer,
+        rSprint,
+        this.activeRig,
+        (x, z) => this.world.getSurfaceHeight(x, z),
+        (x, z) => this.isWaterAt(x, z),
+        (x, z, rad, absY) => this.resolveCollisions(x, z, rad, this.world.colliders, true, absY, true),
+      );
+      if (rRes) {
+        this.playerX = rRes.x;
+        this.playerZ = rRes.z;
+        this.playerHeading = rRes.heading;
+        this.playerY = Math.max(0, rRes.absY - this.world.getSurfaceHeight(rRes.x, rRes.z));
+        this.customGlb[this.protagonist]?.updatePose(dt, {
+          moving: false,
+          sprint: rSprint,
+          grounded: true,
+          swimming: false,
+          crouch: false,
+          seated: !rRes.isBoard,
+          standingBoard: rRes.isBoard,
+          speedFactor: rRes.speed / 16,
+          cycle: this.elapsed * 4,
+          elapsed: this.elapsed,
+          wetness: this.charWetness,
+        });
+      }
     } else if (this.realismAnim?.doorAnim) {
       const animVeh = this.realismAnim.doorAnim.vehicle;
       const done = this.realismAnim.updateDoorAnim(dt, this.activeRig, this._doorAnimOut);
@@ -9480,9 +10129,32 @@ export class LeonidaEngine {
     } else if (this.cityExtras?.isRidingCab()) {
       this.playerVx = 0;
       this.playerVz = 0;
+      this.customGlb[this.protagonist]?.updatePose(dt, {
+        moving: false,
+        sprint: false,
+        grounded: true,
+        swimming: false,
+        crouch: false,
+        seated: true,
+        speedFactor: 0,
+        cycle: 0,
+        elapsed: this.elapsed,
+        wetness: this.charWetness,
+      });
     } else if (this.cityExtras?.isFishing()) {
       this.playerVx = 0;
       this.playerVz = 0;
+      this.customGlb[this.protagonist]?.updatePose(dt, {
+        moving: false,
+        sprint: false,
+        grounded: true,
+        swimming: false,
+        crouch: false,
+        speedFactor: 0,
+        cycle: 0,
+        elapsed: this.elapsed,
+        wetness: this.charWetness,
+      });
     } else if (this.currentVehicle) {
       this.stamina = Math.min(100, this.stamina + 24 * dt);
       const accelInput =
@@ -11256,6 +11928,11 @@ export class LeonidaEngine {
         attackAnim: this.attackAnimTimer,
         wetness: this.charWetness,
         hitFlash: this.hitFlashTimer,
+        dodgeProgress: this.dodgeTimer > 0 ? 1 - this.dodgeTimer / 0.42 : 0,
+        landSquat: this.playerLandSquat,
+        emote: this.activeEmote,
+        emoteTime: this.elapsed,
+        wingsuit: this.funExtras?.isWingsuitActive(),
       });
     }
 
@@ -11769,9 +12446,18 @@ export class LeonidaEngine {
     const rx = -fz;
     const rz = fx;
 
-    const glideSpeed = this.parachuteOpen ? 14.5 : 9.2;
-    let wantVx = this.parachuteOpen ? Math.sin(this.playerHeading) * 6.5 : 0;
-    let wantVz = this.parachuteOpen ? Math.cos(this.playerHeading) * 6.5 : 0;
+    const wingOn = Boolean(this.funExtras?.isWingsuitActive() && !this.parachuteOpen);
+    const glideSpeed = this.parachuteOpen ? 14.5 : wingOn ? 30 : 9.2;
+    let wantVx = this.parachuteOpen
+      ? Math.sin(this.playerHeading) * 6.5
+      : wingOn
+        ? Math.sin(this.playerHeading) * 18
+        : 0;
+    let wantVz = this.parachuteOpen
+      ? Math.cos(this.playerHeading) * 6.5
+      : wingOn
+        ? Math.cos(this.playerHeading) * 18
+        : 0;
     if (inputMag > 0.08) {
       const rawX = fx * moveFwd + rx * moveRight;
       const rawZ = fz * moveFwd + rz * moveRight;
@@ -11780,7 +12466,7 @@ export class LeonidaEngine {
       wantVz = (rawZ / mag) * glideSpeed * Math.max(0.55, inputMag);
     }
 
-    const blend = 1 - Math.exp(-(this.parachuteOpen ? 4.2 : 2.6) * dt);
+    const blend = 1 - Math.exp(-(this.parachuteOpen ? 4.2 : wingOn ? 3.8 : 2.6) * dt);
     this.playerVx += (wantVx - this.playerVx) * blend;
     this.playerVz += (wantVz - this.playerVz) * blend;
 
@@ -11797,6 +12483,16 @@ export class LeonidaEngine {
 
     if (this.parachuteOpen) {
       this.playerVy += (-4.8 - this.playerVy) * (1 - Math.exp(-5.0 * dt));
+    } else if (wingOn) {
+      this.playerVy += (-3.2 - this.playerVy) * (1 - Math.exp(-4.5 * dt));
+      if (this.playerY <= 7) {
+        this.funExtras?.toggleWingsuit(false);
+        this.parachuteOpen = true;
+        this.playerVy = Math.max(this.playerVy, -4.8);
+        if (rig.parachuteGroup) rig.parachuteGroup.visible = true;
+        gameAudio.playJump();
+        this.emitHud();
+      }
     } else {
       this.freefallTimer += dt;
       this.playerVy = Math.max(-15.5, this.playerVy - 13.5 * dt);
@@ -11871,8 +12567,29 @@ export class LeonidaEngine {
       rig.rightShin.rotation.x += (0.55 - rig.rightShin.rotation.x) * poseDamp;
     }
 
+    this.funExtras?.syncWingsuitTransform(
+      this.playerX,
+      absY,
+      this.playerZ,
+      this.playerHeading,
+      THREE.MathUtils.clamp(turnDelta, -1, 1),
+    );
+    this.customGlb[this.protagonist]?.updatePose(dt, {
+      moving: false,
+      sprint: false,
+      grounded: false,
+      swimming: false,
+      crouch: false,
+      speedFactor: horizSpeed / 12,
+      cycle: this.elapsed * 2,
+      elapsed: this.elapsed,
+      wingsuit: wingOn,
+      wetness: this.charWetness,
+    });
+
     if (this.playerY <= 0.1) {
-      const hadOpenChute = this.parachuteOpen;
+      const hadOpenChute = this.parachuteOpen || wingOn;
+      this.funExtras?.toggleWingsuit(false);
       this.isParachuting = false;
       this.parachuteOpen = false;
       this.freefallTimer = 0;
@@ -12906,23 +13623,23 @@ export class LeonidaEngine {
       if (v.rig.steeringWheel) {
         v.rig.steeringWheel.rotation.z = -v.steerAngle * 2.6;
       }
-      this.customGlb[this.protagonist]?.updatePose(dt, {
-        moving: false,
-        sprint: false,
-        grounded: true,
-        swimming: false,
-        crouch: false,
-        seated: true,
-        speedFactor: 0,
-        cycle: 0,
-        elapsed: this.elapsed,
-        weaponId: this.equippedWeapon,
-        steerAngle: v.steerAngle,
-        wetness: this.charWetness,
-      });
     } else {
       this.realismAnim.applySeatedDriverPose(this.activeRig, v, dt, this.cameraMode === 'cockpit');
     }
+    this.customGlb[this.protagonist]?.updatePose(dt, {
+      moving: false,
+      sprint: false,
+      grounded: true,
+      swimming: false,
+      crouch: false,
+      seated: true,
+      speedFactor: 0,
+      cycle: 0,
+      elapsed: this.elapsed,
+      weaponId: this.equippedWeapon,
+      steerAngle: v.steerAngle,
+      wetness: this.charWetness,
+    });
 
     // Articulated Tractor Trolley & Truck Freight Trailer Kinematics
     if (this.attachedTrailer && this.attachedTrailer.attachedToVehicleId === v.id) {
@@ -16044,7 +16761,37 @@ export class LeonidaEngine {
       return;
     }
 
+    if (this.railwaySystem?.applyCamera(this.camera, Math.max(dt, 0.016))) {
+      return;
+    }
+
     if (this.cityExtras?.isDroneActive()) {
+      return;
+    }
+
+    if (this.funExtras?.isBalloonActive()) {
+      const absY = this.world.getSurfaceHeight(this.playerX, this.playerZ) + this.playerY;
+      const yaw = this.cameraYawOffset;
+      _camDesired.set(
+        this.playerX + Math.sin(yaw) * 17.5,
+        absY + 6.8,
+        this.playerZ + Math.cos(yaw) * 17.5,
+      );
+      this.camera.position.lerp(_camDesired, 1 - Math.exp(-5.0 * dt));
+      _camTarget.set(this.playerX, absY + 3.2, this.playerZ);
+      this.camera.lookAt(_camTarget);
+      return;
+    }
+
+    if (this.funExtras?.isRopewayActive() && this.funExtras.getRopewayPassengerPos(this._biomeScratchVec)) {
+      _camDesired.set(
+        this._biomeScratchVec.x - 11,
+        this._biomeScratchVec.y + 4.5,
+        this._biomeScratchVec.z + 12,
+      );
+      this.camera.position.lerp(_camDesired, 1 - Math.exp(-5.5 * dt));
+      _camTarget.set(this._biomeScratchVec.x, this._biomeScratchVec.y, this._biomeScratchVec.z);
+      this.camera.lookAt(_camTarget);
       return;
     }
 
@@ -17364,6 +18111,7 @@ export class LeonidaEngine {
       sunglassesOn: { ...this.sunglassesOn },
       maskOn: { ...this.maskOn },
       customGlbName: { ...this.customGlbName },
+      customGlbMeta: { ...this.customGlbMeta },
       activeJob: this.activeJob ? { ...this.activeJob } : null,
       activeRace: this.activeRace ? { ...this.activeRace } : null,
       rampageActive: this.activeRampage
@@ -17482,6 +18230,33 @@ export class LeonidaEngine {
       burglaryState: this.burglaryState ? { ...this.burglaryState } : null,
       schoolState: this.schoolState ? { ...this.schoolState } : null,
       airportFlight: this.airportSystem ? this.airportSystem.getHudState(px, pz) : null,
+      railwayJourney: this.railwaySystem ? this.railwaySystem.getHudState(px, pz) : null,
+      funExtras: (() => {
+        const pl = gameAudio.getPlaylistInfo();
+        const ride = this.funExtras?.getActiveRide() ?? null;
+        const targetKind = this.getTargetCustomVehicleKind();
+        const customVeh = this.customVehicles.get(targetKind) ?? null;
+        return {
+          grappleActive: Boolean(this.funExtras?.isGrappling()),
+          grappleCooldown: this.funExtras ? this.funExtras.getGrappleCooldown() : 0,
+          wingsuitActive: Boolean(this.funExtras?.isWingsuitActive()),
+          diwaliActive: Boolean(this.funExtras?.isDiwaliActive()),
+          holiActive: Boolean(this.funExtras?.isHoliActive()),
+          activeRide: ride ? ride.kind : null,
+          activeRideLabel: ride ? ride.label : null,
+          balloonActive: Boolean(this.funExtras?.isBalloonActive()),
+          balloonAltM: this.funExtras ? Math.round(this.funExtras.getBalloonAltM((x, z) => this.world.getSurfaceHeight(x, z))) : 0,
+          ropewayActive: Boolean(this.funExtras?.isRopewayActive()),
+          nearbyFunPrompt: this.funExtras ? this.funExtras.getNearbyPrompt(px, pz) : null,
+          playlistCount: pl.count,
+          playlistTrackName: pl.trackName,
+          playlistPlaying: pl.playing,
+          customGlbScale: { ...this.customGlbScale },
+          customGlbArmRelax: { ...this.customGlbArmRelax },
+          customVehicleName: customVeh ? customVeh.fileName : null,
+          customVehicleKind: customVeh ? targetKind : this.currentVehicle?.spec.kind ?? null,
+        };
+      })(),
       activeBiome: this.stateWorlds?.active ? this.stateWorlds.active.biome : 'main',
       activeStateId: this.stateWorlds?.activeStateId ?? 'delhi',
       biomeMission: this.stateWorlds?.missionState ? { ...this.stateWorlds.missionState } : null,
@@ -17805,6 +18580,12 @@ export class LeonidaEngine {
     this.world.npcs = this.mainNpcs;
     this.stateWorlds?.dispose();
     this.airportSystem?.dispose();
+    this.railwaySystem?.dispose();
+    this.funExtras?.dispose();
+    for (const cv of this.customVehicles.values()) {
+      cv.dispose();
+    }
+    this.customVehicles.clear();
     this.realismAnim?.dispose();
     this.cityExtras?.dispose();
     this.textures.dispose();
@@ -18093,5 +18874,422 @@ export class LeonidaEngine {
       a.click();
     }
     this.postPlayerSocialReel();
+  }
+
+  private animateCustomGlbWalker(moving: boolean, dt: number): void {
+    const glb = this.customGlb[this.protagonist];
+    if (!glb) return;
+    glb.updatePose(dt, {
+      moving,
+      sprint: false,
+      grounded: true,
+      swimming: false,
+      crouch: false,
+      speedFactor: moving ? 0.55 : 0,
+      cycle: this.elapsed * 7.2,
+      elapsed: this.elapsed,
+      wetness: this.charWetness,
+    });
+  }
+
+  private getTargetCustomVehicleKind(): VehicleKind {
+    if (this.currentVehicle) return this.currentVehicle.spec.kind;
+    let best: WorldVehicle | null = null;
+    let bestD = 12;
+    for (const v of this.world.vehicles) {
+      if (v.wrecked) continue;
+      const d = Math.hypot(v.x - this.playerX, v.z - this.playerZ);
+      if (d < bestD) {
+        bestD = d;
+        best = v;
+      }
+    }
+    return best ? best.spec.kind : 'convertible';
+  }
+
+  private applyCustomVehicleToRig(v: WorldVehicle): void {
+    const bodyTilt = v.rig.bodyTilt;
+    for (let i = bodyTilt.children.length - 1; i >= 0; i--) {
+      if (bodyTilt.children[i].userData?._isCustomVehicle) {
+        bodyTilt.remove(bodyTilt.children[i]);
+      }
+    }
+    const tpl = this.customVehicles.get(v.spec.kind);
+    if (tpl) {
+      for (const child of bodyTilt.children) {
+        if (child.userData._origVisible === undefined) {
+          child.userData._origVisible = child.visible;
+        }
+        child.visible = false;
+      }
+      const clone = tpl.group.clone(true);
+      clone.userData._isCustomVehicle = true;
+      bodyTilt.add(clone);
+    } else {
+      for (const child of bodyTilt.children) {
+        if (child.userData._origVisible !== undefined) {
+          child.visible = Boolean(child.userData._origVisible);
+        }
+      }
+    }
+  }
+
+  private refreshCustomVehiclesOfKind(kind: VehicleKind): void {
+    const seen = new Set<WorldVehicle>();
+    for (const v of this.world.vehicles) {
+      if (v.spec.kind === kind && !seen.has(v)) {
+        seen.add(v);
+        this.applyCustomVehicleToRig(v);
+      }
+    }
+    for (const v of this.mainVehicles) {
+      if (v.spec.kind === kind && !seen.has(v)) {
+        seen.add(v);
+        this.applyCustomVehicleToRig(v);
+      }
+    }
+  }
+
+  public async loadCustomVehicleForActive(input: File | File[]): Promise<void> {
+    try {
+      const files = Array.isArray(input) ? input : [input];
+      const kind = this.getTargetCustomVehicleKind();
+      const spec = VEHICLE_SPECS[kind] ?? VEHICLE_SPECS.convertible;
+      const targetHeight = kind === 'double_decker' ? 3.8 : kind === 'truck' || kind === 'desi_truck' ? 2.6 : 1.55;
+      const loaded = await loadCustomVehicleMesh(files, spec.length, spec.width, targetHeight);
+      const prev = this.customVehicles.get(kind);
+      if (prev) prev.dispose();
+      this.customVehicles.set(kind, loaded);
+      this.refreshCustomVehiclesOfKind(kind);
+      const saveRes = await saveVehicleAsset(kind, files, false);
+      const note = saveRes.ok ? ' · Auto-saved' : saveRes.tooLarge ? ' · Too large to save' : '';
+      this.showBanner('Custom 3D Vehicle Loaded!', `${loaded.fileName} applied to ${spec.name}${note}`, 'neon');
+      this.emitHud();
+    } catch {
+      this.showBanner('Vehicle Load Failed', 'Pick a valid .glb, .gltf, .fbx, or .obj vehicle file.', 'alert');
+      this.emitHud();
+    }
+  }
+
+  public flipCustomVehicleFacing(): void {
+    const kind = this.getTargetCustomVehicleKind();
+    const tpl = this.customVehicles.get(kind);
+    if (!tpl) return;
+    const flipped = tpl.flipFacing();
+    this.refreshCustomVehiclesOfKind(kind);
+    void updateVehicleFlipped(kind, flipped);
+    this.pushPopup('Custom vehicle flipped 180°', 'cyan');
+    this.emitHud();
+  }
+
+  public clearCustomVehicleForActive(): void {
+    const kind = this.getTargetCustomVehicleKind();
+    const tpl = this.customVehicles.get(kind);
+    if (!tpl) return;
+    tpl.dispose();
+    this.customVehicles.delete(kind);
+    this.refreshCustomVehiclesOfKind(kind);
+    void deleteVehicleAsset(kind);
+    this.pushPopup('Restored original vehicle 3D model', 'cyan');
+    this.emitHud();
+  }
+
+  private async restoreSavedCustomAssets(): Promise<void> {
+    try {
+      for (const pid of ['lucia', 'jason'] as ProtagonistId[]) {
+        const saved = await loadCharacterAsset(pid);
+        if (saved && saved.files.length > 0 && !this.disposed) {
+          const files = storedBlobsToFiles(saved.files);
+          await this.loadCustomGlbForActive(files, pid, true);
+          const loaded = this.customGlb[pid];
+          if (loaded) {
+            loaded.setScale(saved.scale ?? 1);
+            loaded.setArmRelaxOffset(saved.armRelax ?? 0);
+            if (saved.flipped) loaded.flipFacing();
+            const st = loaded.getSettings();
+            this.customGlbScale[pid] = st.scale;
+            this.customGlbArmRelax[pid] = st.armRelax;
+          }
+        }
+      }
+      const savedVehs = await loadAllVehicleAssets();
+      for (const { kind, asset } of savedVehs) {
+        if (this.disposed || asset.files.length === 0) continue;
+        try {
+          const spec = VEHICLE_SPECS[kind] ?? VEHICLE_SPECS.convertible;
+          const targetHeight = kind === 'double_decker' ? 3.8 : 1.65;
+          const loaded = await loadCustomVehicleMesh(storedBlobsToFiles(asset.files), spec.length, spec.width, targetHeight);
+          if (asset.flipped) loaded.setFlipped(true);
+          this.customVehicles.set(kind, loaded);
+          this.refreshCustomVehiclesOfKind(kind);
+        } catch {
+          // ignore corrupted entry
+        }
+      }
+      const savedPl = await loadPlaylistAssets();
+      if (savedPl && savedPl.tracks.length > 0 && !this.disposed) {
+        gameAudio.setCustomPlaylist(storedBlobsToFiles(savedPl.tracks), false);
+      }
+      if (!this.disposed) this.emitHud();
+    } catch {
+      // ignore IndexedDB errors
+    }
+  }
+
+  public async uploadCustomPlaylist(input: File | File[]): Promise<void> {
+    gameAudio.init();
+    const files = (Array.isArray(input) ? input : [input]).filter(
+      (f) => /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(f.name) || f.type.startsWith('audio/'),
+    );
+    if (files.length === 0) {
+      this.pushPopup('Pick .mp3, .wav, .m4a, or .ogg files', 'alert');
+      this.emitHud();
+      return;
+    }
+    gameAudio.setCustomPlaylist(files, true);
+    this.radioStation = 'my_playlist';
+    this.savedCarStation = 'my_playlist';
+    const saveRes = await savePlaylistAssets(files);
+    const note = saveRes.ok ? ' · Saved offline' : saveRes.tooLarge ? ' · Over 80MB (session only)' : '';
+    this.showBanner('My MP3 Playlist Ready!', `${files.length} track(s) loaded on Car Radio${note}`, 'neon');
+    this.emitHud();
+  }
+
+  public togglePlaylistPlayback(): void {
+    gameAudio.init();
+    if (gameAudio.getPlaylistInfo().count === 0) return;
+    gameAudio.toggleCustomPlaylistPlayback();
+    this.radioStation = gameAudio.getRadioStation();
+    this.emitHud();
+  }
+
+  public nextPlaylistTrack(): void {
+    gameAudio.init();
+    gameAudio.nextCustomTrack();
+    this.radioStation = gameAudio.getRadioStation();
+    this.emitHud();
+  }
+
+  public prevPlaylistTrack(): void {
+    gameAudio.init();
+    gameAudio.prevCustomTrack();
+    this.radioStation = gameAudio.getRadioStation();
+    this.emitHud();
+  }
+
+  public clearCustomPlaylist(): void {
+    gameAudio.clearCustomPlaylist();
+    void deletePlaylistAssets();
+    if (this.radioStation === 'my_playlist') {
+      this.radioStation = 'off';
+      gameAudio.setRadioStation('off');
+    }
+    this.pushPopup('Cleared MP3 playlist', 'cyan');
+    this.emitHud();
+  }
+
+  public fireGrapple(): void {
+    gameAudio.init();
+    if (this.phase !== 'playing' || this.currentVehicle || this.activeInterior) return;
+    if (this.airportSystem.isCinematicActive() || this.railwaySystem?.isCinematicActive()) return;
+    const absY = this.world.getSurfaceHeight(this.playerX, this.playerZ) + this.playerY;
+    const cols = this.stateWorlds?.active ? this.stateWorlds.active.colliders : this.world.queryColliders(this.playerX, this.playerZ, 56);
+    if (this.funExtras?.startGrapple(this.playerX, absY, this.playerZ, this.playerHeading, cols, (x, z) => this.world.getSurfaceHeight(x, z))) {
+      this.isCrouching = false;
+      this.isInCover = false;
+      this.isSitting = false;
+      this.isParachuting = false;
+      this.parachuteOpen = false;
+      if (this.activeRig.parachuteGroup) this.activeRig.parachuteGroup.visible = false;
+      this.emitHud();
+    }
+  }
+
+  public toggleWingsuit(): void {
+    gameAudio.init();
+    if (this.phase !== 'playing' || this.currentVehicle || this.activeInterior) return;
+    const currently = Boolean(this.funExtras?.isWingsuitActive());
+    if (!currently && this.playerGrounded && this.playerY < 2.2) {
+      // Launch player skyward gently from balloon/rooftop/ground when tapped so Wingsuit is instantly fun!
+      this.playerY = 26;
+      this.playerGrounded = false;
+      this.isParachuting = true;
+      this.parachuteOpen = false;
+      this.freefallTimer = 0;
+    } else if (!currently && !this.isParachuting) {
+      this.isParachuting = true;
+      this.parachuteOpen = false;
+      this.freefallTimer = 0;
+    }
+    if (!currently && this.activeRig.parachuteGroup) {
+      this.parachuteOpen = false;
+      this.activeRig.parachuteGroup.visible = false;
+    }
+    this.funExtras?.toggleWingsuit(!currently);
+    this.emitHud();
+  }
+
+  public toggleDiwaliMode(on?: boolean): void {
+    gameAudio.init();
+    const next = on !== undefined ? on : !this.funExtras?.isDiwaliActive();
+    this.funExtras?.setDiwali(next);
+    if (next) {
+      this.gameTimeHours = 21.5;
+      this.updateDayNightLighting();
+      this.launchFireworkNow();
+    }
+    this.emitHud();
+  }
+
+  public toggleHoliMode(on?: boolean): void {
+    gameAudio.init();
+    const next = on !== undefined ? on : !this.funExtras?.isHoliActive();
+    this.funExtras?.setHoli(next);
+    if (next) {
+      this.gameTimeHours = 11.5;
+      this.updateDayNightLighting();
+    }
+    this.emitHud();
+  }
+
+  public launchFireworkNow(): void {
+    gameAudio.init();
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const fx = Math.sin(this.playerHeading);
+    const fz = Math.cos(this.playerHeading);
+    const lx = px + fx * 6;
+    const lz = pz + fz * 6;
+    const ly = this.world.getSurfaceHeight(lx, lz);
+    this.funExtras?.launchFirework(lx, ly, lz);
+  }
+
+  public throwGulalNow(): void {
+    gameAudio.init();
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const py = this.world.getSurfaceHeight(px, pz) + this.playerY;
+    this.funExtras?.throwGulal(px, py, pz, this.playerHeading, (x, z) => this.world.getSurfaceHeight(x, z), this.world.npcs);
+  }
+
+  public triggerFestivalAction(): void {
+    if (this.funExtras?.isHoliActive()) {
+      this.throwGulalNow();
+    } else if (this.funExtras?.isDiwaliActive()) {
+      this.launchFireworkNow();
+    }
+  }
+
+  public spawnFunRide(kind: RideableKind): void {
+    gameAudio.init();
+    if (this.activeInterior) {
+      this.pushPopup('Step outside to summon a ride', 'alert');
+      this.emitHud();
+      return;
+    }
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    this.funExtras?.spawnRide(kind, px, pz, this.playerHeading, (x, z) => this.world.getSurfaceHeight(x, z));
+    this.emitHud();
+  }
+
+  public exitFunRide(): void {
+    const res = this.funExtras?.dismountRide((x, z) => this.world.getSurfaceHeight(x, z));
+    if (!res) return;
+    this.playerX = res.x;
+    this.playerZ = res.z;
+    this.playerY = res.y;
+    this.activeRig.group.visible = true;
+    this.activeRig.leftThigh.rotation.set(0, 0, 0);
+    this.activeRig.rightThigh.rotation.set(0, 0, 0);
+    this.activeRig.leftShin.rotation.set(0, 0, 0);
+    this.activeRig.rightShin.rotation.set(0, 0, 0);
+    if (res.highAlt) {
+      this.isParachuting = true;
+      this.parachuteOpen = false;
+      this.freefallTimer = 0;
+      this.playerGrounded = false;
+    } else {
+      this.playerGrounded = true;
+      this.playerVy = 0;
+    }
+    this.emitHud();
+  }
+
+  public openBharatMap(): void {
+    this.openMapSignal += 1;
+    this.emitHud();
+  }
+
+  private spawnDoubleDeckerBus(): void {
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    let bus = this.world.vehicles.find((v) => v.spec.kind === 'double_decker');
+    const sx = px + 5.5;
+    const sz = pz + 3.5;
+    const sy = Math.max(0.05, this.world.getSurfaceHeight(sx, sz));
+    if (!bus) {
+      const spec = { ...VEHICLE_SPECS.double_decker };
+      const rig = createVehicleMesh(spec, this.textures, false);
+      rig.group.position.set(sx, sy, sz);
+      rig.group.rotation.y = this.playerHeading;
+      (this.stateWorlds.active ? this.stateWorlds.active.group : this.mainWorldGroup).add(rig.group);
+      bus = {
+        id: `cheat_best_${Date.now()}`,
+        spec,
+        rig,
+        x: sx,
+        y: sy,
+        z: sz,
+        heading: this.playerHeading,
+        speed: 0,
+        vy: 0,
+        vx: 0,
+        vz: 0,
+        steerAngle: 0,
+        wheelSpin: 0,
+        rotorSpin: 0,
+        isTraffic: false,
+        isPatrol: false,
+        modColorIndex: 0,
+        turbo: false,
+        neon: false,
+        spoiler: false,
+        truckArt: false,
+        rimStyle: 'alloy',
+        suspensionMode: 'stock',
+        windowTint: 'clear',
+        hornStyle: 'stock',
+        hp: 180,
+        maxHp: 180,
+        fuel: 100,
+        maxFuel: 100,
+        suspY: 0,
+        suspVy: 0,
+        deformPitch: 0,
+        flipRoll: 0,
+        waterSinkProgress: 0,
+        headlightBroken: false,
+        wrecked: false,
+        wreckTimer: 0,
+        spawnX: sx,
+        spawnZ: sz,
+        spawnHeading: this.playerHeading,
+        baseColor: spec.primaryColor,
+      };
+      this.world.vehicles.push(bus);
+      this.applyCustomVehicleToRig(bus);
+    } else {
+      bus.wrecked = false;
+      bus.hp = bus.maxHp;
+      bus.speed = 0;
+      bus.x = sx;
+      bus.y = sy;
+      bus.z = sz;
+      bus.rig.group.position.set(sx, sy, sz);
+    }
+    this.spawnBurst(sx, sy + 1.5, sz, 16, 0xef4444, 5.2);
+    this.showBanner('CHEAT: BEST DOUBLE-DECKER!', 'Red Mumbai 101 AC bus delivered right beside you!', 'sunset');
+    this.emitHud();
   }
 }

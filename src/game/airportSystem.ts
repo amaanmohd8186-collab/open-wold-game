@@ -48,6 +48,7 @@ export interface AirportCallbacks {
   onChime: () => void;
   onSecurityBeep: () => void;
   onJetRoar: (durationSec: number) => void;
+  onPlayerWalk?: (moving: boolean, dt: number) => void;
 }
 
 const _camGoal = new THREE.Vector3();
@@ -862,6 +863,7 @@ export class AirportFlightSystem {
         rig.group.rotation.y = heading;
         const moving = s > 0;
         animateWalker(rig, this.elapsed * 7.2 + slot * 0.9, moving);
+        if (!isNpc) this.cb.onPlayerWalk?.(moving, dt);
         if (suitcase) {
           suitcase.position.set(
             nx0 - Math.sin(heading) * 0.52 + Math.cos(heading) * 0.28,
@@ -1087,6 +1089,7 @@ export class AirportFlightSystem {
           playerRig.group.position.copy(_pOut);
           playerRig.group.rotation.y = pu > 0.7 ? this.anchor.arrivalHeading : -Math.PI / 2;
           animateWalker(playerRig, this.elapsed * 7.2, pu < 0.99);
+          this.cb.onPlayerWalk?.(pu < 0.99, dt);
           if (playerPosOut) playerPosOut.copy(_pOut);
         }
       }

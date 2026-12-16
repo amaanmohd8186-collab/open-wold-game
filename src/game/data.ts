@@ -481,6 +481,19 @@ export const VEHICLE_SPECS: Record<string, VehicleSpec> = {
     length: 7.4,
     width: 2.45,
   },
+  double_decker: {
+    kind: 'double_decker',
+    name: 'Mumbai BEST Double-Decker',
+    primaryColor: 0xdc2626,
+    accentColor: 0xfef08a,
+    maxSpeed: 32,
+    acceleration: 18,
+    turnSpeed: 1.75,
+    driftGrip: 0.94,
+    mass: 4.8,
+    length: 7.2,
+    width: 2.55,
+  },
 };
 
 export const CHAPTER_MISSIONS: ChapterMissionDef[] = [

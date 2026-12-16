@@ -10,12 +10,14 @@ import {
   Radar,
   RotateCcw,
   Search,
+  TrainFront,
   Trash2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { INDIA_STATES_DATA } from '../game/data';
+import { getStationMeta } from '../game/railwaySystem';
 import { BIOME_LABELS, getStateTravelMeta } from '../game/stateWorlds';
 import { HudSnapshot, IndiaRegionId, IndiaStateInfo } from '../game/types';
 
@@ -26,6 +28,7 @@ interface WorldMapModalProps {
   onClearWaypoint: () => void;
   onFastTravel?: (x: number, z: number, label: string, cost?: number) => void;
   onTravelToIndiaState?: (stateId: string, startAtGate?: boolean) => void;
+  onTravelByTrain?: (stateId: string, startAtStation?: boolean) => void;
 }
 
 type AtlasMode = 'bharat' | 'radar';
@@ -49,6 +52,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   onClearWaypoint,
   onFastTravel,
   onTravelToIndiaState,
+  onTravelByTrain,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [atlasMode, setAtlasMode] = useState<AtlasMode>('bharat');
@@ -223,7 +227,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-[#94a3b8]">
-                Click any State or Gaon to Fly / Pin GPS · Current Location:{' '}
+                Click any State or Gaon to Fly, Train, or Pin GPS · Current Location:{' '}
                 <span className="font-semibold text-[#f8fafc]">{hud.district}</span>
               </p>
             </div>
@@ -529,10 +533,12 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               {(() => {
                 const selMeta = getStateTravelMeta(selectedState.id);
                 const curMeta = getStateTravelMeta(hud.activeStateId);
+                const selStn = getStationMeta(selectedState.id);
+                const curStn = getStationMeta(hud.activeStateId);
                 return (
-                  <div className="pointer-events-auto absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/15 bg-[#0b101a]/95 px-3.5 py-2.5 shadow-xl sm:right-auto sm:max-w-xl">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+                  <div className="pointer-events-auto absolute bottom-3 left-3 right-3 flex flex-col gap-2 rounded-xl border border-white/15 bg-[#0b101a]/95 px-3.5 py-2.5 shadow-xl sm:right-auto sm:max-w-2xl">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span
                           className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: selectedState.accentColor }}
@@ -540,18 +546,18 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                         <span className="truncate font-display text-sm font-bold text-[#f8fafc]">
                           {selectedState.name}
                         </span>
-                        <span className="text-[10px] font-bold tracking-wider text-[#38bdf8]">
-                          {curMeta.iata} → {selMeta.iata}
+                        <span className="font-mono text-[10px] font-bold tracking-wider text-[#38bdf8]">
+                          {curMeta.iata} → {selMeta.iata} · {curStn.code} → {selStn.code}
                         </span>
                         {discoveredSet.has(selectedState.name) && (
                           <span className="text-[10px] font-bold text-[#34d399]">Visited</span>
                         )}
                       </div>
                       <p className="mt-0.5 truncate text-[11px] text-[#cbd5e1]">
-                        {BIOME_LABELS[selMeta.biome]} · {selMeta.tempC}°C {selMeta.weatherLabel}
+                        {BIOME_LABELS[selMeta.biome]} · {selMeta.tempC}°C {selMeta.weatherLabel} · {selectedState.landmark}
                       </p>
                       <p className="truncate text-[10px] text-[#94a3b8]">
-                        {selMeta.airportName} · {selectedState.landmark}
+                        {selMeta.airportName} · {selStn.name}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -563,9 +569,9 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                               onTravelToIndiaState(selectedState.id, false);
                               onClose();
                             }}
-                            className="flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#f97316] px-3 text-xs font-extrabold text-[#0b101a] hover:bg-[#fb923c]"
+                            className="flex min-h-[36px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#f97316] px-2.5 text-xs font-extrabold text-[#0b101a] hover:bg-[#fb923c]"
                           >
-                            <Plane className="h-3.5 w-3.5" />
+                            <Plane className="h-3.5 w-3.5 shrink-0" />
                             <span>Fly via Airport</span>
                           </button>
                           <button
@@ -574,10 +580,36 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                               onTravelToIndiaState(selectedState.id, true);
                               onClose();
                             }}
-                            className="flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-[#38bdf8]/50 bg-[#141c2b] px-2.5 text-xs font-semibold text-[#7dd3fc] hover:bg-[#0ea5e9]/20"
+                            className="flex min-h-[36px] cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-[#38bdf8]/50 bg-[#141c2b] px-2.5 text-xs font-semibold text-[#7dd3fc] hover:bg-[#0ea5e9]/20"
                           >
-                            <Navigation className="h-3.5 w-3.5" />
+                            <Navigation className="h-3.5 w-3.5 shrink-0" />
                             <span>Board Now</span>
+                          </button>
+                        </>
+                      )}
+                      {onTravelByTrain && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onTravelByTrain(selectedState.id, false);
+                              onClose();
+                            }}
+                            className="flex min-h-[36px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#facc15] px-2.5 text-xs font-extrabold text-[#0b101a] hover:bg-[#fde047]"
+                          >
+                            <TrainFront className="h-3.5 w-3.5 shrink-0" />
+                            <span>Train via Station</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onTravelByTrain(selectedState.id, true);
+                              onClose();
+                            }}
+                            className="flex min-h-[36px] cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-[#facc15]/50 bg-[#141c2b] px-2.5 text-xs font-semibold text-[#fef08a] hover:bg-[#facc15]/20"
+                          >
+                            <TrainFront className="h-3.5 w-3.5 shrink-0" />
+                            <span>Board Train</span>
                           </button>
                         </>
                       )}
@@ -724,6 +756,10 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 <line x1={toSvgX(-166)} y1={toSvgY(-112)} x2={toSvgX(-100)} y2={toSvgY(-112)} stroke="#a16207" strokeWidth={5.5} />
                 <line x1={toSvgX(-136)} y1={toSvgY(-142)} x2={toSvgX(-136)} y2={toSvgY(-76)} stroke="#a16207" strokeWidth={5.5} />
 
+                {/* Bharat Railway Junction (-168..-118, -80..-50) */}
+                <rect x={toSvgX(-168)} y={toSvgY(-80)} width={50} height={30} rx={3} fill="#1e293b" stroke="#facc15" strokeWidth={1.1} />
+                <line x1={toSvgX(-166)} y1={toSvgY(-71)} x2={toSvgX(-120)} y2={toSvgY(-71)} stroke="#facc15" strokeWidth={1.3} strokeDasharray="3 2" />
+
                 {/* Jharkhand Autos (-116..-90, -76..-52) */}
                 <rect x={toSvgX(-116)} y={toSvgY(-76)} width={26} height={24} rx={3} fill="#334155" stroke="#22d3ee" strokeWidth={0.8} />
 
@@ -809,7 +845,8 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   <text x={toSvgX(-103)} y={toSvgY(-62)} fill="#67e8f9">JHARKHAND</text>
                   <text x={toSvgX(108)} y={toSvgY(-102)} fill="#fde047">PUNJAB</text>
                   <text x={toSvgX(173)} y={toSvgY(-118)} fill="#86efac">CHANDIGARH</text>
-                  <text x={toSvgX(-132)} y={toSvgY(-53)}>BENGALURU / IGI</text>
+                  <text x={toSvgX(-143)} y={toSvgY(-60)} fill="#fde047">RAILWAY JN</text>
+                  <text x={toSvgX(-132)} y={toSvgY(-42)}>BENGALURU / IGI</text>
                   <text x={toSvgX(-106)} y={toSvgY(-24)} fill="#f472b6">BOLLYWOOD STUDIO</text>
                   <text x={toSvgX(-58)} y={toSvgY(24)} fill="#fb923c">HAWA MAHAL · RJ</text>
                   <text x={toSvgX(-60)} y={toSvgY(0)} fill="#f0abfc">RAJASTHAN</text>
@@ -1045,6 +1082,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                           <button
                             type="button"
                             title={`Fly via Airport to ${st.name}`}
+                            aria-label={`Fly to ${st.name}`}
                             onClick={() => {
                               onTravelToIndiaState(st.id, false);
                               onClose();
@@ -1052,6 +1090,20 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                             className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[#f97316]/45 bg-[#0b101a] text-[#fb923c] hover:bg-[#f97316] hover:text-[#0b101a]"
                           >
                             <Plane className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {onTravelByTrain && (
+                          <button
+                            type="button"
+                            title={`Train via Station to ${st.name}`}
+                            aria-label={`Train to ${st.name}`}
+                            onClick={() => {
+                              onTravelByTrain(st.id, false);
+                              onClose();
+                            }}
+                            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[#facc15]/45 bg-[#0b101a] text-[#fde047] hover:bg-[#facc15] hover:text-[#0b101a]"
+                          >
+                            <TrainFront className="h-3.5 w-3.5" />
                           </button>
                         )}
                       </div>

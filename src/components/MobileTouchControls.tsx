@@ -17,11 +17,13 @@ import {
   Smartphone,
   Store,
   Swords,
+  TrainFront,
   Users,
   Volume2,
   Wrench,
 } from 'lucide-react';
 import {
+  FunExtrasHudState,
   InteractiveSpot,
   InventoryItemId,
   InventoryItemState,
@@ -81,6 +83,12 @@ interface MobileTouchControlsProps {
   onDroneEmp?: () => void;
   onRecallDrone?: () => void;
   onSnapDronePhoto?: () => void;
+  funExtras?: FunExtrasHudState;
+  onFireGrapple?: () => void;
+  onToggleWingsuit?: () => void;
+  onLaunchFirework?: () => void;
+  onThrowGulal?: () => void;
+  onExitFunRide?: () => void;
 }
 
 export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
@@ -134,6 +142,12 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   onDroneEmp,
   onRecallDrone,
   onSnapDronePhoto,
+  funExtras,
+  onFireGrapple,
+  onToggleWingsuit,
+  onLaunchFirework,
+  onThrowGulal,
+  onExitFunRide,
 }) => {
   const padRef = useRef<HTMLDivElement | null>(null);
   const stickPointerId = useRef<number | null>(null);
@@ -338,7 +352,11 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
         </div>
 
         {/* Center Compact Weapon Strip (On Foot) */}
-        {mode === 'foot' && activeWeapon && (
+        {mode === 'foot' &&
+          activeWeapon &&
+          !droneActive &&
+          !funExtras?.balloonActive &&
+          !funExtras?.ropewayActive && (
           <div className="pointer-events-auto flex items-center gap-1.5">
             <button
               type="button"
@@ -403,6 +421,8 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 <ShieldAlert className="h-4 w-4" />
               ) : nearbySpot.kind === 'casino' ? (
                 <Dices className="h-4 w-4" />
+              ) : nearbySpot.kind === 'metro_station' || nearbySpot.kind === 'biome_railway' ? (
+                <TrainFront className="h-4 w-4" />
               ) : (
                 <Store className="h-4 w-4" />
               )}
@@ -464,6 +484,125 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                   className="flex h-14 w-14 items-center justify-center rounded-full border border-[#22d3ee] bg-[#0b101a]/90 text-[11px] font-bold text-[#22d3ee] active:scale-95"
                 >
                   UP
+                </button>
+              </div>
+            </div>
+          ) : funExtras?.balloonActive ? (
+            <div className="flex flex-col items-end gap-2">
+              <div className="flex items-center gap-1.5">
+                {funExtras.diwaliActive && onLaunchFirework && (
+                  <button
+                    type="button"
+                    onClick={onLaunchFirework}
+                    className="flex min-h-[40px] items-center justify-center rounded-xl border border-[#fb923c] bg-[#0b101a] px-3 text-[11px] font-bold whitespace-nowrap text-[#fed7aa] active:scale-95"
+                  >
+                    ROCKET
+                  </button>
+                )}
+                {funExtras.holiActive && onThrowGulal && (
+                  <button
+                    type="button"
+                    onClick={onThrowGulal}
+                    className="flex min-h-[40px] items-center justify-center rounded-xl border border-[#f472b6] bg-[#0b101a] px-3 text-[11px] font-bold whitespace-nowrap text-[#fbcfe8] active:scale-95"
+                  >
+                    GULAL
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => (onExitFunRide ? onExitFunRide() : onEnterExitVehicle())}
+                  className="flex min-h-[40px] items-center justify-center rounded-xl border border-[#f43f5e] bg-[#0b101a] px-3.5 text-[11px] font-bold whitespace-nowrap text-[#fda4af] active:scale-95"
+                >
+                  EXIT
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  {...bindFlight('descend')}
+                  className="flex h-14 min-w-[58px] items-center justify-center rounded-xl border border-rose-400/70 bg-[#141c2b] px-3 text-[11px] font-bold whitespace-nowrap text-rose-300 active:scale-95"
+                >
+                  DOWN
+                </button>
+                <button
+                  type="button"
+                  {...bindFlight('ascend')}
+                  className="flex h-14 min-w-[58px] items-center justify-center rounded-xl border border-[#fbbf24] bg-[#141c2b] px-3 text-[11px] font-bold whitespace-nowrap text-[#fde68a] active:scale-95"
+                >
+                  UP
+                </button>
+              </div>
+            </div>
+          ) : funExtras?.ropewayActive ? (
+            <div className="flex items-center gap-1.5">
+              {funExtras.diwaliActive && onLaunchFirework && (
+                <button
+                  type="button"
+                  onClick={onLaunchFirework}
+                  className="flex min-h-[40px] items-center justify-center rounded-xl border border-[#fb923c] bg-[#0b101a] px-3 text-[11px] font-bold whitespace-nowrap text-[#fed7aa] active:scale-95"
+                >
+                  ROCKET
+                </button>
+              )}
+              {funExtras.holiActive && onThrowGulal && (
+                <button
+                  type="button"
+                  onClick={onThrowGulal}
+                  className="flex min-h-[40px] items-center justify-center rounded-xl border border-[#f472b6] bg-[#0b101a] px-3 text-[11px] font-bold whitespace-nowrap text-[#fbcfe8] active:scale-95"
+                >
+                  GULAL
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => (onExitFunRide ? onExitFunRide() : onEnterExitVehicle())}
+                className="flex min-h-[44px] items-center justify-center rounded-xl border border-[#f43f5e] bg-[#0b101a] px-4 text-xs font-bold whitespace-nowrap text-[#fda4af] active:scale-95"
+              >
+                EXIT
+              </button>
+            </div>
+          ) : funExtras?.activeRide ? (
+            <div className="flex flex-col items-end gap-2">
+              <div className="flex items-center gap-1.5">
+                {funExtras.diwaliActive && onLaunchFirework && (
+                  <button
+                    type="button"
+                    onClick={onLaunchFirework}
+                    className="flex min-h-[40px] items-center justify-center rounded-xl border border-[#fb923c] bg-[#0b101a] px-3 text-[11px] font-bold whitespace-nowrap text-[#fed7aa] active:scale-95"
+                  >
+                    ROCKET
+                  </button>
+                )}
+                {funExtras.holiActive && onThrowGulal && (
+                  <button
+                    type="button"
+                    onClick={onThrowGulal}
+                    className="flex min-h-[40px] items-center justify-center rounded-xl border border-[#f472b6] bg-[#0b101a] px-3 text-[11px] font-bold whitespace-nowrap text-[#fbcfe8] active:scale-95"
+                  >
+                    GULAL
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => (onExitFunRide ? onExitFunRide() : onEnterExitVehicle())}
+                  className="flex min-h-[40px] items-center justify-center rounded-xl border border-[#f43f5e] bg-[#0b101a] px-3.5 text-[11px] font-bold whitespace-nowrap text-[#fda4af] active:scale-95"
+                >
+                  EXIT
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onJump();
+                  }}
+                  className="flex h-14 min-w-[68px] items-center justify-center rounded-xl border-2 border-[#34d399] bg-[#141c2b] px-4 text-xs font-bold whitespace-nowrap text-[#6ee7b7] active:scale-95"
+                >
+                  {funExtras.activeRide === 'skateboard' || funExtras.activeRide === 'hoverboard'
+                    ? 'TRICK'
+                    : 'JUMP'}
                 </button>
               </div>
             </div>
@@ -669,6 +808,59 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                   <CarFront className="h-4 w-4" />
                   <span className="max-w-[140px] truncate">Drive {nearbyVehicleName}</span>
                 </button>
+              )}
+              {(funExtras || onFireGrapple) && (
+                <div className="flex items-center gap-1.5">
+                  {funExtras?.diwaliActive && onLaunchFirework && (
+                    <button
+                      type="button"
+                      onClick={onLaunchFirework}
+                      className="flex min-h-[40px] items-center justify-center rounded-xl border border-[#fb923c] bg-[#0b101a] px-2.5 text-[10px] font-bold whitespace-nowrap text-[#fed7aa] active:scale-95"
+                    >
+                      ROCKET
+                    </button>
+                  )}
+                  {funExtras?.holiActive && onThrowGulal && (
+                    <button
+                      type="button"
+                      onClick={onThrowGulal}
+                      className="flex min-h-[40px] items-center justify-center rounded-xl border border-[#f472b6] bg-[#0b101a] px-2.5 text-[10px] font-bold whitespace-nowrap text-[#fbcfe8] active:scale-95"
+                    >
+                      GULAL
+                    </button>
+                  )}
+                  {(isParachuting || funExtras?.wingsuitActive) && onToggleWingsuit && (
+                    <button
+                      type="button"
+                      onClick={onToggleWingsuit}
+                      className={`flex min-h-[40px] items-center justify-center rounded-xl border px-3 text-[10px] font-bold whitespace-nowrap active:scale-95 ${
+                        funExtras?.wingsuitActive
+                          ? 'border-[#22d3ee] bg-[#141c2b] text-[#67e8f9]'
+                          : 'border-white/25 bg-[#0b101a] text-[#e2e8f0]'
+                      }`}
+                    >
+                      WINGSUIT
+                    </button>
+                  )}
+                  {!isParachuting && !isSwimming && onFireGrapple && (
+                    <button
+                      type="button"
+                      disabled={(funExtras?.grappleCooldown ?? 0) > 0.05}
+                      onClick={onFireGrapple}
+                      className={`flex min-h-[40px] items-center justify-center rounded-xl border px-2.5 text-[10px] font-bold whitespace-nowrap active:scale-95 disabled:opacity-55 ${
+                        funExtras?.grappleActive
+                          ? 'border-[#38bdf8] bg-[#141c2b] text-[#7dd3fc]'
+                          : 'border-[#38bdf8]/65 bg-[#0b101a] text-[#bae6fd]'
+                      }`}
+                    >
+                      {(funExtras?.grappleCooldown ?? 0) > 0.05 ? (
+                        <span className="font-mono">{funExtras!.grappleCooldown.toFixed(1)}s</span>
+                      ) : (
+                        'HOOK'
+                      )}
+                    </button>
+                  )}
+                </div>
               )}
               <div className="flex items-center gap-1.5">
                 <button

@@ -43,7 +43,8 @@ export type VehicleKind =
   | 'lowrider'
   | 'harvester'
   | 'quad_bike'
-  | 'freight_train';
+  | 'freight_train'
+  | 'double_decker';
 
 export type WeaponId =
   | 'fists'
@@ -155,7 +156,8 @@ export type RadioStationId =
   | 'fever_105'
   | 'vice_rock'
   | 'desi_mirchi'
-  | 'punjabi_bass';
+  | 'punjabi_bass'
+  | 'my_playlist';
 
 export interface WeaponSlotInfo {
   id: WeaponId;
@@ -269,7 +271,17 @@ export interface AchievementDef {
 
 export type IndiaRegionId = 'North' | 'West' | 'Central' | 'East' | 'South' | 'North-East' | 'Islands';
 
-export type StateBiomeId = 'main' | 'kashmir' | 'ladakh' | 'rajasthan' | 'goa' | 'kerala' | 'northeast' | 'varanasi';
+export type StateBiomeId =
+  | 'main'
+  | 'kashmir'
+  | 'ladakh'
+  | 'rajasthan'
+  | 'goa'
+  | 'kerala'
+  | 'northeast'
+  | 'varanasi'
+  | 'mumbai'
+  | 'punjab';
 
 export type TurnSignalMode = 'off' | 'left' | 'right' | 'hazard';
 
@@ -341,6 +353,64 @@ export interface AirportFlightHudState {
   canCabToAirport: boolean;
   canCancel: boolean;
   fadeAlpha: number;
+}
+
+export type RailwayJourneyPhase =
+  | 'going_to_station'
+  | 'ticket_queue'
+  | 'boarding_platform'
+  | 'departing'
+  | 'cruising_tracks'
+  | 'arriving'
+  | 'deboarding';
+
+export interface RailwayJourneyHudState {
+  trainNumber: string;
+  trainName: string;
+  fromStateId: string;
+  fromCode: string;
+  fromCity: string;
+  toStateId: string;
+  toCode: string;
+  toCity: string;
+  toLandmark: string;
+  toBiomeLabel: string;
+  platform: string;
+  coachSeat: string;
+  phase: RailwayJourneyPhase;
+  statusText: string;
+  announcement: string;
+  distanceToStationM: number;
+  boardedCount: number;
+  totalPassengers: number;
+  progressPct: number;
+  canSkip: boolean;
+  canAutoToStation: boolean;
+  canCancel: boolean;
+  fadeAlpha: number;
+}
+
+export type RideableKind = 'horse' | 'camel' | 'skateboard' | 'hoverboard';
+
+export interface FunExtrasHudState {
+  grappleActive: boolean;
+  grappleCooldown: number;
+  wingsuitActive: boolean;
+  diwaliActive: boolean;
+  holiActive: boolean;
+  activeRide: RideableKind | null;
+  activeRideLabel: string | null;
+  balloonActive: boolean;
+  balloonAltM: number;
+  ropewayActive: boolean;
+  nearbyFunPrompt: string | null;
+  playlistCount: number;
+  playlistTrackName: string | null;
+  playlistPlaying: boolean;
+  customGlbScale: Record<ProtagonistId, number>;
+  customGlbArmRelax: Record<ProtagonistId, number>;
+  customVehicleName: string | null;
+  customVehicleKind: VehicleKind | null;
 }
 
 export interface BiomeMissionHudState {
@@ -462,6 +532,7 @@ export interface InteractiveSpot {
     | 'biome_stall'
     | 'biome_gondola'
     | 'biome_mission'
+    | 'biome_railway'
     | 'interior_exit';
   name: string;
   actionLabel: string;
@@ -601,6 +672,10 @@ export interface HudSnapshot {
   sunglassesOn: Record<ProtagonistId, boolean>;
   maskOn: Record<ProtagonistId, boolean>;
   customGlbName: Record<ProtagonistId, string | null>;
+  customGlbMeta?: Record<
+    ProtagonistId,
+    { modeLabel: string; hasTexture: boolean; format: string } | null
+  >;
   activeJob: SideJobState | null;
   rampageActive: {
     name: string;
@@ -847,6 +922,8 @@ export interface HudSnapshot {
     targetZ: number;
   } | null;
   airportFlight: AirportFlightHudState | null;
+  railwayJourney: RailwayJourneyHudState | null;
+  funExtras: FunExtrasHudState;
   activeBiome: StateBiomeId;
   activeStateId: string;
   biomeMission: BiomeMissionHudState | null;

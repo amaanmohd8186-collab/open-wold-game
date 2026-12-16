@@ -63,6 +63,7 @@ import {
   OutfitId,
   ProtagonistId,
   RadioStationId,
+  RideableKind,
   SideJobKind,
   TattooId,
   TimeOfDay,
@@ -126,8 +127,10 @@ interface GameHUDProps {
   onStartSideJob: (kind: SideJobKind) => void;
   onBuyProperty: (id: string) => void;
   onCallPhoneContact: (contact: 'brian' | 'cal' | 'kallu' | 'verma' | 'squad') => void;
-  onUploadGlb: (file: File) => void;
+  onUploadGlb: (files: File | File[]) => void;
   onClearGlb: () => void;
+  onFlipGlbFacing?: () => void;
+  onApplyGlbTexture?: (files: File[]) => void;
   onSetWaypoint: (x: number, z: number) => void;
   onClearWaypoint: () => void;
   onNitroControl: (pressed: boolean) => void;
@@ -196,6 +199,29 @@ interface GameHUDProps {
   onToggleDrone?: () => void;
   onDroneEmp?: () => void;
   onSnapDronePhoto?: () => void;
+  onTravelByTrain?: (stateId: string, startAtStation?: boolean) => void;
+  onAutoToRailwayStation?: () => void;
+  onSkipRailwayJourney?: () => void;
+  onCancelRailwayJourney?: () => void;
+  onSetCustomGlbScale?: (scale: number) => void;
+  onSetCustomGlbArmRelax?: (offset: number) => void;
+  onUploadCustomVehicle?: (files: File | File[]) => void;
+  onFlipCustomVehicleFacing?: () => void;
+  onClearCustomVehicle?: () => void;
+  onUploadCustomPlaylist?: (files: File | File[]) => void;
+  onTogglePlaylistPlayback?: () => void;
+  onNextPlaylistTrack?: () => void;
+  onPrevPlaylistTrack?: () => void;
+  onClearCustomPlaylist?: () => void;
+  onFireGrapple?: () => void;
+  onToggleWingsuit?: () => void;
+  onToggleDiwaliMode?: () => void;
+  onToggleHoliMode?: () => void;
+  onLaunchFirework?: () => void;
+  onThrowGulal?: () => void;
+  onSpawnFunRide?: (kind: RideableKind) => void;
+  onExitFunRide?: () => void;
+  onOpenBharatMap?: () => void;
 }
 
 const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
@@ -335,6 +361,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCallPhoneContact,
   onUploadGlb,
   onClearGlb,
+  onFlipGlbFacing,
+  onApplyGlbTexture,
   onSetWaypoint,
   onClearWaypoint,
   onNitroControl,
@@ -398,6 +426,29 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onToggleDrone,
   onDroneEmp,
   onSnapDronePhoto,
+  onTravelByTrain,
+  onAutoToRailwayStation,
+  onSkipRailwayJourney,
+  onCancelRailwayJourney,
+  onSetCustomGlbScale,
+  onSetCustomGlbArmRelax,
+  onUploadCustomVehicle,
+  onFlipCustomVehicleFacing,
+  onClearCustomVehicle,
+  onUploadCustomPlaylist,
+  onTogglePlaylistPlayback,
+  onNextPlaylistTrack,
+  onPrevPlaylistTrack,
+  onClearCustomPlaylist,
+  onFireGrapple,
+  onToggleWingsuit,
+  onToggleDiwaliMode,
+  onToggleHoliMode,
+  onLaunchFirework,
+  onThrowGulal,
+  onSpawnFunRide,
+  onExitFunRide,
+  onOpenBharatMap,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -474,7 +525,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                               ? Swords
                               : hud.nearbySpot?.kind === 'yacht_heist'
                                 ? Anchor
-                                : hud.nearbySpot?.kind === 'metro_station'
+                                : hud.nearbySpot?.kind === 'metro_station' ||
+                                    hud.nearbySpot?.kind === 'biome_railway'
                                   ? TrainFront
                                   : hud.nearbySpot?.kind === 'boat_race'
                                     ? Waves
@@ -526,6 +578,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     vice_rock: 'V-Rock',
     desi_mirchi: 'Desi Mirchi FM',
     punjabi_bass: 'Punjabi Bass FM',
+    my_playlist: hud.funExtras.playlistTrackName
+      ? hud.funExtras.playlistTrackName.slice(0, 14)
+      : 'My MP3',
   };
   const radioLabel = radioLabels[hud.radioStation];
 
@@ -2074,6 +2129,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onDroneEmp={onDroneEmp}
             onRecallDrone={onToggleDrone}
             onSnapDronePhoto={onSnapDronePhoto}
+            funExtras={hud.funExtras}
+            onFireGrapple={onFireGrapple}
+            onToggleWingsuit={onToggleWingsuit}
+            onLaunchFirework={onLaunchFirework}
+            onThrowGulal={onThrowGulal}
+            onExitFunRide={onExitFunRide}
           />
         ) : (
           /* Desktop GTA San Andreas Bottom Layout: Bottom-Left Radar + Compact Bag, Collapsed Controls, Compact Bottom-Right */
@@ -2933,6 +2994,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onToggleHeistMask={onToggleHeistMask}
           onUploadGlb={onUploadGlb}
           onClearGlb={onClearGlb}
+          onFlipGlbFacing={onFlipGlbFacing}
+          onApplyGlbTexture={onApplyGlbTexture}
           onPostSocialReel={onPostSocialReel}
           onToggleK9={onToggleK9}
           onTriggerEmote={onTriggerEmote}
@@ -2946,6 +3009,24 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onStartSniperContract={onStartSniperContract}
           onBookCabRide={onBookCabRide}
           onToggleDrone={onToggleDrone}
+          onSetCustomGlbScale={onSetCustomGlbScale}
+          onSetCustomGlbArmRelax={onSetCustomGlbArmRelax}
+          onUploadCustomVehicle={onUploadCustomVehicle}
+          onFlipCustomVehicleFacing={onFlipCustomVehicleFacing}
+          onClearCustomVehicle={onClearCustomVehicle}
+          onUploadCustomPlaylist={onUploadCustomPlaylist}
+          onTogglePlaylistPlayback={onTogglePlaylistPlayback}
+          onNextPlaylistTrack={onNextPlaylistTrack}
+          onPrevPlaylistTrack={onPrevPlaylistTrack}
+          onClearCustomPlaylist={onClearCustomPlaylist}
+          onFireGrapple={onFireGrapple}
+          onToggleWingsuit={onToggleWingsuit}
+          onToggleDiwaliMode={onToggleDiwaliMode}
+          onToggleHoliMode={onToggleHoliMode}
+          onLaunchFirework={onLaunchFirework}
+          onThrowGulal={onThrowGulal}
+          onSpawnFunRide={onSpawnFunRide}
+          onOpenBharatMap={onOpenBharatMap}
         />
       )}
 
@@ -3058,8 +3139,98 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
+      {/* Warm golden mist transition veil during mid-cruise railway world swap */}
+      {hud.railwayJourney && hud.railwayJourney.fadeAlpha > 0.01 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-30 bg-[#fef3c7] transition-opacity duration-150"
+          style={{ opacity: hud.railwayJourney.fadeAlpha }}
+        />
+      )}
+
+      {/* Vande Bharat Express Live Boarding & Journey Status Strip */}
+      {hud.railwayJourney && !hud.airportFlight && (
+        <div className="pointer-events-auto fixed left-1/2 top-16 z-40 w-[min(92vw,440px)] -translate-x-1/2 rounded-xl border border-[#facc15]/35 bg-[#0b101a]/95 px-4 py-2.5 text-[#f8fafc] shadow-2xl">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-bold tracking-wider">
+            <div className="flex items-center gap-1.5 text-[#facc15]">
+              <TrainFront className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">VANDE BHARAT {hud.railwayJourney.trainNumber}</span>
+            </div>
+            <div className="shrink-0 font-mono text-xs font-extrabold text-[#f8fafc]">
+              {hud.railwayJourney.fromCode} → {hud.railwayJourney.toCode}
+            </div>
+            <div className="shrink-0 text-[10px] text-[#94a3b8]">
+              {hud.railwayJourney.platform} · {hud.railwayJourney.coachSeat}
+            </div>
+          </div>
+
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <span className="truncate text-xs font-semibold text-[#e2e8f0]">
+              {hud.railwayJourney.statusText}
+            </span>
+            <span className="shrink-0 font-mono text-[11px] font-bold text-[#fde047]">
+              {hud.railwayJourney.phase === 'going_to_station'
+                ? `${hud.railwayJourney.distanceToStationM}m to Stn`
+                : hud.railwayJourney.phase === 'ticket_queue' ||
+                    hud.railwayJourney.phase === 'boarding_platform'
+                  ? `${hud.railwayJourney.boardedCount}/${hud.railwayJourney.totalPassengers} boarded`
+                  : `${hud.railwayJourney.progressPct}%`}
+            </span>
+          </div>
+
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full bg-[#facc15] transition-all duration-200"
+              style={{ width: `${hud.railwayJourney.progressPct}%` }}
+            />
+          </div>
+
+          {hud.railwayJourney.announcement && (
+            <p className="mt-1 truncate text-[10px] text-[#94a3b8]">
+              {hud.railwayJourney.announcement}
+            </p>
+          )}
+
+          {(hud.railwayJourney.canAutoToStation ||
+            hud.railwayJourney.canCancel ||
+            hud.railwayJourney.canSkip) && (
+            <div className="mt-2 flex items-center justify-end gap-2">
+              {hud.railwayJourney.canCancel && (
+                <button
+                  type="button"
+                  onClick={onCancelRailwayJourney}
+                  className="flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-white/15 bg-[#141c2b] px-2.5 text-[11px] font-semibold whitespace-nowrap text-[#cbd5e1] hover:bg-white/10"
+                >
+                  <X className="h-3 w-3" />
+                  <span>Cancel</span>
+                </button>
+              )}
+              {hud.railwayJourney.canAutoToStation && (
+                <button
+                  type="button"
+                  onClick={onAutoToRailwayStation}
+                  className="flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-md bg-[#38bdf8] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#7dd3fc]"
+                >
+                  <Car className="h-3.5 w-3.5" />
+                  <span>Auto to Station</span>
+                </button>
+              )}
+              {hud.railwayJourney.canSkip && (
+                <button
+                  type="button"
+                  onClick={onSkipRailwayJourney}
+                  className="flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-md bg-[#facc15] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#fde047]"
+                >
+                  <FastForward className="h-3.5 w-3.5" />
+                  <span>Skip to Arrival</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Active Regional Biome Challenge Tracker */}
-      {hud.biomeMission && !hud.airportFlight && (
+      {hud.biomeMission && !hud.airportFlight && !hud.railwayJourney && (
         <div className="pointer-events-none fixed left-1/2 top-16 z-30 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-[#facc15]/40 bg-[#0b101a]/95 px-3.5 py-1.5 text-xs font-semibold text-[#f8fafc] shadow-lg">
           <Trophy className="h-3.5 w-3.5 text-[#facc15]" />
           <span>{hud.biomeMission.title}</span>
@@ -3071,8 +3242,79 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
+      {/* Compact Active Fun / Festival / MP3 Status Strip */}
+      {!hud.airportFlight &&
+        !hud.railwayJourney &&
+        !hud.biomeMission &&
+        !hud.droneState?.active &&
+        (hud.funExtras.balloonActive ||
+          hud.funExtras.ropewayActive ||
+          hud.funExtras.activeRide !== null ||
+          hud.funExtras.wingsuitActive ||
+          hud.funExtras.diwaliActive ||
+          hud.funExtras.holiActive ||
+          (hud.radioStation === 'my_playlist' && hud.funExtras.playlistTrackName !== null)) && (
+          <div className="pointer-events-auto fixed left-1/2 top-16 z-30 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-lg border border-white/15 bg-[#0b101a]/95 px-3 py-1.5 text-[11px] font-semibold text-[#f8fafc] shadow-lg">
+            <span className="truncate font-mono">
+              {[
+                hud.funExtras.balloonActive ? `Balloon · ${Math.round(hud.funExtras.balloonAltM)}m` : null,
+                hud.funExtras.ropewayActive ? 'Ropeway' : null,
+                hud.funExtras.activeRideLabel ? hud.funExtras.activeRideLabel : null,
+                hud.funExtras.wingsuitActive ? 'Wingsuit' : null,
+                hud.funExtras.diwaliActive ? 'Diwali' : null,
+                hud.funExtras.holiActive ? 'Holi' : null,
+                hud.radioStation === 'my_playlist' && hud.funExtras.playlistTrackName
+                  ? hud.funExtras.playlistTrackName.slice(0, 18)
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            {(hud.funExtras.balloonActive ||
+              hud.funExtras.ropewayActive ||
+              hud.funExtras.activeRide !== null) && (
+              <button
+                type="button"
+                onClick={onExitFunRide ?? onEnterExitVehicle}
+                className="shrink-0 cursor-pointer rounded border border-[#f43f5e]/55 bg-[#141c2b] px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#fda4af]"
+              >
+                Exit
+              </button>
+            )}
+            {hud.funExtras.diwaliActive && onLaunchFirework && (
+              <button
+                type="button"
+                onClick={onLaunchFirework}
+                className="shrink-0 cursor-pointer rounded border border-[#fb923c]/55 bg-[#141c2b] px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#fed7aa]"
+              >
+                Fire Rocket
+              </button>
+            )}
+            {hud.funExtras.holiActive && onThrowGulal && (
+              <button
+                type="button"
+                onClick={onThrowGulal}
+                className="shrink-0 cursor-pointer rounded border border-[#f472b6]/55 bg-[#141c2b] px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#fbcfe8]"
+              >
+                Throw Gulal
+              </button>
+            )}
+            {hud.radioStation === 'my_playlist' &&
+              hud.funExtras.playlistCount > 1 &&
+              onNextPlaylistTrack && (
+                <button
+                  type="button"
+                  onClick={onNextPlaylistTrack}
+                  className="shrink-0 cursor-pointer rounded border border-[#22d3ee]/55 bg-[#141c2b] px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#67e8f9]"
+                >
+                  Next
+                </button>
+              )}
+          </div>
+        )}
+
       {/* Gulmarg Gondola Exit Hint */}
-      {hud.isRidingGondola && !hud.airportFlight && (
+      {hud.isRidingGondola && !hud.airportFlight && !hud.railwayJourney && (
         <div className="pointer-events-none fixed bottom-24 left-1/2 z-30 -translate-x-1/2 rounded-lg border border-white/15 bg-[#0b101a]/95 px-4 py-1.5 text-xs font-semibold text-[#f8fafc] shadow-lg">
           Gulmarg Gondola · Press E or F to exit
         </div>
@@ -3080,6 +3322,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       {/* Realism Action Status & Nearby Context Prompt */}
       {!hud.airportFlight &&
+        !hud.railwayJourney &&
         (hud.isRefueling ||
           hud.carWashActive ||
           hud.isCarryingNpc ||
@@ -3518,6 +3761,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onClearWaypoint={onClearWaypoint}
           onFastTravel={onFastTravel}
           onTravelToIndiaState={onTravelToIndiaState}
+          onTravelByTrain={onTravelByTrain}
         />
       )}
     </div>
