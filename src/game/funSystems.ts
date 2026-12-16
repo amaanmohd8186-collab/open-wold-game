@@ -338,26 +338,92 @@ export class FunExtrasController {
     this.grappleHook.visible = false;
     this.root.add(this.grappleRope, this.grappleHook);
 
-    // 2. Wingsuit Mesh
+    // 2. Sculpted 3D Ribbed Ram-Air Wingsuit Mesh
     const wingMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
       emissive: 0xf97316,
-      emissiveIntensity: 0.35,
-      side: THREE.DoubleSide,
-      roughness: 0.45,
+      emissiveIntensity: 0.28,
+      roughness: 0.42,
+      metalness: 0.25,
     });
-    const wingTrimMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide });
-    const leftWing = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.35, 3), wingMat);
-    leftWing.rotation.set(Math.PI / 2, 0, Math.PI / 2);
-    leftWing.scale.set(0.08, 1, 1);
-    leftWing.position.set(0.62, 0.0, 0.05);
-    const rightWing = leftWing.clone();
-    rightWing.rotation.set(Math.PI / 2, 0, -Math.PI / 2);
-    rightWing.position.set(-0.62, 0.0, 0.05);
-    const legWing = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.85), wingTrimMat);
-    legWing.rotation.x = Math.PI / 2;
-    legWing.position.set(0, -0.02, -0.58);
-    this.wingsuitGroup.add(leftWing, rightWing, legWing);
+    const wingTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x22d3ee,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.65,
+      roughness: 0.25,
+      metalness: 0.4,
+    });
+    const wingAccentMat = new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      roughness: 0.38,
+      metalness: 0.2,
+    });
+    const makeAirfoilWing = (side: 1 | -1): THREE.Group => {
+      const wg = new THREE.Group();
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0.56);
+      shape.lineTo(side * 1.18, 0.14);
+      shape.quadraticCurveTo(side * 1.24, -0.02, side * 1.04, -0.22);
+      shape.lineTo(side * 0.42, -0.58);
+      shape.lineTo(0, -0.68);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.055,
+        bevelEnabled: true,
+        bevelThickness: 0.024,
+        bevelSize: 0.022,
+        bevelSegments: 2,
+      });
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(0, -0.025, 0);
+      wg.add(new THREE.Mesh(geo, wingMat));
+
+      // Glowing cyan leading-edge tube spar
+      const sparCurve = new THREE.LineCurve3(
+        new THREE.Vector3(0, 0.015, -0.56),
+        new THREE.Vector3(side * 1.16, 0.01, -0.14),
+      );
+      wg.add(new THREE.Mesh(new THREE.TubeGeometry(sparCurve, 6, 0.032, 6, false), wingTrimMat));
+
+      // 3D inflated ram-air ribs
+      for (const frac of [0.32, 0.62]) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.078, 0.72 * (1 - frac * 0.42)), wingAccentMat);
+        rib.position.set(side * (0.28 + frac * 0.68), 0.01, 0.1 - frac * 0.08);
+        wg.add(rib);
+      }
+      return wg;
+    };
+    const leftWing = makeAirfoilWing(1);
+    leftWing.position.set(0.14, 0, 0.04);
+    const rightWing = makeAirfoilWing(-1);
+    rightWing.position.set(-0.14, 0, 0.04);
+
+    // 3D beveled leg tail-wing + dorsal stabilizer spine
+    const legShape = new THREE.Shape();
+    legShape.moveTo(-0.34, 0.42);
+    legShape.lineTo(0.34, 0.42);
+    legShape.lineTo(0.24, -0.44);
+    legShape.lineTo(-0.24, -0.44);
+    legShape.closePath();
+    const legGeo = new THREE.ExtrudeGeometry(legShape, {
+      depth: 0.045,
+      bevelEnabled: true,
+      bevelThickness: 0.018,
+      bevelSize: 0.018,
+      bevelSegments: 2,
+    });
+    legGeo.rotateX(-Math.PI / 2);
+    const legWing = new THREE.Mesh(legGeo, wingTrimMat);
+    legWing.position.set(0, -0.025, 0.62);
+    const spinePack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.68), wingMat);
+    spinePack.position.set(0, 0.07, -0.02);
+    const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.42), wingAccentMat);
+    tailFin.position.set(0, 0.14, 0.18);
+    // Authoring used -Z as leading edge; rotate PI around Y so leading edge faces +Z (player forward)
+    const wingsuitBody = new THREE.Group();
+    wingsuitBody.rotation.y = Math.PI;
+    wingsuitBody.add(leftWing, rightWing, legWing, spinePack, tailFin);
+    this.wingsuitGroup.add(wingsuitBody);
     this.wingsuitGroup.visible = false;
     this.root.add(this.wingsuitGroup);
 

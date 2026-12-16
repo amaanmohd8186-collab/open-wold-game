@@ -89,6 +89,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [categoryFilter, setCategoryFilter] = useState<MapCategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [mapTilt3d, setMapTilt3d] = useState(false);
   const dragRef = useRef<{
     active: boolean;
     moved: boolean;
@@ -550,6 +551,17 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 {f.label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setMapTilt3d((v) => !v)}
+              className={`ml-auto min-h-[34px] cursor-pointer rounded-lg border px-2.5 text-[11px] font-bold tracking-wide uppercase transition-colors ${
+                mapTilt3d
+                  ? 'border-[#f43f5e] bg-[#f43f5e]/25 text-[#ffe4e6]'
+                  : 'border-[#38bdf8]/40 bg-[#141c2b] text-[#7dd3fc] hover:border-[#22d3ee]'
+              }`}
+            >
+              {mapTilt3d ? '3D Tilt ON' : '3D Tilt'}
+            </button>
           </div>
         )}
 
@@ -600,7 +612,9 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   strokeOpacity={0.45}
                 />
 
-                {/* India Mainland Silhouette */}
+                {/* India Mainland 3D Relief Extrusion + Silhouette */}
+                <path d={INDIA_OUTLINE_PATH} fill="#030b14" fillOpacity={0.78} transform="translate(0, 8)" />
+                <path d={INDIA_OUTLINE_PATH} fill="#0b2239" stroke="#1e3a5f" strokeWidth={1.2} transform="translate(0, 4)" />
                 <path
                   d={INDIA_OUTLINE_PATH}
                   fill="url(#indiaLandGrad)"
@@ -813,14 +827,18 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             </div>
           ) : (
             /* LIVE 3D SECTOR RADAR (INDIANIZED ZONES + REAL-TIME BLIPS) */
-            <div className="relative flex-1 overflow-hidden bg-[#0a4e68]">
+            <div className="relative flex-1 overflow-hidden bg-[#072638] [perspective:900px]">
               <svg
                 ref={svgRef}
                 viewBox={`${vbX} ${vbY} ${curW} ${curH}`}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
-                className="h-full w-full cursor-crosshair select-none touch-none"
+                className={`h-full w-full cursor-crosshair select-none touch-none transition-transform duration-300 ${
+                  mapTilt3d
+                    ? 'origin-[50%_58%] [transform:rotateX(36deg)_scale(1.18)]'
+                    : 'origin-center [transform:rotateX(0deg)_scale(1)]'
+                }`}
               >
                 {/* Arabian Sea & Bay of Bengal */}
                 <rect x={0} y={0} width={VB_W} height={VB_H} fill="#0e7490" />
@@ -1014,6 +1032,49 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                     <line x1={toSvgX(-84)} y1={toSvgY(c)} x2={toSvgX(84)} y2={toSvgY(c)} stroke="#2e3b4e" strokeWidth={10} />
                   </React.Fragment>
                 ))}
+
+                {/* Curved Elevated Leonida Skyway Orbital Loop & 4 Ramps */}
+                <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+                  <path
+                    d={`M ${toSvgX(-48)} ${toSvgY(-90)} Q ${toSvgX(0)} ${toSvgY(-95)} ${toSvgX(52)} ${toSvgY(-90)} Q ${toSvgX(98)} ${toSvgY(-84)} ${toSvgX(108)} ${toSvgY(-54)} Q ${toSvgX(113)} ${toSvgY(-10)} ${toSvgX(108)} ${toSvgY(36)} Q ${toSvgX(99)} ${toSvgY(84)} ${toSvgX(64)} ${toSvgY(98)} Q ${toSvgX(0)} ${toSvgY(105)} ${toSvgX(-64)} ${toSvgY(96)} Q ${toSvgX(-92)} ${toSvgY(74)} ${toSvgX(-92)} ${toSvgY(24)} L ${toSvgX(-92)} ${toSvgY(-24)} Q ${toSvgX(-90)} ${toSvgY(-78)} ${toSvgX(-48)} ${toSvgY(-90)} Z`}
+                    stroke="#020617"
+                    strokeOpacity={0.55}
+                    strokeWidth={11}
+                    transform="translate(0, 4)"
+                  />
+                  <path
+                    d={`M ${toSvgX(-48)} ${toSvgY(-90)} Q ${toSvgX(0)} ${toSvgY(-95)} ${toSvgX(52)} ${toSvgY(-90)} Q ${toSvgX(98)} ${toSvgY(-84)} ${toSvgX(108)} ${toSvgY(-54)} Q ${toSvgX(113)} ${toSvgY(-10)} ${toSvgX(108)} ${toSvgY(36)} Q ${toSvgX(99)} ${toSvgY(84)} ${toSvgX(64)} ${toSvgY(98)} Q ${toSvgX(0)} ${toSvgY(105)} ${toSvgX(-64)} ${toSvgY(96)} Q ${toSvgX(-92)} ${toSvgY(74)} ${toSvgX(-92)} ${toSvgY(24)} L ${toSvgX(-92)} ${toSvgY(-24)} Q ${toSvgX(-90)} ${toSvgY(-78)} ${toSvgX(-48)} ${toSvgY(-90)} Z`}
+                    stroke="#f43f5e"
+                    strokeOpacity={0.5}
+                    strokeWidth={9.5}
+                  />
+                  <path
+                    d={`M ${toSvgX(-48)} ${toSvgY(-90)} Q ${toSvgX(0)} ${toSvgY(-95)} ${toSvgX(52)} ${toSvgY(-90)} Q ${toSvgX(98)} ${toSvgY(-84)} ${toSvgX(108)} ${toSvgY(-54)} Q ${toSvgX(113)} ${toSvgY(-10)} ${toSvgX(108)} ${toSvgY(36)} Q ${toSvgX(99)} ${toSvgY(84)} ${toSvgX(64)} ${toSvgY(98)} Q ${toSvgX(0)} ${toSvgY(105)} ${toSvgX(-64)} ${toSvgY(96)} Q ${toSvgX(-92)} ${toSvgY(74)} ${toSvgX(-92)} ${toSvgY(24)} L ${toSvgX(-92)} ${toSvgY(-24)} Q ${toSvgX(-90)} ${toSvgY(-78)} ${toSvgX(-48)} ${toSvgY(-90)} Z`}
+                    stroke="#475569"
+                    strokeWidth={6.5}
+                  />
+                  <path
+                    d={`M ${toSvgX(-48)} ${toSvgY(-90)} Q ${toSvgX(0)} ${toSvgY(-95)} ${toSvgX(52)} ${toSvgY(-90)} Q ${toSvgX(98)} ${toSvgY(-84)} ${toSvgX(108)} ${toSvgY(-54)} Q ${toSvgX(113)} ${toSvgY(-10)} ${toSvgX(108)} ${toSvgY(36)} Q ${toSvgX(99)} ${toSvgY(84)} ${toSvgX(64)} ${toSvgY(98)} Q ${toSvgX(0)} ${toSvgY(105)} ${toSvgX(-64)} ${toSvgY(96)} Q ${toSvgX(-92)} ${toSvgY(74)} ${toSvgX(-92)} ${toSvgY(24)} L ${toSvgX(-92)} ${toSvgY(-24)} Q ${toSvgX(-90)} ${toSvgY(-78)} ${toSvgX(-48)} ${toSvgY(-90)} Z`}
+                    stroke="#22d3ee"
+                    strokeOpacity={0.55}
+                    strokeWidth={1.4}
+                  />
+                  <path d={`M ${toSvgX(-24)} ${toSvgY(-76)} Q ${toSvgX(10)} ${toSvgY(-82)} ${toSvgX(46)} ${toSvgY(-90.4)}`} stroke="#64748b" strokeWidth={5} />
+                  <path d={`M ${toSvgX(76)} ${toSvgY(-48)} Q ${toSvgX(90)} ${toSvgY(-74)} ${toSvgX(106.5)} ${toSvgY(-56)}`} stroke="#64748b" strokeWidth={5} />
+                  <path d={`M ${toSvgX(76)} ${toSvgY(48)} Q ${toSvgX(90)} ${toSvgY(74)} ${toSvgX(106.5)} ${toSvgY(48)}`} stroke="#64748b" strokeWidth={5} />
+                  <path d={`M ${toSvgX(-76)} ${toSvgY(-4)} Q ${toSvgX(-85)} ${toSvgY(30)} ${toSvgX(-91.2)} ${toSvgY(56)}`} stroke="#64748b" strokeWidth={5} />
+                </g>
+
+                {/* Walkable Hospital & Police HQ Badges */}
+                <g transform={`translate(${toSvgX(-30.5)}, ${toSvgY(-18)})`}>
+                  <circle r={5.2} fill="#0f172a" stroke="#ef4444" strokeWidth={1.4} />
+                  <rect x={-2.8} y={-0.95} width={5.6} height={1.9} fill="#ef4444" />
+                  <rect x={-0.95} y={-2.8} width={1.9} height={5.6} fill="#ef4444" />
+                </g>
+                <g transform={`translate(${toSvgX(30.5)}, ${toSvgY(18)})`}>
+                  <circle r={5.2} fill="#0b132b" stroke="#3b82f6" strokeWidth={1.5} />
+                  <polygon points="0,-2.8 0.9,-0.8 3,-0.6 1.4,0.8 1.9,2.8 0,1.7 -1.9,2.8 -1.4,0.8 -3,-0.6 -0.9,-0.8" fill="#fbbf24" />
+                </g>
 
                 {/* Elevated Metro Rail Loop */}
                 <circle

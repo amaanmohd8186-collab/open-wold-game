@@ -341,9 +341,18 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 type="button"
                 onClick={() => onUseItem(quickHealItem.id)}
                 aria-label={`Use ${quickHealItem.shortName}`}
-                className="flex h-11 w-11 items-center justify-center rounded-full border border-[#34d399]/60 bg-[#0b101a]/82 text-[#34d399] shadow active:scale-95"
+                className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-[#34d399]/60 bg-[#0b101a]/88 text-[#34d399] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(0,0,0,0.55)] active:scale-95"
               >
-                <HeartPulse className="h-4 w-4" />
+                {itemIcons?.[quickHealItem.id] ? (
+                  <img
+                    src={itemIcons[quickHealItem.id]}
+                    alt={quickHealItem.shortName}
+                    draggable={false}
+                    className="h-8 w-8 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
+                  />
+                ) : (
+                  <HeartPulse className="h-4 w-4" />
+                )}
               </button>
             )}
             <button
@@ -370,8 +379,15 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
             <button
               type="button"
               onClick={onCycleWeapon}
-              className="flex h-11 items-center gap-2 rounded-full border border-white/20 bg-[#0b101a]/88 px-3.5 text-xs font-semibold text-[#f8fafc] shadow-lg active:scale-95"
+              className="flex h-11 items-center gap-2 rounded-full border border-white/25 bg-[#0b101a]/92 pr-3.5 pl-1.5 text-xs font-semibold text-[#f8fafc] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_14px_rgba(0,0,0,0.6)] active:scale-95"
             >
+              <Item3dThumb
+                id={activeWeapon.id}
+                icons={itemIcons}
+                label={activeWeapon.shortName}
+                size="xs"
+                className="h-8 w-8 rounded-full border-white/15"
+              />
               <span className="text-[#fbbf24]">{activeWeapon.shortName}</span>
               <span className="font-mono-num text-[11px] text-[#cbd5e1]">
                 {activeWeapon.isMelee
@@ -436,7 +452,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 <BusFront className="h-4 w-4" />
               ) : nearbySpot.kind === 'transit_cruise' ? (
                 <Ship className="h-4 w-4" />
-              ) : nearbySpot.kind === 'gta6_showroom' || nearbySpot.kind === 'gta6_penthouse' ? (
+              ) : nearbySpot.kind === 'gta6_showroom' || nearbySpot.kind === 'gta6_penthouse' || nearbySpot.kind === 'gta6_hospital' || nearbySpot.kind === 'gta6_police_hq' ? (
                 <Building2 className="h-4 w-4" />
               ) : (
                 <Store className="h-4 w-4" />

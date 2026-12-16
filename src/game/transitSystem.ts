@@ -248,14 +248,30 @@ export class TransitTravelSystem {
       new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.4 })
     );
     bRoof.position.y = 3.3;
-    const bSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.2, 1.4),
-      new THREE.MeshBasicMaterial({ map: makeSign('ISBT VOLVO STAND', 'AC SLEEPER · ALL INDIA', '#064e3b', '#34d399') })
-    );
-    bSign.position.set(0, 3.85, 2.15);
-    const bSignBack = bSign.clone();
-    bSignBack.rotation.y = Math.PI;
-    bSignBack.position.z = -2.15;
+    const signFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.32, metalness: 0.65 });
+    const makeTransitLightbox = (w: number, h: number, depth: number, tex: THREE.CanvasTexture, accent: number) => {
+      const lg = new THREE.Group();
+      lg.add(new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, h + 0.22, depth), signFrameMat));
+      const aMat = new THREE.MeshBasicMaterial({ color: accent });
+      for (const sy of [h * 0.5 + 0.1, -h * 0.5 - 0.1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(w + 0.28, 0.065, depth + 0.06), aMat);
+        rail.position.y = sy;
+        lg.add(rail);
+      }
+      const fMat = new THREE.MeshBasicMaterial({ map: tex });
+      const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), fMat);
+      front.position.z = depth * 0.5 + 0.015;
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), fMat);
+      back.rotation.y = Math.PI;
+      back.position.z = -depth * 0.5 - 0.015;
+      lg.add(front, back);
+      return lg;
+    };
+    const bSignTex = makeSign('ISBT VOLVO STAND', 'AC SLEEPER · ALL INDIA', '#064e3b', '#34d399');
+    const bSignBox = makeTransitLightbox(7.2, 1.4, 0.28, bSignTex, 0x34d399);
+    bSignBox.position.set(0, 4.18, 1.92);
+    const bSignBack = makeTransitLightbox(7.2, 1.4, 0.28, bSignTex, 0x34d399);
+    bSignBack.position.set(0, 4.18, -1.92);
     for (const px of [-4.0, 0, 4.0]) {
       const p = new THREE.Mesh(
         new THREE.CylinderGeometry(0.12, 0.12, 3.3, 8),
@@ -264,7 +280,7 @@ export class TransitTravelSystem {
       p.position.set(px, 1.65, -1.4);
       this.busShelter.add(p);
     }
-    this.busShelter.add(bRoof, bSign, bSignBack);
+    this.busShelter.add(bRoof, bSignBox, bSignBack);
     this.busShelter.position.set(MAIN_BUS_ANCHOR.x - 4.2, 0, MAIN_BUS_ANCHOR.z);
     this.busShelter.rotation.y = Math.PI / 2;
     this.hubGroup.add(this.busShelter);
@@ -276,11 +292,9 @@ export class TransitTravelSystem {
       new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.75 })
     );
     dock.position.y = 0.3;
-    const arch = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.4, 1.5),
-      new THREE.MeshBasicMaterial({ map: makeSign('BHARAT SEA PORT', 'SAGARIKA LUXURY CRUISE', '#0c4a6e', '#38bdf8') })
-    );
-    arch.position.set(0, 3.6, 0);
+    const archTex = makeSign('BHARAT SEA PORT', 'SAGARIKA LUXURY CRUISE', '#0c4a6e', '#38bdf8');
+    const arch = makeTransitLightbox(7.4, 1.5, 0.32, archTex, 0x38bdf8);
+    arch.position.set(0, 3.85, 0);
     for (const px of [-3.4, 3.4]) {
       const p = new THREE.Mesh(
         new THREE.CylinderGeometry(0.14, 0.14, 3.4, 8),

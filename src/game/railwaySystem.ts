@@ -442,27 +442,69 @@ export class RailwayTrainSystem {
       this.stationRoot.add(led);
     }
 
-    // Iconic Yellow & Black Indian Railways Station Nameboard (both ends & center roof)
+    // Iconic Yellow & Black Indian Railways Station Nameboard (framed 3D lightbox)
+    const signFrameMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.35, metalness: 0.65 });
+    const addFramedBoard = (
+      w: number,
+      h: number,
+      depth: number,
+      tex: THREE.CanvasTexture,
+      x: number,
+      y: number,
+      z: number,
+      ry: number,
+      doubleSided = false,
+      accentHex = 0xfacc15,
+    ): THREE.Group => {
+      const bg = new THREE.Group();
+      bg.position.set(x, y, z);
+      bg.rotation.y = ry;
+      bg.add(new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, h + 0.18, depth), signFrameMat));
+      const trimMat = new THREE.MeshBasicMaterial({ color: accentHex });
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.06, depth + 0.06), trimMat);
+      topRail.position.y = h * 0.5 + 0.08;
+      const botRail = topRail.clone();
+      botRail.position.y = -h * 0.5 - 0.08;
+      bg.add(topRail, botRail);
+      const faceMat = new THREE.MeshBasicMaterial({ map: tex });
+      const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faceMat);
+      front.position.z = depth * 0.5 + 0.015;
+      bg.add(front);
+      if (doubleSided) {
+        const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faceMat);
+        back.rotation.y = Math.PI;
+        back.position.z = -depth * 0.5 - 0.015;
+        bg.add(back);
+      }
+      return bg;
+    };
+
     const boardMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     this.boardMesh = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 2.15), boardMat);
-    this.boardMesh.position.set(9.05, 5.28, 0);
+    this.boardMesh.position.set(9.1, 5.28, 0);
     this.boardMesh.rotation.y = Math.PI / 2;
     this.stationRoot.add(this.boardMesh);
 
-    const boardBack = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.28, 8.8), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+    const boardBack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.38, 8.92), signFrameMat);
     boardBack.position.set(8.96, 5.28, 0);
     this.stationRoot.add(boardBack);
+    const boardAccentMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    for (const by of [6.48, 4.08]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 9.0), boardAccentMat);
+      rail.position.set(8.98, by, 0);
+      this.stationRoot.add(rail);
+    }
 
-    // Yellow mini station sign on platform pillar facing track
+    // Yellow mini station sign suspended on twin steel rods facing track
     const pfSignTex = createSignTexture('PLATFORM 1 · VANDE BHARAT', 'C1  ·  C2  ·  C3  ·  C4', '#facc15', '#18181b', '#090d16');
     this.ownedTextures.push(pfSignTex);
-    const pfSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.4, 1.05),
-      new THREE.MeshBasicMaterial({ map: pfSignTex, side: THREE.DoubleSide }),
-    );
-    pfSign.position.set(3.2, 4.35, 0);
-    pfSign.rotation.y = -Math.PI / 2;
-    this.stationRoot.add(pfSign);
+    const pfBox = addFramedBoard(4.4, 1.05, 0.16, pfSignTex, 3.2, 4.35, 0, -Math.PI / 2, true, 0xfacc15);
+    for (const rz of [-1.75, 1.75]) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.85, 6), signFrameMat);
+      rod.position.set(3.2, 5.15, rz);
+      this.stationRoot.add(rod);
+    }
+    this.stationRoot.add(pfBox);
 
     // Ticket Counter & Security Check Arch on plaza side (+X)
     const boothMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.25 });
@@ -478,10 +520,7 @@ export class RailwayTrainSystem {
     this.stationRoot.add(boothWin);
     const tickTex = createSignTexture('IRCTC TICKET COUNTER', 'EXPRESS & VANDE BHARAT', '#0f172a', '#f97316', '#f8fafc');
     this.ownedTextures.push(tickTex);
-    const tickSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.0), new THREE.MeshBasicMaterial({ map: tickTex, side: THREE.DoubleSide }));
-    tickSign.position.set(11.15, 3.42, -5.2);
-    tickSign.rotation.y = -Math.PI / 2;
-    this.stationRoot.add(tickSign);
+    this.stationRoot.add(addFramedBoard(4.6, 1.0, 0.18, tickTex, 11.2, 3.42, -5.2, -Math.PI / 2, true, 0xf97316));
 
     // Chai Garam Stall on south end of platform
     const chaiCounter = new THREE.Mesh(
@@ -492,10 +531,13 @@ export class RailwayTrainSystem {
     this.stationRoot.add(chaiCounter);
     const chaiTex = createSignTexture('RAILWAY CHAI GARAM', 'SAMOSA · MASALA CHAI', '#7c2d12', '#facc15', '#fef3c7');
     this.ownedTextures.push(chaiTex);
-    const chaiBoard = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.72), new THREE.MeshBasicMaterial({ map: chaiTex, side: THREE.DoubleSide }));
-    chaiBoard.position.set(6.55, 2.75, 11.5);
-    chaiBoard.rotation.y = -Math.PI / 2;
-    this.stationRoot.add(chaiBoard);
+    this.stationRoot.add(addFramedBoard(2.8, 0.72, 0.14, chaiTex, 6.62, 2.75, 11.5, -Math.PI / 2, true, 0xfacc15));
+    const strutMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 });
+    for (const sz of [10.3, 12.7]) {
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.35, 6), strutMat);
+      strut.position.set(6.62, 2.02, sz);
+      this.stationRoot.add(strut);
+    }
 
     // Ticket Gate Arch at ramp entrance
     const archMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.65 });

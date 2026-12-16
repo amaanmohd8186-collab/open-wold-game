@@ -415,9 +415,12 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                             : 'border-white/12 bg-[#141c2b] text-[#e2e8f0] hover:border-[#22d3ee]/60'
                         }`}
                       >
-                        <div className="min-w-0">
-                          <div className="truncate font-bold">{mod.label}</div>
-                          <div className="truncate text-[10px] text-[#94a3b8]">{mod.desc}</div>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Item3dThumb id={`mod_${mod.key}`} icons={itemIcons} label={mod.label} size="sm" />
+                          <div className="min-w-0">
+                            <div className="truncate font-bold">{mod.label}</div>
+                            <div className="truncate text-[10px] text-[#94a3b8]">{mod.desc}</div>
+                          </div>
                         </div>
                         <span className="shrink-0 font-mono-num text-[11px] font-bold text-[#fbbf24]">
                           {owned ? (mod.key === 'extMag' ? 'FITTED' : 'ON') : cost === 0 ? 'FREE' : `$${cost}`}
@@ -558,9 +561,10 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                       key={kind}
                       type="button"
                       onClick={() => onSpawnGarageVehicle(kind)}
-                      className="flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border border-[#22d3ee]/30 bg-[#141c2b] px-3 text-xs font-semibold text-[#e2e8f0] hover:border-[#22d3ee]"
+                      className="flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-[#22d3ee]/30 bg-[#141c2b] px-2.5 text-left text-xs font-semibold text-[#e2e8f0] hover:border-[#22d3ee]"
                     >
-                      {label}
+                      <Item3dThumb id={`veh_${kind}`} icons={itemIcons} label={label} size="xs" />
+                      <span className="truncate">{label}</span>
                     </button>
                   ))}
                 </div>
@@ -947,7 +951,10 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                             : 'border-white/10 bg-[#0f172a] text-[#e2e8f0]'
                         }`}
                       >
-                        <span className="truncate">{label}</span>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <Item3dThumb id={`veh_${kind}`} icons={itemIcons} label={label} size="xs" />
+                          <span className="truncate">{label}</span>
+                        </span>
                         <span className="ml-1 shrink-0 text-[10px] font-bold">
                           {done ? 'DONE' : '$3.5K'}
                         </span>
@@ -986,9 +993,10 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                         key={kind}
                         type="button"
                         onClick={() => onSpawnSunshineVehicle(kind)}
-                        className="flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border border-[#22d3ee]/35 bg-[#141c2b] px-3 text-xs font-semibold text-[#e2e8f0] whitespace-nowrap hover:border-[#22d3ee]"
+                        className="flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-[#22d3ee]/35 bg-[#141c2b] px-2.5 text-left text-xs font-semibold text-[#e2e8f0] whitespace-nowrap hover:border-[#22d3ee]"
                       >
-                        {label}
+                        <Item3dThumb id={`veh_${kind}`} icons={itemIcons} label={label} size="xs" />
+                        <span className="truncate">{label}</span>
                       </button>
                     ))}
                   </div>

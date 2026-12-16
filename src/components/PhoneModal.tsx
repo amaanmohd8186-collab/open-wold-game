@@ -60,9 +60,28 @@ import {
   RideableKind,
   SideJobKind,
 } from '../game/types';
+import { Item3dThumb } from './Item3dThumb';
+
+const CHEAT_ICON_IDS: Record<string, string> = {
+  PANZER: 'veh_rhino',
+  FIGHTERJET: 'veh_fighter_jet',
+  SUBMARINE: 'veh_submarine',
+  MONSTER: 'veh_truck',
+  DESIRIDE: 'veh_rickshaw',
+  HORSE: 'ride_horse',
+  CAMEL: 'ride_camel',
+  SKATE: 'ride_skateboard',
+  HOVER: 'ride_hoverboard',
+  BMXBIKE: 'veh_bike',
+  HESOYAM: 'cash',
+  NUTTERTOOLS: 'ammo',
+  FULLNOS: 'repair_nitro',
+  LEAVEMEALONE: 'star_inactive',
+};
 
 interface PhoneModalProps {
   hud: HudSnapshot;
+  itemIcons?: Record<string, string>;
   onClose: () => void;
   onSwitchProtagonist: (target?: ProtagonistId) => void;
   onCallContact: (contact: 'brian' | 'cal' | 'kallu' | 'verma' | 'squad') => void;
@@ -172,6 +191,7 @@ const HAIRSTYLES: Array<{ id: HairStyleId; label: string; swatch: string }> = [
 
 export const PhoneModal: React.FC<PhoneModalProps> = ({
   hud,
+  itemIcons,
   onClose,
   onSwitchProtagonist,
   onCallContact,
@@ -1029,6 +1049,30 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                     type="button"
                     onClick={() => {
                       onClose();
+                      onEnterGta6Interior?.('hospital');
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-teal-400/40 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-teal-200 hover:bg-teal-500/15"
+                  >
+                    <HeartPulse className="h-3.5 w-3.5 shrink-0" />
+                    <span>City Hospital</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onEnterGta6Interior?.('police_hq');
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-blue-400/40 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-blue-200 hover:bg-blue-500/15"
+                  >
+                    <Shield className="h-3.5 w-3.5 shrink-0" />
+                    <span>Police HQ</span>
+                  </button>
+                </div>
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
                       onTriggerRandomStreetEvent?.();
                     }}
                     className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-rose-400/40 bg-[#0b101a] px-2.5 text-[11px] font-semibold whitespace-nowrap text-rose-200 hover:bg-rose-500/15"
@@ -1217,10 +1261,18 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                         onSpawnFunRide?.(ride.id);
                         onClose();
                       }}
-                      className="flex min-h-[44px] cursor-pointer flex-col items-start justify-center rounded-lg border border-white/15 bg-[#0b101a] px-3 py-1.5 text-left hover:border-[#34d399]"
+                      className="flex min-h-[48px] cursor-pointer items-center gap-2 rounded-lg border border-white/15 bg-[#0b101a] px-2.5 py-1.5 text-left hover:border-[#34d399]"
                     >
-                      <span className="text-xs font-bold whitespace-nowrap text-[#f8fafc]">{ride.label}</span>
-                      <span className="text-[10px] text-[#94a3b8]">{ride.sub}</span>
+                      <Item3dThumb
+                        id={`ride_${ride.id}`}
+                        icons={itemIcons}
+                        label={ride.label}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold whitespace-nowrap text-[#f8fafc]">{ride.label}</div>
+                        <div className="text-[10px] text-[#94a3b8]">{ride.sub}</div>
+                      </div>
                     </button>
                   ))}
                 </div>
@@ -1240,7 +1292,11 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                     }}
                     className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#38bdf8]/50 bg-[#0b101a] px-3 text-xs font-semibold whitespace-nowrap text-[#bae6fd]"
                   >
-                    <Anchor className="h-3.5 w-3.5 shrink-0 text-[#38bdf8]" />
+                    {itemIcons?.gear_grapple ? (
+                      <Item3dThumb id="gear_grapple" icons={itemIcons} label="Grapple Hook" size="xs" />
+                    ) : (
+                      <Anchor className="h-3.5 w-3.5 shrink-0 text-[#38bdf8]" />
+                    )}
                     <span>Grapple Hook</span>
                   </button>
                   <button
@@ -1255,7 +1311,11 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                         : 'border-white/15 bg-[#0b101a] text-[#e2e8f0]'
                     }`}
                   >
-                    <Zap className="h-3.5 w-3.5 shrink-0 text-[#22d3ee]" />
+                    {itemIcons?.gear_wingsuit ? (
+                      <Item3dThumb id="gear_wingsuit" icons={itemIcons} label="Wingsuit" size="xs" />
+                    ) : (
+                      <Zap className="h-3.5 w-3.5 shrink-0 text-[#22d3ee]" />
+                    )}
                     <span>{fun.wingsuitActive ? 'Wingsuit ON' : 'Wingsuit'}</span>
                   </button>
                   <button
@@ -1378,9 +1438,19 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                           : 'border-white/10 bg-[#141c2b] text-[#e2e8f0] hover:border-[#22d3ee]/50'
                       }`}
                     >
-                      <div className="min-w-0 pr-2">
-                        <div className="font-mono-num font-bold text-[#fbbf24]">{c.title}</div>
-                        <div className="truncate text-[10px] text-[#94a3b8]">{c.desc}</div>
+                      <div className="flex min-w-0 items-center gap-2 pr-2">
+                        {CHEAT_ICON_IDS[c.code] && itemIcons?.[CHEAT_ICON_IDS[c.code]] && (
+                          <Item3dThumb
+                            id={CHEAT_ICON_IDS[c.code]}
+                            icons={itemIcons}
+                            label={c.title}
+                            size="xs"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-mono-num font-bold text-[#fbbf24]">{c.title}</div>
+                          <div className="truncate text-[10px] text-[#94a3b8]">{c.desc}</div>
+                        </div>
                       </div>
                       <span className="shrink-0 text-[10px] font-bold text-[#22d3ee]">
                         {isActive ? 'ON' : 'RUN'}
@@ -1396,8 +1466,21 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
             <div className="flex flex-col gap-3">
               {/* Protagonist Toggle */}
               <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#141c2b] p-2.5">
-                <div className="flex items-center gap-2 text-xs font-bold">
-                  <Users className="h-4 w-4 text-[#22d3ee]" />
+                <div className="flex items-center gap-2.5 text-xs font-bold">
+                  {(() => {
+                    const pKey = `portrait_${pid}${hud.sunglassesOn[pid] ? '_shades' : ''}${hud.maskOn[pid] ? '_mask' : ''}`;
+                    const pSrc = itemIcons?.[pKey];
+                    return pSrc ? (
+                      <img
+                        src={pSrc}
+                        alt={pid === 'lucia' ? 'Lucia Caminos' : 'Jason Duval'}
+                        className="h-9 w-9 shrink-0 rounded-lg border border-white/15 bg-[#0b101a] object-contain"
+                        draggable={false}
+                      />
+                    ) : (
+                      <Users className="h-4 w-4 text-[#22d3ee]" />
+                    );
+                  })()}
                   <span>Active: {pid === 'lucia' ? 'Lucia Caminos' : 'Jason Duval'}</span>
                 </div>
                 <button

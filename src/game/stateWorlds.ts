@@ -714,12 +714,16 @@ function buildRegionalAirport(
     stateInfo.accentColor,
   );
   ownedTextures.push(signTex);
+  const signFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.32, metalness: 0.65 });
+  const signCase = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.5, 21.4), signFrameMat);
+  signCase.position.set(-90.06, 6.9, 44);
+  ap.add(signCase);
   const signMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(21, 3.2),
     new THREE.MeshBasicMaterial({ map: signTex }),
   );
   signMesh.rotation.y = Math.PI / 2;
-  signMesh.position.set(-89.9, 6.9, 44);
+  signMesh.position.set(-89.88, 6.9, 44);
   ap.add(signMesh);
 
   // ATC Control Tower at (-104, 14)
@@ -849,9 +853,11 @@ function addLocalStall(
   g.add(roof);
   const tex = createSignTexture(title, subtitle, '#1c1917', accentHex);
   ownedTextures.push(tex);
+  const signCase = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.92, 0.18), woodMat);
+  signCase.position.set(0, 3.25, 0.8);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 0.72), new THREE.MeshBasicMaterial({ map: tex }));
   sign.position.set(0, 3.25, 0.9);
-  g.add(sign);
+  g.add(signCase, sign);
   parent.add(g);
   colliders?.push({ minX: x - 1.75, maxX: x + 1.75, minZ: z - 0.78, maxZ: z + 0.78, label: title });
 
@@ -1843,10 +1849,12 @@ function buildBiomeWorld(
     gw.add(finial);
     const gwSignTex = createSignTexture('GATEWAY OF INDIA', 'MUMBAI · MAHARASHTRA', '#451a03', '#facc15');
     ownedTextures.push(gwSignTex);
+    const gwCase = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.82, 9.16), basaltDark);
+    gwCase.position.set(-3.98, 15.6, 0);
     const gwSign = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 1.5), new THREE.MeshBasicMaterial({ map: gwSignTex }));
-    gwSign.position.set(-3.88, 15.6, 0);
+    gwSign.position.set(-4.13, 15.6, 0);
     gwSign.rotation.y = -Math.PI / 2;
-    gw.add(gwSign);
+    gw.add(gwCase, gwSign);
     group.add(gw);
 
     // 2. Taj Mahal Palace Hotel overlooking Gateway at (-20, 10)
@@ -1992,16 +2000,39 @@ function buildBiomeWorld(
 
     // Palm promenade & coastal gulls
     addInstancedPalms(group, 46, rawHeight, isWater, rng, (x, z) => x < mumbaiShoreX(z) - 17 && x > -46 && Math.abs(z - 10) > 22 && Math.abs(z - 42) > 9, colliders);
-    const gullMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide });
+    const gullMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+    const gullTipMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
+    const gullBeakMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35 });
+    const makeGullWingGeo = (side: 1 | -1): THREE.ExtrudeGeometry => {
+      const ws = new THREE.Shape();
+      ws.moveTo(0, 0.14);
+      ws.lineTo(side * 0.56, 0.08);
+      ws.lineTo(side * 0.92, -0.08);
+      ws.lineTo(side * 0.48, -0.15);
+      ws.lineTo(0, -0.12);
+      ws.closePath();
+      const geo = new THREE.ExtrudeGeometry(ws, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 1 });
+      geo.rotateX(-Math.PI / 2);
+      return geo;
+    };
+    const gullWingGeoL = makeGullWingGeo(-1);
+    const gullWingGeoR = makeGullWingGeo(1);
     for (let gi = 0; gi < 6; gi++) {
       const gg = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.55), gullMat);
-      const wingL = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.24), gullMat);
-      wingL.rotation.x = -Math.PI / 2;
-      wingL.position.x = -0.38;
-      const wingR = wingL.clone();
-      wingR.position.x = 0.38;
-      gg.add(body, wingL, wingR);
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), gullMat);
+      body.scale.set(0.85, 0.72, 2.35);
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.2, 6), gullBeakMat);
+      beak.rotation.x = Math.PI / 2;
+      beak.position.set(0, 0.01, 0.4);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.26, 4), gullTipMat);
+      tail.rotation.x = -Math.PI / 2;
+      tail.scale.set(1.2, 1, 0.25);
+      tail.position.set(0, 0.02, -0.36);
+      const wingL = new THREE.Mesh(gullWingGeoL, gullMat);
+      wingL.position.set(-0.08, 0.04, 0);
+      const wingR = new THREE.Mesh(gullWingGeoR, gullMat);
+      wingR.position.set(0.08, 0.04, 0);
+      gg.add(body, beak, tail, wingL, wingR);
       group.add(gg);
       seagulls.push({ group: gg, wingL, wingR, cx: 54 + (gi % 3) * 14, cz: -12 + gi * 16, r: 14 + (gi % 2) * 8, y: 16 + (gi % 3) * 4, speed: 0.45 + gi * 0.06, phase: gi * 1.1 });
     }
@@ -2645,11 +2676,26 @@ function buildBiomeWorld(
       [2.14, 0, Math.PI / 2],
       [-2.14, 0, -Math.PI / 2],
     ];
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.24 });
+    const handMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.3 });
     for (const [cx, cz, ry] of dirs) {
-      const cf = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), clockMat);
-      cf.position.set(cx, 11.4, cz);
-      cf.rotation.y = ry;
-      gg.add(cf);
+      const cg = new THREE.Group();
+      cg.position.set(cx, 11.4, cz);
+      cg.rotation.y = ry;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.11, 10, 24), brassMat);
+      const dial = new THREE.Mesh(new THREE.CircleGeometry(1.1, 22), clockMat);
+      dial.position.z = 0.02;
+      const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.58, 0.06), handMat);
+      hourHand.position.set(0.14, 0.2, 0.07);
+      hourHand.rotation.z = -0.58;
+      const minHand = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.86, 0.06), handMat);
+      minHand.position.set(-0.22, 0.3, 0.09);
+      minHand.rotation.z = 0.62;
+      const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.14, 10), brassMat);
+      boss.rotation.x = Math.PI / 2;
+      boss.position.z = 0.08;
+      cg.add(rim, dial, hourHand, minHand, boss);
+      gg.add(cg);
     }
     const ggSpire = new THREE.Mesh(
       new THREE.ConeGeometry(3.4, 5.2, 4),
@@ -3700,20 +3746,63 @@ function buildBiomeWorld(
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const wfMain = new THREE.Mesh(new THREE.PlaneGeometry(14, 38), wfMat);
-    wfMain.position.set(32, 18.2, -39.5);
-    wfMain.rotation.x = 0.08;
-    group.add(wfMain);
-    const wfSide = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 35), wfMat);
-    wfSide.position.set(42, 16.5, -39.0);
-    wfSide.rotation.x = 0.08;
-    group.add(wfSide);
-    // Plunge pool splash mist ring
-    const mistMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.36, depthWrite: false });
-    for (let i = 0; i < 6; i++) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(4.2 + (i % 3) * 1.8, 10, 8), mistMat);
-      puff.position.set(24 + i * 4.2, waterLevel + 1.4, -36 + (i % 2) * 3);
-      puff.scale.y = 0.48;
+    // Layered curved 3D cascading water chutes (no flat paper planes)
+    const wfFoamMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const addCurvedChute = (x: number, y: number, z: number, radiusTop: number, radiusBot: number, height: number, arc: number) => {
+      const cg = new THREE.Group();
+      cg.position.set(x, y, z);
+      cg.rotation.x = 0.07;
+      // Outer curved streaming water curtain
+      const outer = new THREE.Mesh(
+        new THREE.CylinderGeometry(radiusTop, radiusBot, height, 18, 1, true, -arc * 0.5, arc),
+        wfMat,
+      );
+      // Inner recessed sparkling volume core
+      const inner = new THREE.Mesh(
+        new THREE.CylinderGeometry(radiusTop * 0.86, radiusBot * 0.86, height * 0.98, 14, 1, true, -arc * 0.46, arc * 0.92),
+        wfFoamMat,
+      );
+      inner.position.z = -0.35;
+      // Curved cresting lip rolling over the top edge of the cliff
+      const crest = new THREE.Mesh(
+        new THREE.TorusGeometry(radiusTop, 1.35, 8, 18, arc),
+        wfFoamMat,
+      );
+      crest.rotation.x = Math.PI / 2;
+      crest.rotation.z = Math.PI / 2 - arc * 0.5;
+      crest.position.y = height * 0.5 - 0.3;
+      cg.add(outer, inner, crest);
+      group.add(cg);
+    };
+    addCurvedChute(32, 18.2, -46.8, 7.8, 9.6, 38, Math.PI * 0.48);
+    addCurvedChute(42.5, 16.5, -43.5, 4.2, 5.4, 35, Math.PI * 0.44);
+
+    // 3D stepped mossy basalt cliff-lip boulders framing the chutes
+    const cliffRockMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+    const cliffRocks: Array<[number, number, number, number]> = [
+      [23.5, 36.2, -40.2, 3.4], [38.2, 35.8, -39.4, 2.8], [47.2, 33.6, -39.2, 3.1],
+      [28.5, 12.0, -37.2, 2.4], [40.2, 8.5, -37.4, 2.6],
+    ];
+    for (const [rx, ry, rz, rr] of cliffRocks) {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rr, 1), cliffRockMat);
+      rock.position.set(rx, ry, rz);
+      rock.scale.set(1.25, 0.72, 1.0);
+      group.add(rock);
+    }
+
+    // Plunge pool 3D boiling foam crest domes & mist puffs
+    const mistMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.38, depthWrite: false });
+    const foamCapMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.62, depthWrite: false });
+    for (let i = 0; i < 8; i++) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(3.8 + (i % 3) * 1.9, 10, 8), i % 2 === 0 ? mistMat : foamCapMat);
+      puff.position.set(23 + i * 3.4, waterLevel + 1.1 + (i % 2) * 0.7, -36.5 + (i % 3) * 2.1);
+      puff.scale.set(1.15, 0.52, 0.95);
       group.add(puff);
     }
 

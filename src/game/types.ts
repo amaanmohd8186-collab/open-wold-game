@@ -431,7 +431,7 @@ export interface TransitJourneyHudState {
   fadeAlpha: number;
 }
 
-export type Gta6InteriorId = 'showroom' | 'supermart' | 'penthouse' | null;
+export type Gta6InteriorId = 'showroom' | 'supermart' | 'penthouse' | 'hospital' | 'police_hq' | null;
 
 export interface ShowroomCarState {
   kind: VehicleKind;
@@ -505,6 +505,9 @@ export interface Gta6HudState {
   supermartRobPct: number; // 0..100 when robbing
   supermartRobCooldown: number;
   penthouseZone: 'sofa' | 'tv' | 'wardrobe' | 'bed' | 'bar' | 'balcony' | null;
+  hospitalZone: 'reception' | 'pharmacy' | 'bed' | null;
+  policeZone: 'booking' | 'armory' | 'cells' | null;
+  policeTipCooldown: number;
   releaseFlashAlpha: number;
   openHeistPlannerSignal: number;
 }
@@ -680,6 +683,8 @@ export interface InteractiveSpot {
     | 'gta6_showroom'
     | 'gta6_supermart'
     | 'gta6_penthouse'
+    | 'gta6_hospital'
+    | 'gta6_police_hq'
     | 'transit_bus'
     | 'transit_cruise'
     | 'interior_exit';

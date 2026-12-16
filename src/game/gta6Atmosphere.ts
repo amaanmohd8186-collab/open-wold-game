@@ -31,6 +31,30 @@ interface PuddleSpot {
   lastSplashAt: number;
 }
 
+interface RippleDrop {
+  puddleIdx: number;
+  ox: number;
+  oz: number;
+  phase: number;
+  speed: number;
+  maxRadius: number;
+}
+
+interface BirdAgent {
+  cx: number;
+  cz: number;
+  baseY: number;
+  radius: number;
+  ecc: number;
+  angle: number;
+  angSpeed: number;
+  flapPhase: number;
+  flapRate: number;
+  glideOffset: number;
+  scale: number;
+  isGull: boolean;
+}
+
 const SKY_VERTEX = /* glsl */ `
   varying vec3 vWorldDir;
   void main() {
@@ -135,7 +159,19 @@ export class Gta6Atmosphere {
 
   private puddleMesh: THREE.InstancedMesh;
   private puddleMat: THREE.MeshStandardMaterial;
+  private puddleAlphaTex: THREE.CanvasTexture;
   private puddles: PuddleSpot[] = [];
+
+  private rippleMesh: THREE.InstancedMesh;
+  private rippleMat: THREE.MeshBasicMaterial;
+  private ripples: RippleDrop[] = [];
+
+  private birdBodyMesh: THREE.InstancedMesh;
+  private birdLeftWingMesh: THREE.InstancedMesh;
+  private birdRightWingMesh: THREE.InstancedMesh;
+  private birdMat: THREE.MeshLambertMaterial;
+  private birds: BirdAgent[] = [];
+  private wingDummy = new THREE.Object3D();
 
   private beamGroup = new THREE.Group();
   private beamMat: THREE.MeshBasicMaterial;
@@ -261,34 +297,84 @@ export class Gta6Atmosphere {
     }
     this.root.add(this.shaftGroup);
 
-    // 4. Glossy Wet Rain Road Puddles (42 instances on main city asphalt)
-    const roadX = [-72, -36, 0, 36, 72];
-    const roadZ = [-72, -36, 0, 36, 72];
-    for (let i = 0; i < 42; i++) {
-      let x: number;
-      let z: number;
-      if (i % 2 === 0) {
-        x = roadX[i % roadX.length] + (rand() - 0.5) * 4.2;
-        z = (rand() - 0.5) * 165;
-      } else {
-        z = roadZ[i % roadZ.length] + (rand() - 0.5) * 4.2;
-        x = (rand() - 0.5) * 165;
-      }
+    // 4. Organic Reflective Rain Road Puddles (56 instances strictly on real asphalt roads)
+    const roads = [-76, -38, 38, 76];
+    let tries = 0;
+    while (this.puddles.length < 56 && tries < 600) {
+      tries++;
+      const alongZ = tries % 2 === 0;
+      const lane = roads[Math.floor(rand() * roads.length)];
+      const spread = Math.abs(lane) === 76 ? 4.4 : 3.6;
+      const x = alongZ ? lane + (rand() - 0.5) * spread * 2 : (rand() - 0.5) * 158;
+      const z = alongZ ? (rand() - 0.5) * 158 : lane + (rand() - 0.5) * spread * 2;
+      // Avoid Central Park lawn & Ocean Drive lobby showcase stage
+      if (Math.abs(x) < 30 && Math.abs(z) < 30) continue;
+      if (Math.hypot(x - 76.5, z + 10) < 14.5) continue;
       this.puddles.push({
         x,
         z,
-        rx: 1.4 + rand() * 1.9,
-        rz: 0.9 + rand() * 1.4,
-        rot: rand() * Math.PI,
+        rx: 1.35 + rand() * 1.95,
+        rz: 0.95 + rand() * 1.35,
+        rot: rand() * Math.PI * 2,
         lastSplashAt: -10,
       });
     }
-    const puddleGeo = new THREE.CircleGeometry(1, 14);
+
+    // Organic multi-lobe feathered radial alpha mask
+    const pc = document.createElement('canvas');
+    pc.width = 128;
+    pc.height = 128;
+    const pctx = pc.getContext('2d');
+    if (pctx) {
+      pctx.clearRect(0, 0, 128, 128);
+      const blobs: Array<[number, number, number]> = [
+        [64, 64, 48],
+        [44, 58, 30],
+        [84, 68, 28],
+        [62, 44, 24],
+        [72, 84, 22],
+      ];
+      for (const [bx, by, br] of blobs) {
+        const g = pctx.createRadialGradient(bx, by, br * 0.25, bx, by, br);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.68, 'rgba(255,255,255,0.82)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        pctx.fillStyle = g;
+        pctx.beginPath();
+        pctx.arc(bx, by, br, 0, Math.PI * 2);
+        pctx.fill();
+      }
+    }
+    this.puddleAlphaTex = new THREE.CanvasTexture(pc);
+    this.puddleAlphaTex.needsUpdate = true;
+
+    const puddleShape = new THREE.Shape();
+    const lobes = 18;
+    for (let i = 0; i <= lobes; i++) {
+      const a = (i / lobes) * Math.PI * 2;
+      const r = 0.84 + 0.14 * Math.sin(a * 3 + 0.5) + 0.08 * Math.cos(a * 5 - 0.8);
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) puddleShape.moveTo(px, py);
+      else puddleShape.lineTo(px, py);
+    }
+    const puddleGeo = new THREE.ShapeGeometry(puddleShape, 10);
+    // Normalize UVs from [-1..1] to [0..1] for the radial feathered alpha map
+    const posAttr = puddleGeo.getAttribute('position');
+    const uvs = new Float32Array(posAttr.count * 2);
+    for (let i = 0; i < posAttr.count; i++) {
+      uvs[i * 2] = posAttr.getX(i) * 0.5 + 0.5;
+      uvs[i * 2 + 1] = posAttr.getY(i) * 0.5 + 0.5;
+    }
+    puddleGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     puddleGeo.rotateX(-Math.PI / 2);
+
     this.puddleMat = new THREE.MeshStandardMaterial({
-      color: 0x3b5878,
-      metalness: 0.85,
-      roughness: 0.08,
+      color: 0x4b7096,
+      alphaMap: this.puddleAlphaTex,
+      metalness: 0.94,
+      roughness: 0.035,
+      envMapIntensity: 2.3,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
@@ -298,7 +384,7 @@ export class Gta6Atmosphere {
     this.puddleMesh = new THREE.InstancedMesh(puddleGeo, this.puddleMat, this.puddles.length);
     for (let i = 0; i < this.puddles.length; i++) {
       const p = this.puddles[i];
-      this.dummy.position.set(p.x, 0.06, p.z);
+      this.dummy.position.set(p.x, 0.064, p.z);
       this.dummy.rotation.set(0, p.rot, 0);
       this.dummy.scale.set(p.rx, 1, p.rz);
       this.dummy.updateMatrix();
@@ -307,6 +393,80 @@ export class Gta6Atmosphere {
     this.puddleMesh.instanceMatrix.needsUpdate = true;
     this.puddleMesh.visible = false;
     this.root.add(this.puddleMesh);
+
+    // 4b. Animated Expanding Raindrop Ripple Rings (48 instances, 1 draw call)
+    for (let i = 0; i < 48; i++) {
+      this.ripples.push({
+        puddleIdx: i % this.puddles.length,
+        ox: (rand() - 0.5) * 1.15,
+        oz: (rand() - 0.5) * 0.95,
+        phase: rand(),
+        speed: 1.05 + rand() * 0.95,
+        maxRadius: 0.28 + rand() * 0.34,
+      });
+    }
+    const rippleGeo = new THREE.RingGeometry(0.76, 1.0, 14);
+    rippleGeo.rotateX(-Math.PI / 2);
+    this.rippleMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+    });
+    this.rippleMesh = new THREE.InstancedMesh(rippleGeo, this.rippleMat, this.ripples.length);
+    this.rippleMesh.frustumCulled = false;
+    this.rippleMesh.visible = false;
+    this.root.add(this.rippleMesh);
+
+    // 4c. Soaring & Flapping 3D Flocking Birds (36 birds across 4 flocks, 3 InstancedMeshes = 3 draw calls)
+    const flockCenters: Array<[number, number, number, number, boolean]> = [
+      [112, -12, 26, 28, true],   // Ocean Drive seagulls
+      [0, 0, 24, 24, false],      // Central Park pigeons
+      [182, -8, 30, 32, true],    // Starfish Island seagulls
+      [-58, -56, 32, 30, false],  // Skyway skyline flock
+    ];
+    const birdCount = 36;
+    for (let i = 0; i < birdCount; i++) {
+      const [fcx, fcz, fy, fr, isGull] = flockCenters[i % flockCenters.length];
+      this.birds.push({
+        cx: fcx + (rand() - 0.5) * 14,
+        cz: fcz + (rand() - 0.5) * 14,
+        baseY: fy + rand() * 14,
+        radius: fr * (0.65 + rand() * 0.55),
+        ecc: 0.72 + rand() * 0.35,
+        angle: rand() * Math.PI * 2,
+        angSpeed: (0.18 + rand() * 0.14) * (i % 2 === 0 ? 1 : -1),
+        flapPhase: rand() * Math.PI * 2,
+        flapRate: isGull ? 6.2 + rand() * 2.2 : 9.0 + rand() * 2.5,
+        glideOffset: rand() * Math.PI * 2,
+        scale: isGull ? 0.55 + rand() * 0.2 : 0.38 + rand() * 0.14,
+        isGull,
+      });
+    }
+    const bodyGeo = new THREE.ConeGeometry(0.16, 0.95, 5);
+    bodyGeo.rotateX(Math.PI / 2);
+    const lWingGeo = new THREE.BoxGeometry(0.95, 0.04, 0.32);
+    lWingGeo.translate(-0.48, 0, 0);
+    const rWingGeo = new THREE.BoxGeometry(0.95, 0.04, 0.32);
+    rWingGeo.translate(0.48, 0, 0);
+    this.birdMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+    this.birdBodyMesh = new THREE.InstancedMesh(bodyGeo, this.birdMat, birdCount);
+    this.birdLeftWingMesh = new THREE.InstancedMesh(lWingGeo, this.birdMat, birdCount);
+    this.birdRightWingMesh = new THREE.InstancedMesh(rWingGeo, this.birdMat, birdCount);
+    const gullColor = new THREE.Color(0xf8fafc);
+    const pigeonColor = new THREE.Color(0x64748b);
+    for (let i = 0; i < birdCount; i++) {
+      const c = this.birds[i].isGull ? gullColor : pigeonColor;
+      this.birdBodyMesh.setColorAt(i, c);
+      this.birdLeftWingMesh.setColorAt(i, c);
+      this.birdRightWingMesh.setColorAt(i, c);
+    }
+    this.birdBodyMesh.frustumCulled = false;
+    this.birdLeftWingMesh.frustumCulled = false;
+    this.birdRightWingMesh.frustumCulled = false;
+    this.root.add(this.birdBodyMesh, this.birdLeftWingMesh, this.birdRightWingMesh);
 
     // 5. Dual Volumetric Headlight Cones for Player's Active Vehicle
     const coneGeo = new THREE.ConeGeometry(2.3, 14, 14, 1, true);
@@ -513,14 +673,37 @@ export class Gta6Atmosphere {
       this.shaftMat.opacity = Math.min(0.11, golden * 0.095 * (1 - rainTarget));
     }
 
-    // Wet road puddles in main city
+    // Wet reflective road puddles & raindrop ripple rings in main city
     const showPuddles = input.isMainCity && !input.isIndoors && !input.isCruising && this.wetness > 0.06;
     this.puddleMesh.visible = showPuddles;
+    const showRipples = showPuddles && isRain && this.wetness > 0.12 && !input.isSoftwareGl;
+    this.rippleMesh.visible = showRipples;
     if (showPuddles) {
-      this.puddleMat.opacity = Math.min(0.58, this.wetness * 0.56);
+      this.puddleMat.opacity = Math.min(0.68, this.wetness * 0.66);
       this.puddleMat.color
         .copy(this.skyMat.uniforms.uHorizonColor.value as THREE.Color)
-        .multiplyScalar(0.55 + (1 - star) * 0.35);
+        .multiplyScalar(0.58 + (1 - star) * 0.36);
+
+      if (showRipples) {
+        this.rippleMat.opacity = Math.min(0.52, (isStorm ? 0.5 : 0.36) * this.wetness);
+        for (let i = 0; i < this.ripples.length; i++) {
+          const rp = this.ripples[i];
+          rp.phase = (rp.phase + dt * rp.speed * (isStorm ? 1.45 : 1.0)) % 1;
+          const pd = this.puddles[rp.puddleIdx];
+          const r = 0.05 + rp.phase * rp.maxRadius;
+          const fadeScale = rp.phase > 0.85 ? (1 - rp.phase) / 0.15 : 1;
+          const cosR = Math.cos(pd.rot);
+          const sinR = Math.sin(pd.rot);
+          const wx = pd.x + (rp.ox * pd.rx * cosR - rp.oz * pd.rz * sinR) * 0.65;
+          const wz = pd.z + (rp.ox * pd.rx * sinR + rp.oz * pd.rz * cosR) * 0.65;
+          this.dummy.position.set(wx, 0.069, wz);
+          this.dummy.rotation.set(0, 0, 0);
+          this.dummy.scale.set(r * fadeScale, 1, r * fadeScale);
+          this.dummy.updateMatrix();
+          this.rippleMesh.setMatrixAt(i, this.dummy.matrix);
+        }
+        this.rippleMesh.instanceMatrix.needsUpdate = true;
+      }
 
       // Puddle splash callback while driving fast
       if (input.isDriving && input.speedKmh > 18 && input.onPuddleSplash) {
@@ -537,6 +720,48 @@ export class Gta6Atmosphere {
           }
         }
       }
+    }
+
+    // Soaring & flapping 3D flocking birds overhead (hidden indoors, cruising, storm, or off main city)
+    const showBirds = input.isMainCity && !input.isIndoors && !input.isCruising && !isStorm;
+    this.birdBodyMesh.visible = showBirds;
+    this.birdLeftWingMesh.visible = showBirds;
+    this.birdRightWingMesh.visible = showBirds;
+    if (showBirds) {
+      const t = input.elapsed;
+      for (let i = 0; i < this.birds.length; i++) {
+        const b = this.birds[i];
+        b.angle += b.angSpeed * dt;
+        const bx = b.cx + Math.cos(b.angle) * b.radius;
+        const bz = b.cz + Math.sin(b.angle) * b.radius * b.ecc;
+        const vx = -Math.sin(b.angle) * b.radius * b.angSpeed;
+        const vz = Math.cos(b.angle) * b.radius * b.ecc * b.angSpeed;
+        const yaw = Math.atan2(vx, vz);
+        const glideCycle = Math.sin(t * 0.75 + b.glideOffset);
+        const flapAmp = glideCycle > 0.15 ? 0.62 : 0.12;
+        const flap = Math.sin(t * b.flapRate + b.flapPhase) * flapAmp + (glideCycle <= 0.15 ? 0.16 : 0);
+        const by = b.baseY + Math.sin(t * 1.1 + b.flapPhase) * 1.4 - flap * 0.25;
+        const bank = b.angSpeed > 0 ? -0.22 : 0.22;
+
+        this.dummy.position.set(bx, by, bz);
+        this.dummy.rotation.set(0, yaw, bank);
+        this.dummy.scale.setScalar(b.scale);
+        this.dummy.updateMatrix();
+        this.birdBodyMesh.setMatrixAt(i, this.dummy.matrix);
+
+        this.wingDummy.position.set(bx, by, bz);
+        this.wingDummy.rotation.set(0, yaw, bank + flap);
+        this.wingDummy.scale.setScalar(b.scale);
+        this.wingDummy.updateMatrix();
+        this.birdLeftWingMesh.setMatrixAt(i, this.wingDummy.matrix);
+
+        this.wingDummy.rotation.set(0, yaw, bank - flap);
+        this.wingDummy.updateMatrix();
+        this.birdRightWingMesh.setMatrixAt(i, this.wingDummy.matrix);
+      }
+      this.birdBodyMesh.instanceMatrix.needsUpdate = true;
+      this.birdLeftWingMesh.instanceMatrix.needsUpdate = true;
+      this.birdRightWingMesh.instanceMatrix.needsUpdate = true;
     }
 
     // Dual volumetric headlight cones when driving at dusk/night/rain
@@ -571,7 +796,14 @@ export class Gta6Atmosphere {
     if (this.shaftMat.map) this.shaftMat.map.dispose();
     this.shaftMat.dispose();
     this.puddleMesh.geometry.dispose();
+    this.puddleAlphaTex.dispose();
     this.puddleMat.dispose();
+    this.rippleMesh.geometry.dispose();
+    this.rippleMat.dispose();
+    this.birdBodyMesh.geometry.dispose();
+    this.birdLeftWingMesh.geometry.dispose();
+    this.birdRightWingMesh.geometry.dispose();
+    this.birdMat.dispose();
     this.beamGroup.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         (obj as THREE.Mesh).geometry.dispose();

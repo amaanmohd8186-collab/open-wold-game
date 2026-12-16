@@ -36,10 +36,13 @@ import {
   loadCustomVehicleMesh,
 } from './glbLoader';
 import { Gta6Atmosphere } from './gta6Atmosphere';
+import { CurvedHighwaySystem } from './curvedHighwaySystem';
 import {
   GTA6_INTERIOR_Y,
   Gta6Interiors,
+  HOSPITAL_DOOR,
   PENTHOUSE_DOOR,
+  POLICE_HQ_DOOR,
   SHOWROOM_CARS,
   SHOWROOM_DOOR,
   SUPERMART_DOOR,
@@ -57,6 +60,7 @@ import { MapRealismUpgrade } from './mapRealismUpgrade';
 import { getStationMeta, RailwayTrainSystem } from './railwaySystem';
 import { RealismAnimationController } from './realismAnimations';
 import { isCoastalState, MAIN_BUS_ANCHOR, MAIN_CRUISE_ANCHOR, TransitTravelSystem } from './transitSystem';
+import { VehicleCockpitRig } from './vehicleCockpit';
 import { VoiceAnnouncer } from './voiceAnnouncer';
 import {
   getStateInfo,
@@ -956,6 +960,11 @@ export class LeonidaEngine {
   private gta6Interiors!: Gta6Interiors;
   private transitSystem!: TransitTravelSystem;
   private mapRealism!: MapRealismUpgrade;
+  private curvedHighways!: CurvedHighwaySystem;
+  private vehicleCockpit!: VehicleCockpitRig;
+  private cockpitHiddenBody: THREE.Object3D | null = null;
+  private prevVehicleSpeed = 0;
+  private policeTipCooldown = 0;
   private mapRealismColliders: ColliderBox[] = [];
   private customMapSystem!: CustomMapSystem;
   private lobbyStage!: LobbyShowcaseStage;
@@ -1570,6 +1579,12 @@ export class LeonidaEngine {
     const baseColliderCount = this.world.colliders.length;
     this.mapRealism = new MapRealismUpgrade(this.textures, this.world.colliders);
     this.mainWorldGroup.add(this.mapRealism.group);
+    this.curvedHighways = new CurvedHighwaySystem(
+      this.textures,
+      this.world.colliders,
+      this.renderer.capabilities.getMaxAnisotropy(),
+    );
+    this.mainWorldGroup.add(this.curvedHighways.group);
     this.mapRealismColliders = this.world.colliders.slice(baseColliderCount);
     // Keep sun/moon celestial orb in root scene so it remains visible inside dedicated biome worlds
     this.scene.add(this.world.celestialOrb);
@@ -1633,6 +1648,28 @@ export class LeonidaEngine {
         staminaBoost: 0,
       },
       {
+        id: 'spot_gta6_hospital',
+        kind: 'gta6_hospital',
+        name: 'City General Hospital',
+        actionLabel: 'Enter City Hospital',
+        x: HOSPITAL_DOOR.x,
+        z: HOSPITAL_DOOR.z,
+        cost: 0,
+        rewardRespect: 5,
+        staminaBoost: 0,
+      },
+      {
+        id: 'spot_gta6_police_hq',
+        kind: 'gta6_police_hq',
+        name: 'Bharat Police HQ',
+        actionLabel: 'Enter Police HQ',
+        x: POLICE_HQ_DOOR.x,
+        z: POLICE_HQ_DOOR.z,
+        cost: 0,
+        rewardRespect: 10,
+        staminaBoost: 0,
+      },
+      {
         id: 'spot_transit_bus',
         kind: 'transit_bus',
         name: 'ISBT Volvo Bus Stand',
@@ -1659,6 +1696,8 @@ export class LeonidaEngine {
       { name: 'Luxury Car Showroom', x: SHOWROOM_DOOR.x, z: SHOWROOM_DOOR.z },
       { name: 'DesiMart 24x7', x: SUPERMART_DOOR.x, z: SUPERMART_DOOR.z },
       { name: 'Sea-View Penthouse', x: PENTHOUSE_DOOR.x, z: PENTHOUSE_DOOR.z },
+      { name: 'City General Hospital', x: HOSPITAL_DOOR.x, z: HOSPITAL_DOOR.z },
+      { name: 'Bharat Police HQ', x: POLICE_HQ_DOOR.x, z: POLICE_HQ_DOOR.z },
       { name: 'ISBT Volvo Bus Stand', x: MAIN_BUS_ANCHOR.x, z: MAIN_BUS_ANCHOR.z },
       { name: 'Bharat Sea Port Cruise', x: MAIN_CRUISE_ANCHOR.x, z: MAIN_CRUISE_ANCHOR.z },
     );
@@ -1667,15 +1706,20 @@ export class LeonidaEngine {
     this.world.getSurfaceHeight = (x: number, z: number) => {
       if (this.activeGta6Interior) return GTA6_INTERIOR_Y;
       if (this.stateWorlds?.active) return this.stateWorlds.active.getHeight(x, z);
+      const isReplacing = Boolean(this.customMapSystem?.isActive() && this.customMapSystem.isReplacingCity());
+      if (isReplacing) {
+        return this.customMapSystem.getHeight(x, z);
+      }
+      let mainH = this.mainGetSurfaceHeight(x, z);
+      if (!this.activeInterior && this.curvedHighways) {
+        const ch = this.curvedHighways.getHeightAt(x, z);
+        if (ch !== null && ch > mainH) mainH = ch;
+      }
       if (this.customMapSystem?.isActive()) {
-        if (this.customMapSystem.isReplacingCity()) {
-          return this.customMapSystem.getHeight(x, z);
-        }
         const cmH = this.customMapSystem.getHeightIfHit(x, z);
-        const mainH = this.mainGetSurfaceHeight(x, z);
         return cmH !== null ? Math.max(mainH, cmH) : mainH;
       }
-      return this.mainGetSurfaceHeight(x, z);
+      return mainH;
     };
     this.airportSystem = new AirportFlightSystem(this.scene, this.textures, {
       onSwapWorld: (destStateId) => {
@@ -1747,6 +1791,8 @@ export class LeonidaEngine {
       this.textures,
       (kind) => VEHICLE_SPECS[kind] ?? VEHICLE_SPECS.convertible,
     );
+    this.mainWorldGroup.add(this.gta6Interiors.exteriorPortals);
+    this.vehicleCockpit = new VehicleCockpitRig(this.scene);
     this.gta6World = new Gta6PoliceAndWorld(this.scene, this.textures, {
       onSmoke: (x, y, z, dark) => this.spawnBurst(x, y, z, 3, dark ? 0x1e293b : 0xcbd5e1, 2.2),
       onSpark: (x, y, z) => this.spawnBurst(x, y, z, 5, 0xfef08a, 4.4),
@@ -1872,7 +1918,11 @@ export class LeonidaEngine {
     this.rigs = { jason: jasonRig, lucia: luciaRig };
     this.syncEquippedWeaponMesh();
     try {
-      this.item3dIcons = renderUltra3dItemIcons(this.renderer, this.scene.environment);
+      this.item3dIcons = renderUltra3dItemIcons(this.renderer, this.scene.environment, {
+        textures: this.textures,
+        vehicleSpecs: VEHICLE_SPECS,
+        isSoftwareGl: this.isSoftwareGl,
+      });
     } catch {
       this.item3dIcons = {};
     }
@@ -3466,6 +3516,7 @@ export class LeonidaEngine {
       gameAudio.updateDrivingAudio(false, 0, false);
     }
     if (phase === 'title') {
+      this.restoreCockpitHidden();
       this.lobbyPaintHex = null;
       this.lobbyNeonOn = true;
       this.lobbySpoilerOn = false;
@@ -8174,9 +8225,24 @@ export class LeonidaEngine {
       }
       return;
     }
-    if (spot.kind === 'gta6_showroom' || spot.kind === 'gta6_supermart' || spot.kind === 'gta6_penthouse') {
+    if (
+      spot.kind === 'gta6_showroom' ||
+      spot.kind === 'gta6_supermart' ||
+      spot.kind === 'gta6_penthouse' ||
+      spot.kind === 'gta6_hospital' ||
+      spot.kind === 'gta6_police_hq'
+    ) {
       this.spotCooldown = 0.7;
-      const id = spot.kind === 'gta6_showroom' ? 'showroom' : spot.kind === 'gta6_supermart' ? 'supermart' : 'penthouse';
+      const id =
+        spot.kind === 'gta6_showroom'
+          ? 'showroom'
+          : spot.kind === 'gta6_supermart'
+            ? 'supermart'
+            : spot.kind === 'gta6_penthouse'
+              ? 'penthouse'
+              : spot.kind === 'gta6_hospital'
+                ? 'hospital'
+                : 'police_hq';
       this.enterGta6Interior(id);
       return;
     }
@@ -9855,6 +9921,24 @@ export class LeonidaEngine {
         hit = true;
       }
     } else if (regionClamp) {
+      let onCurvedSkyway = false;
+      if (
+        !this.activeInterior &&
+        !this.activeGta6Interior &&
+        !this.stateWorlds?.active &&
+        !this.customMapSystem?.isReplacingCity() &&
+        this.curvedHighways
+      ) {
+        const gr = this.curvedHighways.resolveGuardrails(nx, nz, prevGroundY, radius);
+        if (gr.hit) {
+          nx = gr.x;
+          nz = gr.z;
+          hit = true;
+          onCurvedSkyway = true;
+        } else if (prevGroundY >= 1.2 && this.curvedHighways.getHeightAt(nx, nz, prevGroundY) !== null) {
+          onCurvedSkyway = true;
+        }
+      }
       // Valid walkable/drivable land, bridges, piers, Grassrivers boardwalks, Vicewood Hills/Tunnel, Sunshine Autos, Mall, Golf, Vice Port, Swades Gaon, Chiliad, Area 69 & Grove Street
       const regions: Array<[number, number, number, number]> = [
         [-94 + radius, 93 - radius, -94 + radius, 94 - radius], // Mainland
@@ -9886,7 +9970,7 @@ export class LeonidaEngine {
         [131 + radius, 147 - radius, 184 + radius, 192 - radius], // South Keys Boat Dock
       ];
 
-      let insideAny = false;
+      let insideAny = onCurvedSkyway;
       for (const [minX, maxX, minZ, maxZ] of regions) {
         if (nx >= minX && nx <= maxX && nz >= minZ && nz <= maxZ) {
           insideAny = true;
@@ -10042,11 +10126,15 @@ export class LeonidaEngine {
       !this.activeGta6Interior
     ) {
       this.mapRealism?.update(dt, this.elapsed);
+      this.curvedHighways?.update(this.gameTimeHours);
     }
+    if (this.policeTipCooldown > 0) {
+      this.policeTipCooldown = Math.max(0, this.policeTipCooldown - dt);
+    }
+    const hintYNow = this.currentVehicle ? this.currentVehicle.y : this.activeRig.group.position.y;
+    this.curvedHighways?.setQueryY(hintYNow);
     if (this.customMapSystem?.isActive()) {
-      this.customMapSystem.setHintY(
-        this.currentVehicle ? this.currentVehicle.y : this.activeRig.group.position.y,
-      );
+      this.customMapSystem.setHintY(hintYNow);
     }
 
     if (this.dayCycleAuto && (this.phase === 'playing' || this.phase === 'title')) {
@@ -10330,21 +10418,22 @@ export class LeonidaEngine {
     this.world.metroTrain.position.set(mx, 7.45, mz);
     this.world.metroTrain.rotation.y = mHeading;
 
-    // Cycle 4-way city traffic signals (14s loop)
-    const sigT = this.elapsed % 14;
-    const nsGreen = sigT < 5.5;
-    const nsAmber = sigT >= 5.5 && sigT < 7.0;
-    const nsRed = sigT >= 7.0;
-    const ewGreen = sigT >= 7.0 && sigT < 12.5;
-    const ewAmber = sigT >= 12.5;
-    const ewRed = sigT < 7.0;
+    // Cycle 4-way city traffic signals across all 18 intersections (16s loop with All-Red clearance)
+    const sigT = this.elapsed % 16;
+    const nsGreen = sigT < 6.2;
+    const nsAmber = sigT >= 6.2 && sigT < 7.5;
+    const nsRed = sigT >= 7.5;
+    const ewGreen = sigT >= 8.0 && sigT < 14.2;
+    const ewAmber = sigT >= 14.2 && sigT < 15.5;
+    const ewRed = sigT < 8.0 || sigT >= 15.5;
+    const sigLit = this.gameTimeHours >= 18.0 || this.gameTimeHours < 6.5 || this.weather !== 'clear' ? 3.4 : 2.6;
     for (const sig of this.world.trafficSignals) {
-      sig.rig.nsGreen.emissiveIntensity = nsGreen ? 2.4 : 0.08;
-      sig.rig.nsAmber.emissiveIntensity = nsAmber ? 2.4 : 0.08;
-      sig.rig.nsRed.emissiveIntensity = nsRed ? 2.4 : 0.08;
-      sig.rig.ewGreen.emissiveIntensity = ewGreen ? 2.4 : 0.08;
-      sig.rig.ewAmber.emissiveIntensity = ewAmber ? 2.4 : 0.08;
-      sig.rig.ewRed.emissiveIntensity = ewRed ? 2.4 : 0.08;
+      sig.rig.nsGreen.emissiveIntensity = nsGreen ? sigLit : 0.08;
+      sig.rig.nsAmber.emissiveIntensity = nsAmber ? sigLit : 0.08;
+      sig.rig.nsRed.emissiveIntensity = nsRed ? sigLit : 0.08;
+      sig.rig.ewGreen.emissiveIntensity = ewGreen ? sigLit : 0.08;
+      sig.rig.ewAmber.emissiveIntensity = ewAmber ? sigLit : 0.08;
+      sig.rig.ewRed.emissiveIntensity = ewRed ? sigLit : 0.08;
     }
 
     if (this.world.missionBeaconGroup.visible) {
@@ -10615,7 +10704,7 @@ export class LeonidaEngine {
       weather: this.weather,
       cameraPos: this.camera.position,
       sunDir: this._sunDirScratch,
-      isMainCity: !this.stateWorlds?.active,
+      isMainCity: !this.stateWorlds?.active && !this.customMapSystem?.isReplacingCity(),
       isIndoors: this.activeInterior !== null || (this.activeGta6Interior !== null && this.activeGta6Interior !== 'penthouse'),
       isCruising:
         this.airportSystem?.getPhase() === 'cruising_clouds' ||
@@ -12443,6 +12532,7 @@ export class LeonidaEngine {
     rig.bodyPivot.scale.y += (1 - rig.bodyPivot.scale.y) * recover;
     rig.bodyPivot.scale.z += (1 - rig.bodyPivot.scale.z) * recover;
 
+    this.curvedHighways?.setQueryY(this.activeRig.group.position.y);
     const curGroundY = this.activeInterior ? -40 : this.world.getSurfaceHeight(this.playerX, this.playerZ);
     const totalDx = this.playerVx * dt;
     const totalDz = this.playerVz * dt;
@@ -13746,6 +13836,7 @@ export class LeonidaEngine {
         );
       }
     } else {
+      this.curvedHighways?.setQueryY(v.y);
       const curGroundY = this.world.getSurfaceHeight(v.x, v.z);
       const vHalfW = spec.width * 0.48;
       const vHalfL = spec.length * 0.48;
@@ -14478,8 +14569,8 @@ export class LeonidaEngine {
     }
 
     // Red-light e-challan camera check on main city intersections
-    if (!this.stateWorlds?.active && !isAirCraft && !isWaterCraft && !v.isPatrol && Math.abs(v.speed) > 18 && this.echallanCooldown <= 0) {
-      const sigT = this.elapsed % 14;
+    if (!this.stateWorlds?.active && v.y < 2.2 && !isAirCraft && !isWaterCraft && !v.isPatrol && Math.abs(v.speed) > 18 && this.echallanCooldown <= 0) {
+      const sigT = this.elapsed % 16;
       const absCos = Math.abs(cosH);
       const absSin = Math.abs(sinH);
       for (let i = 0; i < this.world.trafficSignals.length; i++) {
@@ -14487,7 +14578,7 @@ export class LeonidaEngine {
         const dx = v.x - sig.x;
         const dz = v.z - sig.z;
         if (dx * dx + dz * dz < 5.2 * 5.2) {
-          const ranRed = (absCos > 0.72 && sigT >= 7.2) || (absSin > 0.72 && sigT > 0.4 && sigT < 6.8);
+          const ranRed = (absCos > 0.72 && sigT >= 7.6) || (absSin > 0.72 && sigT > 0.4 && (sigT < 7.8 || sigT >= 15.6));
           if (ranRed) {
             this.echallanCooldown = 25;
             this.echallanFlashAlpha = 0.85;
@@ -14633,6 +14724,7 @@ export class LeonidaEngine {
   }
 
   private updateTrafficAndPatrols(dt: number): void {
+    this.curvedHighways?.setQueryY(0);
     const flash = Math.sin(this.elapsed * 14) > 0;
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
@@ -14861,20 +14953,21 @@ export class LeonidaEngine {
         }
         // Check traffic signal stop line
         if (!blocked) {
-          const isNsGreen = (this.elapsed % 14) < 5.5;
-          const isEwGreen = (this.elapsed % 14) >= 7.0 && (this.elapsed % 14) < 12.5;
+          const sigT = this.elapsed % 16;
+          const isNsGreen = sigT < 6.2;
+          const isEwGreen = sigT >= 8.0 && sigT < 14.2;
           for (const sig of this.world.trafficSignals) {
             const dx = sig.x - v.x;
             const dz = sig.z - v.z;
-            if (v.trafficLaneAxis === 'z' && Math.abs(v.x - sig.x) < 6.5) {
+            if (v.trafficLaneAxis === 'z' && Math.abs(v.x - sig.x) < 6.8) {
               const ahead = dz * v.trafficDir;
-              if (ahead > 7.5 && ahead < 13.5 && !isNsGreen) {
+              if (ahead > 6.8 && ahead < 15.0 && !isNsGreen) {
                 blocked = true;
                 break;
               }
-            } else if (v.trafficLaneAxis === 'x' && Math.abs(v.z - sig.z) < 6.5) {
+            } else if (v.trafficLaneAxis === 'x' && Math.abs(v.z - sig.z) < 6.8) {
               const ahead = dx * v.trafficDir;
-              if (ahead > 7.5 && ahead < 13.5 && !isEwGreen) {
+              if (ahead > 6.8 && ahead < 15.0 && !isEwGreen) {
                 blocked = true;
                 break;
               }
@@ -15614,6 +15707,7 @@ export class LeonidaEngine {
   }
 
   private updateNpcs(dt: number): void {
+    this.curvedHighways?.setQueryY(0);
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const playerSpeed = this.currentVehicle ? Math.abs(this.currentVehicle.speed) : 0;
@@ -16120,8 +16214,9 @@ export class LeonidaEngine {
         }
       }
 
-      const isNsGreen = (this.elapsed % 14) < 5.5;
-      const isEwGreen = (this.elapsed % 14) >= 7.0 && (this.elapsed % 14) < 12.5;
+      const sigT = this.elapsed % 16;
+      const isNsGreen = sigT < 6.2;
+      const isEwGreen = sigT >= 8.0 && sigT < 14.2;
       let waitingAtCrosswalk = false;
       for (const sig of this.world.trafficSignals) {
         const sdx = npc.x - sig.x;
@@ -17499,7 +17594,39 @@ export class LeonidaEngine {
     }
   }
 
+  private restoreCockpitHidden(): void {
+    if (this.cockpitHiddenBody) {
+      this.cockpitHiddenBody.visible = true;
+      this.cockpitHiddenBody = null;
+    }
+    if (this.vehicleCockpit) {
+      this.vehicleCockpit.root.visible = false;
+    }
+    if (this.camera && this.camera.near !== 0.5) {
+      this.camera.near = 0.5;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   private updateCamera(dt: number): void {
+    const wantCockpit = Boolean(
+      this.phase === 'playing' &&
+        this.currentVehicle &&
+        this.cameraMode === 'cockpit' &&
+        !this.lookBehind &&
+        !this.photoMode.active &&
+        !this.activeInterior &&
+        !this.activeGta6Interior &&
+        !this.isRidingMetro &&
+        !this.isRidingFerris &&
+        !this.airportSystem?.isCinematicActive() &&
+        !this.railwaySystem?.isCinematicActive() &&
+        !this.transitSystem?.isCinematicActive(),
+    );
+    if (!wantCockpit) {
+      this.restoreCockpitHidden();
+    }
+    this.curvedHighways?.setQueryY(this.currentVehicle ? this.currentVehicle.y : this.activeRig.group.position.y);
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const isAirCraft =
@@ -17665,16 +17792,24 @@ export class LeonidaEngine {
       this.camera.position.lerp(_camDesired, 1 - Math.exp(-5.5 * dt));
       _camTarget.set(gx - 3.5, gy + 0.6, gz - 1.5);
     } else if (this.currentVehicle && this.cameraMode === 'cockpit') {
-      const lookYaw = heading + this.cameraYawOffset * 0.45;
+      const rearFlip = this.lookBehind ? Math.PI : 0;
+      const lookYaw = heading + rearFlip + (this.lookBehind ? 0 : this.cameraYawOffset * 0.45);
       const vk = this.currentVehicle.spec.kind;
-      const eyeHeight = isAirCraft ? 2.15 : vk === 'bike' || vk === 'superbike' || vk === 'jetski' ? 1.48 : 1.38;
+      const eyeHeight = isAirCraft
+        ? 2.15
+        : vk === 'bike' || vk === 'superbike' || vk === 'bullet_350' || vk === 'pizza_boy' || vk === 'jetski'
+          ? 1.52
+          : vk === 'rickshaw'
+            ? 1.56
+            : 1.38;
       const eyeY = this.currentVehicle.y + eyeHeight;
-      _camDesired.set(px + Math.sin(heading) * 0.16, eyeY, pz + Math.cos(heading) * 0.16);
-      this.camera.position.lerp(_camDesired, 1 - Math.exp(-22 * dt));
+      const fwdOff = this.lookBehind ? -1.4 : 0.18;
+      _camDesired.set(px + Math.sin(heading) * fwdOff, eyeY, pz + Math.cos(heading) * fwdOff);
+      this.camera.position.lerp(_camDesired, 1 - Math.exp(-32 * Math.max(dt, 0.016)));
       _camTarget.set(
-        px + Math.sin(lookYaw) * 24,
-        eyeY - 0.15 + this.cameraPitchOffset * 6.5,
-        pz + Math.cos(lookYaw) * 24,
+        px + Math.sin(lookYaw) * 26,
+        eyeY - 0.12 + this.cameraPitchOffset * 6.5,
+        pz + Math.cos(lookYaw) * 26,
       );
     } else if (this.currentVehicle && this.cameraMode === 'hood') {
       const rearFlip = this.lookBehind ? Math.PI : 0;
@@ -17872,6 +18007,72 @@ export class LeonidaEngine {
     }
 
     this.camera.lookAt(_camTarget);
+
+    if (wantCockpit && this.currentVehicle && this.vehicleCockpit) {
+      const cv = this.currentVehicle;
+      if (this.camera.near !== 0.08) {
+        this.camera.near = 0.08;
+        this.camera.updateProjectionMatrix();
+      }
+      if (cv.rig.bodyTilt && this.cockpitHiddenBody !== cv.rig.bodyTilt) {
+        if (this.cockpitHiddenBody) this.cockpitHiddenBody.visible = true;
+        cv.rig.bodyTilt.visible = false;
+        this.cockpitHiddenBody = cv.rig.bodyTilt;
+      }
+      if (this.activeRig.group.visible) this.activeRig.group.visible = false;
+      const safeDt = Math.max(dt, 0.016);
+      const speedKmh = Math.abs(cv.speed) * 4.4;
+      const maxSpd = Math.max(12, cv.spec.maxSpeed || 28);
+      const ratio = THREE.MathUtils.clamp(Math.abs(cv.speed) / maxSpd, 0, 1);
+      const gearNum = cv.speed < -0.5 ? 0 : Math.min(6, Math.max(1, Math.ceil(ratio * 6)));
+      const gear = cv.speed < -0.5 ? 'R' : Math.abs(cv.speed) < 0.4 ? 'N' : String(gearNum);
+      const rpm =
+        gearNum > 0
+          ? THREE.MathUtils.clamp(((ratio * 6) % 1) * 0.65 + 0.25 + (this.nitroActive ? 0.15 : 0), 0.14, 1)
+          : 0.18 + ratio * 0.4;
+      const accelG = (cv.speed - this.prevVehicleSpeed) / (safeDt * 9.81);
+      this.prevVehicleSpeed = cv.speed;
+      const paintHex =
+        cv.modColorIndex > 0 && VEHICLE_MOD_COLORS[cv.modColorIndex] !== undefined
+          ? VEHICLE_MOD_COLORS[cv.modColorIndex]
+          : (cv.baseColor ?? cv.spec.primaryColor ?? 0xf43f5e);
+      const hNorm = ((this.gameTimeHours % 24) + 24) % 24;
+      const hInt = Math.floor(hNorm);
+      const mInt = Math.floor((hNorm - hInt) * 60);
+      const timeStr = `${String(hInt).padStart(2, '0')}:${String(mInt).padStart(2, '0')}`;
+      const isNightOrDusk = hNorm >= 17.2 || hNorm < 6.8;
+      const radioLabel = this.radioStation === 'off' ? 'RADIO OFF' : this.radioStation.replace(/_/g, ' ').toUpperCase();
+      const districtLabel = this.stateWorlds?.active
+        ? this.stateWorlds.active.stateInfo.name
+        : this.world.getDistrictAt(cv.x, cv.z);
+      this.vehicleCockpit.update({
+        dt: safeDt,
+        elapsed: this.elapsed,
+        visible: true,
+        camera: this.camera,
+        kind: cv.spec.kind,
+        paintHex,
+        steerAngle: cv.steerAngle,
+        speedKmh,
+        rpm,
+        gear,
+        fuelPct: cv.maxFuel > 0 ? (cv.fuel / cv.maxFuel) * 100 : 100,
+        nitroPct: this.nitroFuel,
+        nitroActive: this.nitroActive,
+        turnSignal: this.turnSignal,
+        headlightsOn: isNightOrDusk && !cv.headlightBroken,
+        isRaining: this.weather === 'rain' || this.weather === 'storm',
+        isStorm: this.weather === 'storm',
+        timeStr,
+        radioLabel,
+        districtLabel,
+        altitudeM: Math.max(0, cv.y),
+        accelG,
+        isNightOrDusk,
+      });
+    } else {
+      this.prevVehicleSpeed = this.currentVehicle ? this.currentVehicle.speed : 0;
+    }
   }
 
   private updateParticles(dt: number): void {
@@ -19102,7 +19303,13 @@ export class LeonidaEngine {
       gta6: (() => {
         const ctx = this.gta6Interiors
           ? this.gta6Interiors.getContext(this.playerX, this.playerZ)
-          : { nearbyShowroomCar: null, supermartNearCounter: false, penthouseZone: null };
+          : {
+              nearbyShowroomCar: null,
+              supermartNearCounter: false,
+              penthouseZone: null,
+              hospitalZone: null,
+              policeZone: null,
+            };
         const slowOrFoot = !this.currentVehicle || Math.abs(this.currentVehicle.speed) * 3.6 < 12;
         const canSurrender =
           this.phase === 'playing' &&
@@ -19130,6 +19337,9 @@ export class LeonidaEngine {
           supermartRobPct: this.supermartRobActive ? Math.min(100, Math.round((this.supermartRobTimer / 4.0) * 100)) : 0,
           supermartRobCooldown: Math.ceil(this.supermartRobCooldown),
           penthouseZone: ctx.penthouseZone,
+          hospitalZone: ctx.hospitalZone,
+          policeZone: ctx.policeZone,
+          policeTipCooldown: this.policeTipCooldown,
           releaseFlashAlpha: this.releaseFlashAlpha,
           openHeistPlannerSignal: this.openHeistPlannerSignal,
         };
@@ -19426,6 +19636,9 @@ export class LeonidaEngine {
     this.gta6World?.dispose();
     this.gta6Interiors?.dispose();
     this.mapRealism?.dispose();
+    this.curvedHighways?.dispose();
+    this.restoreCockpitHidden();
+    this.vehicleCockpit?.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
     this.voiceAnnouncer?.dispose();
@@ -20494,9 +20707,19 @@ export class LeonidaEngine {
     if (this.currentVehicle) {
       this.currentVehicle.speed = 0;
       this.currentVehicle = null;
+      this.restoreCockpitHidden();
       gameAudio.updateDrivingAudio(false, 0, false);
     }
-    const door = id === 'showroom' ? SHOWROOM_DOOR : id === 'supermart' ? SUPERMART_DOOR : PENTHOUSE_DOOR;
+    const door =
+      id === 'showroom'
+        ? SHOWROOM_DOOR
+        : id === 'supermart'
+          ? SUPERMART_DOOR
+          : id === 'penthouse'
+            ? PENTHOUSE_DOOR
+            : id === 'hospital'
+              ? HOSPITAL_DOOR
+              : POLICE_HQ_DOOR;
     this.gta6ReturnPos = { x: door.x, z: door.z + 2.8, heading: 0 };
     const spawn = this.gta6Interiors.enter(id);
     this.activeGta6Interior = id;
@@ -20739,6 +20962,100 @@ export class LeonidaEngine {
       this.stamina = 100;
       gameAudio.playSipDrink();
       this.pushPopup('Refreshed at Penthouse Bar! Full HP', 'cash');
+    }
+    this.emitHud();
+  }
+
+  public hospitalAction(action: 'heal' | 'medkit' | 'rest'): void {
+    gameAudio.init();
+    if (action === 'heal') {
+      const cost = 150;
+      if (this.cash < cost) {
+        this.pushPopup(`Need $${cost}!`, 'alert');
+      } else {
+        this.cash -= cost;
+        this.health = this.maxHealth;
+        this.stamina = 100;
+        this.hunger = 100;
+        gameAudio.playCashRegister();
+        this.pushPopup('Full Trauma Treatment! HP & Stamina 100%', 'cash');
+      }
+    } else if (action === 'medkit') {
+      const cost = 200;
+      if (this.cash < cost) {
+        this.pushPopup(`Need $${cost}!`, 'alert');
+      } else {
+        this.cash -= cost;
+        const slot = this.inventory.find((x) => x.id === 'medkit');
+        if (slot) slot.count += 1;
+        this.health = Math.min(this.maxHealth, this.health + 40);
+        gameAudio.playCashRegister();
+        this.pushPopup('Bought Medkit (-$200)', 'cash');
+      }
+    } else {
+      this.health = this.maxHealth;
+      this.stamina = 100;
+      this.gameTimeHours = (this.gameTimeHours + 4) % 24;
+      this.releaseFlashAlpha = 0.65;
+      this.updateDayNightLighting();
+      this.saveCareer();
+      this.showBanner('Rested in ICU Ward', 'Full HP & Stamina · +4 hours passed', 'neon', 'City General Hospital');
+    }
+    this.emitHud();
+  }
+
+  public policeHqAction(action: 'bail' | 'armor' | 'ammo' | 'tipoff'): void {
+    gameAudio.init();
+    if (action === 'bail') {
+      if (this.wantedStars <= 0) {
+        this.pushPopup('Record already clean!', 'cyan');
+      } else {
+        const cost = this.wantedStars * 250;
+        if (this.cash < cost) {
+          this.pushPopup(`Need $${cost} bail!`, 'alert');
+        } else {
+          this.cash -= cost;
+          this.wantedStars = 0;
+          this.wantedCooldown = 0;
+          gameAudio.playCashRegister();
+          this.showBanner('Wanted Cleared!', `Paid $${cost} bail at Police HQ`, 'neon', 'Bharat Police HQ');
+        }
+      }
+    } else if (action === 'armor') {
+      const cost = 220;
+      if (this.cash < cost) {
+        this.pushPopup(`Need $${cost}!`, 'alert');
+      } else {
+        this.cash -= cost;
+        this.armor = 100;
+        gameAudio.playCashRegister();
+        this.pushPopup('Kevlar Vest Equipped! Armor 100%', 'cash');
+      }
+    } else if (action === 'ammo') {
+      const cost = 180;
+      if (this.cash < cost) {
+        this.pushPopup(`Need $${cost}!`, 'alert');
+      } else {
+        this.cash -= cost;
+        for (const w of this.weapons) {
+          if (!w.isMelee && w.unlocked) {
+            w.ammo = w.maxMag;
+            w.reserveAmmo += Math.max(w.maxMag * 2, 12);
+          }
+        }
+        gameAudio.playCashRegister();
+        this.pushPopup('Tactical Ammo Restocked! (-$180)', 'cash');
+      }
+    } else {
+      if (this.policeTipCooldown > 0) {
+        this.pushPopup(`Wait ${Math.ceil(this.policeTipCooldown)}s for new intel`, 'alert');
+      } else {
+        this.policeTipCooldown = 60;
+        this.cash += 350;
+        this.respect += 25;
+        gameAudio.playCashRegister();
+        this.showBanner('Intel Tip-Off Reward!', '+$350 & +25 Respect for precinct briefing', 'sunset', 'Bharat Police HQ');
+      }
     }
     this.emitHud();
   }

@@ -1524,18 +1524,40 @@ export function buildLeonidaWorld(
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -3,
   });
-  const puddleGeo = new THREE.CircleGeometry(1.0, 18);
-  puddleGeo.rotateX(-Math.PI / 2);
-  const puddleSpots: Array<[number, number, number, number]> = [
-    [74, -22, 3.2, 2.0], [77, 14, 2.8, 2.2], [75, 48, 3.4, 2.1],
-    [0, 38, 3.6, 2.4], [38, 37, 2.9, 2.1], [-38, 37, 3.1, 2.2],
-    [-38, -38, 3.2, 2.4], [38, -38, 3.5, 2.0], [-76, 10, 3.0, 2.2],
-    [12, -38, 2.6, 1.9], [-18, 44, 2.5, 1.8], [18, 44, 2.5, 1.8],
+  const makeOrganicPuddleGeo = (seed: number): THREE.ShapeGeometry => {
+    const pts: THREE.Vector2[] = [];
+    const segs = 28;
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const r =
+        0.78 +
+        0.16 * Math.sin(a * 2 + seed * 1.7) +
+        0.11 * Math.cos(a * 3 - seed * 2.3) +
+        0.07 * Math.sin(a * 5 + seed * 0.9);
+      pts.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r));
+    }
+    const shape = new THREE.Shape(pts);
+    const geo = new THREE.ShapeGeometry(shape, 12);
+    geo.rotateX(-Math.PI / 2);
+    return geo;
+  };
+  const puddleGeos = [0, 1, 2, 3].map((s) => makeOrganicPuddleGeo(s + 1.3));
+  const puddleSpots: Array<[number, number, number, number, number]> = [
+    [77, 14, 2.9, 2.1, 0.4],
+    [75, 48, 3.5, 2.0, -0.35],
+    [38, 37, 3.0, 2.0, 0.7],
+    [-38, 37, 3.1, 2.1, -0.5],
+    [-38, -38, 3.2, 2.3, 0.25],
+    [38, -38, 3.4, 1.9, 1.1],
+    [-76, 10, 3.0, 2.2, -0.8],
+    [12, -38, 2.7, 1.8, 0.15],
   ];
-  for (const [px, pz, sx, sz] of puddleSpots) {
-    const puddle = new THREE.Mesh(puddleGeo, puddleMat);
+  for (let i = 0; i < puddleSpots.length; i++) {
+    const [px, pz, sx, sz, ry] = puddleSpots[i];
+    const puddle = new THREE.Mesh(puddleGeos[i % puddleGeos.length], puddleMat);
     puddle.scale.set(sx, 1, sz);
-    puddle.position.set(px, 0.056, pz);
+    puddle.rotation.y = ry;
+    puddle.position.set(px, 0.052, pz);
     scene.add(puddle);
   }
 
@@ -1640,6 +1662,14 @@ export function buildLeonidaWorld(
     [-76, 38],
     [0, 38],
     [0, -38],
+    [-38, -76],
+    [38, -76],
+    [-38, 76],
+    [38, 76],
+    [-76, -76],
+    [76, -76],
+    [-76, 76],
+    [76, 76],
   ];
   for (const [ix, iz] of intersections) {
     for (const dz of [-8.2, 8.2]) {
@@ -1667,6 +1697,14 @@ export function buildLeonidaWorld(
     [-76, 38],
     [0, -38],
     [0, 38],
+    [-38, -76],
+    [38, -76],
+    [-38, 76],
+    [38, 76],
+    [-76, -76],
+    [76, -76],
+    [-76, 76],
+    [76, 76],
   ]) {
     const rig = createTrafficSignalGantry();
     rig.group.position.set(tx - 6.8, 0, tz - 6.8);
@@ -3546,12 +3584,31 @@ export function buildLeonidaWorld(
   boatRaceBeaconGroup.visible = false;
   scene.add(boatRaceBeaconGroup);
 
-  const gpsGeo = new THREE.CircleGeometry(0.68, 4);
+  // Beveled 3D floating directional GPS chevron prism (tip points along +Z after rotateX)
+  const gpsShape = new THREE.Shape();
+  gpsShape.moveTo(0, -0.78);
+  gpsShape.lineTo(0.66, 0.44);
+  gpsShape.lineTo(0.42, 0.58);
+  gpsShape.lineTo(0, -0.14);
+  gpsShape.lineTo(-0.42, 0.58);
+  gpsShape.lineTo(-0.66, 0.44);
+  gpsShape.closePath();
+  const gpsGeo = new THREE.ExtrudeGeometry(gpsShape, {
+    depth: 0.14,
+    bevelEnabled: true,
+    bevelThickness: 0.055,
+    bevelSize: 0.045,
+    bevelSegments: 2,
+  });
   gpsGeo.rotateX(-Math.PI / 2);
-  const gpsMat = new THREE.MeshBasicMaterial({
-    color: 0x22d3ee,
+  const gpsMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 1.25,
+    roughness: 0.18,
+    metalness: 0.55,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.92,
     depthWrite: false,
   });
   const gpsDots = new THREE.InstancedMesh(gpsGeo, gpsMat, 56);

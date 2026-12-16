@@ -280,6 +280,9 @@ const INITIAL_HUD: HudSnapshot = {
     supermartRobPct: 0,
     supermartRobCooldown: 0,
     penthouseZone: null,
+    hospitalZone: null,
+    policeZone: null,
+    policeTipCooldown: 0,
     releaseFlashAlpha: 0,
     openHeistPlannerSignal: 0,
   },
@@ -402,6 +405,7 @@ export default function App() {
       {hud.phase === 'title' && (
         <TitleScreen
           hud={hud}
+          itemIcons={itemIcons}
           onStart={handleStartGame}
           onContinueCareer={handleContinueCareer}
           onSelectProtagonist={(who) => engineRef.current?.switchProtagonist(who)}
@@ -613,6 +617,8 @@ export default function App() {
           onSupermartBuy={(item) => engineRef.current?.supermartBuy(item)}
           onSupermartRob={() => engineRef.current?.supermartRob()}
           onPenthouseAction={(action) => engineRef.current?.penthouseAction(action)}
+          onHospitalAction={(action) => engineRef.current?.hospitalAction(action)}
+          onPoliceHqAction={(action) => engineRef.current?.policeHqAction(action)}
           onTravelByTransit={(stateId: string, mode: TransitMode, startAtHub?: boolean) =>
             engineRef.current?.travelByTransit(stateId, mode, startAtHub)
           }

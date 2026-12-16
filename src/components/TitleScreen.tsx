@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { ALL_LEONIDA_DISTRICTS, BEARD_STYLES, TATTOO_STYLES, VEHICLE_SPECS } from '../game/data';
+import { Item3dThumb } from './Item3dThumb';
 import {
   LOBBY_PAINT_SWATCHES,
   LOBBY_STARTER_KINDS,
@@ -53,6 +54,7 @@ type LobbyTab = 'play' | 'hero' | 'garage' | 'world' | 'settings';
 
 interface TitleScreenProps {
   hud: HudSnapshot;
+  itemIcons?: Record<string, string>;
   onStart: (protagonist: ProtagonistId, spawnId: LobbySpawnId) => void;
   onContinueCareer: () => void;
   onSelectProtagonist: (who: ProtagonistId) => void;
@@ -175,6 +177,7 @@ function renderTimeIcon(tod: TimeOfDay) {
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   hud,
+  itemIcons,
   onStart,
   onContinueCareer,
   onSelectProtagonist,
@@ -426,16 +429,26 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {!uiHidden && (
         <header className="relative flex items-start justify-between gap-3 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <svg
-              viewBox="0 0 48 48"
-              className="h-8 w-8 shrink-0 sm:h-10 sm:w-10"
-              aria-hidden="true"
-            >
-              <circle cx="24" cy="24" r="20" fill="none" stroke="#f43f5e" strokeWidth="2.4" />
-              <circle cx="24" cy="24" r="14" fill="none" stroke="#22d3ee" strokeWidth="1.8" />
-              <line x1="9" y1="27" x2="39" y2="27" stroke="#fbbf24" strokeWidth="2.2" />
-              <line x1="13" y1="33" x2="35" y2="33" stroke="#f43f5e" strokeWidth="2" />
-            </svg>
+            {itemIcons?.emblem_leonida ? (
+              <img
+                src={itemIcons.emblem_leonida}
+                alt=""
+                aria-hidden="true"
+                className="h-9 w-9 shrink-0 object-contain sm:h-11 sm:w-11"
+                draggable={false}
+              />
+            ) : (
+              <svg
+                viewBox="0 0 48 48"
+                className="h-8 w-8 shrink-0 sm:h-10 sm:w-10"
+                aria-hidden="true"
+              >
+                <circle cx="24" cy="24" r="20" fill="none" stroke="#f43f5e" strokeWidth="2.4" />
+                <circle cx="24" cy="24" r="14" fill="none" stroke="#22d3ee" strokeWidth="1.8" />
+                <line x1="9" y1="27" x2="39" y2="27" stroke="#fbbf24" strokeWidth="2.2" />
+                <line x1="13" y1="33" x2="35" y2="33" stroke="#f43f5e" strokeWidth="2" />
+              </svg>
+            )}
             <div className="min-w-0">
               <div className="flex items-baseline gap-1.5">
                 <h1 className="font-display text-lg leading-none font-extrabold tracking-[0.14em] text-[#f8fafc] sm:text-2xl">
@@ -777,12 +790,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                           key={kind}
                           type="button"
                           onClick={() => onSetStarterVehicle(kind)}
-                          className={`min-h-[36px] shrink-0 cursor-pointer rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                          className={`inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                             activeRideKind === kind
                               ? 'border-[#22d3ee] bg-[#22d3ee]/22 text-white'
                               : 'border-white/10 bg-[#121928] text-[#cbd5e1] hover:border-white/25'
                           }`}
                         >
+                          <Item3dThumb
+                            id={`veh_${kind}`}
+                            icons={itemIcons}
+                            label={RIDE_LABELS[kind] ?? VEHICLE_SPECS[kind]?.name ?? kind}
+                            size="xs"
+                          />
                           {RIDE_LABELS[kind] ?? VEHICLE_SPECS[kind]?.name ?? kind}
                         </button>
                       ))}

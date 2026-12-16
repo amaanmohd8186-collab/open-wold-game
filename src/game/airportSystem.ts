@@ -444,10 +444,21 @@ export class AirportFlightSystem {
 
     this.activeGateSignTex = createSignTexture('AIR BHARAT · GATE 1', 'CHECK-IN & BOARDING', '#0f172a', '#f97316');
     this.gateSignMat = new THREE.MeshBasicMaterial({ map: this.activeGateSignTex });
+    const signCase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 1.06, 3.78),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.7 }),
+    );
+    signCase.position.set(-16.66, 2.55, -9.8);
+    const signAccent = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+    for (const sy of [3.08, 2.02]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 3.84), signAccent);
+      bar.position.set(-16.65, sy, -9.8);
+      this.gateGroup.add(bar);
+    }
     const signBoard = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), this.gateSignMat);
     signBoard.rotation.y = Math.PI / 2;
-    signBoard.position.set(-16.64, 2.55, -9.8);
-    this.gateGroup.add(signBoard);
+    signBoard.position.set(-16.55, 2.55, -9.8);
+    this.gateGroup.add(signCase, signBoard);
 
     // Security Metal Detector Arch at (-12.2, 0, -6.8) relative to anchor
     const archMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.65 });

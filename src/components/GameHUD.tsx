@@ -255,6 +255,8 @@ interface GameHUDProps {
   onSupermartBuy?: (item: 'chai' | 'lassi' | 'medkit') => void;
   onSupermartRob?: () => void;
   onPenthouseAction?: (action: 'sit' | 'tv' | 'wardrobe' | 'sleep' | 'heal') => void;
+  onHospitalAction?: (action: 'heal' | 'medkit' | 'rest') => void;
+  onPoliceHqAction?: (action: 'bail' | 'armor' | 'ammo' | 'tipoff') => void;
   onTravelByTransit?: (stateId: string, mode: TransitMode, startAtHub?: boolean) => void;
   onAutoToTransitHub?: () => void;
   onSkipTransitJourney?: () => void;
@@ -266,16 +268,32 @@ interface GameHUDProps {
   onCancelPlannedHeist?: () => void;
 }
 
-const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
-  <svg width="13" height="13" viewBox="0 0 24 24" className="lg:h-4 lg:w-4" aria-hidden="true">
-    <polygon
-      points="12,2 14.9,8.6 22,9.3 16.6,14 18.2,21 12,17.3 5.8,21 7.4,14 2,9.3 9.1,8.6"
-      fill={active ? '#f43f5e' : 'none'}
-      stroke={active ? '#fda4af' : '#64748b'}
-      strokeWidth="1.7"
-    />
-  </svg>
-);
+const WantedStar: React.FC<{ active: boolean; icons?: Record<string, string> }> = ({ active, icons }) => {
+  const src = active ? icons?.star_active : icons?.star_inactive;
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className={`h-4 w-4 object-contain lg:h-[18px] lg:w-[18px] ${
+          active ? 'drop-shadow-[0_0_5px_rgba(244,63,94,0.85)]' : 'opacity-70'
+        }`}
+      />
+    );
+  }
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" className="lg:h-4 lg:w-4" aria-hidden="true">
+      <polygon
+        points="12,2 14.9,8.6 22,9.3 16.6,14 18.2,21 12,17.3 5.8,21 7.4,14 2,9.3 9.1,8.6"
+        fill={active ? '#f43f5e' : 'none'}
+        stroke={active ? '#fda4af' : '#64748b'}
+        strokeWidth="1.7"
+      />
+    </svg>
+  );
+};
 
 const HAIR_HEX: Record<ProtagonistId, Record<HairStyleId, string>> = {
   jason: { default: '#4a3424', blonde: '#d9a441', crimson: '#7f1d1d', fade: '#18181b' },
@@ -287,6 +305,21 @@ const OUTFIT_HEX: Record<ProtagonistId, Record<OutfitId, string>> = {
   lucia: { vice: '#e11d48', kurta: '#f59e0b', tactical: '#18181b', neon: '#9333ea' },
 };
 
+const OUTFIT_BG_CLASS: Record<ProtagonistId, Record<OutfitId, string>> = {
+  jason: {
+    vice: 'from-[#0f766e]/75 via-[#0f172a] to-[#06101b]',
+    kurta: 'from-[#d97706]/75 via-[#1c1917] to-[#090d16]',
+    tactical: 'from-[#334155]/85 via-[#0f172a] to-[#020617]',
+    neon: 'from-[#0284c7]/80 via-[#0f172a] to-[#082f49]',
+  },
+  lucia: {
+    vice: 'from-[#be123c]/80 via-[#1f1024] to-[#090d16]',
+    kurta: 'from-[#f59e0b]/75 via-[#1c1917] to-[#090d16]',
+    tactical: 'from-[#334155]/85 via-[#0f172a] to-[#020617]',
+    neon: 'from-[#9333ea]/80 via-[#1e1038] to-[#090d16]',
+  },
+};
+
 const ProtagonistPortrait: React.FC<{
   who: ProtagonistId;
   outfit: OutfitId;
@@ -294,54 +327,59 @@ const ProtagonistPortrait: React.FC<{
   sunglasses: boolean;
   mask: boolean;
   wanted: number;
-}> = ({ who, outfit, hair, sunglasses, mask, wanted }) => {
+  icons?: Record<string, string>;
+}> = ({ who, outfit, hair, sunglasses, mask, wanted, icons }) => {
   const skin = who === 'jason' ? '#d29c76' : '#c68863';
   const hairCol = HAIR_HEX[who][hair];
   const topCol = OUTFIT_HEX[who][outfit];
+  const suffix = `${sunglasses ? '_shades' : ''}${mask ? '_mask' : ''}`;
+  const portraitSrc = icons?.[`portrait_${who}${suffix}`] ?? icons?.[`portrait_${who}`];
   return (
     <div
-      className={`relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border bg-[#0f172a] lg:h-11 lg:w-11 ${
-        wanted > 0 ? 'border-[#f43f5e]' : 'border-[#22d3ee]/45'
-      }`}
+      className={`relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border bg-gradient-to-br shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_3px_10px_rgba(0,0,0,0.6)] lg:h-11 lg:w-11 ${
+        OUTFIT_BG_CLASS[who][outfit]
+      } ${wanted > 0 ? 'border-[#f43f5e] shadow-[0_0_8px_rgba(244,63,94,0.6)]' : 'border-[#22d3ee]/55'}`}
     >
-      <svg viewBox="0 0 40 40" className="h-full w-full" aria-hidden="true">
-        <defs>
-          <linearGradient id="viceBg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor={who === 'lucia' ? '#881337' : '#0f766e'} stopOpacity="0.55" />
-            <stop offset="100%" stopColor="#0f172a" stopOpacity="0.95" />
-          </linearGradient>
-        </defs>
-        <rect width="40" height="40" fill="url(#viceBg)" />
-        {/* Shoulders */}
-        <path d="M5,40 C7,30 13,27 20,27 C27,27 33,30 35,40 Z" fill={topCol} />
-        {/* Neck */}
-        <rect x="17" y="22" width="6" height="7" rx="2" fill={skin} />
-        {/* Ponytail for Lucia */}
-        {who === 'lucia' && <ellipse cx="29" cy="18" rx="4" ry="7" fill={hairCol} />}
-        {/* Head */}
-        <ellipse cx="20" cy="16.5" rx="7.2" ry="8.4" fill={skin} />
-        {/* Hair cap */}
-        <path d="M12.5,15 C12.5,8.5 16,6.5 20,6.5 C24,6.5 27.5,8.5 27.5,15 C25,11.5 15,11.5 12.5,15 Z" fill={hairCol} />
-        {/* Eyes or Sunglasses */}
-        {sunglasses ? (
-          <g fill="#09090b" stroke="#cbd5e1" strokeWidth="0.6">
-            <rect x="13.8" y="13.8" width="5.4" height="3.2" rx="1" />
-            <rect x="20.8" y="13.8" width="5.4" height="3.2" rx="1" />
-            <line x1="19.2" y1="15" x2="20.8" y2="15" />
-          </g>
-        ) : (
-          <g fill="#0f172a">
-            <circle cx="17" cy="15.5" r="1.05" />
-            <circle cx="23" cy="15.5" r="1.05" />
-          </g>
-        )}
-        {/* Tactical Mask or Smile */}
-        {mask ? (
-          <path d="M13.2,17.8 L26.8,17.8 L25.2,23.8 C22,25.2 18,25.2 14.8,23.8 Z" fill="#18181b" />
-        ) : (
-          <path d="M17.5,20.5 Q20,22 22.5,20.5" stroke="#7c2d12" strokeWidth="1" fill="none" strokeLinecap="round" />
-        )}
-      </svg>
+      {portraitSrc ? (
+        <img
+          src={portraitSrc}
+          alt={who === 'lucia' ? 'Lucia' : 'Jason'}
+          draggable={false}
+          className="h-full w-full scale-110 object-cover object-top drop-shadow-[0_3px_6px_rgba(0,0,0,0.85)]"
+        />
+      ) : (
+        <svg viewBox="0 0 40 40" className="h-full w-full" aria-hidden="true">
+          <defs>
+            <linearGradient id="viceBg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={who === 'lucia' ? '#881337' : '#0f766e'} stopOpacity="0.55" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0.95" />
+            </linearGradient>
+          </defs>
+          <rect width="40" height="40" fill="url(#viceBg)" />
+          <path d="M5,40 C7,30 13,27 20,27 C27,27 33,30 35,40 Z" fill={topCol} />
+          <rect x="17" y="22" width="6" height="7" rx="2" fill={skin} />
+          {who === 'lucia' && <ellipse cx="29" cy="18" rx="4" ry="7" fill={hairCol} />}
+          <ellipse cx="20" cy="16.5" rx="7.2" ry="8.4" fill={skin} />
+          <path d="M12.5,15 C12.5,8.5 16,6.5 20,6.5 C24,6.5 27.5,8.5 27.5,15 C25,11.5 15,11.5 12.5,15 Z" fill={hairCol} />
+          {sunglasses ? (
+            <g fill="#09090b" stroke="#cbd5e1" strokeWidth="0.6">
+              <rect x="13.8" y="13.8" width="5.4" height="3.2" rx="1" />
+              <rect x="20.8" y="13.8" width="5.4" height="3.2" rx="1" />
+              <line x1="19.2" y1="15" x2="20.8" y2="15" />
+            </g>
+          ) : (
+            <g fill="#0f172a">
+              <circle cx="17" cy="15.5" r="1.05" />
+              <circle cx="23" cy="15.5" r="1.05" />
+            </g>
+          )}
+          {mask ? (
+            <path d="M13.2,17.8 L26.8,17.8 L25.2,23.8 C22,25.2 18,25.2 14.8,23.8 Z" fill="#18181b" />
+          ) : (
+            <path d="M17.5,20.5 Q20,22 22.5,20.5" stroke="#7c2d12" strokeWidth="1" fill="none" strokeLinecap="round" />
+          )}
+        </svg>
+      )}
     </div>
   );
 };
@@ -509,6 +547,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onSupermartBuy,
   onSupermartRob,
   onPenthouseAction,
+  onHospitalAction,
+  onPoliceHqAction,
   onTravelByTransit,
   onAutoToTransitHub,
   onSkipTransitJourney,
@@ -734,9 +774,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         : 'border-white/15 bg-[#141c2b] text-[#e2e8f0] hover:border-[#22d3ee]'
                     }`}
                   >
-                    {w.id !== 'fists' && (
-                      <Item3dThumb id={w.id} icons={itemIcons} label={w.shortName} size="xs" className="mb-0.5 h-5 w-5 border-0 shadow-none" />
-                    )}
+                    <Item3dThumb id={w.id} icons={itemIcons} label={w.shortName} size="xs" className="mb-0.5 h-6 w-6 border-0 bg-transparent shadow-none" />
                     <span className="max-w-full truncate text-[9px] leading-tight font-bold">{w.shortName}</span>
                     {!w.isMelee && (
                       <span className="font-mono-num text-[8px] leading-tight opacity-85">
@@ -968,63 +1006,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           />
         )}
 
-      {/* First-Person Cockpit Steering Wheel & Dashboard Overlay */}
-      {hud.mode === 'driving' && hud.cameraMode === 'cockpit' && !hud.outcomeOverlay && (
-        <div
-          className="pointer-events-none fixed bottom-0 left-1/2 z-0 flex -translate-x-1/2 flex-col items-center"
-          aria-hidden="true"
-        >
-          <div className="mb-[-18px] flex items-center gap-3 rounded-t-2xl border border-b-0 border-white/15 bg-[#090d16]/92 px-4 py-1.5 shadow-xl">
-            <div className="text-center">
-              <div className="font-mono-num text-base font-black leading-none text-[#22d3ee]">
-                {hud.speedKmh}
-              </div>
-              <div className="text-[8px] font-bold tracking-wider text-[#94a3b8]">KM/H</div>
-            </div>
-            <div className="h-5 w-px bg-white/15" />
-            <div className="text-center">
-              <div className="font-mono-num text-xs font-bold leading-none text-[#fbbf24]">
-                {hud.nitroActive ? 'NOS!' : `${Math.round(hud.nitroFuel)}%`}
-              </div>
-              <div className="text-[8px] font-bold tracking-wider text-[#94a3b8]">BOOST</div>
-            </div>
-            {hud.vehicleHp !== null && (
-              <>
-                <div className="h-5 w-px bg-white/15" />
-                <div className="text-center">
-                  <div
-                    className={`font-mono-num text-xs font-bold leading-none ${
-                      hud.vehicleHp < 35 ? 'text-[#f43f5e]' : 'text-[#10b981]'
-                    }`}
-                  >
-                    {hud.vehicleHp}%
-                  </div>
-                  <div className="text-[8px] font-bold tracking-wider text-[#94a3b8]">HULL</div>
-                </div>
-              </>
-            )}
-          </div>
-          <svg
-            width="156"
-            height="92"
-            viewBox="0 0 160 96"
-            className="opacity-95 drop-shadow-2xl"
-          >
-            <g
-              transform={`translate(80 76) rotate(${(-hud.vehicleSteerAngle * 145).toFixed(1)})`}
-            >
-              <circle cx="0" cy="0" r="62" fill="none" stroke="#1e293b" strokeWidth="14" />
-              <circle cx="0" cy="0" r="62" fill="none" stroke="#0f172a" strokeWidth="9" />
-              <path d="M -52,-30 A 60 60 0 0 1 52,-30" fill="none" stroke="#f43f5e" strokeWidth="3.5" />
-              <line x1="-58" y1="0" x2="-16" y2="0" stroke="#334155" strokeWidth="10" strokeLinecap="round" />
-              <line x1="58" y1="0" x2="16" y2="0" stroke="#334155" strokeWidth="10" strokeLinecap="round" />
-              <line x1="0" y1="16" x2="0" y2="58" stroke="#334155" strokeWidth="10" strokeLinecap="round" />
-              <circle cx="0" cy="0" r="18" fill="#0f172a" stroke="#475569" strokeWidth="2.5" />
-              <circle cx="0" cy="0" r="5" fill="#22d3ee" />
-            </g>
-          </svg>
-        </div>
-      )}
+
 
       {/* Sniper Scope Optical Overlay */}
       {hud.isSniperScoped && (
@@ -1786,7 +1768,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 title="Cycle Weapon (Q / Wheel)"
                 className="pointer-events-auto flex h-10 min-w-[66px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/20 bg-[#141c2b] px-1.5 hover:border-[#22d3ee]"
               >
-                {activeWeapon && activeWeapon.id !== 'fists' && (
+                {activeWeapon && (
                   <Item3dThumb id={activeWeapon.id} icons={itemIcons} label={activeWeapon.shortName} size="xs" />
                 )}
                 <span className="flex flex-col items-center leading-tight">
@@ -1829,6 +1811,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   sunglasses={hud.sunglassesOn[hud.protagonist]}
                   mask={hud.maskOn[hud.protagonist]}
                   wanted={hud.wantedStars}
+                  icons={itemIcons}
                 />
               </div>
             </div>
@@ -1934,7 +1917,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               aria-label={`Wanted level ${hud.wantedStars} of 6`}
             >
               {[1, 2, 3, 4, 5, 6].map((n) => (
-                <WantedStar key={n} active={n <= hud.wantedStars} />
+                <WantedStar key={n} active={n <= hud.wantedStars} icons={itemIcons} />
               ))}
             </div>
 
@@ -3069,6 +3052,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {phoneOpen && (
         <PhoneModal
           hud={hud}
+          itemIcons={itemIcons}
           onClose={() => setPhoneOpen(false)}
           onSwitchProtagonist={onSwitchProtagonist}
           onCallContact={onCallPhoneContact}
@@ -3704,6 +3688,66 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   className="min-h-[34px] cursor-pointer rounded-md border border-emerald-500/40 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-emerald-200"
                 >
                   Bar Drink
+                </button>
+              </>
+            )}
+
+            {hud.gta6.activeGta6Interior === 'hospital' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onHospitalAction?.('heal')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-teal-500/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-teal-200"
+                >
+                  Full Heal $150
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onHospitalAction?.('medkit')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-emerald-500/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-emerald-200"
+                >
+                  Medkit $200
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onHospitalAction?.('rest')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-sky-500/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-sky-200"
+                >
+                  Rest +4h
+                </button>
+              </>
+            )}
+
+            {hud.gta6.activeGta6Interior === 'police_hq' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onPoliceHqAction?.('bail')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-amber-500/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-amber-200"
+                >
+                  Clear Wanted
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPoliceHqAction?.('armor')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-sky-500/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-sky-200"
+                >
+                  Kevlar $220
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPoliceHqAction?.('ammo')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-slate-600 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                >
+                  Ammo $180
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPoliceHqAction?.('tipoff')}
+                  disabled={hud.gta6.policeTipCooldown > 0}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-emerald-500/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-emerald-200 disabled:opacity-45"
+                >
+                  {hud.gta6.policeTipCooldown > 0 ? `Intel ${Math.ceil(hud.gta6.policeTipCooldown)}s` : 'Intel Tip-Off'}
                 </button>
               </>
             )}
