@@ -65,6 +65,8 @@ interface MobileTouchControlsProps {
   onSetAiming: (aiming: boolean) => void;
   onToggleCrouch: () => void;
   onDodgeRoll: () => void;
+  isInCover?: boolean;
+  onToggleCover?: () => void;
   onTogglePartnerMode: () => void;
   onReload: () => void;
   onUseItem: (id: InventoryItemId) => void;
@@ -107,6 +109,8 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   onSetAiming,
   onToggleCrouch,
   onDodgeRoll,
+  isInCover = false,
+  onToggleCover,
   onTogglePartnerMode,
   onReload,
   onUseItem,
@@ -442,7 +446,8 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 {vehicleKind === 'helicopter' ||
                 vehicleKind === 'seaplane' ||
                 vehicleKind === 'fighter_jet' ||
-                vehicleKind === 'submarine' ? (
+                vehicleKind === 'submarine' ||
+                vehicleKind === 'jetpack' ? (
                   <>
                     <button
                       type="button"
@@ -510,7 +515,8 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 >
                   {vehicleKind === 'helicopter' ||
                   vehicleKind === 'seaplane' ||
-                  vehicleKind === 'fighter_jet'
+                  vehicleKind === 'fighter_jet' ||
+                  vehicleKind === 'jetpack'
                     ? 'FLY'
                     : vehicleKind === 'submarine'
                       ? 'SUB'
@@ -557,6 +563,20 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 >
                   ROLL
                 </button>
+                {onToggleCover && !isSwimming && !isParachuting && (
+                  <button
+                    type="button"
+                    onClick={onToggleCover}
+                    className={`flex h-10 items-center justify-center gap-1 rounded-full border px-2.5 text-[10px] font-bold active:scale-95 ${
+                      isInCover
+                        ? 'border-[#38bdf8] bg-[#38bdf8] text-[#082f49]'
+                        : 'border-white/25 bg-[#0b101a]/88 text-[#e2e8f0]'
+                    }`}
+                  >
+                    <Shield className="h-3 w-3" />
+                    <span>{isInCover ? 'PEEK' : 'COVER'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onSetAiming(!isAiming)}

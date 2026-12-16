@@ -37,7 +37,13 @@ export type VehicleKind =
   | 'thar_4x4'
   | 'bullet_350'
   | 'scorpio_police'
-  | 'tractor';
+  | 'tractor'
+  | 'jetpack'
+  | 'bmx'
+  | 'lowrider'
+  | 'harvester'
+  | 'quad_bike'
+  | 'freight_train';
 
 export type WeaponId =
   | 'fists'
@@ -97,6 +103,10 @@ export type InventoryItemId = 'chai' | 'lassi' | 'medkit' | 'vest' | 'disguise';
 export type OutfitId = 'vice' | 'kurta' | 'tactical' | 'neon';
 
 export type HairStyleId = 'default' | 'blonde' | 'crimson' | 'fade';
+
+export type BeardStyleId = 'none' | 'stubble' | 'goatee' | 'full_beard' | 'handlebar';
+
+export type TattooId = 'none' | 'grove_dragon' | 'trident_arm' | 'tribal_sleeve' | 'gang_crown';
 
 export type SideJobKind =
   | 'taxi'
@@ -259,6 +269,52 @@ export interface AchievementDef {
 
 export type IndiaRegionId = 'North' | 'West' | 'Central' | 'East' | 'South' | 'North-East' | 'Islands';
 
+export type StateBiomeId = 'main' | 'kashmir' | 'ladakh' | 'rajasthan' | 'goa' | 'kerala' | 'northeast';
+
+export type AirportFlightPhase =
+  | 'going_to_airport'
+  | 'checkin_queue'
+  | 'boarding_tarmac'
+  | 'taxi_takeoff'
+  | 'cruising_clouds'
+  | 'landing'
+  | 'deboarding';
+
+export interface AirportFlightHudState {
+  flightNumber: string;
+  fromStateId: string;
+  fromCode: string;
+  fromCity: string;
+  toStateId: string;
+  toCode: string;
+  toCity: string;
+  toLandmark: string;
+  toBiomeLabel: string;
+  gate: string;
+  seat: string;
+  phase: AirportFlightPhase;
+  statusText: string;
+  announcement: string;
+  distanceToAirportM: number;
+  boardedCount: number;
+  totalPassengers: number;
+  progressPct: number;
+  canSkip: boolean;
+  canCabToAirport: boolean;
+  canCancel: boolean;
+  fadeAlpha: number;
+}
+
+export interface BiomeMissionHudState {
+  title: string;
+  checkpoint: number;
+  totalCheckpoints: number;
+  timeLeft: number;
+  rewardCash: number;
+  targetX: number;
+  targetZ: number;
+}
+
 export interface IndiaStateInfo {
   id: string;
   name: string;
@@ -353,6 +409,21 @@ export interface InteractiveSpot {
     | 'kisan_job'
     | 'cargo_job'
     | 'patang'
+    | 'tattoo'
+    | 'school'
+    | 'basketball'
+    | 'burglary'
+    | 'lowrider_meet'
+    | 'spray_tag'
+    | 'eat_cluckin'
+    | 'recruit_homie'
+    | 'dhaba_shift'
+    | 'chiliad_rally'
+    | 'triathlon'
+    | 'biome_airport'
+    | 'biome_stall'
+    | 'biome_gondola'
+    | 'biome_mission'
     | 'interior_exit';
   name: string;
   actionLabel: string;
@@ -371,6 +442,8 @@ export interface TurfZoneState {
   radius: number;
   captured: boolean;
   enemiesLeft: number;
+  wave?: number;
+  maxWaves?: number;
 }
 
 export interface PropertyState {
@@ -439,15 +512,6 @@ export interface SocialPost {
   likes: number;
   tag: string;
   timeStr: string;
-}
-
-export interface RealWorldRoadSegment {
-  x1: number;
-  z1: number;
-  x2: number;
-  z2: number;
-  width: number;
-  isDirt: boolean;
 }
 
 export interface HudSnapshot {
@@ -644,25 +708,119 @@ export interface HudSnapshot {
   squadActive: boolean;
   railCrossingClosed: boolean;
   vipSirenOn: boolean;
-  realIndiaSync: boolean;
-  istTimeFormatted: string;
-  realWeatherInfo: {
-    placeName: string;
-    lat: number;
-    lng: number;
-    tempC: number;
-    windKmh: number;
-    condition: string;
-    weatherType: WeatherType;
-  } | null;
-  realWorldMode: boolean;
-  realWorldPlaceName: string | null;
-  realWorldLoading: boolean;
-  realWorldRoads: RealWorldRoadSegment[];
   gullyCricketState: {
+    phase: 'ready' | 'bowler_runup' | 'ball_flight' | 'shot_live' | 'ball_result';
     ballsLeft: number;
+    totalBalls: number;
+    wicketsLeft: number;
+    maxWickets: number;
     runs: number;
     targetRuns: number;
     prize: number;
+    deliveryType: string;
+    timingMeterPct: number;
+    shotAim: number;
+    lastBallText: string;
+    canSwing: boolean;
   } | null;
+  hotwireState: {
+    vehicleName: string;
+    stage: number;
+    totalStages: number;
+    cursorPct: number;
+    targetStart: number;
+    targetWidth: number;
+    timeLeft: number;
+  } | null;
+  dhabaShiftState: {
+    customerName: string;
+    orderId: 'chai' | 'paratha' | 'lassi' | 'samosa';
+    orderLabel: string;
+    patiencePct: number;
+    served: number;
+    goal: number;
+    combo: number;
+    earnings: number;
+    timeLeft: number;
+  } | null;
+  rallyTriathlonState: {
+    kind: 'chiliad_rally' | 'triathlon';
+    title: string;
+    stageLabel: string;
+    checkpoint: number;
+    totalCheckpoints: number;
+    timeLeft: number;
+    prize: number;
+  } | null;
+  sniperContractState: {
+    targetName: string;
+    district: string;
+    distanceM: number;
+    timeLeft: number;
+    rewardCash: number;
+    sniperBonus: number;
+  } | null;
+  bossAmbushActive: boolean;
+  attachedTrailerName: string | null;
+  nearbyTrailerName: string | null;
+  muscle: number; // 0..100
+  fat: number; // 0..100
+  beardStyle: Record<ProtagonistId, BeardStyleId>;
+  tattooStyle: Record<ProtagonistId, TattooId>;
+  sprayTagsPainted: number;
+  totalSprayTags: number;
+  groveHomieCount: number;
+  schoolMedals: Record<'driving' | 'flight', MissionMedal | null>;
+  turfWarState: {
+    turfName: string;
+    wave: number;
+    maxWaves: number;
+    enemiesLeft: number;
+  } | null;
+  lowriderBattle: {
+    score: number;
+    targetScore: number;
+    timeLeft: number;
+    targetKey: 'up' | 'down' | 'left' | 'right';
+    prize: number;
+  } | null;
+  basketballState: {
+    shotsLeft: number;
+    points: number;
+    meterPct: number;
+    meterDir: number;
+    prize: number;
+  } | null;
+  burglaryState: {
+    cratesLeft: number;
+    totalCrates: number;
+    noisePct: number;
+    timeLeft: number;
+    cashLooted: number;
+  } | null;
+  schoolState: {
+    kind: 'driving' | 'flight';
+    title: string;
+    gateIndex: number;
+    totalGates: number;
+    timeLeft: number;
+    targetX: number;
+    targetY: number;
+    targetZ: number;
+  } | null;
+  airportFlight: AirportFlightHudState | null;
+  activeBiome: StateBiomeId;
+  activeStateId: string;
+  biomeMission: BiomeMissionHudState | null;
+  isRidingGondola: boolean;
+  openMapSignal: number;
+  isInCover: boolean;
+  isSitting: boolean;
+  isCarryingNpc: boolean;
+  isRefueling: boolean;
+  refuelPct: number;
+  carWashActive: boolean;
+  crashFlashAlpha: number;
+  meleeComboStep: number;
+  nearbyContextPrompt: string | null;
 }

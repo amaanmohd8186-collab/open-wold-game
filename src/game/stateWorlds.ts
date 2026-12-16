@@ -1,0 +1,2854 @@
+import * as THREE from 'three';
+import { INDIA_STATES_DATA, VEHICLE_SPECS } from './data';
+import { CharacterRig, createNpcCharacter, createVehicleMesh } from './models';
+import { ProceduralTextureSet } from './textures';
+import {
+  BiomeMissionHudState,
+  IndiaStateInfo,
+  InteractiveSpot,
+  StateBiomeId,
+  VehicleKind,
+} from './types';
+import { ColliderBox, WorldVehicle } from './world';
+
+export interface AirportAnchor {
+  planeX: number;
+  planeZ: number;
+  heading: number; // Math.PI = nose pointing toward -Z, port door facing -X (terminal)
+  checkInX: number;
+  checkInZ: number;
+  arrivalSpawnX: number;
+  arrivalSpawnZ: number;
+  arrivalHeading: number;
+  isBiomeAirport: boolean;
+}
+
+export const MAIN_AIRPORT_ANCHOR: AirportAnchor = {
+  planeX: -132,
+  planeZ: 46,
+  heading: Math.PI,
+  checkInX: -147,
+  checkInZ: 38,
+  arrivalSpawnX: -140,
+  arrivalSpawnZ: 49,
+  arrivalHeading: -Math.PI / 2,
+  isBiomeAirport: false,
+};
+
+export const BIOME_AIRPORT_ANCHOR: AirportAnchor = {
+  planeX: -76,
+  planeZ: 46,
+  heading: Math.PI,
+  checkInX: -91,
+  checkInZ: 38,
+  arrivalSpawnX: -84,
+  arrivalSpawnZ: 49,
+  arrivalHeading: Math.PI / 2,
+  isBiomeAirport: true,
+};
+
+export interface StateTravelMeta {
+  biome: StateBiomeId;
+  iata: string;
+  airportName: string;
+  cityLabel: string;
+  tempC: number;
+  weatherLabel: string;
+}
+
+export const BIOME_LABELS: Record<StateBiomeId, string> = {
+  main: 'Metro & Grand Bharat World',
+  kashmir: 'Snowy Valley & Dal Lake',
+  ladakh: 'Himalayan Pass & Pangong Lake',
+  rajasthan: 'Thar Sand Dunes & Palaces',
+  goa: 'Tropical Beach & Lighthouse',
+  kerala: 'Emerald Backwaters & Lagoons',
+  northeast: 'Misty Waterfall & Root Bridge',
+};
+
+export const STATE_TRAVEL_META: Record<string, StateTravelMeta> = {
+  jk: { biome: 'kashmir', iata: 'SXR', airportName: 'Srinagar International', cityLabel: 'Srinagar', tempC: 1, weatherLabel: 'Snowfall' },
+  ladakh: { biome: 'ladakh', iata: 'IXL', airportName: 'Kushok Bakula Leh', cityLabel: 'Leh', tempC: -3, weatherLabel: 'Crisp Alpine' },
+  hp: { biome: 'kashmir', iata: 'SLV', airportName: 'Shimla-Kullu Alpine', cityLabel: 'Shimla', tempC: 3, weatherLabel: 'Light Snow' },
+  punjab: { biome: 'main', iata: 'ATQ', airportName: 'Amritsar International', cityLabel: 'Amritsar', tempC: 24, weatherLabel: 'Sunny' },
+  chandigarh: { biome: 'main', iata: 'IXC', airportName: 'Shaheed Bhagat Singh Intl', cityLabel: 'Chandigarh', tempC: 25, weatherLabel: 'Clear' },
+  uttarakhand: { biome: 'kashmir', iata: 'DED', airportName: 'Jolly Grant Himalayan', cityLabel: 'Dehradun', tempC: 4, weatherLabel: 'Snow Mist' },
+  haryana: { biome: 'main', iata: 'DEL', airportName: 'Delhi NCR CyberHub', cityLabel: 'Gurugram', tempC: 28, weatherLabel: 'Clear' },
+  village: { biome: 'main', iata: 'GWN', airportName: 'Swades Kisan Airstrip', cityLabel: 'Kisan Gaon', tempC: 26, weatherLabel: 'Breezy' },
+  delhi: { biome: 'main', iata: 'DEL', airportName: 'Indira Gandhi Intl', cityLabel: 'New Delhi', tempC: 27, weatherLabel: 'Sunny' },
+  rajasthan: { biome: 'rajasthan', iata: 'JAI', airportName: 'Jaipur Pink City Intl', cityLabel: 'Jaipur', tempC: 36, weatherLabel: 'Golden Haze' },
+  up: { biome: 'main', iata: 'LKO', airportName: 'Lucknow-Agra Intl', cityLabel: 'Agra', tempC: 29, weatherLabel: 'Warm' },
+  bihar: { biome: 'main', iata: 'PAT', airportName: 'Jay Prakash Narayan', cityLabel: 'Patna', tempC: 28, weatherLabel: 'Sunny' },
+  sikkim: { biome: 'ladakh', iata: 'PYG', airportName: 'Pakyong Mountain', cityLabel: 'Gangtok', tempC: 2, weatherLabel: 'Mountain Air' },
+  arunachal: { biome: 'ladakh', iata: 'HGI', airportName: 'Donyi Polo Highland', cityLabel: 'Tawang', tempC: 0, weatherLabel: 'Cold Ridge' },
+  assam: { biome: 'northeast', iata: 'GAU', airportName: 'Lokpriya Guwahati Intl', cityLabel: 'Guwahati', tempC: 21, weatherLabel: 'Monsoon Mist' },
+  nagaland: { biome: 'northeast', iata: 'DMU', airportName: 'Dimapur Hills Airport', cityLabel: 'Kohima', tempC: 19, weatherLabel: 'Cloud Drizzle' },
+  manipur: { biome: 'northeast', iata: 'IMF', airportName: 'Bir Tikendrajit Intl', cityLabel: 'Imphal', tempC: 20, weatherLabel: 'Misty Valley' },
+  mizoram: { biome: 'northeast', iata: 'AJL', airportName: 'Lengpui Ridge Airport', cityLabel: 'Aizawl', tempC: 19, weatherLabel: 'Light Rain' },
+  tripura: { biome: 'northeast', iata: 'IXA', airportName: 'Maharaja Bir Bikram', cityLabel: 'Agartala', tempC: 22, weatherLabel: 'Soft Shower' },
+  meghalaya: { biome: 'northeast', iata: 'SHL', airportName: 'Shillong Umroi Airport', cityLabel: 'Shillong', tempC: 17, weatherLabel: 'Cloud Falls' },
+  west_bengal: { biome: 'kerala', iata: 'CCU', airportName: 'Netaji Subhas Kolkata', cityLabel: 'Kolkata', tempC: 26, weatherLabel: 'River Breeze' },
+  jharkhand: { biome: 'main', iata: 'IXR', airportName: 'Birsa Munda Ranchi', cityLabel: 'Ranchi', tempC: 26, weatherLabel: 'Clear' },
+  odisha: { biome: 'goa', iata: 'BBI', airportName: 'Biju Patnaik Coastal', cityLabel: 'Puri', tempC: 29, weatherLabel: 'Sea Breeze' },
+  chhattisgarh: { biome: 'main', iata: 'RPR', airportName: 'Swami Vivekananda', cityLabel: 'Raipur', tempC: 28, weatherLabel: 'Sunny' },
+  madhya_pradesh: { biome: 'rajasthan', iata: 'BHO', airportName: 'Raja Bhoj Heritage', cityLabel: 'Bhopal', tempC: 33, weatherLabel: 'Warm Sun' },
+  gujarat: { biome: 'rajasthan', iata: 'AMD', airportName: 'Sardar Patel Intl', cityLabel: 'Kutch', tempC: 35, weatherLabel: 'Desert Sun' },
+  dnh_dd: { biome: 'goa', iata: 'NMB', airportName: 'Daman-Diu Coastal', cityLabel: 'Diu', tempC: 29, weatherLabel: 'Sunny Coast' },
+  maharashtra: { biome: 'goa', iata: 'BOM', airportName: 'Chhatrapati Shivaji Intl', cityLabel: 'Mumbai', tempC: 30, weatherLabel: 'Ocean Sun' },
+  goa: { biome: 'goa', iata: 'GOI', airportName: 'Goa Dabolim Intl', cityLabel: 'Panaji', tempC: 30, weatherLabel: 'Tropical Sun' },
+  telangana: { biome: 'main', iata: 'HYD', airportName: 'Rajiv Gandhi Intl', cityLabel: 'Hyderabad', tempC: 30, weatherLabel: 'Clear' },
+  andhra_pradesh: { biome: 'goa', iata: 'VTZ', airportName: 'Visakhapatnam Bay', cityLabel: 'Vizag', tempC: 30, weatherLabel: 'Bay Breeze' },
+  karnataka: { biome: 'main', iata: 'BLR', airportName: 'Kempegowda Intl', cityLabel: 'Bengaluru', tempC: 23, weatherLabel: 'Pleasant' },
+  tamil_nadu: { biome: 'goa', iata: 'MAA', airportName: 'Chennai Marina Intl', cityLabel: 'Chennai', tempC: 31, weatherLabel: 'Warm Breeze' },
+  puducherry: { biome: 'goa', iata: 'PNY', airportName: 'Puducherry Coastal', cityLabel: 'Puducherry', tempC: 29, weatherLabel: 'Sea Sun' },
+  kerala: { biome: 'kerala', iata: 'COK', airportName: 'Cochin International', cityLabel: 'Alleppey', tempC: 26, weatherLabel: 'Lush Mist' },
+  lakshadweep: { biome: 'goa', iata: 'AGX', airportName: 'Agatti Coral Atoll', cityLabel: 'Kavaratti', tempC: 29, weatherLabel: 'Lagoon Clear' },
+  andaman: { biome: 'goa', iata: 'IXZ', airportName: 'Veer Savarkar Port Blair', cityLabel: 'Port Blair', tempC: 28, weatherLabel: 'Island Sun' },
+};
+
+export function getStateTravelMeta(stateId: string): StateTravelMeta {
+  return (
+    STATE_TRAVEL_META[stateId] ?? {
+      biome: 'main',
+      iata: 'DEL',
+      airportName: 'Bharat International',
+      cityLabel: 'New Delhi',
+      tempC: 27,
+      weatherLabel: 'Clear',
+    }
+  );
+}
+
+export function getStateInfo(stateId: string): IndiaStateInfo {
+  return INDIA_STATES_DATA.find((s) => s.id === stateId) ?? INDIA_STATES_DATA[8];
+}
+
+export interface BiomeAtmosphere {
+  skyHex: number;
+  hemiSkyHex: number;
+  hemiGroundHex: number;
+  fogHex: number;
+  fogDensity: number;
+  sunTintHex: number;
+}
+
+interface AnimatedBiomeNpc {
+  rig: CharacterRig;
+  x: number;
+  z: number;
+  homeX: number;
+  homeZ: number;
+  targetX: number;
+  targetZ: number;
+  speed: number;
+  phase: number;
+  heading: number;
+  radius: number;
+}
+
+interface GondolaRig {
+  cabin: THREE.Group;
+  start: THREE.Vector3;
+  end: THREE.Vector3;
+  t: number; // 0..1
+  dir: 1 | -1;
+}
+
+interface WeatherParticles {
+  mesh: THREE.InstancedMesh;
+  count: number;
+  xs: Float32Array;
+  ys: Float32Array;
+  zs: Float32Array;
+  vy: Float32Array;
+  vx: Float32Array;
+  phase: Float32Array;
+  kind: 'snow' | 'dust' | 'rain';
+}
+
+interface MissionDef {
+  title: string;
+  rewardCash: number;
+  timeLimit: number;
+  points: Array<{ x: number; z: number }>;
+}
+
+export interface ActiveBiomeWorld {
+  biome: Exclude<StateBiomeId, 'main'>;
+  stateInfo: IndiaStateInfo;
+  meta: StateTravelMeta;
+  group: THREE.Group;
+  anchor: AirportAnchor;
+  atmosphere: BiomeAtmosphere;
+  isCold: boolean;
+  gripMultiplier: number;
+  waterLevel: number;
+  colliders: ColliderBox[];
+  spots: InteractiveSpot[];
+  vehicles: WorldVehicle[];
+  npcs: AnimatedBiomeNpc[];
+  gondola: GondolaRig | null;
+  missionDef: MissionDef;
+  getHeight: (x: number, z: number) => number;
+  isWater: (x: number, z: number) => boolean;
+  isDirtOrSand: (x: number, z: number) => boolean;
+  stallMessage: string;
+  radarDish: THREE.Object3D | null;
+  beaconGroup: THREE.Object3D | null;
+  bobbingBoats: Array<{ obj: THREE.Object3D; baseY: number; phase: number }>;
+  prayerFlags: THREE.Object3D[];
+  waterfallTex: THREE.CanvasTexture | null;
+  seagulls: Array<{ group: THREE.Group; wingL: THREE.Mesh; wingR: THREE.Mesh; cx: number; cz: number; r: number; y: number; speed: number; phase: number }>;
+  weather: WeatherParticles | null;
+  ownedTextures: THREE.Texture[];
+  ownedMaterials: Set<THREE.Material>;
+  ownedGeometries: Set<THREE.BufferGeometry>;
+}
+
+// Reusable scratch objects (zero per-frame allocations)
+const _dummy = new THREE.Object3D();
+const _vA = new THREE.Vector3();
+const _vB = new THREE.Vector3();
+const _vDir = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+const _quat = new THREE.Quaternion();
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function seededRand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+export function createSignTexture(
+  topLine: string,
+  bottomLine: string,
+  bgHex: string,
+  accentHex: string,
+  textHex = '#f8fafc',
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(0, 0, 512, 10);
+    ctx.fillRect(0, 118, 512, 10);
+    ctx.fillStyle = textHex;
+    ctx.font = 'bold 34px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(topLine.slice(0, 34), 256, 48);
+    ctx.fillStyle = accentHex;
+    ctx.font = 'bold 21px sans-serif';
+    ctx.fillText(bottomLine.slice(0, 44), 256, 90);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createClockTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#fefce8';
+    ctx.beginPath();
+    ctx.arc(64, 64, 58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#78350f';
+    ctx.stroke();
+    ctx.strokeStyle = '#1e293b';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.lineWidth = i % 3 === 0 ? 4 : 2;
+      ctx.beginPath();
+      ctx.moveTo(64 + Math.cos(a) * 42, 64 + Math.sin(a) * 42);
+      ctx.lineTo(64 + Math.cos(a) * 52, 64 + Math.sin(a) * 52);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(64, 64);
+    ctx.lineTo(64, 30);
+    ctx.stroke();
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(64, 64);
+    ctx.lineTo(88, 52);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createWaterfallTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 128, 0);
+    grad.addColorStop(0, 'rgba(186,230,253,0.18)');
+    grad.addColorStop(0.25, 'rgba(224,242,254,0.85)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.75, 'rgba(224,242,254,0.85)');
+    grad.addColorStop(1, 'rgba(186,230,253,0.18)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 256);
+    const rng = seededRand(9021);
+    for (let i = 0; i < 46; i++) {
+      const x = 14 + rng() * 100;
+      const y = rng() * 256;
+      const h = 28 + rng() * 68;
+      ctx.fillStyle = rng() > 0.4 ? 'rgba(255,255,255,0.72)' : 'rgba(103,232,249,0.55)';
+      ctx.fillRect(x, y, 2 + rng() * 5, h);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function airportFlattenMask(x: number, z: number): number {
+  // Returns 1 inside the flat airport plateau, 0 outside the blended rim
+  const dx = Math.max(0, Math.max(-120 - x, x - -52));
+  const dz = Math.max(0, Math.max(-68 - z, z - 98));
+  const dist = Math.hypot(dx, dz);
+  return 1 - smoothstep(0, 22, dist);
+}
+
+function ellipseMask(x: number, z: number, cx: number, cz: number, rx: number, rz: number): number {
+  const nx = (x - cx) / rx;
+  const nz = (z - cz) / rz;
+  return Math.hypot(nx, nz);
+}
+
+function createBiomeVehicle(
+  id: string,
+  kind: VehicleKind,
+  x: number,
+  y: number,
+  z: number,
+  heading: number,
+  textures: ProceduralTextureSet,
+  overrideColor?: number,
+  reskin?: 'snowmobile' | 'shikara' | 'kettuvallam',
+): WorldVehicle {
+  const spec = { ...VEHICLE_SPECS[kind] };
+  if (overrideColor !== undefined) spec.primaryColor = overrideColor;
+  if (reskin === 'snowmobile') spec.name = 'Himalayan Snowmobile';
+  if (reskin === 'shikara') spec.name = 'Dal Lake Shikara';
+  if (reskin === 'kettuvallam') spec.name = 'Alleppey Houseboat';
+  const rig = createVehicleMesh(spec, textures, false);
+
+  if (reskin === 'snowmobile') {
+    const skiMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.45 });
+    const cowlMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35, metalness: 0.25 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.15, transparent: true, opacity: 0.72 });
+    for (const sx of [-0.58, 0.58]) {
+      const ski = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 1.35), skiMat);
+      ski.position.set(sx, 0.08, 0.95);
+      rig.bodyTilt.add(ski);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.34), skiMat);
+      tip.position.set(sx, 0.16, 1.66);
+      tip.rotation.x = -0.48;
+      rig.bodyTilt.add(tip);
+    }
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.34, 1.05), cowlMat);
+    hood.position.set(0, 0.68, 0.75);
+    hood.rotation.x = 0.22;
+    rig.bodyTilt.add(hood);
+    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.42, 0.06), glassMat);
+    shield.position.set(0, 1.08, 0.48);
+    shield.rotation.x = -0.45;
+    rig.bodyTilt.add(shield);
+  } else if (reskin === 'shikara' || reskin === 'kettuvallam') {
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.78 });
+    const isKettu = reskin === 'kettuvallam';
+    const canopyMat = new THREE.MeshStandardMaterial({
+      color: isKettu ? 0xb48a4e : 0xe11d48,
+      roughness: isKettu ? 0.9 : 0.72,
+      side: THREE.DoubleSide,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: isKettu ? 0x65a30d : 0xfacc15,
+      roughness: 0.65,
+    });
+    for (const sx of [-0.82, 0.82]) {
+      for (const sz of [-1.25, 1.1]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 1.25, 6), poleMat);
+        pole.position.set(sx, 1.12, sz);
+        rig.bodyTilt.add(pole);
+      }
+    }
+    const arch = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 0.95, 2.7, 14, 1, true, 0, Math.PI),
+      canopyMat,
+    );
+    arch.rotation.z = Math.PI / 2;
+    arch.rotation.y = Math.PI / 2;
+    arch.position.set(0, 1.65, -0.08);
+    arch.scale.set(1, isKettu ? 1.15 : 0.78, 1);
+    rig.bodyTilt.add(arch);
+    for (const sz of [-1.42, 1.26]) {
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.14, 0.1), trimMat);
+      rim.position.set(0, 1.72, sz);
+      rig.bodyTilt.add(rim);
+    }
+  }
+
+  rig.group.position.set(x, y, z);
+  rig.group.rotation.y = heading;
+
+  return {
+    id,
+    spec,
+    rig,
+    x,
+    y,
+    z,
+    heading,
+    speed: 0,
+    vy: 0,
+    vx: 0,
+    vz: 0,
+    steerAngle: 0,
+    wheelSpin: 0,
+    rotorSpin: 0,
+    isTraffic: false,
+    isPatrol: false,
+    modColorIndex: 0,
+    turbo: false,
+    neon: false,
+    spoiler: false,
+    truckArt: false,
+    rimStyle: 'alloy',
+    suspensionMode: 'stock',
+    windowTint: 'clear',
+    hornStyle: 'stock',
+    hp: 120,
+    maxHp: 120,
+    fuel: 100,
+    maxFuel: 100,
+    suspY: 0,
+    suspVy: 0,
+    deformPitch: 0,
+    flipRoll: 0,
+    waterSinkProgress: 0,
+    headlightBroken: false,
+    wrecked: false,
+    wreckTimer: 0,
+    spawnX: x,
+    spawnZ: z,
+    spawnHeading: heading,
+    baseColor: rig.paintMat.color.getHex(),
+  };
+}
+
+function buildRegionalAirport(
+  parent: THREE.Group,
+  colliders: ColliderBox[],
+  spots: InteractiveSpot[],
+  ownedTextures: THREE.Texture[],
+  stateInfo: IndiaStateInfo,
+  meta: StateTravelMeta,
+  biome: Exclude<StateBiomeId, 'main'>,
+): { radarDish: THREE.Object3D } {
+  const ap = new THREE.Group();
+  parent.add(ap);
+
+  // Concrete apron
+  const apronMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9, metalness: 0.04 });
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(58, 0.2, 68), apronMat);
+  apron.position.set(-88, -0.08, 46);
+  apron.receiveShadow = true;
+  ap.add(apron);
+
+  // Asphalt runway
+  const runwayMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.88, metalness: 0.05 });
+  const runway = new THREE.Mesh(new THREE.PlaneGeometry(22, 152), runwayMat);
+  runway.rotation.x = -Math.PI / 2;
+  runway.position.set(-76, 0.035, 16);
+  runway.receiveShadow = true;
+  ap.add(runway);
+
+  // Exit link road heading east into the biome
+  const linkRoad = new THREE.Mesh(new THREE.PlaneGeometry(34, 11), runwayMat);
+  linkRoad.rotation.x = -Math.PI / 2;
+  linkRoad.position.set(-48, 0.03, 44);
+  linkRoad.receiveShadow = true;
+  ap.add(linkRoad);
+
+  // Runway centerline dashes & thresholds
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const dashGeo = new THREE.PlaneGeometry(0.85, 4.8);
+  dashGeo.rotateX(-Math.PI / 2);
+  for (let rz = -48; rz <= 80; rz += 10) {
+    const dash = new THREE.Mesh(dashGeo, whiteMat);
+    dash.position.set(-76, 0.048, rz);
+    ap.add(dash);
+  }
+  const barGeo = new THREE.PlaneGeometry(1.5, 5.2);
+  barGeo.rotateX(-Math.PI / 2);
+  for (const tz of [-54, 86]) {
+    for (let tx = -84; tx <= -68; tx += 3.2) {
+      const bar = new THREE.Mesh(barGeo, yellowMat);
+      bar.position.set(tx, 0.048, tz);
+      ap.add(bar);
+    }
+  }
+  // Runway edge marker lamps
+  const lampMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.8,
+  });
+  const lampGeo = new THREE.CylinderGeometry(0.14, 0.18, 0.44, 6);
+  for (let lz = -52; lz <= 84; lz += 17) {
+    for (const lx of [-87.4, -64.6]) {
+      const m = new THREE.Mesh(lampGeo, lampMat);
+      m.position.set(lx, 0.22, lz);
+      ap.add(m);
+    }
+  }
+
+  // Regional terminal palette & roof style
+  const wallHex =
+    biome === 'rajasthan'
+      ? 0xe8a598
+      : biome === 'ladakh'
+        ? 0xf1f5f9
+        : biome === 'kashmir'
+          ? 0xe2d5c3
+          : biome === 'kerala'
+            ? 0xfef3c7
+            : biome === 'northeast'
+              ? 0xd6d3d1
+              : 0xfef9c3;
+  const roofHex =
+    biome === 'kashmir'
+      ? 0xe2e8f0
+      : biome === 'ladakh'
+        ? 0x7f1d1d
+        : biome === 'rajasthan'
+          ? 0xc2410c
+          : biome === 'goa' || biome === 'kerala'
+            ? 0xb45309
+            : 0x166534;
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.8 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.68, metalness: 0.08 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x0ea5e9,
+    emissive: 0x0369a1,
+    emissiveIntensity: 0.25,
+    roughness: 0.14,
+    metalness: 0.65,
+  });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.55 });
+
+  // Main terminal body (x = -109..-95, z = 30..58)
+  const termBody = new THREE.Mesh(new THREE.BoxGeometry(14, 6.8, 28), wallMat);
+  termBody.position.set(-102, 3.4, 44);
+  termBody.castShadow = true;
+  termBody.receiveShadow = true;
+  ap.add(termBody);
+
+  // Glass concourse facade on tarmac-facing east side (x = -94.9)
+  const glassWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.6, 22), glassMat);
+  glassWall.position.set(-94.95, 2.7, 44);
+  ap.add(glassWall);
+  for (let mz = 34; mz <= 54; mz += 4) {
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.42, 4.8, 0.26), frameMat);
+    mullion.position.set(-94.85, 2.7, mz);
+    ap.add(mullion);
+  }
+  // Cantilevered boarding canopy overhang
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 28), frameMat);
+  canopy.position.set(-92.8, 5.8, 44);
+  canopy.castShadow = true;
+  ap.add(canopy);
+  for (const pz of [32, 40, 48, 56]) {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.6, 8), frameMat);
+    pillar.position.set(-90.6, 2.8, pz);
+    ap.add(pillar);
+  }
+
+  // Regional roof accent
+  if (biome === 'kashmir' || biome === 'northeast' || biome === 'goa' || biome === 'kerala') {
+    const pitch = new THREE.Mesh(new THREE.ConeGeometry(13.5, 4.2, 4), roofMat);
+    pitch.rotation.y = Math.PI / 4;
+    pitch.scale.set(0.85, 1, 1.55);
+    pitch.position.set(-102, 8.9, 44);
+    pitch.castShadow = true;
+    ap.add(pitch);
+  } else if (biome === 'ladakh') {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(14.6, 1.1, 28.6), roofMat);
+    band.position.set(-102, 7.2, 44);
+    ap.add(band);
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.8 });
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.16, 8, 16), goldMat);
+    wheel.rotation.y = Math.PI / 2;
+    wheel.position.set(-94.6, 8.6, 44);
+    ap.add(wheel);
+  } else {
+    // Rajasthan chhatri domes
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.8, 28.5), roofMat);
+    parapet.position.set(-102, 7.2, 44);
+    ap.add(parapet);
+    const domeMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65 });
+    for (const dz of [34, 44, 54]) {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.8, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+      dome.position.set(-97, 8.5, dz);
+      ap.add(dome);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.6, 1.1, 8), roofMat);
+      base.position.set(-97, 7.9, dz);
+      ap.add(base);
+    }
+  }
+
+  // Dynamic Airport Fascia Sign
+  const signTex = createSignTexture(
+    `${meta.iata} · ${meta.airportName.toUpperCase()}`,
+    `GATE 1 · ${meta.cityLabel.toUpperCase()} · AIR BHARAT`,
+    '#0f172a',
+    stateInfo.accentColor,
+  );
+  ownedTextures.push(signTex);
+  const signMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(21, 3.2),
+    new THREE.MeshBasicMaterial({ map: signTex }),
+  );
+  signMesh.rotation.y = Math.PI / 2;
+  signMesh.position.set(-89.9, 6.9, 44);
+  ap.add(signMesh);
+
+  // ATC Control Tower at (-104, 14)
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.7, 13.5, 10), wallMat);
+  shaft.position.set(-104, 6.75, 14);
+  shaft.castShadow = true;
+  ap.add(shaft);
+  const cab = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 2.6, 2.8, 10), glassMat);
+  cab.position.set(-104, 14.8, 14);
+  ap.add(cab);
+  const cabRoof = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 3.9, 0.7, 10), roofMat);
+  cabRoof.position.set(-104, 16.5, 14);
+  ap.add(cabRoof);
+  const radarDish = new THREE.Group();
+  radarDish.position.set(-104, 17.6, 14);
+  const radarBar = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 0.25), whiteMat);
+  radarDish.add(radarBar);
+  ap.add(radarDish);
+
+  // Windsock at (-61, -6)
+  const sockPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 5.2, 6), frameMat);
+  sockPole.position.set(-61, 2.6, -6);
+  ap.add(sockPole);
+  const sock = new THREE.Mesh(
+    new THREE.ConeGeometry(0.42, 1.9, 8, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.75, side: THREE.DoubleSide }),
+  );
+  sock.rotation.z = -Math.PI / 2 + 0.2;
+  sock.position.set(-60, 4.9, -6);
+  ap.add(sock);
+
+  // Welcome Arch framing exit toward scenic world at x = -56, z = 44
+  const archTex = createSignTexture(
+    `WELCOME TO ${meta.cityLabel.toUpperCase()}`,
+    `${stateInfo.landmark} · ${meta.tempC}°C ${meta.weatherLabel}`,
+    '#0f172a',
+    stateInfo.accentColor,
+  );
+  ownedTextures.push(archTex);
+  for (const az of [37.5, 50.5]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(1.1, 7.4, 1.1), roofMat);
+    col.position.set(-56, 3.7, az);
+    col.castShadow = true;
+    ap.add(col);
+  }
+  const archBeam = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.6, 14.5), frameMat);
+  archBeam.position.set(-56, 7.6, 44);
+  ap.add(archBeam);
+  for (const side of [-1, 1]) {
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(13.2, 2.1),
+      new THREE.MeshBasicMaterial({ map: archTex }),
+    );
+    face.rotation.y = side * (Math.PI / 2);
+    face.position.set(-56 + side * 0.68, 7.6, 44);
+    ap.add(face);
+  }
+
+  colliders.push(
+    { minX: -109.5, maxX: -94.6, minZ: 29.8, maxZ: 58.2, label: `${meta.iata} Terminal` },
+    { minX: -107.2, maxX: -100.8, minZ: 10.8, maxZ: 17.2, label: 'ATC Tower' },
+    { minX: -56.68, maxX: -55.32, minZ: 36.82, maxZ: 38.18, label: 'Welcome Arch Pillar' },
+    { minX: -56.68, maxX: -55.32, minZ: 49.82, maxZ: 51.18, label: 'Welcome Arch Pillar' },
+    { minX: -61.3, maxX: -60.7, minZ: -6.3, maxZ: -5.7, label: 'Windsock Pole' },
+  );
+
+  spots.push({
+    id: 'biome_airport_checkin',
+    kind: 'biome_airport',
+    name: `${meta.iata} · ${meta.airportName}`,
+    actionLabel: 'Check-In / Book Next Flight',
+    x: BIOME_AIRPORT_ANCHOR.checkInX,
+    z: BIOME_AIRPORT_ANCHOR.checkInZ,
+    cost: 0,
+    rewardRespect: 10,
+    staminaBoost: 0,
+  });
+
+  return { radarDish };
+}
+
+function addLocalStall(
+  parent: THREE.Group,
+  ownedTextures: THREE.Texture[],
+  spots: InteractiveSpot[],
+  x: number,
+  y: number,
+  z: number,
+  title: string,
+  subtitle: string,
+  awningHex: number,
+  accentHex: string,
+  actionLabel: string,
+  colliders?: ColliderBox[],
+): void {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82 });
+  const awningMat = new THREE.MeshStandardMaterial({ color: awningHex, roughness: 0.72 });
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.1, 1.4), woodMat);
+  counter.position.set(0, 0.55, 0);
+  counter.castShadow = true;
+  g.add(counter);
+  for (const sx of [-1.55, 1.55]) {
+    for (const sz of [-0.55, 0.55]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.6, 6), woodMat);
+      p.position.set(sx, 1.3, sz);
+      g.add(p);
+    }
+  }
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.25, 2.2), awningMat);
+  roof.position.set(0, 2.75, 0.08);
+  roof.rotation.x = 0.14;
+  roof.castShadow = true;
+  g.add(roof);
+  const tex = createSignTexture(title, subtitle, '#1c1917', accentHex);
+  ownedTextures.push(tex);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 0.72), new THREE.MeshBasicMaterial({ map: tex }));
+  sign.position.set(0, 3.25, 0.9);
+  g.add(sign);
+  parent.add(g);
+  colliders?.push({ minX: x - 1.75, maxX: x + 1.75, minZ: z - 0.78, maxZ: z + 0.78, label: title });
+
+  spots.push({
+    id: 'biome_local_stall',
+    kind: 'biome_stall',
+    name: title,
+    actionLabel,
+    x,
+    z: z + 2.1,
+    cost: 0,
+    rewardRespect: 25,
+    staminaBoost: 100,
+  });
+}
+
+function addMissionPodium(
+  parent: THREE.Group,
+  spots: InteractiveSpot[],
+  x: number,
+  y: number,
+  z: number,
+  missionDef: MissionDef,
+  colorHex: number,
+): void {
+  const g = new THREE.Group();
+  g.position.set(x, y + 0.08, z);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(1.5, 2.15, 24),
+    new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.88 }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  g.add(ring);
+  const beacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.65, 5.5, 10, 1, true),
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  beacon.position.y = 2.75;
+  g.add(beacon);
+  parent.add(g);
+
+  spots.push({
+    id: 'biome_mission_start',
+    kind: 'biome_mission',
+    name: missionDef.title,
+    actionLabel: `Start Challenge ($${missionDef.rewardCash.toLocaleString()})`,
+    x,
+    z,
+    cost: 0,
+    rewardRespect: 80,
+    staminaBoost: 0,
+  });
+}
+
+function createWeatherParticles(
+  parent: THREE.Group,
+  kind: 'snow' | 'dust' | 'rain',
+  count: number,
+  colorHex: number,
+): WeatherParticles {
+  const geo =
+    kind === 'rain'
+      ? new THREE.BoxGeometry(0.035, 1.35, 0.035)
+      : kind === 'snow'
+        ? new THREE.OctahedronGeometry(0.14, 0)
+        : new THREE.BoxGeometry(0.16, 0.16, 0.16);
+  const mat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: kind === 'snow' ? 0.88 : kind === 'rain' ? 0.42 : 0.45,
+    depthWrite: false,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  mesh.frustumCulled = false;
+  const xs = new Float32Array(count);
+  const ys = new Float32Array(count);
+  const zs = new Float32Array(count);
+  const vy = new Float32Array(count);
+  const vx = new Float32Array(count);
+  const phase = new Float32Array(count);
+  const rng = seededRand(kind === 'snow' ? 101 : kind === 'rain' ? 202 : 303);
+  for (let i = 0; i < count; i++) {
+    xs[i] = (rng() - 0.5) * 120;
+    ys[i] = rng() * 44;
+    zs[i] = (rng() - 0.5) * 120;
+    vy[i] = kind === 'rain' ? -(26 + rng() * 10) : kind === 'snow' ? -(2.2 + rng() * 1.8) : -(0.6 + rng() * 0.8);
+    vx[i] = kind === 'dust' ? 5.5 + rng() * 4.5 : kind === 'snow' ? (rng() - 0.5) * 1.6 : 2.2;
+    phase[i] = rng() * Math.PI * 2;
+  }
+  parent.add(mesh);
+  return { mesh, count, xs, ys, zs, vy, vx, phase, kind };
+}
+
+function addAlignedCable(
+  parent: THREE.Group,
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  radius: number,
+  mat: THREE.Material,
+): void {
+  const dist = a.distanceTo(b);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, dist, 6), mat);
+  mesh.position.copy(a).add(b).multiplyScalar(0.5);
+  _vDir.copy(b).sub(a).normalize();
+  _quat.setFromUnitVectors(_up, _vDir);
+  mesh.quaternion.copy(_quat);
+  parent.add(mesh);
+}
+
+function spawnBiomeNpcs(
+  parent: THREE.Group,
+  textures: ProceduralTextureSet,
+  getHeight: (x: number, z: number) => number,
+  spots: Array<{ x: number; z: number; r: number }>,
+  shirts: number[],
+  pants: number[],
+  hasKurta: boolean,
+): AnimatedBiomeNpc[] {
+  const skins = [0xd4a07a, 0xc68a62, 0xb6764f, 0xdfb08e, 0xc1835b];
+  const out: AnimatedBiomeNpc[] = [];
+  for (let i = 0; i < spots.length; i++) {
+    const s = spots[i];
+    const rig = createNpcCharacter(
+      shirts[i % shirts.length],
+      pants[i % pants.length],
+      skins[i % skins.length],
+      hasKurta,
+      textures,
+    );
+    const y = getHeight(s.x, s.z);
+    rig.group.position.set(s.x, y, s.z);
+    parent.add(rig.group);
+    out.push({
+      rig,
+      x: s.x,
+      z: s.z,
+      homeX: s.x,
+      homeZ: s.z,
+      targetX: s.x + s.r * 0.6,
+      targetZ: s.z - s.r * 0.4,
+      speed: 1.45 + (i % 3) * 0.35,
+      phase: i * 1.15,
+      heading: 0,
+      radius: s.r,
+    });
+  }
+  return out;
+}
+
+function buildBiomeWorld(
+  biome: Exclude<StateBiomeId, 'main'>,
+  stateInfo: IndiaStateInfo,
+  meta: StateTravelMeta,
+  textures: ProceduralTextureSet,
+): ActiveBiomeWorld {
+  const group = new THREE.Group();
+  const colliders: ColliderBox[] = [];
+  const spots: InteractiveSpot[] = [];
+  const vehicles: WorldVehicle[] = [];
+  const ownedTextures: THREE.Texture[] = [];
+  const bobbingBoats: Array<{ obj: THREE.Object3D; baseY: number; phase: number }> = [];
+  const prayerFlags: THREE.Object3D[] = [];
+  const seagulls: ActiveBiomeWorld['seagulls'] = [];
+  let waterfallTex: THREE.CanvasTexture | null = null;
+  let beaconGroup: THREE.Object3D | null = null;
+  let gondola: GondolaRig | null = null;
+  let weather: WeatherParticles | null = null;
+
+  const waterLevel = -0.35;
+
+  // Define each biome's height, water, bridge, and vertex coloring
+  let rawHeight: (x: number, z: number) => number;
+  let bridgeHeight: (x: number, z: number) => number = () => -999;
+  let colorAt: (x: number, z: number, y: number, out: THREE.Color) => void;
+  let isDirtOrSandFn: (x: number, z: number) => boolean = () => false;
+  let atmosphere: BiomeAtmosphere;
+  let isCold = false;
+  let gripMultiplier = 1.0;
+  let missionDef: MissionDef;
+  let stallMessage = 'Refreshed! Health & Stamina restored.';
+
+  if (biome === 'kashmir') {
+    isCold = true;
+    gripMultiplier = 0.62;
+    atmosphere = {
+      skyHex: 0xcbe5ff,
+      hemiSkyHex: 0xe0f2fe,
+      hemiGroundHex: 0x94a3b8,
+      fogHex: 0xd8ecff,
+      fogDensity: 0.0025,
+      sunTintHex: 0xfff8eb,
+    };
+    rawHeight = (x, z) => {
+      const flat = airportFlattenMask(x, z);
+      const r = Math.hypot(x, z);
+      // Outer Himalayan mountain ring
+      const rim = smoothstep(115, 198, r);
+      const peakNoise =
+        Math.sin(x * 0.045 + 0.6) * Math.cos(z * 0.041) * 0.5 +
+        Math.sin((x + z) * 0.075) * 0.3 +
+        Math.cos((x - z) * 0.03) * 0.2;
+      let h = rim * (44 + peakNoise * 28);
+      // Gulmarg gondola hill in NE
+      const hillD = ellipseMask(x, z, 96, -120, 44, 38);
+      h += (1 - smoothstep(0.15, 1.15, hillD)) * 28;
+      // Gentle valley snow rolls
+      h += (Math.sin(x * 0.032) * Math.cos(z * 0.028) * 1.3 + 0.7) * (1 - rim);
+      // Flatten boulevard & Ghanta Ghar square
+      const sqDx = Math.max(0, Math.max(-54 - x, x - -14));
+      const sqDz = Math.max(0, Math.max(8 - z, z - 56));
+      const sqFlat = 1 - smoothstep(0, 12, Math.hypot(sqDx, sqDz));
+      h = lerp(h, 0.35, sqFlat * 0.9);
+      // Dal Lake basin
+      const lakeD = ellipseMask(x, z, 42, 14, 54, 46);
+      if (lakeD < 1.12) {
+        const carve = 1 - smoothstep(0.76, 1.12, lakeD);
+        h = lerp(h, -4.0, carve);
+      }
+      return lerp(h, 0, flat);
+    };
+    bridgeHeight = (x, z) => {
+      // Wooden jetty pier into Dal Lake: x = -18..4, z = 23..29
+      if (x >= -18 && x <= 4 && z >= 23 && z <= 29) return 0.45;
+      return -999;
+    };
+    colorAt = (_x, _z, y, out) => {
+      if (y < -0.5) out.setHex(0x3b6e75);
+      else if (y < 0.05) out.setHex(0xcbd5e1);
+      else if (y > 16 && y < 34) out.setHex(0x64748b).lerp(_tmpCol.setHex(0xf1f5f9), (y - 16) / 18);
+      else out.setHex(0xeef6ff);
+    };
+    isDirtOrSandFn = (_x, _z) => true; // snowy traction dust
+    missionDef = {
+      title: 'Dal Lake Shikara Express',
+      rewardCash: 4500,
+      timeLimit: 95,
+      points: [
+        { x: -18, z: 26 },
+        { x: 18, z: 22 },
+        { x: 52, z: -6 },
+        { x: 64, z: 36 },
+        { x: 12, z: -48 },
+      ],
+    };
+    stallMessage = 'Hot Kashmiri Kahwa & Saffron served! Full Health & Warmth!';
+  } else if (biome === 'ladakh') {
+    isCold = true;
+    gripMultiplier = 0.78;
+    atmosphere = {
+      skyHex: 0x60a5fa,
+      hemiSkyHex: 0xbae6fd,
+      hemiGroundHex: 0xb48a5a,
+      fogHex: 0xbfe3ff,
+      fogDensity: 0.0018,
+      sunTintHex: 0xfffbeb,
+    };
+    rawHeight = (x, z) => {
+      const flat = airportFlattenMask(x, z);
+      const r = Math.hypot(x, z);
+      const rim = smoothstep(112, 198, r);
+      const ridge =
+        Math.abs(Math.sin(x * 0.038 + z * 0.02)) * 22 +
+        Math.cos(z * 0.055 - x * 0.03) * 12;
+      let h = rim * (38 + ridge);
+      // Monastery bluff at (-10, -28)
+      const monD = ellipseMask(x, z, -10, -34, 24, 20);
+      h += (1 - smoothstep(0.3, 1.15, monD)) * 9.5;
+      // High plateau undulations
+      h += (Math.sin(x * 0.025 + 1.1) * Math.sin(z * 0.028) * 1.8 + 0.8) * (1 - rim);
+      // Flatten plaza around (-28, 36)
+      const pFlat = 1 - smoothstep(14, 30, Math.hypot(x + 28, z - 36));
+      h = lerp(h, 0.3, pFlat);
+      // Pangong Tso lake
+      const lakeD = ellipseMask(x, z, 52, 22, 62, 34);
+      if (lakeD < 1.1) {
+        h = lerp(h, -4.2, 1 - smoothstep(0.75, 1.1, lakeD));
+      }
+      return lerp(h, 0, flat);
+    };
+    colorAt = (x, z, y, out) => {
+      if (y < -0.5) out.setHex(0x1d4ed8);
+      else if (y < 0.25) out.setHex(0xd6c3a5);
+      else if (y > 42) out.setHex(0xf1f5f9);
+      else {
+        const band = Math.sin(y * 0.35 + x * 0.02 + z * 0.02) * 0.5 + 0.5;
+        out.setHex(0xb47b48).lerp(_tmpCol.setHex(0x8d5b3a), band);
+      }
+    };
+    isDirtOrSandFn = () => true;
+    missionDef = {
+      title: 'Khardung La Pass Run',
+      rewardCash: 5000,
+      timeLimit: 90,
+      points: [
+        { x: -26, z: 20 },
+        { x: 14, z: -16 },
+        { x: 56, z: -24 },
+        { x: 102, z: 18 },
+        { x: 42, z: 68 },
+      ],
+    };
+    stallMessage = 'Steaming Tibetan Butter Tea! Full Health & Stamina!';
+  } else if (biome === 'rajasthan') {
+    gripMultiplier = 0.76;
+    atmosphere = {
+      skyHex: 0xfde2a6,
+      hemiSkyHex: 0xfef3c7,
+      hemiGroundHex: 0xd99b52,
+      fogHex: 0xf7d8a3,
+      fogDensity: 0.0028,
+      sunTintHex: 0xffedd5,
+    };
+    rawHeight = (x, z) => {
+      const flat = airportFlattenMask(x, z);
+      const r = Math.hypot(x, z);
+      const rim = smoothstep(125, 200, r);
+      // Sculptural wind-swept dunes
+      const dune =
+        Math.sin(x * 0.045 + Math.sin(z * 0.03) * 1.4) * 3.8 +
+        Math.cos(z * 0.052 - x * 0.02) * 2.4 +
+        3.2;
+      let h = dune + rim * 20;
+      // Hill Fort bluff at (78, -68)
+      const fortD = ellipseMask(x, z, 78, -68, 30, 26);
+      h += (1 - smoothstep(0.42, 1.1, fortD)) * 13;
+      // Flatten Pink City Hawa Mahal courtyard
+      const cDx = Math.max(0, Math.max(-52 - x, x - 6));
+      const cDz = Math.max(0, Math.max(-24 - z, z - 52));
+      const cFlat = 1 - smoothstep(0, 14, Math.hypot(cDx, cDz));
+      h = lerp(h, 0.25, cFlat);
+      // Desert Oasis
+      const oD = ellipseMask(x, z, 54, 28, 28, 22);
+      if (oD < 1.15) {
+        h = lerp(h, -3.2, 1 - smoothstep(0.68, 1.15, oD));
+      }
+      return lerp(h, 0, flat);
+    };
+    colorAt = (x, z, y, out) => {
+      const oD = ellipseMask(x, z, 54, 28, 32, 26);
+      if (y < -0.45) out.setHex(0x0f766e);
+      else if (oD < 1.05 && y < 1.8) out.setHex(0x4d7c0f);
+      else if (stateInfo.id === 'gujarat' && z > 60 && y < 4.5) out.setHex(0xf1f5f9); // Rann of Kutch white salt touch!
+      else {
+        const t = clamp(y / 14, 0, 1);
+        out.setHex(0xe4a756).lerp(_tmpCol.setHex(0xf6cf86), t);
+      }
+    };
+    isDirtOrSandFn = () => true;
+    missionDef = {
+      title: 'Thar Desert Dune Rally',
+      rewardCash: 4500,
+      timeLimit: 90,
+      points: [
+        { x: -12, z: 16 },
+        { x: 24, z: 32 },
+        { x: 64, z: -22 },
+        { x: 96, z: 42 },
+        { x: 18, z: 88 },
+      ],
+    };
+    stallMessage = 'Royal Dal Baati Churma & Masala Chhaas! Full Health!';
+  } else if (biome === 'goa') {
+    gripMultiplier = 0.86;
+    atmosphere = {
+      skyHex: 0x7dd3fc,
+      hemiSkyHex: 0xe0f2fe,
+      hemiGroundHex: 0xfde68a,
+      fogHex: 0xc2ecff,
+      fogDensity: 0.0017,
+      sunTintHex: 0xfffbeb,
+    };
+    rawHeight = (x, z) => {
+      const flat = airportFlattenMask(x, z);
+      // Curved crescent coastline near x = 24 + sin(z * 0.022) * 14
+      const shoreX = 24 + Math.sin(z * 0.022) * 14;
+      const distSea = x - shoreX;
+      let h: number;
+      if (distSea > 0) {
+        h = -smoothstep(0, 26, distSea) * 4.4;
+      } else {
+        h = smoothstep(0, 32, -distSea) * 2.4;
+      }
+      // Aguada lighthouse headland (28, -58)
+      const headD = ellipseMask(x, z, 28, -60, 28, 26);
+      h = Math.max(h, (1 - smoothstep(0.32, 1.15, headD)) * 12.5 - 1.2);
+      // Coral sandbar islet (108, 42)
+      const islD = ellipseMask(x, z, 112, 42, 24, 20);
+      h = Math.max(h, (1 - smoothstep(0.25, 1.05, islD)) * 3.8 - 1.5);
+      // Green back hills west/north outside airport
+      const westHill = smoothstep(105, 175, -x) * 18 + smoothstep(95, 170, -z) * 14;
+      if (x < 60) h += westHill * 0.55;
+      return lerp(h, 0, flat);
+    };
+    bridgeHeight = (x, z) => {
+      // Wooden beach pier x = 18..48, z = 27.5..32.5
+      if (x >= 18 && x <= 48 && z >= 27.5 && z <= 32.5) return 0.5;
+      return -999;
+    };
+    colorAt = (x, z, y, out) => {
+      const shoreX = 24 + Math.sin(z * 0.022) * 14;
+      if (y < -1.8) out.setHex(0x0369a1);
+      else if (y < -0.3) out.setHex(0x22d3ee);
+      else if (x > shoreX - 24 && y < 3.5) out.setHex(0xfef3c7);
+      else out.setHex(0x4d7c0f).lerp(_tmpCol.setHex(0x65a30d), clamp(y / 12, 0, 1));
+    };
+    isDirtOrSandFn = (x, z) => x > Math.sin(z * 0.022) * 14 - 4;
+    missionDef = {
+      title: 'Island Buoy Water Sprint',
+      rewardCash: 4500,
+      timeLimit: 90,
+      points: [
+        { x: 56, z: 26 },
+        { x: 84, z: -14 },
+        { x: 108, z: 16 },
+        { x: 86, z: 72 },
+        { x: 46, z: 58 },
+      ],
+    };
+    stallMessage = 'Chilled Kokum Cooler & Beach Shack Platter! Full Health!';
+  } else if (biome === 'kerala') {
+    gripMultiplier = 0.84;
+    atmosphere = {
+      skyHex: 0x99f6e4,
+      hemiSkyHex: 0xccfbf1,
+      hemiGroundHex: 0x166534,
+      fogHex: 0xc2ece4,
+      fogDensity: 0.0026,
+      sunTintHex: 0xfefce8,
+    };
+    rawHeight = (x, z) => {
+      const flat = airportFlattenMask(x, z);
+      const r = Math.hypot(x, z);
+      const rim = smoothstep(126, 200, r);
+      let h = 0.85 + Math.sin(x * 0.03) * Math.cos(z * 0.03) * 0.35 + rim * 28;
+      // Main winding north-south canal centered near x = 18 + sin(z * 0.028) * 14
+      const canalX = 18 + Math.sin(z * 0.028) * 14;
+      const dCanal = Math.abs(x - canalX);
+      if (dCanal < 20) {
+        h = lerp(h, -3.4, 1 - smoothstep(10, 20, dCanal));
+      }
+      // East-west crossing lagoon near z = 14 + cos(x * 0.03) * 10
+      const lagZ = 14 + Math.cos(x * 0.03) * 10;
+      const dLag = Math.abs(z - lagZ);
+      if (x > -24 && dLag < 19) {
+        h = lerp(h, -3.4, 1 - smoothstep(9, 19, dLag));
+      }
+      // Wide Alleppey lagoon pool at (58, 18)
+      const poolD = ellipseMask(x, z, 58, 18, 42, 34);
+      if (poolD < 1.1) {
+        h = lerp(h, -3.6, 1 - smoothstep(0.7, 1.1, poolD));
+      }
+      return lerp(h, 0, flat);
+    };
+    bridgeHeight = (x, z) => {
+      // Curved wooden footbridge across main canal at z = 41..47, x = 8..46
+      if (z >= 41 && z <= 47 && x >= 10 && x <= 44) {
+        const t = (x - 10) / 34;
+        return 0.65 + Math.sin(t * Math.PI) * 2.4;
+      }
+      return -999;
+    };
+    colorAt = (x, z, y, out) => {
+      if (y < -0.45) out.setHex(0x115e59);
+      else if (y < 0.25) out.setHex(0x854d0e);
+      else if (x < -12 && z < 8 && y < 2) out.setHex(0x84cc16); // bright paddy green
+      else out.setHex(0x15803d).lerp(_tmpCol.setHex(0x166534), clamp(y / 18, 0, 1));
+    };
+    isDirtOrSandFn = () => false;
+    missionDef = {
+      title: 'Alleppey Lagoon Cruise',
+      rewardCash: 4500,
+      timeLimit: 95,
+      points: [
+        { x: 26, z: 32 },
+        { x: 52, z: 10 },
+        { x: 78, z: 28 },
+        { x: 34, z: -28 },
+        { x: 6, z: -56 },
+      ],
+    };
+    stallMessage = 'Authentic Banana-Leaf Sadya & Filter Coffee! Full Health!';
+  } else {
+    // northeast
+    gripMultiplier = 0.80;
+    atmosphere = {
+      skyHex: 0xbfe3e8,
+      hemiSkyHex: 0xdbeafe,
+      hemiGroundHex: 0x14532d,
+      fogHex: 0xc5e3e5,
+      fogDensity: 0.0031,
+      sunTintHex: 0xf0fdf4,
+    };
+    rawHeight = (x, z) => {
+      const flat = airportFlattenMask(x, z);
+      const r = Math.hypot(x, z);
+      const rim = smoothstep(118, 198, r);
+      let h = 0.9 + Math.sin(x * 0.032) * Math.cos(z * 0.036) * 1.1 + rim * 46;
+      // Sheer waterfall cliff wall in NE (centered at 32, -78)
+      const cliffD = ellipseMask(x, z, 32, -82, 58, 44);
+      const cliff = 1 - smoothstep(0.68, 0.98, cliffD);
+      h = Math.max(h, cliff * 38);
+      // Southern stepped tea garden hill at (16, 84)
+      const teaD = ellipseMask(x, z, 16, 86, 48, 34);
+      if (teaD < 1.1) {
+        const rawT = (1 - smoothstep(0.15, 1.1, teaD)) * 12;
+        h += Math.floor(rawT / 2.2) * 2.2 + (rawT % 2.2) * 0.25;
+      }
+      // Turquoise plunge pool at (32, -16) & winding gorge going SE
+      const poolD = ellipseMask(x, z, 32, -16, 26, 20);
+      if (poolD < 1.12) {
+        h = lerp(h, -3.8, 1 - smoothstep(0.7, 1.12, poolD));
+      }
+      const gorgeX = 32 + Math.max(0, z + 10) * 0.65;
+      const dGorge = Math.abs(x - gorgeX);
+      if (z > -16 && z < 88 && dGorge < 14) {
+        h = lerp(h, -3.5, 1 - smoothstep(6, 14, dGorge));
+      }
+      return lerp(h, 0, flat);
+    };
+    bridgeHeight = (x, z) => {
+      // Living Root Bridge arching over gorge around z = 22..26, x = 36..68
+      if (z >= 20.5 && z <= 27.5 && x >= 38 && x <= 68) {
+        const t = (x - 38) / 30;
+        return 0.7 + Math.sin(t * Math.PI) * 2.6;
+      }
+      return -999;
+    };
+    colorAt = (x, z, y, out) => {
+      const teaD = ellipseMask(x, z, 16, 86, 48, 34);
+      if (y < -0.45) out.setHex(0x0891b2);
+      else if (y > 14 && z < -28 && x > -25 && x < 92) out.setHex(0x334155); // wet basalt cliff
+      else if (teaD < 1.0 && y > 1.2) out.setHex(0x65a30d); // vibrant Assam tea terraces
+      else out.setHex(0x166534).lerp(_tmpCol.setHex(0x15803d), clamp(y / 22, 0, 1));
+    };
+    isDirtOrSandFn = () => false;
+    missionDef = {
+      title: 'Cloud Valley Summit Drive',
+      rewardCash: 5000,
+      timeLimit: 95,
+      points: [
+        { x: -24, z: 18 },
+        { x: 10, z: -4 },
+        { x: 52, z: 24 },
+        { x: 18, z: 66 },
+        { x: -16, z: 92 },
+      ],
+    };
+    stallMessage = 'Fresh Assam Masala Chai & Steaming Momos! Full Health!';
+  }
+
+  const getHeight = (x: number, z: number): number => {
+    const bh = bridgeHeight(x, z);
+    const rh = rawHeight(x, z);
+    return bh > -100 ? Math.max(bh, rh) : rh;
+  };
+
+  const isWater = (x: number, z: number): boolean => {
+    if (bridgeHeight(x, z) > waterLevel) return false;
+    return rawHeight(x, z) < waterLevel - 0.08;
+  };
+
+  // Build sculpted vertex-colored terrain mesh
+  const size = 420;
+  const segs = 120;
+  const terrainGeo = new THREE.PlaneGeometry(size, size, segs, segs);
+  terrainGeo.rotateX(-Math.PI / 2);
+  const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(posAttr.count * 3);
+  const col = new THREE.Color();
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    const z = posAttr.getZ(i);
+    const y = rawHeight(x, z);
+    posAttr.setY(i, y);
+    colorAt(x, z, y, col);
+    colors[i * 3] = col.r;
+    colors[i * 3 + 1] = col.g;
+    colors[i * 3 + 2] = col.b;
+  }
+  terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  terrainGeo.computeVertexNormals();
+  const terrainMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: biome === 'kashmir' ? 0.72 : 0.88,
+    metalness: 0.02,
+  });
+  const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+  terrainMesh.receiveShadow = true;
+  group.add(terrainMesh);
+
+  // Water surface plane (visible tinted reflective turquoise/jade/cobalt water)
+  const waterHex =
+    biome === 'kashmir'
+      ? 0x14b8a6
+      : biome === 'ladakh'
+        ? 0x0284c7
+        : biome === 'rajasthan'
+          ? 0x0d9488
+          : biome === 'goa'
+            ? 0x06b6d4
+            : biome === 'kerala'
+              ? 0x0f766e
+              : 0x06b6d4;
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: waterHex,
+    emissive: waterHex,
+    emissiveIntensity: 0.14,
+    roughness: 0.14,
+    metalness: 0.28,
+    transparent: true,
+    opacity: 0.86,
+  });
+  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), waterMat);
+  waterMesh.rotation.x = -Math.PI / 2;
+  waterMesh.position.y = waterLevel;
+  group.add(waterMesh);
+
+  // Standardized Regional Airport
+  const { radarDish } = buildRegionalAirport(group, colliders, spots, ownedTextures, stateInfo, meta, biome);
+
+  const rng = seededRand(
+    biome.split('').reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 77),
+  );
+
+  // Biome-specific hero landmarks, flora, vehicles, NPCs, weather
+  let npcs: AnimatedBiomeNpc[] = [];
+
+  if (biome === 'kashmir') {
+    // 1. Wooden Jetty Pier (x = -18..4, z = 23..29)
+    const cedarMat = new THREE.MeshStandardMaterial({ color: 0x7c4a24, roughness: 0.8 });
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(22, 0.35, 6), cedarMat);
+    pier.position.set(-7, 0.28, 26);
+    pier.receiveShadow = true;
+    group.add(pier);
+    for (let px = -14; px <= 3; px += 4.2) {
+      for (const pz of [23.4, 28.6]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 3.2, 6), cedarMat);
+        post.position.set(px, -1.0, pz);
+        group.add(post);
+      }
+    }
+
+    // 2. 5 Ornate Kashmiri Houseboats on Dal Lake
+    const hbCoords = [
+      { x: 24, z: 4, ry: 0.3, roof: 0x0f766e },
+      { x: 42, z: -12, ry: -0.25, roof: 0x9f1239 },
+      { x: 58, z: 10, ry: 0.8, roof: 0x1d4ed8 },
+      { x: 38, z: 32, ry: -0.6, roof: 0xb45309 },
+      { x: 68, z: -8, ry: 0.15, roof: 0x0f766e },
+    ];
+    const hbWinMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.65,
+    });
+    const creamMat = new THREE.MeshStandardMaterial({ color: 0xf5e6cc, roughness: 0.78 });
+    for (let i = 0; i < hbCoords.length; i++) {
+      const h = hbCoords[i];
+      const hb = new THREE.Group();
+      hb.position.set(h.x, waterLevel + 0.25, h.z);
+      hb.rotation.y = h.ry;
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.1, 13.5), cedarMat);
+      hull.position.y = 0.25;
+      hb.add(hull);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.7, 2.5, 9.6), creamMat);
+      cabin.position.set(0, 2.0, -0.5);
+      cabin.castShadow = true;
+      hb.add(cabin);
+      for (const sx of [-1.88, 1.88]) {
+        for (let wz = -3.8; wz <= 2.8; wz += 2.2) {
+          const w = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 1.1), hbWinMat);
+          w.position.set(sx, 2.1, wz);
+          hb.add(w);
+        }
+      }
+      const rMesh = new THREE.Mesh(
+        new THREE.ConeGeometry(3.4, 1.6, 4),
+        new THREE.MeshStandardMaterial({ color: h.roof, roughness: 0.65 }),
+      );
+      rMesh.rotation.y = Math.PI / 4;
+      rMesh.scale.set(0.95, 1, 2.5);
+      rMesh.position.set(0, 4.05, -0.5);
+      hb.add(rMesh);
+      group.add(hb);
+      bobbingBoats.push({ obj: hb, baseY: waterLevel + 0.25, phase: i * 1.3 });
+      const ca = Math.abs(Math.cos(h.ry));
+      const sa = Math.abs(Math.sin(h.ry));
+      const hx = 2.1 * ca + 6.7 * sa;
+      const hz = 2.1 * sa + 6.7 * ca;
+      colliders.push({ minX: h.x - hx, maxX: h.x + hx, minZ: h.z - hz, maxZ: h.z + hz, label: 'Dal Lake Houseboat' });
+    }
+
+    // 3. Floating Lotus Pads & Pink Blooms on Dal Lake
+    const padGeo = new THREE.CylinderGeometry(0.75, 0.75, 0.06, 10);
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.65 });
+    const pads = new THREE.InstancedMesh(padGeo, padMat, 55);
+    const bloomGeo = new THREE.ConeGeometry(0.28, 0.36, 6);
+    const bloomMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.45 });
+    const blooms = new THREE.InstancedMesh(bloomGeo, bloomMat, 26);
+    let pi = 0;
+    let bi = 0;
+    for (let k = 0; k < 160 && pi < 55; k++) {
+      const lx = 4 + rng() * 72;
+      const lz = -24 + rng() * 72;
+      if (!isWater(lx, lz)) continue;
+      _dummy.position.set(lx, waterLevel + 0.04, lz);
+      _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      const sc = 0.6 + rng() * 0.9;
+      _dummy.scale.set(sc, 1, sc);
+      _dummy.updateMatrix();
+      pads.setMatrixAt(pi++, _dummy.matrix);
+      if (bi < 26 && rng() > 0.45) {
+        _dummy.position.set(lx, waterLevel + 0.22, lz);
+        _dummy.scale.set(1, 1, 1);
+        _dummy.updateMatrix();
+        blooms.setMatrixAt(bi++, _dummy.matrix);
+      }
+    }
+    pads.count = pi;
+    blooms.count = bi;
+    group.add(pads, blooms);
+
+    // 4. Ghanta Ghar Clock Tower at (-30, 22)
+    const ggY = getHeight(-30, 22);
+    const gg = new THREE.Group();
+    gg.position.set(-30, ggY, 22);
+    const brickMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.78 });
+    const ggBase = new THREE.Mesh(new THREE.BoxGeometry(5.6, 5.2, 5.6), brickMat);
+    ggBase.position.y = 2.6;
+    ggBase.castShadow = true;
+    gg.add(ggBase);
+    const ggMid = new THREE.Mesh(new THREE.BoxGeometry(4.2, 8.2, 4.2), creamMat);
+    ggMid.position.y = 9.3;
+    ggMid.castShadow = true;
+    gg.add(ggMid);
+    const clockTex = createClockTexture();
+    ownedTextures.push(clockTex);
+    const clockMat = new THREE.MeshBasicMaterial({ map: clockTex });
+    const dirs: Array<[number, number, number]> = [
+      [0, 2.14, 0],
+      [0, -2.14, Math.PI],
+      [2.14, 0, Math.PI / 2],
+      [-2.14, 0, -Math.PI / 2],
+    ];
+    for (const [cx, cz, ry] of dirs) {
+      const cf = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), clockMat);
+      cf.position.set(cx, 11.4, cz);
+      cf.rotation.y = ry;
+      gg.add(cf);
+    }
+    const ggSpire = new THREE.Mesh(
+      new THREE.ConeGeometry(3.4, 5.2, 4),
+      new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.6 }),
+    );
+    ggSpire.rotation.y = Math.PI / 4;
+    ggSpire.position.y = 16.0;
+    gg.add(ggSpire);
+    group.add(gg);
+    colliders.push({ minX: -33, maxX: -27, minZ: 19, maxZ: 25, label: 'Ghanta Ghar' });
+
+    // 5. Kashmiri Sloping-Roof Timber Houses
+    const houseCoords = [
+      { x: -34, z: -4, ry: 0.4 },
+      { x: -20, z: -18, ry: 0.2 },
+      { x: -32, z: 62, ry: -0.3 },
+      { x: -12, z: 68, ry: 0.1 },
+      { x: 14, z: 72, ry: -0.2 },
+    ];
+    const snowRoofMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 });
+    for (const hc of houseCoords) {
+      const hy = getHeight(hc.x, hc.z);
+      const hg = new THREE.Group();
+      hg.position.set(hc.x, hy, hc.z);
+      hg.rotation.y = hc.ry;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(7.5, 4.8, 6.2), cedarMat);
+      body.position.y = 2.4;
+      body.castShadow = true;
+      hg.add(body);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(5.9, 3.6, 4), snowRoofMat);
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.set(1.1, 1, 0.92);
+      roof.position.y = 6.6;
+      roof.castShadow = true;
+      hg.add(roof);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 0.14), hbWinMat);
+      win.position.set(0, 2.7, 3.12);
+      hg.add(win);
+      group.add(hg);
+      colliders.push({ minX: hc.x - 4, maxX: hc.x + 4, minZ: hc.z - 3.5, maxZ: hc.z + 3.5 });
+    }
+
+    // 6. Gulmarg Gondola (Cable Car)
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.65 });
+    const gStart = new THREE.Vector3(12, getHeight(12, -52) + 4.8, -52);
+    const gEnd = new THREE.Vector3(88, getHeight(88, -112) + 5.2, -112);
+    for (const [tx, tz] of [
+      [12, -52],
+      [38, -72],
+      [64, -92],
+      [88, -112],
+    ]) {
+      const ty = getHeight(tx, tz);
+      const tFrac = (tx - 12) / 76;
+      const topY = lerp(gStart.y, gEnd.y, tFrac);
+      const hPylon = Math.max(5.5, topY - ty);
+      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.72, hPylon, 8), steelMat);
+      pylon.position.set(tx, ty + hPylon / 2, tz);
+      group.add(pylon);
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.45, 0.45), steelMat);
+      cross.position.set(tx, topY, tz);
+      group.add(cross);
+      colliders.push({ minX: tx - 0.85, maxX: tx + 0.85, minZ: tz - 0.85, maxZ: tz + 0.85, label: 'Gondola Pylon' });
+    }
+    addAlignedCable(group, gStart, gEnd, 0.08, steelMat);
+
+    const cabin = new THREE.Group();
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.25 });
+    const cabGlass = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.65, roughness: 0.1 });
+    const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.8, 6), steelMat);
+    hanger.position.y = -0.9;
+    cabin.add(hanger);
+    const cabBox = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.15, 2.4), cabMat);
+    cabBox.position.y = -2.85;
+    cabin.add(cabBox);
+    const cabWin = new THREE.Mesh(new THREE.BoxGeometry(2.45, 1.0, 2.25), cabGlass);
+    cabWin.position.y = -1.95;
+    cabin.add(cabWin);
+    const cabTop = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.25, 2.5), snowRoofMat);
+    cabTop.position.y = -1.35;
+    cabin.add(cabTop);
+    cabin.position.copy(gStart);
+    group.add(cabin);
+    gondola = { cabin, start: gStart, end: gEnd, t: 0, dir: 1 };
+
+    spots.push({
+      id: 'kashmir_gondola',
+      kind: 'biome_gondola',
+      name: 'Gulmarg Gondola Cable Car',
+      actionLabel: 'Ride Gondola Over Valley',
+      x: 10,
+      z: -48,
+      cost: 0,
+      rewardRespect: 40,
+      staminaBoost: 0,
+    });
+
+    // 7. Instanced Snow-Dusted Pines & Crimson/Gold Chinar Trees
+    const pineTrunks = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.24, 0.42, 4.2, 6),
+      new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 }),
+      140,
+    );
+    const pineCrowns = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(2.4, 7.6, 7),
+      new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.8 }),
+      140,
+    );
+    const pineSnow = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(1.75, 4.2, 7),
+      snowRoofMat,
+      140,
+    );
+    const chinarTrunks = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.32, 0.52, 4.8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x57361c, roughness: 0.88 }),
+      42,
+    );
+    const chinarCrowns = new THREE.InstancedMesh(
+      new THREE.DodecahedronGeometry(3.2, 1),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 }),
+      42,
+    );
+    let pCnt = 0;
+    let cCnt = 0;
+    const chinarColors = [0xdc2626, 0xea580c, 0xd97706, 0xb91c1c];
+    for (let k = 0; k < 520 && (pCnt < 140 || cCnt < 42); k++) {
+      const tx = (rng() - 0.5) * 290;
+      const tz = (rng() - 0.5) * 290;
+      if (airportFlattenMask(tx, tz) > 0.05) continue;
+      if (isWater(tx, tz)) continue;
+      if (tx > -56 && tx < -10 && tz > 12 && tz < 56) continue; // keep square/road open
+      const ty = rawHeight(tx, tz);
+      if (ty < 0.15 || ty > 28) continue;
+      const sc = 0.78 + rng() * 0.72;
+      if (cCnt < 42 && ty < 6.5 && rng() < 0.28) {
+        _dummy.position.set(tx, ty + 2.2 * sc, tz);
+        _dummy.scale.set(sc, sc, sc);
+        _dummy.rotation.set(0, rng() * Math.PI, 0);
+        _dummy.updateMatrix();
+        chinarTrunks.setMatrixAt(cCnt, _dummy.matrix);
+        _dummy.position.set(tx, ty + 5.6 * sc, tz);
+        _dummy.updateMatrix();
+        chinarCrowns.setMatrixAt(cCnt, _dummy.matrix);
+        col.setHex(chinarColors[cCnt % chinarColors.length]);
+        chinarCrowns.setColorAt(cCnt, col);
+        if (Math.abs(tx) <= 148 && Math.abs(tz) <= 148) {
+          const r = 0.46 * sc;
+          colliders.push({ minX: tx - r, maxX: tx + r, minZ: tz - r, maxZ: tz + r, label: 'Chinar Tree' });
+        }
+        cCnt++;
+      } else if (pCnt < 140) {
+        _dummy.position.set(tx, ty + 2.0 * sc, tz);
+        _dummy.scale.set(sc, sc, sc);
+        _dummy.rotation.set(0, rng() * Math.PI, 0);
+        _dummy.updateMatrix();
+        pineTrunks.setMatrixAt(pCnt, _dummy.matrix);
+        _dummy.position.set(tx, ty + 6.4 * sc, tz);
+        _dummy.updateMatrix();
+        pineCrowns.setMatrixAt(pCnt, _dummy.matrix);
+        _dummy.position.set(tx, ty + 8.3 * sc, tz);
+        _dummy.updateMatrix();
+        pineSnow.setMatrixAt(pCnt, _dummy.matrix);
+        if (Math.abs(tx) <= 148 && Math.abs(tz) <= 148) {
+          const r = 0.4 * sc;
+          colliders.push({ minX: tx - r, maxX: tx + r, minZ: tz - r, maxZ: tz + r, label: 'Pine Tree' });
+        }
+        pCnt++;
+      }
+    }
+    pineTrunks.count = pineCrowns.count = pineSnow.count = pCnt;
+    chinarTrunks.count = chinarCrowns.count = cCnt;
+    if (chinarCrowns.instanceColor) chinarCrowns.instanceColor.needsUpdate = true;
+    group.add(pineTrunks, pineCrowns, pineSnow, chinarTrunks, chinarCrowns);
+
+    addLocalStall(group, ownedTextures, spots, -20, getHeight(-20, 38), 38, 'KASHMIRI KAHWA', 'Saffron Tea & Walnuts', 0x9f1239, '#fbbf24', 'Drink Hot Kahwa', colliders);
+    addMissionPodium(group, spots, -40, getHeight(-40, 36), 36, missionDef, 0x38bdf8);
+
+    vehicles.push(
+      createBiomeVehicle('kash_snowmobile', 'quad_bike', -82, 0, 58, Math.PI / 2, textures, 0xe11d48, 'snowmobile'),
+      createBiomeVehicle('kash_thar', 'thar_4x4', -74, 0, 64, Math.PI / 2, textures, 0xf8fafc),
+      createBiomeVehicle('kash_shikara_1', 'boat', 9, waterLevel + 0.15, 25, 0.2, textures, 0x7c2d12, 'shikara'),
+      createBiomeVehicle('kash_shikara_2', 'boat', 11, waterLevel + 0.15, 31, 0.5, textures, 0x1e3a8a, 'shikara'),
+    );
+
+    npcs = spawnBiomeNpcs(
+      group,
+      textures,
+      getHeight,
+      [
+        { x: -24, z: 32, r: 6 },
+        { x: -19, z: 26, r: 4 },
+        { x: -28, z: 12, r: 5 },
+        { x: -38, z: 48, r: 6 },
+        { x: -12, z: 54, r: 6 },
+        { x: -46, z: 34, r: 5 },
+      ],
+      [0x7f1d1d, 0x134e4a, 0x1e3a8a, 0x854d0e, 0x581c87, 0x065f46],
+      [0x1e293b, 0x292524, 0x334155],
+      true,
+    );
+    weather = createWeatherParticles(group, 'snow', 420, 0xffffff);
+  } else if (biome === 'ladakh') {
+    // 1. Thiksey-style Monastery at (-10, -34)
+    const my = getHeight(-10, -34);
+    const mon = new THREE.Group();
+    mon.position.set(-10, my - 0.5, -34);
+    const whiteWall = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.78 });
+    const maroon = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.72 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.8 });
+    const tiers = [
+      { w: 18, h: 4.5, d: 14, y: 2.25 },
+      { w: 13.5, h: 4.2, d: 10.5, y: 6.4 },
+      { w: 8.8, h: 3.8, d: 7.4, y: 10.2 },
+    ];
+    for (const t of tiers) {
+      const blk = new THREE.Mesh(new THREE.BoxGeometry(t.w, t.h, t.d), whiteWall);
+      blk.position.y = t.y;
+      blk.castShadow = true;
+      mon.add(blk);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.5, 0.75, t.d + 0.5), maroon);
+      band.position.y = t.y + t.h / 2 - 0.2;
+      mon.add(band);
+    }
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3.2, 8), gold);
+    spire.position.y = 13.6;
+    mon.add(spire);
+    group.add(mon);
+    colliders.push({ minX: -19.5, maxX: -0.5, minZ: -41.5, maxZ: -26.5, label: 'Himalayan Monastery' });
+
+    // 2. Shanti Stupa at (-28, 16)
+    const sy = getHeight(-28, 16);
+    const stupa = new THREE.Group();
+    stupa.position.set(-28, sy, 16);
+    const base1 = new THREE.Mesh(new THREE.BoxGeometry(10, 2.4, 10), whiteWall);
+    base1.position.y = 1.2;
+    stupa.add(base1);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(3.8, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), whiteWall);
+    dome.position.y = 2.4;
+    stupa.add(dome);
+    const harmika = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.2, 1.8), gold);
+    harmika.position.y = 6.5;
+    stupa.add(harmika);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.8, 8), gold);
+    fin.position.y = 8.4;
+    stupa.add(fin);
+    group.add(stupa);
+    colliders.push({ minX: -33, maxX: -23, minZ: 11, maxZ: 21, label: 'Shanti Stupa' });
+
+    // 3. Fluttering 5-color Tibetan Prayer Flags
+    const flagCols = [0x2563eb, 0xf8fafc, 0xdc2626, 0x16a34a, 0xfacc15];
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
+    const spans: Array<[number, number, number, number]> = [
+      [-46, 26, -34, 22],
+      [-22, 22, -6, 18],
+      [-46, 56, -24, 58],
+      [-2, -12, 18, -14],
+    ];
+    for (const [x1, z1, x2, z2] of spans) {
+      const y1 = getHeight(x1, z1) + 5.2;
+      const y2 = getHeight(x2, z2) + 5.2;
+      for (const [px, py, pz] of [
+        [x1, y1, z1],
+        [x2, y2, z2],
+      ]) {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.4, 6), poleMat);
+        p.position.set(px, py - 2.7, pz);
+        group.add(p);
+        colliders.push({ minX: px - 0.25, maxX: px + 0.25, minZ: pz - 0.25, maxZ: pz + 0.25, label: 'Prayer Flag Pole' });
+      }
+      _vA.set(x1, y1, z1);
+      _vB.set(x2, y2, z2);
+      addAlignedCable(group, _vA, _vB, 0.03, poleMat);
+      for (let f = 1; f < 10; f++) {
+        const t = f / 10;
+        const fx = lerp(x1, x2, t);
+        const fz = lerp(z1, z2, t);
+        const fy = lerp(y1, y2, t) - Math.sin(t * Math.PI) * 0.9 - 0.35;
+        const flag = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.7, 0.72),
+          new THREE.MeshStandardMaterial({ color: flagCols[f % 5], side: THREE.DoubleSide, roughness: 0.8 }),
+        );
+        flag.position.set(fx, fy, fz);
+        flag.rotation.y = Math.atan2(x2 - x1, z2 - z1) + Math.PI / 2;
+        group.add(flag);
+        prayerFlags.push(flag);
+      }
+    }
+
+    // 4. Instanced Alpine Boulders
+    const rockGeo = new THREE.DodecahedronGeometry(1.6, 0);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x785a3c, roughness: 0.92 });
+    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, 110);
+    let rCnt = 0;
+    for (let k = 0; k < 320 && rCnt < 110; k++) {
+      const rx = (rng() - 0.5) * 290;
+      const rz = (rng() - 0.5) * 290;
+      if (airportFlattenMask(rx, rz) > 0.05 || isWater(rx, rz)) continue;
+      if (Math.hypot(rx + 28, rz - 36) < 22) continue;
+      const ry = rawHeight(rx, rz);
+      const sc = 0.6 + rng() * 2.1;
+      _dummy.position.set(rx, ry + sc * 0.45, rz);
+      _dummy.scale.set(sc * 1.2, sc * 0.8, sc);
+      _dummy.rotation.set(rng() * 3, rng() * 3, rng() * 3);
+      _dummy.updateMatrix();
+      rocks.setMatrixAt(rCnt++, _dummy.matrix);
+      if (sc > 0.95 && Math.abs(rx) <= 148 && Math.abs(rz) <= 148) {
+        const rr = sc * 0.92;
+        colliders.push({ minX: rx - rr, maxX: rx + rr, minZ: rz - rr, maxZ: rz + rr, label: 'Alpine Boulder' });
+      }
+    }
+    rocks.count = rCnt;
+    group.add(rocks);
+
+    addLocalStall(group, ownedTextures, spots, -16, getHeight(-16, 40), 40, 'BUTTER TEA CAFE', 'Thukpa & Himalayan Tea', 0x7f1d1d, '#facc15', 'Drink Butter Tea', colliders);
+    addMissionPodium(group, spots, -40, getHeight(-40, 36), 36, missionDef, 0x60a5fa);
+
+    vehicles.push(
+      createBiomeVehicle('lad_bullet', 'bullet_350', -82, 0, 58, Math.PI / 2, textures, 0x18181b),
+      createBiomeVehicle('lad_thar', 'thar_4x4', -74, 0, 64, Math.PI / 2, textures, 0xd6b078),
+      createBiomeVehicle('lad_quad', 'quad_bike', -66, 0, 58, Math.PI / 2, textures, 0xf97316),
+      createBiomeVehicle('lad_boat', 'boat', 2, waterLevel + 0.15, 22, 0, textures, 0xfacc15),
+    );
+    npcs = spawnBiomeNpcs(
+      group,
+      textures,
+      getHeight,
+      [
+        { x: -24, z: 30, r: 5 },
+        { x: -34, z: 24, r: 5 },
+        { x: -16, z: 48, r: 6 },
+        { x: -42, z: 44, r: 5 },
+        { x: -8, z: 24, r: 5 },
+      ],
+      [0x7f1d1d, 0x991b1b, 0xd97706, 0x1e3a8a, 0x7f1d1d],
+      [0x450a0a, 0x1e293b],
+      true,
+    );
+    weather = createWeatherParticles(group, 'snow', 150, 0xe0f2fe);
+  } else if (biome === 'rajasthan') {
+    // 1. Hawa Mahal at (-16, -12)
+    const hy = getHeight(-16, -12);
+    const hm = new THREE.Group();
+    hm.position.set(-16, hy, -12);
+    const pinkMat = new THREE.MeshStandardMaterial({ color: 0xd96b6b, roughness: 0.72 });
+    const cream = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 });
+    const winDark = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.85 });
+    const widths = [24, 20, 15.5, 11, 6.4];
+    for (let lv = 0; lv < widths.length; lv++) {
+      const w = widths[lv];
+      const y = 1.6 + lv * 3.1;
+      const tier = new THREE.Mesh(new THREE.BoxGeometry(w, 3.0, 4.8), pinkMat);
+      tier.position.y = y;
+      tier.castShadow = true;
+      hm.add(tier);
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 0.35, 5.4), cream);
+      cornice.position.y = y + 1.55;
+      hm.add(cornice);
+      const bays = Math.max(2, Math.floor(w / 2.6));
+      for (let b = 0; b < bays; b++) {
+        const bx = -w / 2 + ((b + 0.5) / bays) * w;
+        const bay = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 1.85, 6), pinkMat);
+        bay.position.set(bx, y - 0.1, 2.55);
+        hm.add(bay);
+        const jali = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.95, 0.12), winDark);
+        jali.position.set(bx, y - 0.1, 3.22);
+        hm.add(jali);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.68, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), cream);
+        cap.position.set(bx, y + 0.85, 2.55);
+        hm.add(cap);
+      }
+    }
+    const topDome = new THREE.Mesh(new THREE.SphereGeometry(2.1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), cream);
+    topDome.position.y = 17.2;
+    hm.add(topDome);
+    group.add(hm);
+    colliders.push({ minX: -28.5, maxX: -3.5, minZ: -15, maxZ: -8.5, label: 'Hawa Mahal' });
+
+    // 2. Sandstone Hill Fort at (78, -68)
+    const fy = getHeight(78, -68);
+    const fort = new THREE.Group();
+    fort.position.set(78, fy - 0.5, -68);
+    const sandMat = new THREE.MeshStandardMaterial({ color: 0xc98a4b, roughness: 0.82 });
+    const keep = new THREE.Mesh(new THREE.BoxGeometry(28, 10, 22), sandMat);
+    keep.position.y = 5;
+    keep.castShadow = true;
+    fort.add(keep);
+    for (const [bx, bz] of [
+      [-14, -11],
+      [14, -11],
+      [-14, 11],
+      [14, 11],
+    ]) {
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.9, 13.5, 10), sandMat);
+      tower.position.set(bx, 6.75, bz);
+      fort.add(tower);
+      const td = new THREE.Mesh(new THREE.SphereGeometry(2.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), cream);
+      td.position.set(bx, 13.5, bz);
+      fort.add(td);
+    }
+    group.add(fort);
+    colliders.push({ minX: 62, maxX: 94, minZ: -81, maxZ: -55, label: 'Hill Fort' });
+
+    // 3. 6 Sculpted 3D Composite Camels
+    const camelMat = new THREE.MeshStandardMaterial({ color: 0xb67b3e, roughness: 0.86 });
+    const saddleCols = [0xe11d48, 0x2563eb, 0xfacc15, 0x16a34a];
+    const camelCoords = [
+      [18, 22, 0.8],
+      [22, 16, 1.3],
+      [34, 48, -0.5],
+      [68, 46, 2.2],
+      [10, 56, 0.2],
+      [42, 6, -1.1],
+    ];
+    for (let i = 0; i < camelCoords.length; i++) {
+      const [cx, cz, ry] = camelCoords[i];
+      const cm = new THREE.Group();
+      cm.position.set(cx, getHeight(cx, cz), cz);
+      cm.rotation.y = ry;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.9, 2.0), camelMat);
+      body.position.y = 1.65;
+      cm.add(body);
+      const hump = new THREE.Mesh(new THREE.SphereGeometry(0.58, 10, 8), camelMat);
+      hump.scale.set(0.8, 1.05, 1.15);
+      hump.position.y = 2.25;
+      cm.add(hump);
+      const saddle = new THREE.Mesh(
+        new THREE.BoxGeometry(1.04, 0.35, 0.9),
+        new THREE.MeshStandardMaterial({ color: saddleCols[i % 4], roughness: 0.8 }),
+      );
+      saddle.position.y = 2.38;
+      cm.add(saddle);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.35, 8), camelMat);
+      neck.position.set(0, 2.3, 1.15);
+      neck.rotation.x = 0.42;
+      cm.add(neck);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.72), camelMat);
+      head.position.set(0, 2.95, 1.55);
+      cm.add(head);
+      for (const lx of [-0.3, 0.3]) {
+        for (const lz of [-0.72, 0.72]) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 1.4, 6), camelMat);
+          leg.position.set(lx, 0.7, lz);
+          cm.add(leg);
+        }
+      }
+      group.add(cm);
+      colliders.push({ minX: cx - 0.95, maxX: cx + 0.95, minZ: cz - 0.95, maxZ: cz + 0.95, label: 'Desert Camel' });
+    }
+
+    // 4. Date Palms around Oasis & Plaza
+    addInstancedPalms(group, 72, rawHeight, isWater, rng, (px, pz) => {
+      const oD = ellipseMask(px, pz, 54, 28, 36, 30);
+      return (oD > 0.78 && oD < 1.18) || (px > -42 && px < 2 && pz > 0 && pz < 12);
+    }, colliders);
+
+    addLocalStall(group, ownedTextures, spots, -22, getHeight(-22, 34), 34, 'JAIPUR BAZAAR', 'Dal Baati & Lassi', 0xe11d48, '#facc15', 'Enjoy Royal Dal Baati', colliders);
+    addMissionPodium(group, spots, -40, getHeight(-40, 36), 36, missionDef, 0xf97316);
+
+    vehicles.push(
+      createBiomeVehicle('raj_thar', 'thar_4x4', -82, 0, 58, Math.PI / 2, textures, 0xf97316),
+      createBiomeVehicle('raj_quad', 'quad_bike', -74, 0, 64, Math.PI / 2, textures, 0xfacc15),
+      createBiomeVehicle('raj_bullet', 'bullet_350', -66, 0, 58, Math.PI / 2, textures, 0xb91c1c),
+      createBiomeVehicle('raj_cabrio', 'convertible', -62, 0, 66, Math.PI / 2, textures, 0xf43f5e),
+    );
+    npcs = spawnBiomeNpcs(
+      group,
+      textures,
+      getHeight,
+      [
+        { x: -16, z: 10, r: 6 },
+        { x: -24, z: 22, r: 5 },
+        { x: -10, z: 32, r: 6 },
+        { x: -34, z: 16, r: 5 },
+        { x: 24, z: 30, r: 5 },
+      ],
+      [0xe11d48, 0xf97316, 0xeab308, 0xdb2777, 0x7c3aed],
+      [0xfef3c7, 0x1e293b],
+      true,
+    );
+    weather = createWeatherParticles(group, 'dust', 320, 0xfde68a);
+  } else if (biome === 'goa') {
+    // 1. Red-White Striped Lighthouse on Aguada headland (28, -60)
+    const ly = getHeight(28, -60);
+    const lh = new THREE.Group();
+    lh.position.set(28, ly - 0.5, -60);
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 });
+    const wMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+    for (let s = 0; s < 6; s++) {
+      const rBot = 3.2 - s * 0.28;
+      const rTop = 3.2 - (s + 1) * 0.28;
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, 3.4, 14), s % 2 === 0 ? wMat : redMat);
+      seg.position.y = 1.7 + s * 3.4;
+      seg.castShadow = true;
+      lh.add(seg);
+    }
+    const lantern = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.45, 1.45, 2.2, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.4 }),
+    );
+    lantern.position.y = 21.5;
+    lh.add(lantern);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.8, 12), redMat);
+    cap.position.y = 23.4;
+    lh.add(cap);
+    beaconGroup = new THREE.Group();
+    beaconGroup.position.y = 21.5;
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    for (const dir of [-1, 1]) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(5.5, 42, 10, 1, true), beamMat);
+      cone.rotation.z = dir * (Math.PI / 2);
+      cone.position.x = dir * 21;
+      beaconGroup.add(cone);
+    }
+    lh.add(beaconGroup);
+    group.add(lh);
+    colliders.push({ minX: 24.5, maxX: 31.5, minZ: -63.5, maxZ: -56.5, label: 'Lighthouse' });
+
+    // 2. Wooden Pier x = 18..48, z = 27.5..32.5
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(30, 0.35, 5), woodMat);
+    pier.position.set(33, 0.32, 30);
+    group.add(pier);
+
+    // 3. 5 Thatched Beach Shacks & Colorful Umbrellas
+    const thatchMat = new THREE.MeshStandardMaterial({ color: 0xc29b61, roughness: 0.92 });
+    const umbCols = [0xf43f5e, 0x06b6d4, 0xfacc15, 0x10b981, 0xf97316];
+    for (let i = 0; i < 5; i++) {
+      const sz = -10 + i * 19;
+      const sx = 10 + Math.sin(sz * 0.022) * 10;
+      const sy = getHeight(sx, sz);
+      if (sy < 0.1) continue;
+      const shack = new THREE.Group();
+      shack.position.set(sx, sy, sz);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.35, 6.2), woodMat);
+      base.position.y = 0.2;
+      shack.add(base);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.6, 2.4, 4), thatchMat);
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.set(0.95, 1, 1.25);
+      roof.position.y = 3.5;
+      shack.add(roof);
+      for (const px of [-2, 2]) {
+        for (const pz of [-2.5, 2.5]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.5, 6), woodMat);
+          post.position.set(px, 1.4, pz);
+          shack.add(post);
+        }
+      }
+      group.add(shack);
+      // Umbrella on sand facing water
+      const ux = sx + 6.5;
+      const uy = getHeight(ux, sz);
+      const uPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6), wMat);
+      uPole.position.set(ux, uy + 1.3, sz);
+      group.add(uPole);
+      const uTop = new THREE.Mesh(
+        new THREE.ConeGeometry(1.9, 0.8, 8),
+        new THREE.MeshStandardMaterial({ color: umbCols[i], roughness: 0.65 }),
+      );
+      uTop.position.set(ux, uy + 2.6, sz);
+      group.add(uTop);
+      colliders.push(
+        { minX: sx - 2.35, maxX: sx + 2.35, minZ: sz - 3.05, maxZ: sz + 3.05, label: 'Beach Shack' },
+        { minX: ux - 0.25, maxX: ux + 0.25, minZ: sz - 0.25, maxZ: sz + 0.25, label: 'Beach Umbrella' },
+      );
+    }
+
+    // 4. Pastel Goan Villas
+    const villaCols = [0xfef08a, 0xfda4af, 0xbae6fd, 0xfed7aa];
+    const terraMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 });
+    for (let i = 0; i < 4; i++) {
+      const vx = -26;
+      const vz = -2 + i * 20;
+      if (Math.abs(vz - 44) < 10) continue;
+      const vy = getHeight(vx, vz);
+      const vg = new THREE.Group();
+      vg.position.set(vx, vy, vz);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(8, 4.4, 6.8), new THREE.MeshStandardMaterial({ color: villaCols[i], roughness: 0.72 }));
+      b.position.y = 2.2;
+      vg.add(b);
+      const r = new THREE.Mesh(new THREE.ConeGeometry(6.2, 2.8, 4), terraMat);
+      r.rotation.y = Math.PI / 4;
+      r.scale.set(1.1, 1, 0.95);
+      r.position.y = 5.8;
+      vg.add(r);
+      group.add(vg);
+      colliders.push({ minX: vx - 4.2, maxX: vx + 4.2, minZ: vz - 3.6, maxZ: vz + 3.6 });
+    }
+
+    // 5. Leaning Coconut Palms
+    addInstancedPalms(group, 130, rawHeight, isWater, rng, (px, pz) => {
+      return px > -50 && px < 126 && rawHeight(px, pz) > 0.35 && !(px > -54 && px < -8 && pz > 36 && pz < 52);
+    }, colliders);
+
+    // 6. Gliding Seagulls
+    const wingGeo = new THREE.BoxGeometry(1.15, 0.08, 0.34);
+    wingGeo.translate(0.55, 0, 0);
+    for (let i = 0; i < 6; i++) {
+      const sg = new THREE.Group();
+      const wingL = new THREE.Mesh(wingGeo, wMat);
+      wingL.scale.x = -1;
+      const wingR = new THREE.Mesh(wingGeo, wMat);
+      sg.add(wingL, wingR);
+      group.add(sg);
+      seagulls.push({
+        group: sg,
+        wingL,
+        wingR,
+        cx: 48 + i * 8,
+        cz: -10 + (i % 3) * 28,
+        r: 18 + (i % 2) * 14,
+        y: 16 + i * 2.4,
+        speed: 0.45 + (i % 3) * 0.14,
+        phase: i * 1.1,
+      });
+    }
+
+    addLocalStall(group, ownedTextures, spots, -10, getHeight(-10, 38), 38, 'SUNSET SHACK', 'Kokum Cooler & Seafood', 0x06b6d4, '#fde047', 'Grab Coastal Drink', colliders);
+    addMissionPodium(group, spots, -40, getHeight(-40, 36), 36, missionDef, 0x06b6d4);
+
+    vehicles.push(
+      createBiomeVehicle('goa_cabrio', 'convertible', -82, 0, 58, Math.PI / 2, textures, 0xfb7185),
+      createBiomeVehicle('goa_quad', 'quad_bike', -74, 0, 64, Math.PI / 2, textures, 0x22d3ee),
+      createBiomeVehicle('goa_bullet', 'bullet_350', -66, 0, 58, Math.PI / 2, textures, 0xfacc15),
+      createBiomeVehicle('goa_jetski', 'jetski', 52, waterLevel + 0.15, 26, Math.PI / 2, textures, 0xf43f5e),
+      createBiomeVehicle('goa_boat', 'boat', 52, waterLevel + 0.15, 34, Math.PI / 2, textures, 0xf8fafc),
+    );
+    npcs = spawnBiomeNpcs(
+      group,
+      textures,
+      getHeight,
+      [
+        { x: 12, z: 22, r: 6 },
+        { x: 8, z: 42, r: 6 },
+        { x: -12, z: 28, r: 5 },
+        { x: -34, z: 48, r: 5 },
+        { x: 14, z: 4, r: 6 },
+      ],
+      [0xf43f5e, 0x06b6d4, 0xfacc15, 0x22c55e, 0xf97316],
+      [0xfef3c7, 0x0f172a],
+      false,
+    );
+  } else if (biome === 'kerala') {
+    // 1. Curved Wooden Footbridge across canal (x = 10..44, z = 41..47)
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82 });
+    const steps = 16;
+    for (let i = 0; i < steps; i++) {
+      const t = (i + 0.5) / steps;
+      const bx = lerp(10, 44, t);
+      const by = 0.55 + Math.sin(t * Math.PI) * 2.4;
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.28, 6.0), woodMat);
+      plank.position.set(bx, by, 44);
+      const slope = Math.cos(t * Math.PI) * 2.4 * (Math.PI / 34);
+      plank.rotation.z = slope;
+      group.add(plank);
+      for (const rz of [41.2, 46.8]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 0.18), woodMat);
+        rail.position.set(bx, by + 0.55, rz);
+        group.add(rail);
+      }
+    }
+    colliders.push(
+      { minX: 10.0, maxX: 44.0, minZ: 40.95, maxZ: 41.38, minY: 0.2, label: 'Footbridge Rail' },
+      { minX: 10.0, maxX: 44.0, minZ: 46.62, maxZ: 47.05, minY: 0.2, label: 'Footbridge Rail' },
+    );
+
+    // 2. 4 Authentic Kettuvallam Arched-Thatch Houseboats
+    const teakMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.78 });
+    const thatchMat = new THREE.MeshStandardMaterial({ color: 0xb48a4e, roughness: 0.92, side: THREE.DoubleSide });
+    const kCoords = [
+      { x: 52, z: 12, ry: 0.4 },
+      { x: 70, z: 24, ry: -0.6 },
+      { x: 24, z: -12, ry: 0.1 },
+      { x: 58, z: -4, ry: 1.1 },
+    ];
+    for (let i = 0; i < kCoords.length; i++) {
+      const k = kCoords[i];
+      const hb = new THREE.Group();
+      hb.position.set(k.x, waterLevel + 0.2, k.z);
+      hb.rotation.y = k.ry;
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.15, 14.5), teakMat);
+      hull.position.y = 0.25;
+      hb.add(hull);
+      const arch = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.35, 2.35, 9.8, 14, 1, true, 0, Math.PI),
+        thatchMat,
+      );
+      arch.rotation.z = Math.PI / 2;
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(0, 0.85, -0.4);
+      hb.add(arch);
+      group.add(hb);
+      bobbingBoats.push({ obj: hb, baseY: waterLevel + 0.2, phase: i * 1.5 });
+      const ca = Math.abs(Math.cos(k.ry));
+      const sa = Math.abs(Math.sin(k.ry));
+      const hx = 2.2 * ca + 7.2 * sa;
+      const hz = 2.2 * sa + 7.2 * ca;
+      colliders.push({ minX: k.x - hx, maxX: k.x + hx, minZ: k.z - hz, maxZ: k.z + hz, label: 'Kettuvallam Houseboat' });
+    }
+
+    // 3. Terracotta-Tiled Nalukettu Houses
+    const creamMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.75 });
+    const terraMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.78 });
+    for (const [nx, nz] of [
+      [-28, 28],
+      [-24, 62],
+      [-4, 66],
+      [62, -26],
+      [68, 60],
+    ]) {
+      const ny = getHeight(nx, nz);
+      if (ny < 0.2) continue;
+      const ng = new THREE.Group();
+      ng.position.set(nx, ny, nz);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(8.5, 3.8, 7.2), creamMat);
+      b.position.y = 1.9;
+      ng.add(b);
+      const r = new THREE.Mesh(new THREE.ConeGeometry(6.9, 3.2, 4), terraMat);
+      r.rotation.y = Math.PI / 4;
+      r.scale.set(1.15, 1, 1.0);
+      r.position.y = 5.4;
+      ng.add(r);
+      group.add(ng);
+      colliders.push({ minX: nx - 4.4, maxX: nx + 4.4, minZ: nz - 3.8, maxZ: nz + 3.8 });
+    }
+
+    // 4. Dense Coconut Palm Groves
+    addInstancedPalms(group, 175, rawHeight, isWater, rng, (px, pz) => {
+      return rawHeight(px, pz) > 0.3 && !(px > -54 && px < 10 && pz > 36 && pz < 52);
+    }, colliders);
+
+    addLocalStall(group, ownedTextures, spots, -16, getHeight(-16, 36), 36, 'MALABAR SADYA', 'Filter Coffee & Banana Leaf', 0x15803d, '#fde047', 'Eat Kerala Sadya', colliders);
+    addMissionPodium(group, spots, -40, getHeight(-40, 36), 36, missionDef, 0x10b981);
+
+    vehicles.push(
+      createBiomeVehicle('ker_auto', 'rickshaw', -82, 0, 58, Math.PI / 2, textures, 0xfacc15),
+      createBiomeVehicle('ker_bullet', 'bullet_350', -74, 0, 64, Math.PI / 2, textures, 0x166534),
+      createBiomeVehicle('ker_kettu', 'boat', 26, waterLevel + 0.15, 34, 0.2, textures, 0x451a03, 'kettuvallam'),
+      createBiomeVehicle('ker_jetski', 'jetski', 22, waterLevel + 0.15, 56, 0, textures, 0x10b981),
+    );
+    npcs = spawnBiomeNpcs(
+      group,
+      textures,
+      getHeight,
+      [
+        { x: -20, z: 32, r: 5 },
+        { x: -10, z: 50, r: 5 },
+        { x: -34, z: 48, r: 5 },
+        { x: 2, z: 42, r: 4 },
+        { x: -24, z: 18, r: 5 },
+      ],
+      [0xfef9c3, 0xf8fafc, 0x16a34a, 0xeab308, 0xf43f5e],
+      [0xfef9c3, 0xf8fafc],
+      true,
+    );
+    weather = createWeatherParticles(group, 'rain', 240, 0xd1fae5);
+  } else {
+    // northeast
+    // 1. Tall Cascading Waterfall on sheer cliff at (32, -38)
+    waterfallTex = createWaterfallTexture();
+    ownedTextures.push(waterfallTex);
+    const wfMat = new THREE.MeshBasicMaterial({
+      map: waterfallTex,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const wfMain = new THREE.Mesh(new THREE.PlaneGeometry(14, 38), wfMat);
+    wfMain.position.set(32, 18.2, -39.5);
+    wfMain.rotation.x = 0.08;
+    group.add(wfMain);
+    const wfSide = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 35), wfMat);
+    wfSide.position.set(42, 16.5, -39.0);
+    wfSide.rotation.x = 0.08;
+    group.add(wfSide);
+    // Plunge pool splash mist ring
+    const mistMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.36, depthWrite: false });
+    for (let i = 0; i < 6; i++) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(4.2 + (i % 3) * 1.8, 10, 8), mistMat);
+      puff.position.set(24 + i * 4.2, waterLevel + 1.4, -36 + (i % 2) * 3);
+      puff.scale.y = 0.48;
+      group.add(puff);
+    }
+
+    // 2. Woven Living Root Bridge (x = 38..68, z = 20.5..27.5)
+    const rootMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.92 });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.95 });
+    for (let i = 0; i < 15; i++) {
+      const t = (i + 0.5) / 15;
+      const bx = lerp(38, 68, t);
+      const by = 0.6 + Math.sin(t * Math.PI) * 2.6;
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.32, 5.4), i % 3 === 0 ? mossMat : rootMat);
+      plank.position.set(bx, by, 24);
+      group.add(plank);
+    }
+    for (const rz of [21.3, 26.7]) {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(38, 2.2, rz),
+        new THREE.Vector3(46, 3.8, rz),
+        new THREE.Vector3(53, 4.4, rz),
+        new THREE.Vector3(60, 3.8, rz),
+        new THREE.Vector3(68, 2.2, rz),
+      ]);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.24, 6, false), rootMat);
+      group.add(tube);
+    }
+
+    // 3. Bamboo Stilt Houses & Hornbill Totem Gate
+    const bamMat = new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.85 });
+    const thatchMat = new THREE.MeshStandardMaterial({ color: 0x713f12, roughness: 0.92 });
+    for (const [bx, bz] of [
+      [-28, 10],
+      [-16, -2],
+      [-28, 62],
+      [-8, 62],
+    ]) {
+      const by = getHeight(bx, bz);
+      const bg = new THREE.Group();
+      bg.position.set(bx, by, bz);
+      for (const sx of [-2.4, 2.4]) {
+        for (const sz of [-1.9, 1.9]) {
+          const stilt = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.8, 6), bamMat);
+          stilt.position.set(sx, 0.9, sz);
+          bg.add(stilt);
+        }
+      }
+      const hut = new THREE.Mesh(new THREE.BoxGeometry(5.8, 3.0, 4.8), bamMat);
+      hut.position.y = 3.1;
+      bg.add(hut);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.9, 2.8, 4), thatchMat);
+      roof.rotation.y = Math.PI / 4;
+      roof.position.y = 6.0;
+      bg.add(roof);
+      group.add(bg);
+      colliders.push({ minX: bx - 3, maxX: bx + 3, minZ: bz - 2.6, maxZ: bz + 2.6 });
+    }
+    // Hornbill Gate at (-22, 34)
+    const gy = getHeight(-22, 34);
+    const gateRed = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.72 });
+    for (const gx of [-25.5, -18.5]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 6.2, 8), gateRed);
+      p.position.set(gx, gy + 3.1, 34);
+      group.add(p);
+      colliders.push({ minX: gx - 0.48, maxX: gx + 0.48, minZ: 33.52, maxZ: 34.48, label: 'Hornbill Gate Pillar' });
+    }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.9, 0.7), gateRed);
+    lintel.position.set(-22, gy + 6.2, 34);
+    group.add(lintel);
+
+    // 4. Lush Rainforest Canopy Trees
+    const trGeo = new THREE.CylinderGeometry(0.26, 0.44, 4.8, 6);
+    const trMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 });
+    const crGeo = new THREE.DodecahedronGeometry(2.9, 1);
+    const crMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.82 });
+    const trunks = new THREE.InstancedMesh(trGeo, trMat, 165);
+    const crowns = new THREE.InstancedMesh(crGeo, crMat, 165);
+    let tCnt = 0;
+    for (let k = 0; k < 480 && tCnt < 165; k++) {
+      const tx = (rng() - 0.5) * 290;
+      const tz = (rng() - 0.5) * 290;
+      if (airportFlattenMask(tx, tz) > 0.05 || isWater(tx, tz)) continue;
+      if (ellipseMask(tx, tz, 16, 86, 46, 32) < 1.0) continue; // keep tea terraces crisp
+      if (tx > 14 && tx < 50 && tz < -10 && tz > -55) continue; // clear view of waterfall
+      if (tx > -54 && tx < 0 && tz > 30 && tz < 54) continue;
+      const ty = rawHeight(tx, tz);
+      if (ty < 0.25 || ty > 24) continue;
+      const sc = 0.75 + rng() * 0.95;
+      _dummy.position.set(tx, ty + 2.3 * sc, tz);
+      _dummy.scale.set(sc, sc, sc);
+      _dummy.rotation.set(0, rng() * Math.PI, 0);
+      _dummy.updateMatrix();
+      trunks.setMatrixAt(tCnt, _dummy.matrix);
+      _dummy.position.set(tx, ty + 5.8 * sc, tz);
+      _dummy.updateMatrix();
+      crowns.setMatrixAt(tCnt, _dummy.matrix);
+      if (Math.abs(tx) <= 148 && Math.abs(tz) <= 148) {
+        const r = 0.42 * sc;
+        colliders.push({ minX: tx - r, maxX: tx + r, minZ: tz - r, maxZ: tz + r, label: 'Rainforest Tree' });
+      }
+      tCnt++;
+    }
+    trunks.count = crowns.count = tCnt;
+    group.add(trunks, crowns);
+
+    addLocalStall(group, ownedTextures, spots, -12, getHeight(-12, 38), 38, 'ASSAM CHAI & MOMOS', 'Steaming Highland Snacks', 0x991b1b, '#4ade80', 'Eat Momos & Chai', colliders);
+    addMissionPodium(group, spots, -40, getHeight(-40, 36), 36, missionDef, 0x34d399);
+
+    vehicles.push(
+      createBiomeVehicle('ne_thar', 'thar_4x4', -82, 0, 58, Math.PI / 2, textures, 0x166534),
+      createBiomeVehicle('ne_bullet', 'bullet_350', -74, 0, 64, Math.PI / 2, textures, 0x18181b),
+      createBiomeVehicle('ne_quad', 'quad_bike', -66, 0, 58, Math.PI / 2, textures, 0xef4444),
+      createBiomeVehicle('ne_boat', 'boat', 30, waterLevel + 0.15, -14, Math.PI, textures, 0x38bdf8),
+    );
+    npcs = spawnBiomeNpcs(
+      group,
+      textures,
+      getHeight,
+      [
+        { x: -22, z: 24, r: 5 },
+        { x: -12, z: 48, r: 5 },
+        { x: -34, z: 46, r: 5 },
+        { x: 4, z: 18, r: 5 },
+        { x: 16, z: 4, r: 5 },
+      ],
+      [0xb91c1c, 0x18181b, 0x0f766e, 0xeab308, 0xdc2626],
+      [0x18181b, 0x27272a],
+      true,
+    );
+    weather = createWeatherParticles(group, 'rain', 360, 0xe0f2fe);
+  }
+
+  for (const v of vehicles) {
+    group.add(v.rig.group);
+  }
+
+  // Collect owned GPU resources for clean disposal on world swap
+  const ownedGeometries = new Set<THREE.BufferGeometry>();
+  const ownedMaterials = new Set<THREE.Material>();
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
+      if (obj.geometry) ownedGeometries.add(obj.geometry);
+      if (Array.isArray(obj.material)) {
+        for (const m of obj.material) ownedMaterials.add(m);
+      } else if (obj.material) {
+        ownedMaterials.add(obj.material);
+      }
+    }
+  });
+
+  return {
+    biome,
+    stateInfo,
+    meta,
+    group,
+    anchor: BIOME_AIRPORT_ANCHOR,
+    atmosphere,
+    isCold,
+    gripMultiplier,
+    waterLevel,
+    colliders,
+    spots,
+    vehicles,
+    npcs,
+    gondola,
+    missionDef,
+    getHeight,
+    isWater,
+    isDirtOrSand: isDirtOrSandFn,
+    stallMessage,
+    radarDish,
+    beaconGroup,
+    bobbingBoats,
+    prayerFlags,
+    waterfallTex,
+    seagulls,
+    weather,
+    ownedTextures,
+    ownedMaterials,
+    ownedGeometries,
+  };
+}
+
+const _tmpCol = new THREE.Color();
+
+function addInstancedPalms(
+  parent: THREE.Group,
+  maxCount: number,
+  rawHeight: (x: number, z: number) => number,
+  isWater: (x: number, z: number) => boolean,
+  rng: () => number,
+  predicate: (x: number, z: number) => boolean,
+  colliders?: ColliderBox[],
+): void {
+  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, 7.2, 6);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c4a24, roughness: 0.88 });
+  const frondGeo = new THREE.ConeGeometry(2.8, 1.8, 6);
+  const frondMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.72 });
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, maxCount);
+  const fronds = new THREE.InstancedMesh(frondGeo, frondMat, maxCount);
+  let cnt = 0;
+  for (let k = 0; k < maxCount * 9 && cnt < maxCount; k++) {
+    const px = (rng() - 0.5) * 290;
+    const pz = (rng() - 0.5) * 290;
+    if (airportFlattenMask(px, pz) > 0.05 || isWater(px, pz)) continue;
+    if (!predicate(px, pz)) continue;
+    const py = rawHeight(px, pz);
+    if (py < 0.1 || py > 18) continue;
+    const sc = 0.75 + rng() * 0.65;
+    const leanX = (rng() - 0.5) * 0.24;
+    const leanZ = (rng() - 0.5) * 0.24;
+    _dummy.position.set(px, py + 3.4 * sc, pz);
+    _dummy.rotation.set(leanX, rng() * Math.PI * 2, leanZ);
+    _dummy.scale.set(sc, sc, sc);
+    _dummy.updateMatrix();
+    trunks.setMatrixAt(cnt, _dummy.matrix);
+    _dummy.position.set(px - Math.sin(leanZ) * 6.4 * sc, py + 7.1 * sc, pz + Math.sin(leanX) * 6.4 * sc);
+    _dummy.rotation.set(leanX * 0.5, rng() * Math.PI, leanZ * 0.5);
+    _dummy.scale.set(sc * 1.15, sc * 0.85, sc * 1.15);
+    _dummy.updateMatrix();
+    fronds.setMatrixAt(cnt, _dummy.matrix);
+    if (colliders && Math.abs(px) <= 148 && Math.abs(pz) <= 148) {
+      const r = 0.36 * sc;
+      colliders.push({ minX: px - r, maxX: px + r, minZ: pz - r, maxZ: pz + r, label: 'Palm Trunk' });
+    }
+    cnt++;
+  }
+  trunks.count = fronds.count = cnt;
+  parent.add(trunks, fronds);
+}
+
+export class StateWorldManager {
+  public active: ActiveBiomeWorld | null = null;
+  public activeStateId = 'delhi';
+  public missionState: BiomeMissionHudState | null = null;
+
+  private readonly scene: THREE.Scene;
+  private readonly textures: ProceduralTextureSet;
+  private checkpointGroup: THREE.Group;
+  private checkpointRing: THREE.Mesh;
+  private elapsed = 0;
+
+  constructor(scene: THREE.Scene, textures: ProceduralTextureSet) {
+    this.scene = scene;
+    this.textures = textures;
+    this.checkpointGroup = new THREE.Group();
+    this.checkpointRing = new THREE.Mesh(
+      new THREE.TorusGeometry(3.2, 0.28, 8, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+    );
+    this.checkpointRing.rotation.x = Math.PI / 2;
+    this.checkpointGroup.add(this.checkpointRing);
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 2.9, 18, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        transparent: true,
+        opacity: 0.18,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    beam.position.y = 9;
+    this.checkpointGroup.add(beam);
+    this.checkpointGroup.visible = false;
+    this.scene.add(this.checkpointGroup);
+  }
+
+  public getAnchor(): AirportAnchor {
+    return this.active ? this.active.anchor : MAIN_AIRPORT_ANCHOR;
+  }
+
+  public activateState(stateId: string): ActiveBiomeWorld | null {
+    this.activeStateId = stateId;
+    this.cancelMission();
+    const meta = getStateTravelMeta(stateId);
+    const info = getStateInfo(stateId);
+    this.disposeActiveBiome();
+    if (meta.biome === 'main') {
+      return null;
+    }
+    const built = buildBiomeWorld(meta.biome, info, meta, this.textures);
+    this.active = built;
+    this.scene.add(built.group);
+    return built;
+  }
+
+  public startMission(): boolean {
+    if (!this.active) return false;
+    const def = this.active.missionDef;
+    const first = def.points[0];
+    this.missionState = {
+      title: def.title,
+      checkpoint: 1,
+      totalCheckpoints: def.points.length,
+      timeLeft: def.timeLimit,
+      rewardCash: def.rewardCash,
+      targetX: first.x,
+      targetZ: first.z,
+    };
+    this.checkpointGroup.position.set(first.x, Math.max(0.2, this.active.getHeight(first.x, first.z) + 0.6), first.z);
+    this.checkpointGroup.visible = true;
+    return true;
+  }
+
+  public cancelMission(): void {
+    this.missionState = null;
+    this.checkpointGroup.visible = false;
+  }
+
+  public getGondolaPassengerPos(out: THREE.Vector3): boolean {
+    if (!this.active?.gondola) return false;
+    out.copy(this.active.gondola.cabin.position);
+    out.y -= 2.4;
+    return true;
+  }
+
+  public update(
+    dt: number,
+    px: number,
+    pz: number,
+    onMissionCheckpoint?: (idx: number, total: number) => void,
+    onMissionComplete?: (rewardCash: number, title: string) => void,
+    onMissionFail?: (title: string) => void,
+  ): void {
+    const world = this.active;
+    if (!world) return;
+    this.elapsed += dt;
+
+    if (world.radarDish) {
+      world.radarDish.rotation.y += dt * 1.4;
+    }
+    if (world.beaconGroup) {
+      world.beaconGroup.rotation.y += dt * 0.9;
+    }
+    if (world.waterfallTex) {
+      world.waterfallTex.offset.y += dt * 1.15;
+    }
+    for (let i = 0; i < world.bobbingBoats.length; i++) {
+      const b = world.bobbingBoats[i];
+      b.obj.position.y = b.baseY + Math.sin(this.elapsed * 1.4 + b.phase) * 0.09;
+      b.obj.rotation.z = Math.sin(this.elapsed * 1.05 + b.phase) * 0.025;
+    }
+    for (let i = 0; i < world.prayerFlags.length; i++) {
+      const f = world.prayerFlags[i];
+      f.rotation.z = Math.sin(this.elapsed * 4.8 + i * 0.7) * 0.18;
+    }
+    for (let i = 0; i < world.seagulls.length; i++) {
+      const sg = world.seagulls[i];
+      const a = this.elapsed * sg.speed + sg.phase;
+      sg.group.position.set(sg.cx + Math.cos(a) * sg.r, sg.y + Math.sin(a * 2) * 0.8, sg.cz + Math.sin(a) * sg.r);
+      sg.group.rotation.y = -a;
+      const flap = Math.sin(this.elapsed * 6.5 + sg.phase) * 0.42;
+      sg.wingL.rotation.z = -flap;
+      sg.wingR.rotation.z = flap;
+    }
+
+    // Gulmarg Gondola gliding smoothly
+    if (world.gondola) {
+      const g = world.gondola;
+      g.t += g.dir * dt * 0.055;
+      if (g.t >= 1) {
+        g.t = 1;
+        g.dir = -1;
+      } else if (g.t <= 0) {
+        g.t = 0;
+        g.dir = 1;
+      }
+      const sag = Math.sin(g.t * Math.PI) * 1.4;
+      g.cabin.position.lerpVectors(g.start, g.end, g.t);
+      g.cabin.position.y -= sag;
+      g.cabin.rotation.z = Math.sin(this.elapsed * 1.2) * 0.03;
+    }
+
+    // Local NPCs strolling with solid collider, vehicle, player, and rain-umbrella awareness
+    const isRaining = world.weather?.kind === 'rain';
+    const npcRad = 0.52;
+    for (let i = 0; i < world.npcs.length; i++) {
+      const n = world.npcs[i];
+      const dx = n.targetX - n.x;
+      const dz = n.targetZ - n.z;
+      const dist = Math.hypot(dx, dz);
+      let moved = false;
+      if (dist < 0.8) {
+        const ang = (this.elapsed * 1.7 + i * 2.399) % (Math.PI * 2);
+        const rad = n.radius * (0.45 + 0.5 * Math.abs(Math.sin(this.elapsed + i)));
+        const candX = n.homeX + Math.cos(ang) * rad;
+        const candZ = n.homeZ + Math.sin(ang) * rad;
+        if (!world.isWater(candX, candZ)) {
+          n.targetX = candX;
+          n.targetZ = candZ;
+        }
+      } else {
+        const step = Math.min(dist, n.speed * (isRaining ? 1.25 : 1) * dt);
+        const candX = n.x + (dx / dist) * step;
+        const candZ = n.z + (dz / dist) * step;
+        if (!world.isWater(candX, candZ) && world.getHeight(candX, candZ) - world.getHeight(n.x, n.z) < 0.9) {
+          n.x = candX;
+          n.z = candZ;
+          n.heading = Math.atan2(dx, dz);
+          n.phase += dt * n.speed * (isRaining ? 5.2 : 4.2);
+          moved = true;
+        } else {
+          n.targetX = n.homeX;
+          n.targetZ = n.homeZ;
+        }
+      }
+      // Push biome NPC out of static colliders
+      for (let ci = 0; ci < world.colliders.length; ci++) {
+        const c = world.colliders[ci];
+        if (n.x < c.minX - npcRad || n.x > c.maxX + npcRad || n.z < c.minZ - npcRad || n.z > c.maxZ + npcRad) continue;
+        const cx = clamp(n.x, c.minX, c.maxX);
+        const cz = clamp(n.z, c.minZ, c.maxZ);
+        const ox = n.x - cx;
+        const oz = n.z - cz;
+        const d2 = ox * ox + oz * oz;
+        if (d2 < npcRad * npcRad && d2 > 0.00001) {
+          const d = Math.sqrt(d2);
+          n.x += (ox / d) * (npcRad - d);
+          n.z += (oz / d) * (npcRad - d);
+          n.targetX = n.homeX;
+          n.targetZ = n.homeZ;
+        }
+      }
+      // Push biome NPC clear of vehicles
+      for (let vi = 0; vi < world.vehicles.length; vi++) {
+        const v = world.vehicles[vi];
+        const vr = Math.max(v.spec.width, v.spec.length) * 0.46 + npcRad;
+        const vx = n.x - v.x;
+        const vz = n.z - v.z;
+        const d2 = vx * vx + vz * vz;
+        if (d2 < vr * vr && d2 > 0.0001) {
+          const d = Math.sqrt(d2);
+          n.x += (vx / d) * (vr - d);
+          n.z += (vz / d) * (vr - d);
+        }
+      }
+      // Push biome NPC clear of player
+      const pdx = n.x - px;
+      const pdz = n.z - pz;
+      const pd2 = pdx * pdx + pdz * pdz;
+      const minP = 1.05;
+      if (pd2 < minP * minP && pd2 > 0.0001) {
+        const d = Math.sqrt(pd2);
+        n.x += (pdx / d) * (minP - d) * 0.65;
+        n.z += (pdz / d) * (minP - d) * 0.65;
+      }
+      // Separate NPC from sibling NPCs
+      for (let j = i + 1; j < world.npcs.length; j++) {
+        const o = world.npcs[j];
+        const sx = n.x - o.x;
+        const sz = n.z - o.z;
+        const sd2 = sx * sx + sz * sz;
+        if (sd2 < 0.92 * 0.92 && sd2 > 0.0001) {
+          const d = Math.sqrt(sd2);
+          const half = (0.92 - d) * 0.5;
+          n.x += (sx / d) * half;
+          n.z += (sz / d) * half;
+          o.x -= (sx / d) * half;
+          o.z -= (sz / d) * half;
+        }
+      }
+      const ny = Math.max(world.waterLevel + 0.1, world.getHeight(n.x, n.z));
+      n.rig.group.position.set(n.x, ny, n.z);
+      n.rig.group.rotation.y = n.heading;
+      const sw = moved ? Math.sin(n.phase) * 0.48 : 0;
+      n.rig.leftThigh.rotation.x = sw;
+      n.rig.rightThigh.rotation.x = -sw;
+      n.rig.leftShoulder.rotation.x = -sw * 0.65;
+      if (n.rig.umbrellaGroup) n.rig.umbrellaGroup.visible = isRaining;
+      if (isRaining) {
+        n.rig.rightShoulder.rotation.set(-0.78, 0, -0.08);
+        n.rig.rightForearm.rotation.x = -0.75;
+      } else {
+        n.rig.rightShoulder.rotation.set(sw * 0.65, 0, 0);
+        n.rig.rightForearm.rotation.x = -0.2;
+      }
+    }
+
+    // Weather particles centered near player
+    if (world.weather) {
+      const wp = world.weather;
+      const half = 60;
+      for (let i = 0; i < wp.count; i++) {
+        wp.xs[i] += (wp.vx[i] + (wp.kind === 'snow' ? Math.sin(this.elapsed * 1.6 + wp.phase[i]) * 0.9 : 0)) * dt;
+        wp.ys[i] += wp.vy[i] * dt;
+        if (wp.ys[i] < -1) wp.ys[i] += 44;
+        if (wp.xs[i] - px > half) wp.xs[i] -= half * 2;
+        else if (wp.xs[i] - px < -half) wp.xs[i] += half * 2;
+        if (wp.zs[i] - pz > half) wp.zs[i] -= half * 2;
+        else if (wp.zs[i] - pz < -half) wp.zs[i] += half * 2;
+
+        _dummy.position.set(wp.xs[i], wp.ys[i], wp.zs[i]);
+        if (wp.kind === 'rain') {
+          _dummy.rotation.set(0, 0, -0.09);
+        } else {
+          _dummy.rotation.set(this.elapsed + wp.phase[i], this.elapsed * 0.7, 0);
+        }
+        _dummy.scale.set(1, 1, 1);
+        _dummy.updateMatrix();
+        wp.mesh.setMatrixAt(i, _dummy.matrix);
+      }
+      wp.mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // Active biome checkpoint mission
+    if (this.missionState) {
+      this.checkpointRing.rotation.z += dt * 1.8;
+      this.missionState.timeLeft -= dt;
+      if (this.missionState.timeLeft <= 0) {
+        const t = this.missionState.title;
+        this.cancelMission();
+        onMissionFail?.(t);
+      } else {
+        const d = Math.hypot(px - this.missionState.targetX, pz - this.missionState.targetZ);
+        if (d < 5.8) {
+          if (this.missionState.checkpoint >= this.missionState.totalCheckpoints) {
+            const reward = this.missionState.rewardCash;
+            const t = this.missionState.title;
+            this.cancelMission();
+            onMissionComplete?.(reward, t);
+          } else {
+            this.missionState.checkpoint += 1;
+            const next = world.missionDef.points[this.missionState.checkpoint - 1];
+            this.missionState.targetX = next.x;
+            this.missionState.targetZ = next.z;
+            this.checkpointGroup.position.set(next.x, Math.max(0.2, world.getHeight(next.x, next.z) + 0.6), next.z);
+            onMissionCheckpoint?.(this.missionState.checkpoint - 1, this.missionState.totalCheckpoints);
+          }
+        }
+      }
+    }
+  }
+
+  public disposeActiveBiome(): void {
+    const w = this.active;
+    if (!w) return;
+    this.scene.remove(w.group);
+    for (const tex of w.ownedTextures) tex.dispose();
+    for (const geo of w.ownedGeometries) geo.dispose();
+    for (const mat of w.ownedMaterials) mat.dispose();
+    this.active = null;
+  }
+
+  public dispose(): void {
+    this.disposeActiveBiome();
+    this.scene.remove(this.checkpointGroup);
+  }
+}

@@ -218,7 +218,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <input
               ref={fileRef}
               type="file"
-              accept=".glb,.gltf"
+              accept=".glb,.gltf,.fbx,.obj"
               onChange={handleFile}
               className="hidden"
             />
@@ -230,8 +230,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <Upload className="h-3.5 w-3.5" />
               <span className="truncate">
                 {hud.customGlbName[selected]
-                  ? `.GLB Loaded: ${hud.customGlbName[selected]}`
-                  : `Import Custom ${selected === 'lucia' ? 'Lucia' : 'Jason'} .GLB`}
+                  ? `3D Model Loaded: ${hud.customGlbName[selected]}`
+                  : `Import Custom ${selected === 'lucia' ? 'Lucia' : 'Jason'} 3D (.GLB / .FBX / .OBJ)`}
               </span>
             </button>
           </div>

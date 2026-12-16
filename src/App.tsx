@@ -8,7 +8,7 @@ import { StatsModal } from './components/StatsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './game/data';
 import { LeonidaEngine } from './game/engine';
-import { HudSnapshot } from './game/types';
+import { BeardStyleId, HudSnapshot, TattooId } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'title',
@@ -171,14 +171,42 @@ const INITIAL_HUD: HudSnapshot = {
   squadActive: false,
   railCrossingClosed: false,
   vipSirenOn: false,
-  realIndiaSync: false,
-  istTimeFormatted: '12:00',
-  realWeatherInfo: null,
-  realWorldMode: false,
-  realWorldPlaceName: null,
-  realWorldLoading: false,
-  realWorldRoads: [],
   gullyCricketState: null,
+  hotwireState: null,
+  dhabaShiftState: null,
+  rallyTriathlonState: null,
+  sniperContractState: null,
+  bossAmbushActive: false,
+  attachedTrailerName: null,
+  nearbyTrailerName: null,
+  muscle: 35,
+  fat: 20,
+  beardStyle: { jason: 'none', lucia: 'none' },
+  tattooStyle: { jason: 'none', lucia: 'none' },
+  sprayTagsPainted: 0,
+  totalSprayTags: 12,
+  groveHomieCount: 0,
+  schoolMedals: { driving: null, flight: null },
+  turfWarState: null,
+  lowriderBattle: null,
+  basketballState: null,
+  burglaryState: null,
+  schoolState: null,
+  airportFlight: null,
+  activeBiome: 'main',
+  activeStateId: 'delhi',
+  biomeMission: null,
+  isRidingGondola: false,
+  openMapSignal: 0,
+  isInCover: false,
+  isSitting: false,
+  isCarryingNpc: false,
+  isRefueling: false,
+  refuelPct: 0,
+  carWashActive: false,
+  crashFlashAlpha: 0,
+  meleeComboStep: 0,
+  nearbyContextPrompt: null,
 };
 
 const checkPortraitMobile = () => {
@@ -334,6 +362,8 @@ export default function App() {
           onSetAiming={(aiming) => engineRef.current?.setAiming(aiming)}
           onToggleCrouch={() => engineRef.current?.toggleCrouch()}
           onDodgeRoll={() => engineRef.current?.triggerDodgeRoll()}
+          onToggleCover={() => engineRef.current?.toggleCover()}
+          onPhoneOpenChange={(open) => engineRef.current?.setUsingPhone(open)}
           onTogglePartnerMode={() => engineRef.current?.togglePartnerMode()}
           onReload={() => engineRef.current?.reloadWeapon()}
           onUseItem={(id) => engineRef.current?.useInventoryItem(id)}
@@ -387,17 +417,30 @@ export default function App() {
           onOpenStats={() => setStatsOpen(true)}
           onToggleAutoDrs={() => engineRef.current?.toggleAutoDrs()}
           onToggleFestivalMode={() => engineRef.current?.toggleFestivalMode()}
-          onSwingCricketBat={() => engineRef.current?.swingCricketBat()}
-          onTravelToIndiaState={(id) => engineRef.current?.travelToIndiaState(id)}
-          onToggleVipSiren={() => engineRef.current?.toggleVipSiren()}
-          onSyncRealIndianPlace={(name, lat, lng, isVillageHint) =>
-            engineRef.current?.syncRealIndianPlace(name, lat, lng, isVillageHint)
-          }
-          onToggleRealIndiaSync={() => engineRef.current?.toggleRealIndiaSync()}
-          onEnterRealWorldLocation={(name, lat, lng, isVillageHint) => {
-            void engineRef.current?.enterRealWorldLocation(name, lat, lng, isVillageHint);
+          onSwingCricketBat={(kind) => engineRef.current?.swingCricketBat(kind)}
+          onAdjustCricketAim={(delta) => engineRef.current?.adjustCricketAim(delta)}
+          onStopCricket={() => engineRef.current?.stopGullyCricket()}
+          onToggleTrailerHitch={() => {
+            engineRef.current?.tryToggleTrailerHitch();
           }}
-          onExitRealWorldMode={() => engineRef.current?.exitRealWorldMode()}
+          onHotwireAttempt={() => engineRef.current?.triggerHotwireAttempt()}
+          onCancelHotwire={() => engineRef.current?.cancelHotwire()}
+          onServeDhabaOrder={(dishId) => engineRef.current?.serveDhabaOrder(dishId)}
+          onStartDhabaShift={() => engineRef.current?.startDhabaShift()}
+          onStartRallyTriathlon={(kind) => engineRef.current?.startRallyOrTriathlon(kind)}
+          onStartSniperContract={() => engineRef.current?.startSniperContract()}
+          onTravelToIndiaState={(id, startAtGate) => engineRef.current?.travelToIndiaState(id, startAtGate)}
+          onCabToAirportGate={() => engineRef.current?.cabToAirportGate()}
+          onSkipAirportFlight={() => engineRef.current?.skipAirportFlight()}
+          onCancelAirportFlight={() => engineRef.current?.cancelAirportFlight()}
+          onToggleVipSiren={() => engineRef.current?.toggleVipSiren()}
+          onSetBeardStyle={(id: BeardStyleId) => engineRef.current?.setBeardStyle(id)}
+          onSetTattooStyle={(id: TattooId) => engineRef.current?.setTattooStyle(id)}
+          onRecruitGroveHomie={() => engineRef.current?.recruitGroveHomie()}
+          onLowriderInput={(dir) => engineRef.current?.handleLowriderInput(dir)}
+          onShootBasketball={() => engineRef.current?.shootBasketball()}
+          onStartSchoolChallenge={(kind) => engineRef.current?.startSchoolChallenge(kind)}
+          onCancelSchool={() => engineRef.current?.cancelSchool()}
         />
       )}
 

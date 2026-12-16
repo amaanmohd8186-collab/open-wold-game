@@ -4,33 +4,31 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { AirportFlightSystem } from './airportSystem';
 import { gameAudio } from './audio';
+import { CricketShotKind, RealCricketMatchController } from './cricket';
 import { LoadedGlbCharacter, loadCustomGlbCharacter } from './glbLoader';
-import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS, INDIA_STATES_DATA, VEHICLE_SPECS } from './data';
+import { RealismAnimationController } from './realismAnimations';
+import { getStateInfo, getStateTravelMeta, MAIN_AIRPORT_ANCHOR, StateWorldManager } from './stateWorlds';
+import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS, BEARD_STYLES, DRIVING_SCHOOL_GATES, FLIGHT_SCHOOL_GATES, INDIA_STATES_DATA, TATTOO_STYLES } from './data';
 import {
   CharacterRig,
+  createDynamicSpikeStripRig,
   createK9DogMesh,
   createLootPickupMesh,
   createNpcCharacter,
   createPoliceChopper,
   createProtagonistCharacter,
-  createVehicleMesh,
   K9DogRig,
   PoliceChopperRig,
 } from './models';
-import {
-  buildRealWorldSector,
-  BuiltRealWorldSector,
-  REAL_WORLD_HALF_EXTENT,
-  REAL_WORLD_ORIGIN_X,
-  REAL_WORLD_ORIGIN_Z,
-} from './realWorldOsm';
 import { createProceduralTextures, ProceduralTextureSet } from './textures';
 import {
   AchievementDef,
   ActionPopup,
   ActiveLifestyleModal,
   AudioMixerSettings,
+  BeardStyleId,
   CameraMode,
   CareerStats,
   ChapterMissionDef,
@@ -53,12 +51,12 @@ import {
   PlayerSkills,
   ProtagonistId,
   RadioStationId,
-  RealWorldRoadSegment,
   RimStyleId,
   SideJobKind,
   SideJobState,
   SocialPost,
   SuspensionMode,
+  TattooId,
   TimeOfDay,
   TintLevel,
   TurfZoneState,
@@ -76,6 +74,7 @@ import {
   ColliderBox,
   FINALE_CHOICES,
   WorldNpc,
+  WorldTrailer,
   WorldVehicle,
   WorldZipline,
 } from './world';
@@ -103,6 +102,9 @@ let _rimColorB: THREE.Color;
 let _stormSky: THREE.Color;
 let _flashSky: THREE.Color;
 let _rainQuat: THREE.Quaternion;
+let _charColorBase: THREE.Color;
+let _charColorTarget: THREE.Color;
+let _mudTintColor: THREE.Color;
 
 function ensureScratchObjects() {
   if (_camPos) return;
@@ -128,6 +130,9 @@ function ensureScratchObjects() {
   _stormSky = new THREE.Color(0x1f2937);
   _flashSky = new THREE.Color(0xdbeafe);
   _rainQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08, 0, -0.12));
+  _charColorBase = new THREE.Color();
+  _charColorTarget = new THREE.Color();
+  _mudTintColor = new THREE.Color(0x5c4033);
 }
 
 
@@ -701,17 +706,6 @@ export class LeonidaEngine {
   private weather: WeatherType = 'clear';
   private weatherAuto = true;
   private weatherAutoTimer = 55;
-  private realIndiaSync = false;
-  private realWeatherInfo: HudSnapshot['realWeatherInfo'] = null;
-  private istClockSyncTimer = 0;
-  private realWorldMode = false;
-  private realWorldLoading = false;
-  private realWorldPlaceName: string | null = null;
-  private realWorldSector: BuiltRealWorldSector | null = null;
-  private realWorldColliders: ColliderBox[] = [];
-  private realWorldRoads: RealWorldRoadSegment[] = [];
-  private realWorldSpawnedVehicles: WorldVehicle[] = [];
-  private realWorldRequestId = 0;
   private wetness = 0;
   private lightningFlash = 0;
   private lightningTimer = 6;
@@ -864,7 +858,148 @@ export class LeonidaEngine {
   private squadActive = false;
   private railCrossingClosed = false;
   private railHornPlayed = false;
-  private gullyCricketState: { ballsLeft: number; runs: number; targetRuns: number; prize: number } | null = null;
+  private cricketController!: RealCricketMatchController;
+  private mainWorldGroup!: THREE.Group;
+  private mainGetSurfaceHeight!: (x: number, z: number) => number;
+  private mainVehicles: WorldVehicle[] = [];
+  private mainNpcs: WorldNpc[] = [];
+  private stateWorlds!: StateWorldManager;
+  private airportSystem!: AirportFlightSystem;
+  private isRidingGondola = false;
+  private openMapSignal = 0;
+  private realismAnim!: RealismAnimationController;
+  private readonly _doorAnimOut = { x: 0, y: 0, z: 0, heading: 0 };
+  private isInCover = false;
+  private coverNormalX = 0;
+  private coverNormalZ = 1;
+  private isSitting = false;
+  private sitBenchX = 0;
+  private sitBenchZ = 0;
+  private sitBenchHeading = 0;
+  private carriedNpc: WorldNpc | null = null;
+  private refuelState: {
+    vehicle: WorldVehicle;
+    timer: number;
+    dur: number;
+    tickAccum: number;
+    stationName: string;
+  } | null = null;
+  private carWashTimer = 0;
+  private carWashVehicle: WorldVehicle | null = null;
+  private carWashSfxCooldown = 0;
+  private crashFlashAlpha = 0;
+  private sipTimer = 0;
+  private usingPhone = false;
+  private fistBumpTimer = 0;
+  private idleLifeTimer = 0;
+  private skidStopTimer = 0;
+  private prevFootSpeed = 0;
+  private lastFootStepSign = 1;
+  private tireTrackTimer = 0;
+  private breathTimer = 0;
+  private meleeComboStep = 0;
+  private meleeComboResetTimer = 0;
+  private recoilKick = 0;
+  private reloadClickPlayed = false;
+  private nearbyContextPrompt: string | null = null;
+  private pendingEnterWasOccupied = false;
+  private readonly _biomeScratchVec = new THREE.Vector3();
+  private readonly _biomeScratchCol = new THREE.Color();
+  private attachedTrailer: WorldTrailer | null = null;
+  private hotwireState: {
+    vehicleId: string;
+    vehicleName: string;
+    stage: number;
+    totalStages: number;
+    cursorPct: number;
+    cursorDir: number;
+    targetStart: number;
+    targetWidth: number;
+    timeLeft: number;
+    alarmCooldown: number;
+  } | null = null;
+  private dhabaShiftState: {
+    customerName: string;
+    orderId: 'chai' | 'paratha' | 'lassi' | 'samosa';
+    orderLabel: string;
+    patience: number;
+    maxPatience: number;
+    served: number;
+    goal: number;
+    combo: number;
+    earnings: number;
+    timeLeft: number;
+  } | null = null;
+  private rallyTriathlonState: {
+    kind: 'chiliad_rally' | 'triathlon';
+    title: string;
+    stageLabel: string;
+    checkpoint: number;
+    totalCheckpoints: number;
+    timeLeft: number;
+    prize: number;
+    checkpoints: Array<{ x: number; z: number; label: string; stage: string }>;
+  } | null = null;
+  private sniperContractState: {
+    targetName: string;
+    district: string;
+    timeLeft: number;
+    rewardCash: number;
+    sniperBonus: number;
+    targetX: number;
+    targetZ: number;
+    targetNpcId: string;
+  } | null = null;
+  private bossAmbushState: { bossNpcId: string; driverSuvId: string } | null = null;
+  private bossAmbushCooldown = 48;
+  private dynamicSpikeStrips: Array<{
+    active: boolean;
+    x: number;
+    y: number;
+    z: number;
+    heading: number;
+    timer: number;
+    mesh: THREE.Group;
+  }> = [];
+  private spikeDeployCooldown = 14;
+  private muscle = 35;
+  private fat = 20;
+  private beardStyle: Record<ProtagonistId, BeardStyleId> = { jason: 'none', lucia: 'none' };
+  private tattooStyle: Record<ProtagonistId, TattooId> = { jason: 'none', lucia: 'none' };
+  private superBmxCheat = false;
+  private area69AlertCooldown = 0;
+  private schoolMedals: Record<'driving' | 'flight', MissionMedal | null> = { driving: null, flight: null };
+  private lowriderBattle: {
+    score: number;
+    targetScore: number;
+    timeLeft: number;
+    targetKey: 'up' | 'down' | 'left' | 'right';
+    prize: number;
+  } | null = null;
+  private basketballState: {
+    shotsLeft: number;
+    points: number;
+    meterPct: number;
+    meterDir: number;
+    prize: number;
+  } | null = null;
+  private burglaryState: {
+    cratesLeft: number;
+    totalCrates: number;
+    noisePct: number;
+    timeLeft: number;
+    cashLooted: number;
+  } | null = null;
+  private schoolState: {
+    kind: 'driving' | 'flight';
+    title: string;
+    gateIndex: number;
+    totalGates: number;
+    timeLeft: number;
+    targetX: number;
+    targetY: number;
+    targetZ: number;
+  } | null = null;
   private missionMedals: Record<number, MissionMedal> = {};
   private lastFailedChapterId: string | null = null;
   private activeWorldEvent: WorldEventState | null = null;
@@ -983,6 +1118,28 @@ export class LeonidaEngine {
   ];
   private swimSplashTimer = 0;
   private walkCycle = 0;
+  private bikeEjectTimer = 0;
+  private bikeEjectVx = 0;
+  private bikeEjectVz = 0;
+  private charWetness = 0;
+  private mudLevel = 0;
+  private blinkTimer = 2.6;
+  private blinkCloseTimer = 0;
+  private ponytailSpringPitch = 0;
+  private ponytailSpringVel = 0;
+  private clothSpringPitch = 0;
+  private clothSpringVel = 0;
+  private playerRagdollTimer = 0;
+  private playerRagdollVx = 0;
+  private playerRagdollVz = 0;
+  private playerRagdollSpin = 0;
+  private vaultTimer = 0;
+  private vaultStartX = 0;
+  private vaultStartZ = 0;
+  private vaultEndX = 0;
+  private vaultEndZ = 0;
+  private vaultBaseY = 0;
+  private vaultPeakY = 0;
 
   // Driving & Ride state
   private currentVehicle: WorldVehicle | null = null;
@@ -1160,7 +1317,52 @@ export class LeonidaEngine {
     }
 
     this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
-    this.world = buildLeonidaWorld(this.scene, this.textures);
+    this.mainWorldGroup = new THREE.Group();
+    this.scene.add(this.mainWorldGroup);
+    this.world = buildLeonidaWorld(this.mainWorldGroup, this.textures);
+    // Keep sun/moon celestial orb in root scene so it remains visible inside dedicated biome worlds
+    this.scene.add(this.world.celestialOrb);
+    this.mainGetSurfaceHeight = this.world.getSurfaceHeight;
+    this.mainVehicles = this.world.vehicles;
+    this.mainNpcs = this.world.npcs;
+    this.world.spots.push({
+      id: 'spot_air_bharat_gate1',
+      kind: 'biome_airport',
+      name: 'Air Bharat Gate 1 · Check-In',
+      actionLabel: 'Board / Book State Flight',
+      x: MAIN_AIRPORT_ANCHOR.checkInX,
+      z: MAIN_AIRPORT_ANCHOR.checkInZ,
+      cost: 0,
+      rewardRespect: 15,
+      staminaBoost: 0,
+    });
+    this.stateWorlds = new StateWorldManager(this.scene, this.textures);
+    this.world.getSurfaceHeight = (x: number, z: number) =>
+      this.stateWorlds?.active ? this.stateWorlds.active.getHeight(x, z) : this.mainGetSurfaceHeight(x, z);
+    this.airportSystem = new AirportFlightSystem(this.scene, this.textures, {
+      onSwapWorld: (destStateId) => {
+        this.applyStateWorldSwap(destStateId);
+      },
+      onArriveComplete: (destStateId, spawnX, spawnZ, heading) => {
+        this.handleFlightArrival(destStateId, spawnX, spawnZ, heading);
+      },
+      onSmokePuff: (x, y, z) => {
+        this.spawnBurst(x, y, z, 10, 0xf1f5f9, 4.2);
+      },
+      onAnnouncement: (speaker, title, subtitle) => {
+        this.showBanner(speaker, subtitle, 'neon', title);
+      },
+      onChime: () => {
+        gameAudio.playAirportChime();
+      },
+      onSecurityBeep: () => {
+        gameAudio.playSecurityBeep();
+      },
+      onJetRoar: (dur) => {
+        gameAudio.playJetTakeoff(dur);
+      },
+    });
+    this.realismAnim = new RealismAnimationController(this.scene);
 
     // Build both ultra-sculpted protagonists (Jason Duval & Lucia Caminos)
     const jasonRig = createProtagonistCharacter('jason', this.textures);
@@ -1180,6 +1382,63 @@ export class LeonidaEngine {
     this.k9Rig = createK9DogMesh(this.textures);
     this.k9Rig.group.visible = false;
     this.scene.add(this.k9Rig.group);
+
+    // Pooled Dynamic Police Spike Strips (3 live deployable road stingers)
+    for (let i = 0; i < 3; i++) {
+      const stripMesh = createDynamicSpikeStripRig();
+      this.scene.add(stripMesh);
+      this.dynamicSpikeStrips.push({
+        active: false,
+        x: 0,
+        y: -50,
+        z: 0,
+        heading: 0,
+        timer: 0,
+        mesh: stripMesh,
+      });
+    }
+
+    // Real 3D Playable Gully Cricket Controller
+    this.cricketController = new RealCricketMatchController(this.scene, {
+      onBatHit: (power) => {
+        gameAudio.playCricketBatHit(power);
+        this.cameraShake = Math.max(this.cameraShake, power > 0.7 ? 0.22 : 0.1);
+      },
+      onStumpsHit: () => {
+        gameAudio.playCricketStumpsHit();
+        this.cameraShake = Math.max(this.cameraShake, 0.35);
+      },
+      onWicketCatch: () => {
+        gameAudio.playImpact(0.8);
+      },
+      onBurst: (x, y, z, count, colorHex, speed) => {
+        this.spawnBurst(x, y, z, count, colorHex, speed);
+      },
+      onBanner: (title, subtitle, tone) => {
+        this.showBanner(title, subtitle, tone);
+      },
+      onMatchEnd: (won, runs, targetRuns, prize) => {
+        this.syncEquippedWeaponMesh();
+        if (won) {
+          this.cash += prize;
+          this.respect += 160;
+          this.unlockAchievement('cricket_star');
+          gameAudio.playMissionComplete();
+          this.pushSocialPost(
+            this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
+            this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+            `Won the Gully Cricket Championship chasing ${runs}/${targetRuns} with real boundary sixes!`,
+            'GULLY CRICKET',
+            220,
+          );
+          this.showBanner('GULLY CRICKET CHAMPION!', `Chased ${runs}/${targetRuns} runs! +$${prize.toLocaleString()} & +160 Respect!`, 'neon');
+          this.saveCareer();
+        } else {
+          this.showBanner('Cricket Match Over', `Finished ${runs}/${targetRuns} runs. Step back to the crease for a rematch!`, 'alert');
+        }
+        this.emitHud();
+      },
+    });
 
     // Pooled Particles
     const pGeo = new THREE.SphereGeometry(0.32, 6, 6);
@@ -1435,6 +1694,23 @@ export class LeonidaEngine {
       const isActive = pid === this.protagonist;
       if (rig.vestMesh) rig.vestMesh.visible = this.armor > 0;
       if (rig.duffelBag) rig.duffelBag.visible = isActive && hasLootBag;
+      if (rig.holsteredPistolMesh) {
+        rig.holsteredPistolMesh.visible =
+          this.equippedWeapon !== 'pistol' && this.equippedWeapon !== 'katta';
+      }
+      if (rig.backWeaponGroup) {
+        const hasHeavy = this.weapons.some(
+          (w) => w.unlocked && (w.id === 'rifle' || w.id === 'shotgun' || w.id === 'sniper'),
+        );
+        const holdingHeavy =
+          this.equippedWeapon === 'rifle' ||
+          this.equippedWeapon === 'shotgun' ||
+          this.equippedWeapon === 'sniper' ||
+          this.equippedWeapon === 'rpg' ||
+          this.equippedWeapon === 'minigun';
+        rig.backWeaponGroup.visible =
+          isActive && hasHeavy && !holdingHeavy && !hasLootBag && !this.isSwimming;
+      }
       if (rig.muzzleFlash) {
         rig.muzzleFlash.position.set(0, my, mz + (this.weaponMods.suppressor ? 0.1 : 0));
       }
@@ -1469,8 +1745,10 @@ export class LeonidaEngine {
       if (!rig.weapons) continue;
       for (const [wid, mesh] of Object.entries(rig.weapons)) {
         if (!mesh) continue;
+        const cricketBatActive = this.cricketController?.active && isActive;
         const show =
-          (isActive && wid === this.equippedWeapon && this.workoutTimer <= 0) ||
+          (cricketBatActive && wid === 'bat') ||
+          (!cricketBatActive && isActive && wid === this.equippedWeapon && this.workoutTimer <= 0) ||
           (!isActive && wid === 'pistol' && this.phase === 'playing');
         mesh.visible = show;
         if (isActive && show) {
@@ -1572,6 +1850,10 @@ export class LeonidaEngine {
 
   private handleCanvasPointerDown = (e: PointerEvent) => {
     if (this.phase !== 'playing' || e.pointerType === 'touch') return;
+    if (this.cricketController.active && e.button === 0) {
+      this.swingCricketBat('drive');
+      return;
+    }
     if (e.button === 2) {
       this.setAiming(true);
       return;
@@ -1622,6 +1904,78 @@ export class LeonidaEngine {
     this.heldKeys.add(code);
 
     if (isFresh) {
+      if (this.hotwireState) {
+        if (code === 'Space') {
+          this.triggerHotwireAttempt();
+          return;
+        }
+        if (code === 'KeyF' || code === 'KeyE') {
+          this.cancelHotwire();
+          return;
+        }
+      }
+      if (this.cricketController.active) {
+        if (code === 'ArrowLeft' || code === 'KeyA') {
+          this.adjustCricketAim(-0.22);
+          return;
+        }
+        if (code === 'ArrowRight' || code === 'KeyD') {
+          this.adjustCricketAim(0.22);
+          return;
+        }
+        if (code === 'Space') {
+          this.swingCricketBat('loft');
+          return;
+        }
+        if (code === 'KeyJ') {
+          this.swingCricketBat('drive');
+          return;
+        }
+        if (code === 'ShiftLeft' || code === 'ShiftRight') {
+          this.swingCricketBat('defend');
+          return;
+        }
+        if (code === 'KeyE') {
+          this.stopGullyCricket();
+          return;
+        }
+      }
+      if (this.dhabaShiftState) {
+        if (code === 'Digit1') {
+          this.serveDhabaOrder('chai');
+          return;
+        }
+        if (code === 'Digit2') {
+          this.serveDhabaOrder('paratha');
+          return;
+        }
+        if (code === 'Digit3') {
+          this.serveDhabaOrder('lassi');
+          return;
+        }
+        if (code === 'Digit4') {
+          this.serveDhabaOrder('samosa');
+          return;
+        }
+      }
+      if (this.lowriderBattle) {
+        if (code === 'ArrowUp' || code === 'KeyW') {
+          this.handleLowriderInput('up');
+          return;
+        }
+        if (code === 'ArrowDown' || code === 'KeyS') {
+          this.handleLowriderInput('down');
+          return;
+        }
+        if (code === 'ArrowLeft' || code === 'KeyA') {
+          this.handleLowriderInput('left');
+          return;
+        }
+        if (code === 'ArrowRight' || code === 'KeyD') {
+          this.handleLowriderInput('right');
+          return;
+        }
+      }
       if (this.danceMiniGame) {
         if (code === 'ArrowUp' || code === 'KeyW') {
           this.handleDanceInput('up');
@@ -1644,13 +1998,21 @@ export class LeonidaEngine {
       else if (code === 'KeyE') this.interactWithNearbySpot();
       else if (code === 'Tab') this.switchProtagonist();
       else if (code === 'KeyH' && e.shiftKey) this.toggleHudMinimal();
-      else if (code === 'KeyH') this.honkHorn();
+      else if (code === 'KeyH') {
+        if (!this.tryToggleTrailerHitch()) this.honkHorn();
+      }
       else if (code === 'KeyC') this.cycleCameraMode();
       else if (code === 'KeyM') this.toggleMute();
       else if (code === 'KeyB' && e.shiftKey) this.toggleK9Companion();
       else if (code === 'KeyB') this.cycleRadioStation();
       else if (code === 'KeyL') this.triggerHydraulics();
-      else if (code === 'KeyZ') this.toggleDualWield();
+      else if (code === 'KeyZ') {
+        if (!e.shiftKey && !this.currentVehicle && (this.isInCover || this.findNearestCover(1.85))) {
+          this.toggleCover();
+        } else {
+          this.toggleDualWield();
+        }
+      }
       else if (code === 'KeyR') {
         if (this.equippedWeapon === 'sticky_c4' && this.plantedC4.length > 0) {
           this.detonateStickyC4();
@@ -1687,8 +2049,17 @@ export class LeonidaEngine {
       else if (code === 'KeyO') this.useInventoryItem('vest');
       else if (code === 'KeyK') this.useInventoryItem('disguise');
       else if (code === 'KeyJ') this.setFiring(true);
-      else if (code === 'Space' && this.gullyCricketState) this.swingCricketBat();
-      else if (code === 'Space' && !this.currentVehicle) this.triggerJump();
+      else if (code === 'Space' && this.basketballState) this.shootBasketball();
+      else if (code === 'Space' && !this.currentVehicle && this.isSitting) {
+        this.isSitting = false;
+        this.emitHud();
+      }
+      else if (code === 'Space' && !this.currentVehicle && this.isAiming) {
+        this.triggerDodgeRoll();
+      }
+      else if (code === 'Space' && (!this.currentVehicle || this.currentVehicle.spec.kind === 'bmx')) {
+        this.triggerJump();
+      }
     }
   };
 
@@ -1774,6 +2145,12 @@ export class LeonidaEngine {
         careerStats: this.careerStats,
         unlockedAchievements: this.achievements.filter((a) => a.unlocked).map((a) => a.id),
         k9Active: this.k9Active,
+        muscle: this.muscle,
+        fat: this.fat,
+        beardStyle: this.beardStyle,
+        tattooStyle: this.tattooStyle,
+        schoolMedals: this.schoolMedals,
+        paintedTags: this.world.sprayTags.filter((t) => t.painted).map((t) => t.id),
       };
       window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -1869,6 +2246,18 @@ export class LeonidaEngine {
         if (data.activeOutfit) this.activeOutfit = { ...this.activeOutfit, ...data.activeOutfit };
         if (data.activeHair) this.activeHair = { ...this.activeHair, ...data.activeHair };
         if (data.sunglassesOn) this.sunglassesOn = { ...this.sunglassesOn, ...data.sunglassesOn };
+        if (typeof data.muscle === 'number') this.muscle = THREE.MathUtils.clamp(data.muscle, 0, 100);
+        if (typeof data.fat === 'number') this.fat = THREE.MathUtils.clamp(data.fat, 0, 100);
+        if (data.beardStyle) this.beardStyle = { ...this.beardStyle, ...data.beardStyle };
+        if (data.tattooStyle) this.tattooStyle = { ...this.tattooStyle, ...data.tattooStyle };
+        if (data.schoolMedals) this.schoolMedals = { ...this.schoolMedals, ...data.schoolMedals };
+        if (Array.isArray(data.paintedTags)) {
+          for (const tag of this.world.sprayTags) {
+            tag.painted = data.paintedTags.includes(tag.id);
+            tag.rivalMesh.visible = !tag.painted;
+            tag.groveMesh.visible = tag.painted;
+          }
+        }
       }
     } catch {
       // Fallback cleanly to current state
@@ -1962,8 +2351,8 @@ export class LeonidaEngine {
         tank.wrecked = false;
         tank.hp = tank.maxHp;
         tank.speed = 0;
-        tank.x = THREE.MathUtils.clamp(px + 5.5, -165, 275);
-        tank.z = THREE.MathUtils.clamp(pz + 3.5, -135, 210);
+        tank.x = THREE.MathUtils.clamp(px + 5.5, -260, 275);
+        tank.z = THREE.MathUtils.clamp(pz + 3.5, -195, 210);
         tank.y = this.world.getSurfaceHeight(tank.x, tank.z);
         tank.rig.paintMat.color.setHex(tank.baseColor);
         tank.rig.group.position.set(tank.x, tank.y, tank.z);
@@ -1981,8 +2370,8 @@ export class LeonidaEngine {
         ride.turbo = true;
         ride.neon = true;
         if (ride.rig.neonStrip) ride.rig.neonStrip.visible = true;
-        ride.x = THREE.MathUtils.clamp(px + 4.2, -165, 275);
-        ride.z = THREE.MathUtils.clamp(pz + 2.5, -135, 210);
+        ride.x = THREE.MathUtils.clamp(px + 4.2, -260, 275);
+        ride.z = THREE.MathUtils.clamp(pz + 2.5, -195, 210);
         ride.y = this.world.getSurfaceHeight(ride.x, ride.z);
         ride.speed = 0;
         ride.rig.group.position.set(ride.x, ride.y, ride.z);
@@ -2027,8 +2416,8 @@ export class LeonidaEngine {
         jet.wrecked = false;
         jet.hp = jet.maxHp;
         jet.speed = 0;
-        jet.x = THREE.MathUtils.clamp(px + 6.5, -165, 275);
-        jet.z = THREE.MathUtils.clamp(pz + 3.5, -135, 210);
+        jet.x = THREE.MathUtils.clamp(px + 6.5, -260, 275);
+        jet.z = THREE.MathUtils.clamp(pz + 3.5, -195, 210);
         jet.y = this.world.getSurfaceHeight(jet.x, jet.z);
         jet.rig.paintMat.color.setHex(jet.baseColor);
         jet.rig.group.position.set(jet.x, jet.y, jet.z);
@@ -2056,14 +2445,79 @@ export class LeonidaEngine {
         mt.wrecked = false;
         mt.hp = mt.maxHp;
         mt.speed = 0;
-        mt.x = THREE.MathUtils.clamp(px + 5.5, -165, 275);
-        mt.z = THREE.MathUtils.clamp(pz + 3.5, -135, 210);
+        mt.x = THREE.MathUtils.clamp(px + 5.5, -260, 275);
+        mt.z = THREE.MathUtils.clamp(pz + 3.5, -195, 210);
         mt.y = this.world.getSurfaceHeight(mt.x, mt.z);
         mt.rig.paintMat.color.setHex(mt.baseColor);
         mt.rig.group.position.set(mt.x, mt.y, mt.z);
         this.spawnBurst(mt.x, mt.y + 1.5, mt.z, 18, 0xf97316, 6.2);
         gameAudio.playCheatUnlock();
         this.showBanner('CHEAT: MONSTER TRUCK!', 'Dabangg Crusher dropped beside you — crush cars!', 'neon');
+      }
+    } else if (code === 'ROCKETMAN') {
+      const jp = this.world.vehicles.find((v) => v.spec.kind === 'jetpack');
+      if (jp) {
+        jp.wrecked = false;
+        jp.hp = jp.maxHp;
+        jp.speed = 0;
+        jp.x = THREE.MathUtils.clamp(px + 2.8, -260, 275);
+        jp.z = THREE.MathUtils.clamp(pz + 2.2, -195, 210);
+        jp.y = this.world.getSurfaceHeight(jp.x, jp.z);
+        jp.rig.group.position.set(jp.x, jp.y, jp.z);
+        this.spawnBurst(jp.x, jp.y + 1.2, jp.z, 16, 0x22d3ee, 5.2);
+        gameAudio.playCheatUnlock();
+        this.showBanner('CHEAT: ROCKETMAN!', 'Area 69 Thruster Jetpack dropped right beside you!', 'neon');
+      }
+    } else if (code === 'BUFFMEUP') {
+      this.muscle = 100;
+      this.fat = 0;
+      this.skills.strength = Math.max(this.skills.strength, 85);
+      this.applyBodyMorph();
+      this.checkAchievements();
+      gameAudio.playCheatUnlock();
+      this.spawnBurst(px, 1.4, pz, 18, 0xf97316, 5.2);
+      this.showBanner('CHEAT: BUFFMEUP!', '100% Ripped Muscle · 0% Fat · Super Punch Unlocked!', 'sunset');
+    } else if (code === 'BTCDBCB') {
+      this.fat = 100;
+      this.applyBodyMorph();
+      gameAudio.playCheatUnlock();
+      this.spawnBurst(px, 1.2, pz, 14, 0xfacc15, 4.4);
+      this.showBanner('CHEAT: BTCDBCB!', 'Max Fat Stat activated — hit Iron Gym or BMX to burn it!', 'sunset');
+    } else if (code === 'BMXBIKE') {
+      const bmx = this.world.vehicles.find((v) => v.spec.kind === 'bmx');
+      if (bmx) {
+        bmx.wrecked = false;
+        bmx.hp = bmx.maxHp;
+        bmx.speed = 0;
+        bmx.x = THREE.MathUtils.clamp(px + 2.8, -260, 275);
+        bmx.z = THREE.MathUtils.clamp(pz + 2.0, -195, 210);
+        bmx.y = this.world.getSurfaceHeight(bmx.x, bmx.z);
+        bmx.rig.group.position.set(bmx.x, bmx.y, bmx.z);
+        this.spawnBurst(bmx.x, bmx.y + 0.8, bmx.z, 12, 0x22c55e, 4.5);
+        gameAudio.playCheatUnlock();
+        this.showBanner('CHEAT: BMXBIKE!', 'Grove Street Freestyle BMX dropped beside you!', 'neon');
+      }
+    } else if (code === 'CJPHONEHOME') {
+      this.superBmxCheat = !this.superBmxCheat;
+      gameAudio.playCheatUnlock();
+      this.showBanner(
+        `CHEAT: CJPHONEHOME ${this.superBmxCheat ? 'ON' : 'OFF'}`,
+        this.superBmxCheat ? 'Mega BMX Bunny-Hops enabled — press SPACE on BMX!' : 'Standard BMX hop height restored.',
+        'neon',
+      );
+    } else if (code === 'AGBDLCID') {
+      const harv = this.world.vehicles.find((v) => v.spec.kind === 'harvester');
+      if (harv) {
+        harv.wrecked = false;
+        harv.hp = harv.maxHp;
+        harv.speed = 0;
+        harv.x = THREE.MathUtils.clamp(px + 6.5, -260, 275);
+        harv.z = THREE.MathUtils.clamp(pz + 3.5, -195, 210);
+        harv.y = this.world.getSurfaceHeight(harv.x, harv.z);
+        harv.rig.group.position.set(harv.x, harv.y, harv.z);
+        this.spawnBurst(harv.x, harv.y + 1.5, harv.z, 16, 0x84cc16, 5.5);
+        gameAudio.playCheatUnlock();
+        this.showBanner('CHEAT: AGBDLCID!', 'Swades Combine Harvester dropped beside you!', 'neon');
       }
     } else if (code === 'SUPERJUMP') {
       this.superJumpCheat = !this.superJumpCheat;
@@ -2087,7 +2541,7 @@ export class LeonidaEngine {
       gameAudio.playCheatUnlock();
       this.showBanner('CHEAT: FULL NOS!', 'Nitro tank 100% charged (+50 Respect)!', 'neon');
     } else {
-      this.showBanner('Invalid Cheat Code', 'Try FIGHTERJET, SUBMARINE, MONSTER, PANZER, DESIRIDE, HESOYAM, NUTTERTOOLS', 'alert');
+      this.showBanner('Invalid Cheat Code', 'Try ROCKETMAN, BUFFMEUP, BMXBIKE, CJPHONEHOME, PANZER, HESOYAM', 'alert');
     }
     this.emitHud();
   }
@@ -2183,6 +2637,8 @@ export class LeonidaEngine {
     this.phase = 'playing';
     this.updateWorldLodAndCulling(true);
     this.syncEquippedWeaponMesh();
+    this.applyBodyMorph();
+    this.syncAppearanceExtras();
     this.saveCareer();
     this.showBanner(
       this.protagonist === 'lucia' ? 'Lucia Caminos · Vice City' : 'Jason Duval · Vice City',
@@ -2216,6 +2672,8 @@ export class LeonidaEngine {
     if (this.phase === 'title') {
       this.protagonist = next;
       this.syncEquippedWeaponMesh();
+      this.applyBodyMorph();
+      this.syncAppearanceExtras();
       this.positionLobbyShowcase();
       this.emitHud();
       return;
@@ -2234,6 +2692,8 @@ export class LeonidaEngine {
     rig.group.visible = !this.currentVehicle;
     if (rig.parachuteGroup) rig.parachuteGroup.visible = this.isParachuting && this.parachuteOpen;
     this.syncEquippedWeaponMesh();
+    this.applyBodyMorph();
+    this.syncAppearanceExtras();
     if (!this.activeInterior && !this.currentVehicle) {
       this.skySwitchTransition = {
         timer: 0,
@@ -2277,10 +2737,15 @@ export class LeonidaEngine {
       this.isSwimming ||
       this.isParachuting ||
       this.dodgeTimer > 0 ||
+      this.carriedNpc ||
+      this.refuelState ||
+      this.realismAnim?.doorAnim ||
       this.stamina < 18
     ) {
       return;
     }
+    this.isInCover = false;
+    this.isSitting = false;
     this.stamina = Math.max(0, this.stamina - 18);
     this.dodgeTimer = 0.42;
     this.isCrouching = false;
@@ -2289,6 +2754,304 @@ export class LeonidaEngine {
     gameAudio.playJump();
     this.spawnBurst(this.playerX, 0.4, this.playerZ, 8, 0xe2e8f0, 3.2);
     this.emitHud();
+  }
+
+  public setUsingPhone(open: boolean): void {
+    this.usingPhone = open;
+  }
+
+  public toggleCover(): void {
+    if (
+      this.phase !== 'playing' ||
+      this.currentVehicle ||
+      this.isSwimming ||
+      this.isParachuting ||
+      this.isSitting ||
+      this.carriedNpc ||
+      this.refuelState ||
+      this.realismAnim?.doorAnim
+    ) {
+      return;
+    }
+    if (this.isInCover) {
+      this.isInCover = false;
+      this.emitHud();
+      return;
+    }
+    const found = this.findNearestCover(1.95);
+    if (!found) return;
+    this.isInCover = true;
+    this.isCrouching = false;
+    this.coverNormalX = found.nx;
+    this.coverNormalZ = found.nz;
+    this.playerX = found.x;
+    this.playerZ = found.z;
+    this.playerHeading = Math.atan2(found.nx, found.nz);
+    gameAudio.playFootstepSkid();
+    this.emitHud();
+  }
+
+  private getStaticCollidersAt(x: number, z: number, radius: number): ColliderBox[] {
+    if (this.activeInterior) return this.world.interiorColliders[this.activeInterior];
+    if (this.stateWorlds?.active) return this.stateWorlds.active.colliders;
+    return this.world.queryColliders(x, z, radius);
+  }
+
+  private findNearestCover(
+    radius: number,
+  ): { x: number; z: number; nx: number; nz: number } | null {
+    const px = this.playerX;
+    const pz = this.playerZ;
+    const py = this.activeInterior ? -40 : this.world.getSurfaceHeight(px, pz);
+    let bestDistSq = radius * radius;
+    let bestNx = 0;
+    let bestNz = 1;
+    let bestSnapX = px;
+    let bestSnapZ = pz;
+    let found = false;
+
+    const testList = (list: ColliderBox[]) => {
+      for (const c of list) {
+        if (c.minY !== undefined && py < c.minY) continue;
+        if (c.maxY !== undefined && c.maxY - py < 0.72) continue;
+        if (c.maxY !== undefined && py > c.maxY) continue;
+        const cx = THREE.MathUtils.clamp(px, c.minX, c.maxX);
+        const cz = THREE.MathUtils.clamp(pz, c.minZ, c.maxZ);
+        const dx = px - cx;
+        const dz = pz - cz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 0.0004 && d2 < bestDistSq) {
+          const d = Math.sqrt(d2);
+          bestDistSq = d2;
+          bestNx = dx / d;
+          bestNz = dz / d;
+          bestSnapX = cx + bestNx * 0.78;
+          bestSnapZ = cz + bestNz * 0.78;
+          found = true;
+        }
+      }
+    };
+
+    testList(this.getStaticCollidersAt(px, pz, radius + 1.5));
+    if (!this.activeInterior && this.airportSystem) {
+      testList(this.airportSystem.getParkedColliders());
+    }
+
+    if (!this.activeInterior) {
+      for (const veh of this.world.vehicles) {
+        if (Math.abs(veh.speed) > 2.2 || Math.abs(veh.y - py) > 1.6) continue;
+        const sinH = Math.sin(veh.heading);
+        const cosH = Math.cos(veh.heading);
+        const hw = veh.spec.width * 0.48;
+        const hl = veh.spec.length * 0.48;
+        const dx = px - veh.x;
+        const dz = pz - veh.z;
+        const lr = dx * cosH - dz * sinH;
+        const lf = dx * sinH + dz * cosH;
+        const cr = THREE.MathUtils.clamp(lr, -hw, hw);
+        const cf = THREE.MathUtils.clamp(lf, -hl, hl);
+        const dr = lr - cr;
+        const df = lf - cf;
+        const d2 = dr * dr + df * df;
+        if (d2 > 0.0004 && d2 < bestDistSq) {
+          const d = Math.sqrt(d2);
+          const nr = dr / d;
+          const nf = df / d;
+          bestDistSq = d2;
+          bestNx = nr * cosH + nf * sinH;
+          bestNz = -nr * sinH + nf * cosH;
+          bestSnapX = veh.x + cr * cosH + cf * sinH + bestNx * 0.78;
+          bestSnapZ = veh.z - cr * sinH + cf * cosH + bestNz * 0.78;
+          found = true;
+        }
+      }
+    }
+
+    return found ? { x: bestSnapX, z: bestSnapZ, nx: bestNx, nz: bestNz } : null;
+  }
+
+  private findSafeVehicleExit(
+    v: WorldVehicle,
+    allowWater: boolean,
+  ): { x: number; z: number; isDriverSide: boolean } {
+    const h = v.heading;
+    const fx = Math.sin(h);
+    const fz = Math.cos(h);
+    const rx = Math.cos(h);
+    const rz = -Math.sin(h);
+    const halfW = v.spec.width * 0.48;
+    const halfL = v.spec.length * 0.48;
+    const groundY = this.world.getSurfaceHeight(v.x, v.z);
+    const sideDist = halfW + 1.18;
+    const endDist = halfL + 1.28;
+    const candidates: Array<[number, number, boolean]> = [
+      [v.x - rx * sideDist, v.z - rz * sideDist, true],
+      [v.x + rx * sideDist, v.z + rz * sideDist, false],
+      [v.x - fx * endDist, v.z - fz * endDist, false],
+      [v.x + fx * endDist, v.z + fz * endDist, false],
+    ];
+
+    let bestX = candidates[0][0];
+    let bestZ = candidates[0][1];
+    let bestDriver = true;
+    let bestPen = Infinity;
+
+    for (const [cx, cz, isDriverSide] of candidates) {
+      const col = this.resolveCollisions(cx, cz, 0.68, this.world.colliders, true, groundY, allowWater);
+      const vehPush = this.resolveCircleVsVehicleObb(col.x, col.z, 0.62, v.x, v.z, h, halfW, halfL);
+      const pen = Math.hypot(col.x - cx, col.z - cz) + (vehPush.hit ? Math.hypot(vehPush.x - col.x, vehPush.z - col.z) : 0);
+      const slopeBad =
+        !allowWater && this.isWaterAt(vehPush.x, vehPush.z)
+          ? 20
+          : Math.abs(this.world.getSurfaceHeight(vehPush.x, vehPush.z) - groundY) > 1.8
+            ? 8
+            : 0;
+      const score = pen + slopeBad;
+      if (score < bestPen) {
+        bestPen = score;
+        bestX = vehPush.x;
+        bestZ = vehPush.z;
+        bestDriver = isDriverSide;
+      }
+      if (score < 0.35) {
+        return { x: vehPush.x, z: vehPush.z, isDriverSide };
+      }
+    }
+    const finalCol = this.resolveCollisions(bestX, bestZ, 0.68, this.world.colliders, true, groundY, allowWater);
+    return { x: finalCol.x, z: finalCol.z, isDriverSide: bestDriver };
+  }
+
+  private startCarWash(v: WorldVehicle, playBanner: boolean): void {
+    this.carWashTimer = 3.5;
+    this.carWashVehicle = v;
+    this.carWashSfxCooldown = 0;
+    gameAudio.playCarWashSpray();
+    this.spawnBurst(v.x, v.y + 1.5, v.z, 16, 0x38bdf8, 4.6);
+    this.spawnBurst(v.x, v.y + 1.8, v.z, 14, 0xf8fafc, 3.8);
+    if (playBanner) {
+      this.showBanner('Auto Car Wash', `${v.spec.name} sparkling clean & waxed!`, 'neon');
+    }
+  }
+
+  private dropCarriedNpc(revive: boolean): void {
+    const npc = this.carriedNpc;
+    if (!npc) return;
+    this.carriedNpc = null;
+    const fx = Math.sin(this.playerHeading);
+    const fz = Math.cos(this.playerHeading);
+    const groundY = this.activeInterior ? -40 : this.world.getSurfaceHeight(this.playerX, this.playerZ);
+    const spot = this.resolveCollisions(
+      this.playerX + fx * 1.15,
+      this.playerZ + fz * 1.15,
+      0.62,
+      this.world.colliders,
+      true,
+      groundY,
+      false,
+    );
+    npc.x = spot.x;
+    npc.z = spot.z;
+    npc.ragdollActive = false;
+    npc.rig.bodyPivot.position.set(0, 0, 0);
+    npc.rig.bodyPivot.rotation.set(0, 0, 0);
+    npc.rig.group.rotation.set(0, this.playerHeading + Math.PI, 0);
+    const ny = this.activeInterior ? -40 : this.world.getSurfaceHeight(npc.x, npc.z);
+    npc.rig.group.position.set(npc.x, ny, npc.z);
+    if (revive) {
+      npc.hp = npc.maxHp;
+      npc.downedTimer = 0;
+      npc.state = 'walking';
+      npc.reactionState = 'none';
+      npc.reactionTimer = 0;
+      if (npc.role === 'civilian' || npc.isAlly) {
+        this.respect += 25;
+        gameAudio.playCheckpoint();
+        this.spawnBurst(npc.x, ny + 1.1, npc.z, 10, 0x34d399, 3.6);
+        this.showBanner('Citizen Rescued!', '+25 Respect · Back on their feet!', 'neon');
+      } else {
+        gameAudio.playDoorClunk();
+      }
+    }
+  }
+
+  private isBenchIntact(propId: string): boolean {
+    const p = this.world.destructibleProps.find((dp) => dp.id === propId);
+    return !p || p.intact;
+  }
+
+  private findRefuelCandidate(): { vehicle: WorldVehicle; stationName: string; pumpX: number; pumpZ: number } | null {
+    if (this.activeInterior || this.stateWorlds?.active || this.currentVehicle) return null;
+    for (const st of this.world.gasStations) {
+      for (const pump of st.pumps) {
+        if (!pump.intact) continue;
+        if (Math.hypot(this.playerX - pump.x, this.playerZ - pump.z) > 2.8) continue;
+        let bestVeh: WorldVehicle | null = null;
+        let bestD = 7.5;
+        for (const v of this.world.vehicles) {
+          if (v.wrecked || Math.abs(v.speed) > 1.2 || v.fuel >= v.maxFuel - 1) continue;
+          const d = Math.hypot(v.x - pump.x, v.z - pump.z);
+          if (d < bestD) {
+            bestD = d;
+            bestVeh = v;
+          }
+        }
+        if (bestVeh) {
+          return { vehicle: bestVeh, stationName: st.name, pumpX: pump.x, pumpZ: pump.z };
+        }
+      }
+    }
+    return null;
+  }
+
+  private updateNearbyContextPrompt(): void {
+    if (
+      this.phase !== 'playing' ||
+      this.currentVehicle ||
+      this.isSwimming ||
+      this.isParachuting ||
+      this.isSitting ||
+      this.carriedNpc ||
+      this.refuelState ||
+      this.realismAnim?.doorAnim ||
+      this.workoutTimer > 0 ||
+      this.activeZipline ||
+      this.isRidingMetro ||
+      this.isRidingGondola ||
+      this.isRidingFerris
+    ) {
+      this.nearbyContextPrompt = null;
+      return;
+    }
+    const refuel = this.findRefuelCandidate();
+    if (refuel) {
+      this.nearbyContextPrompt = `Refuel ${refuel.vehicle.spec.name}`;
+      return;
+    }
+    if (!this.activeInterior && !this.stateWorlds?.active) {
+      for (const b of this.world.benches) {
+        if (!this.isBenchIntact(b.propId)) continue;
+        if (Math.hypot(this.playerX - b.x, this.playerZ - b.z) < 2.2) {
+          this.nearbyContextPrompt = 'Sit on Bench';
+          return;
+        }
+      }
+    }
+    for (const npc of this.world.npcs) {
+      if (npc.state === 'downed' && !npc.ragdollActive && Math.hypot(this.playerX - npc.x, this.playerZ - npc.z) < 2.6) {
+        this.nearbyContextPrompt = npc.role === 'civilian' || npc.isAlly ? 'Carry & Rescue Person' : 'Carry Downed Body';
+        return;
+      }
+    }
+    if (
+      !this.activeInterior &&
+      this.fistBumpTimer <= 0 &&
+      Math.hypot(this.playerX - this.partnerX, this.playerZ - this.partnerZ) < 2.6
+    ) {
+      const partnerName = this.protagonist === 'jason' ? 'Lucia' : 'Jason';
+      this.nearbyContextPrompt = `Fist-Bump ${partnerName}`;
+      return;
+    }
+    this.nearbyContextPrompt = null;
   }
 
   public togglePartnerMode(): void {
@@ -2466,12 +3229,14 @@ export class LeonidaEngine {
       k === 'helicopter' ||
       k === 'seaplane' ||
       k === 'fighter_jet' ||
+      k === 'jetpack' ||
+      k === 'bmx' ||
       k === 'bike' ||
       k === 'superbike'
     ) {
       return;
     }
-    v.suspVy = 2.85;
+    v.suspVy = k === 'lowrider' ? 4.25 : 2.85;
     this.hydraulicTiltTimer = 0.45;
     this.hydraulicTiltSide *= -1;
     gameAudio.playHydraulics();
@@ -2521,6 +3286,7 @@ export class LeonidaEngine {
     const w = this.getWeaponSpec(this.equippedWeapon);
     if (w.isMelee || this.reloadTimer > 0 || w.ammo >= w.maxMag || w.reserveAmmo <= 0) return;
     this.reloadTimer = 0.85;
+    this.reloadClickPlayed = false;
     gameAudio.playReload();
     this.emitHud();
   }
@@ -2540,6 +3306,10 @@ export class LeonidaEngine {
       this.stamina = Math.min(100, this.stamina + 40);
       this.hunger = Math.min(100, this.hunger + 25);
       gameAudio.playStashPickup();
+      if (!this.currentVehicle) {
+        this.sipTimer = 2.1;
+        gameAudio.playSipDrink();
+      }
       this.spawnBurst(this.playerX, 1.3, this.playerZ, 8, 0xfde047, 3.6);
       this.showBanner('Drank Masala Chai', '+15 HP · +40 Stam · +25 Hunger', 'sunset');
     } else if (id === 'lassi') {
@@ -2547,11 +3317,19 @@ export class LeonidaEngine {
       this.stamina = 100;
       this.hunger = Math.min(100, this.hunger + 65);
       gameAudio.playStashPickup();
+      if (!this.currentVehicle) {
+        this.sipTimer = 2.1;
+        gameAudio.playSipDrink();
+      }
       this.spawnBurst(this.playerX, 1.3, this.playerZ, 10, 0x22c55e, 4.0);
       this.showBanner('Cold Lassi & Snacks', '+35 HP · +65 Hunger · Full Stamina', 'neon');
     } else if (id === 'medkit') {
       this.health = Math.min(this.maxHealth, this.health + 75);
       gameAudio.playCheckpoint();
+      if (!this.currentVehicle) {
+        this.sipTimer = 2.1;
+        gameAudio.playSipDrink();
+      }
       this.spawnBurst(this.playerX, 1.3, this.playerZ, 14, 0x38bdf8, 4.4);
       this.showBanner('First Aid Medkit Applied', '+75 Health restored!', 'neon');
     } else if (id === 'vest') {
@@ -2620,6 +3398,8 @@ export class LeonidaEngine {
     rig.topMat?.color.setHex(pal.top);
     rig.innerShirtMat?.color.setHex(pal.inner);
     rig.pantsMat?.color.setHex(pal.pants);
+    rig.baseTopColor = pal.top;
+    rig.basePantsColor = pal.pants;
     gameAudio.playDoorClunk();
     this.spawnBurst(this.playerX, 1.3, this.playerZ, 10, pal.top, 4.0);
     this.emitHud();
@@ -2657,6 +3437,278 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
+  private applyBodyMorph(): void {
+    const m = THREE.MathUtils.clamp(this.muscle / 100, 0, 1);
+    const f = THREE.MathUtils.clamp(this.fat / 100, 0, 1);
+    for (const pid of ['jason', 'lucia'] as ProtagonistId[]) {
+      const rig = this.rigs[pid];
+      if (!rig) continue;
+      if (rig.torsoMesh) {
+        rig.torsoMesh.scale.set(1 + m * 0.28 + f * 0.34, 1 + m * 0.05, 1 + m * 0.22 + f * 0.38);
+      }
+      if (rig.pelvisMesh) {
+        rig.pelvisMesh.scale.set(1 + f * 0.32 + m * 0.1, 1, 1 + f * 0.34 + m * 0.08);
+      }
+      if (rig.chestDetail) {
+        rig.chestDetail.scale.set(1 + m * 0.32 + f * 0.2, 1 + m * 0.08, 1 + m * 0.24 + f * 0.26);
+      }
+      if (rig.muscleScaleNodes) {
+        const limbS = 1 + m * 0.28 + f * 0.14;
+        for (const node of rig.muscleScaleNodes) {
+          node.scale.set(limbS, 1, limbS);
+        }
+      }
+    }
+  }
+
+  private syncAppearanceExtras(): void {
+    for (const pid of ['jason', 'lucia'] as ProtagonistId[]) {
+      const rig = this.rigs[pid];
+      if (!rig) continue;
+      const bId = this.beardStyle[pid];
+      if (rig.beardGroups) {
+        for (const [key, grp] of Object.entries(rig.beardGroups)) {
+          if (grp) grp.visible = key === bId;
+        }
+      }
+      const tId = this.tattooStyle[pid];
+      if (rig.tattooGroups) {
+        for (const [key, grp] of Object.entries(rig.tattooGroups)) {
+          if (!grp) continue;
+          const active = key === tId;
+          grp.visible = active;
+          const parts = grp.userData?.parts as THREE.Object3D[] | undefined;
+          if (parts) {
+            for (const p of parts) p.visible = active;
+          }
+        }
+      }
+    }
+  }
+
+  public setBeardStyle(id: BeardStyleId): void {
+    gameAudio.init();
+    const spec = BEARD_STYLES.find((b) => b.id === id);
+    if (!spec) return;
+    const cost = this.gameMode === 'sandbox' ? 0 : spec.cost;
+    if (this.cash < cost) {
+      this.showBanner('Desi Barber & Cuts', `Need $${cost} for ${spec.label}!`, 'alert');
+      this.emitHud();
+      return;
+    }
+    this.cash -= cost;
+    this.beardStyle[this.protagonist] = id;
+    this.syncAppearanceExtras();
+    gameAudio.playDoorClunk();
+    this.spawnBurst(this.playerX, 1.65, this.playerZ, 8, 0xfacc15, 3.2);
+    this.showBanner('Fresh Beard Trim!', `${spec.label} styled (-$${cost})`, 'neon');
+    this.saveCareer();
+    this.emitHud();
+  }
+
+  public setTattooStyle(id: TattooId): void {
+    gameAudio.init();
+    const spec = TATTOO_STYLES.find((t) => t.id === id);
+    if (!spec) return;
+    const cost = this.gameMode === 'sandbox' ? 0 : spec.cost;
+    if (this.cash < cost) {
+      this.showBanner('Grove Tattoo Ink', `Need $${cost} for ${spec.label}!`, 'alert');
+      this.emitHud();
+      return;
+    }
+    this.cash -= cost;
+    this.tattooStyle[this.protagonist] = id;
+    this.respect += 25;
+    this.syncAppearanceExtras();
+    gameAudio.playCheckpoint();
+    this.spawnBurst(this.playerX, 1.35, this.playerZ, 10, 0x22c55e, 3.6);
+    this.showBanner('Fresh Ink Applied!', `${spec.label} inked (+25 Respect)`, 'sunset');
+    this.saveCareer();
+    this.emitHud();
+  }
+
+  public recruitGroveHomie(): void {
+    gameAudio.init();
+    const activeAllies = this.world.npcs.filter((n) => n.isAlly && n.state !== 'downed').length;
+    if (activeAllies >= 3) {
+      this.showBanner('Grove Squad Full (3/3)', 'Three armed Grove Homies already ride with you!', 'sunset');
+      this.emitHud();
+      return;
+    }
+    const cost = this.gameMode === 'sandbox' ? 0 : 150;
+    if (this.cash < cost) {
+      this.showBanner('Recruit Grove Homie', 'Need $150 Respect stipend to recruit!', 'alert');
+      this.emitHud();
+      return;
+    }
+    this.cash -= cost;
+    const idx = activeAllies;
+    const ang = idx * 2.1 + 0.6;
+    const sx = THREE.MathUtils.clamp(this.playerX + Math.cos(ang) * 2.6, -265, 285);
+    const sz = THREE.MathUtils.clamp(this.playerZ + Math.sin(ang) * 2.6, -200, 215);
+    const rig = createNpcCharacter(0x16a34a, 0x111827, 0x8d5524, false, this.textures, idx === 0 ? 'smg' : 'pistol', 'gang', 0x15803d);
+    rig.group.position.set(sx, this.world.getSurfaceHeight(sx, sz), sz);
+    this.scene.add(rig.group);
+    this.world.npcs.push({
+      id: `grove_homie_${Date.now()}_${idx}`,
+      role: 'gang',
+      archetype: 'gang',
+      rig,
+      x: sx,
+      z: sz,
+      homeX: sx,
+      homeZ: sz,
+      heading: this.playerHeading,
+      lookYaw: 0,
+      walkCycle: 0,
+      speed: 3.8,
+      hp: 165,
+      maxHp: 165,
+      state: 'walking',
+      reactionState: 'none',
+      reactionTimer: 0,
+      chatterCooldown: 3,
+      weapon: idx === 0 ? 'smg' : 'pistol',
+      downedTimer: 0,
+      attackCooldown: 0.45,
+      missionEnemy: false,
+      isAlly: true,
+      waypoints: [{ x: sx, z: sz }],
+      wpIndex: 0,
+      pauseTimer: 0,
+    });
+    this.unlockAchievement('grove_king');
+    gameAudio.playMissionStart();
+    this.spawnBurst(sx, 1.3, sz, 14, 0x22c55e, 4.6);
+    this.showBanner(`Grove Street Homie Recruited (${activeAllies + 1}/3)!`, 'Green Bandana OG backs you up in gunfights & Turf Wars!', 'neon');
+    this.emitHud();
+  }
+
+  public handleLowriderInput(dir: 'up' | 'down' | 'left' | 'right'): void {
+    gameAudio.init();
+    if (!this.lowriderBattle) return;
+    if (this.currentVehicle) {
+      this.currentVehicle.suspVy = 3.8;
+      this.hydraulicTiltTimer = 0.4;
+      this.hydraulicTiltSide = dir === 'left' ? -1 : 1;
+      gameAudio.playHydraulics();
+    }
+    const dirs: Array<'up' | 'down' | 'left' | 'right'> = ['up', 'down', 'left', 'right'];
+    if (dir === this.lowriderBattle.targetKey) {
+      this.lowriderBattle.score += 120;
+      gameAudio.playDanceBeat(true);
+      this.spawnBurst(this.playerX, 1.2, this.playerZ, 10, 0x22c55e, 4.4);
+      const nextChoices = dirs.filter((d) => d !== dir);
+      this.lowriderBattle.targetKey = nextChoices[Math.floor(Math.random() * nextChoices.length)];
+    } else {
+      gameAudio.playDanceBeat(false);
+    }
+    this.emitHud();
+  }
+
+  public shootBasketball(): void {
+    gameAudio.init();
+    if (!this.basketballState) return;
+    const bs = this.basketballState;
+    bs.shotsLeft -= 1;
+    const diff = Math.abs(bs.meterPct - 50);
+    const madeShot = diff <= 14;
+    if (madeShot) {
+      const pts = diff <= 6 ? 3 : 2;
+      bs.points += pts;
+      gameAudio.playCheckpoint();
+      this.spawnBurst(-136, 3.6, 102, 16, 0xf97316, 5.2);
+      this.pushPopup(pts === 3 ? 'SWISH! +3 PTS!' : 'BUCKET! +2 PTS!', 'gold');
+    } else {
+      gameAudio.playImpact(0.35);
+      this.pushPopup('RIM OUT! Aim for center!', 'alert');
+    }
+    if (bs.shotsLeft <= 0) {
+      const totalPts = bs.points;
+      const prize = totalPts >= 8 ? bs.prize : totalPts >= 4 ? Math.round(bs.prize * 0.5) : 0;
+      this.basketballState = null;
+      if (prize > 0) {
+        this.cash += prize;
+        this.respect += 95;
+        gameAudio.playMissionComplete();
+        this.showBanner('GROVE HOOPS WINNER!', `Scored ${totalPts} pts! +$${prize} · +95 Respect`, 'sunset');
+      } else {
+        this.showBanner('Court Practice Over', `Scored ${totalPts} pts — hit center zone for +$${bs.prize}!`, 'alert');
+      }
+      this.saveCareer();
+    }
+    this.emitHud();
+  }
+
+  public startSchoolChallenge(kind: 'driving' | 'flight'): void {
+    gameAudio.init();
+    this.spotCooldown = 1.2;
+    const gates = kind === 'driving' ? DRIVING_SCHOOL_GATES : FLIGHT_SCHOOL_GATES;
+    if (kind === 'driving') {
+      const car =
+        this.currentVehicle &&
+        this.currentVehicle.spec.kind !== 'helicopter' &&
+        this.currentVehicle.spec.kind !== 'fighter_jet' &&
+        this.currentVehicle.spec.kind !== 'seaplane' &&
+        this.currentVehicle.spec.kind !== 'boat'
+          ? this.currentVehicle
+          : this.world.vehicles.find((v) => !v.wrecked && (v.spec.kind === 'pegassi' || v.spec.kind === 'cheetah' || v.spec.kind === 'lowrider'));
+      if (car) {
+        car.x = -124;
+        car.z = 44;
+        car.y = this.world.getSurfaceHeight(-124, 44);
+        car.heading = Math.PI / 2;
+        car.speed = 0;
+        this.currentVehicle = car;
+        this.activeRig.group.visible = car.spec.kind === 'convertible';
+      }
+    } else {
+      const plane =
+        this.currentVehicle &&
+        (this.currentVehicle.spec.kind === 'helicopter' ||
+          this.currentVehicle.spec.kind === 'seaplane' ||
+          this.currentVehicle.spec.kind === 'fighter_jet' ||
+          this.currentVehicle.spec.kind === 'jetpack')
+          ? this.currentVehicle
+          : this.world.vehicles.find((v) => !v.wrecked && (v.spec.kind === 'helicopter' || v.spec.kind === 'seaplane'));
+      if (plane) {
+        plane.x = -124;
+        plane.z = 44;
+        plane.y = this.world.getSurfaceHeight(-124, 44) + 1.2;
+        plane.heading = Math.PI;
+        plane.speed = 0;
+        this.currentVehicle = plane;
+        this.activeRig.group.visible = plane.spec.kind === 'helicopter' || plane.spec.kind === 'jetpack';
+      }
+    }
+    const g0 = gates[0];
+    this.schoolState = {
+      kind,
+      title: kind === 'driving' ? 'San Andreas Driving School' : 'Verdant Flight School',
+      gateIndex: 0,
+      totalGates: gates.length,
+      timeLeft: kind === 'driving' ? 68 : 95,
+      targetX: g0.x,
+      targetY: g0.y,
+      targetZ: g0.z,
+    };
+    this.world.schoolGateRing.position.set(g0.x, g0.y, g0.z);
+    this.world.schoolGateRing.visible = true;
+    gameAudio.playMissionStart();
+    this.showBanner(
+      this.schoolState.title,
+      `Clear all ${gates.length} glowing checkpoints before timer ends for Gold Medal + $2,500!`,
+      'neon',
+    );
+    this.emitHud();
+  }
+
+  public cancelSchool(): void {
+    this.schoolState = null;
+    this.world.schoolGateRing.visible = false;
+    this.emitHud();
+  }
+
   private getGarageTargetVehicle(): WorldVehicle | null {
     return this.currentVehicle ?? this.findNearestDrivableVehicle(10);
   }
@@ -2681,7 +3733,10 @@ export class LeonidaEngine {
       if (this.gameMode !== 'sandbox') this.cash -= cost;
       v.modColorIndex = (v.modColorIndex + 1) % VEHICLE_MOD_COLORS.length;
       const hex = VEHICLE_MOD_COLORS[v.modColorIndex];
+      v.baseColor = hex;
+      v.dirtLevel = 0;
       v.rig.paintMat.color.setHex(hex);
+      v.rig.paintMat.roughness = v.spec.kind === 'rickshaw' ? 0.32 : 0.14;
       v.rig.neonMat?.color.setHex(hex);
       this.showBanner('Custom Paint Applied', `${v.spec.name} resprayed (-$150)`, 'neon');
     } else if (action === 'turbo') {
@@ -2869,6 +3924,9 @@ export class LeonidaEngine {
     }
     if (this.careerStats.stuntsCleared >= 3) this.unlockAchievement('stunt_king');
     if (this.careerStats.eventsCleared >= 2) this.unlockAchievement('event_hunter');
+    if (this.muscle >= 85) this.unlockAchievement('mr_olympia');
+    if (this.world.sprayTags.filter((t) => t.painted).length >= 6) this.unlockAchievement('tagger_pro');
+    if (this.world.npcs.some((n) => n.isAlly && n.state !== 'downed')) this.unlockAchievement('grove_king');
   }
 
   public toggleHudMinimal(): void {
@@ -2947,6 +4005,7 @@ export class LeonidaEngine {
 
   public fastTravelTo(x: number, z: number, label: string, cost = 150): void {
     gameAudio.init();
+    if (this.airportSystem?.isCinematicActive()) return;
     if (this.activeMission || this.activeRace || this.activeBoatRace) {
       this.showBanner('Fast Travel Locked', 'Finish or clear your active mission/race before fast traveling!', 'alert');
       this.emitHud();
@@ -2964,6 +4023,10 @@ export class LeonidaEngine {
       this.currentVehicle = null;
       gameAudio.updateDrivingAudio(false, 0, false);
     }
+    if (this.stateWorlds?.active) {
+      this.applyStateWorldSwap('delhi');
+    }
+    this.isRidingGondola = false;
     this.activeInterior = null;
     this.isSwimming = false;
     this.isParachuting = false;
@@ -2995,18 +4058,104 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
-  public travelToIndiaState(stateId: string): void {
+  private applyStateWorldSwap(destStateId: string): void {
+    const built = this.stateWorlds.activateState(destStateId);
+    if (built) {
+      this.mainWorldGroup.visible = false;
+      this.world.vehicles = built.vehicles;
+      this.world.npcs = [];
+    } else {
+      this.mainWorldGroup.visible = true;
+      this.world.vehicles = this.mainVehicles;
+      this.world.npcs = this.mainNpcs;
+      this.updateWorldLodAndCulling(true);
+    }
+    this.airportSystem.setAnchor(this.stateWorlds.getAnchor(), destStateId);
+    // Toggle auto winter parka/scarf on both protagonists for snowy biomes (Kashmir/Ladakh)
+    const isCold = Boolean(built?.isCold);
+    if (this.rigs.jason.winterCoatGroup) this.rigs.jason.winterCoatGroup.visible = isCold;
+    if (this.rigs.lucia.winterCoatGroup) this.rigs.lucia.winterCoatGroup.visible = isCold;
+    this.realismAnim?.clearPools();
+    this.realismAnim?.cancelDoorAnim();
+    this.isInCover = false;
+    this.isSitting = false;
+    this.refuelState = null;
+    this.carriedNpc = null;
+    this.carWashTimer = 0;
+    this.carWashVehicle = null;
+    this.updateDayNightLighting();
+  }
+
+  private handleFlightArrival(destStateId: string, spawnX: number, spawnZ: number, heading: number): void {
+    const state = getStateInfo(destStateId);
+    const meta = getStateTravelMeta(destStateId);
+    this.playerX = spawnX;
+    this.playerZ = spawnZ;
+    this.playerY = 0;
+    this.playerVx = 0;
+    this.playerVz = 0;
+    this.playerVy = 0;
+    this.playerHeading = heading;
+    this.playerGrounded = true;
+    const groundY = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+    this.activeRig.group.visible = true;
+    this.activeRig.group.position.set(this.playerX, groundY, this.playerZ);
+    this.partnerX = this.playerX + 1.6;
+    this.partnerZ = this.playerZ + 1.1;
+    this.k9X = this.playerX - 1.4;
+    this.k9Z = this.playerZ + 1.2;
+    this.prevTrackX = this.playerX;
+    this.prevTrackZ = this.playerZ;
+    this.customWaypoint = null;
+    this.activeIndianStateOverride = { name: state.name, x: this.playerX, z: this.playerZ };
+    if (!this.discoveredDistricts.has(state.name)) {
+      this.discoveredDistricts.add(state.name);
+      this.respect += 150;
+      this.pushPopup(`State Discovered: ${state.shortName} (+150 Respect)`, 'gold');
+      this.checkAchievements();
+    } else {
+      if (state.id === 'village') this.unlockAchievement('village_pioneer');
+      this.pushPopup(`Arrived in ${meta.cityLabel} (${meta.iata})`, 'cyan');
+    }
+    this.showBanner(
+      `Welcome to ${meta.cityLabel}`,
+      `${state.landmark} · ${meta.tempC}°C ${meta.weatherLabel}`,
+      'sunset',
+      `${meta.iata} · ${state.name}`,
+    );
+    this.emitHud();
+  }
+
+  public travelToIndiaState(stateId: string, startAtGate = false): void {
     gameAudio.init();
     const state = INDIA_STATES_DATA.find((s) => s.id === stateId);
     if (!state) return;
+    if (this.airportSystem.isCinematicActive()) return;
     if (this.activeMission || this.activeRace || this.activeBoatRace) {
       this.showBanner('Flight Locked', 'Complete or exit your active mission/race before flying between states!', 'alert');
       this.emitHud();
       return;
     }
-    if (this.currentVehicle) {
+    const curMeta = getStateTravelMeta(this.stateWorlds.activeStateId);
+    const destMeta = getStateTravelMeta(stateId);
+    // If both are inside the main Bharat city map and user requested direct gate jump to a specific spot, fly when switching biome or different IATA/state
+    if (this.stateWorlds.activeStateId === stateId) {
+      if (curMeta.biome === 'main') {
+        const tx = THREE.MathUtils.clamp(state.worldX, -168, 285);
+        const tz = THREE.MathUtils.clamp(state.worldZ, -142, 215);
+        this.setCustomWaypoint(tx, tz);
+        this.pushPopup(`Already in ${destMeta.cityLabel} — waypoint set!`, 'cyan');
+      } else {
+        this.pushPopup(`You are already exploring ${destMeta.cityLabel}!`, 'cyan');
+      }
+      this.emitHud();
+      return;
+    }
+
+    if (this.currentVehicle && startAtGate) {
       this.currentVehicle.speed = 0;
       this.currentVehicle = null;
+      this.attachedTrailer = null;
       this.vipSirenOn = false;
       gameAudio.updateDrivingAudio(false, 0, false);
     }
@@ -3014,449 +4163,56 @@ export class LeonidaEngine {
     this.isSwimming = false;
     this.isParachuting = false;
     this.parachuteOpen = false;
-    const tx = THREE.MathUtils.clamp(state.worldX, -168, 285);
-    const tz = THREE.MathUtils.clamp(state.worldZ, -142, 215);
-    const safe = this.resolveCollisions(tx, tz, 0.7, this.world.colliders, false);
-    this.playerX = safe.x;
-    this.playerZ = safe.z;
-    this.playerY = 0;
-    this.playerVx = 0;
-    this.playerVz = 0;
-    this.playerVy = 0;
-    this.playerGrounded = true;
-    const groundY = this.world.getSurfaceHeight(this.playerX, this.playerZ);
-    this.activeRig.group.visible = true;
-    this.activeRig.group.position.set(this.playerX, groundY, this.playerZ);
-    this.partnerX = this.playerX + 1.5;
-    this.partnerZ = this.playerZ - 1.2;
-    this.k9X = this.playerX - 1.5;
-    this.k9Z = this.playerZ - 1.0;
-    this.prevTrackX = this.playerX;
-    this.prevTrackZ = this.playerZ;
-    this.activeIndianStateOverride = { name: state.name, x: this.playerX, z: this.playerZ };
+    this.isRidingGondola = false;
     this.activeModal = null;
-    if (!this.discoveredDistricts.has(state.name)) {
-      this.discoveredDistricts.add(state.name);
-      this.respect += 150;
-      this.pushPopup(`State Discovered: ${state.shortName} (+150 Respect)`, 'gold');
-      this.checkAchievements();
+
+    this.airportSystem.setAnchor(this.stateWorlds.getAnchor(), this.stateWorlds.activeStateId);
+    this.airportSystem.bookFlight(this.stateWorlds.activeStateId, stateId, startAtGate);
+    if (!startAtGate) {
+      const gate = this.airportSystem.getGateCheckInPos();
+      this.setCustomWaypoint(gate.x, gate.z);
+      this.pushPopup(`Ticket booked: ${curMeta.iata} → ${destMeta.iata}`, 'gold');
     } else {
-      if (state.id === 'village') {
-        this.unlockAchievement('village_pioneer');
-      }
-      this.pushPopup(`Flew to ${state.name}`, 'cyan');
-    }
-    this.updateWorldLodAndCulling(true);
-    gameAudio.playWhooshZoom();
-    this.spawnBurst(this.playerX, groundY + 1.2, this.playerZ, 16, 0xfacc15, 6.0);
-    this.showBanner(`Namaste! ${state.name}`, `${state.capital} · ${state.landmark}`, 'sunset');
-    this.emitHud();
-  }
-
-  private getIndiaIstClock(): { hoursFloat: number; formatted: string } {
-    try {
-      const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Asia/Kolkata',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }).formatToParts(new Date());
-      const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? '12') % 24;
-      const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? '0') % 60;
-      return {
-        hoursFloat: hh + mm / 60,
-        formatted: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
-      };
-    } catch {
-      const now = new Date();
-      const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
-      const ist = new Date(utcMs + 5.5 * 3600 * 1000);
-      const hh = ist.getHours();
-      const mm = ist.getMinutes();
-      return {
-        hoursFloat: hh + mm / 60,
-        formatted: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
-      };
-    }
-  }
-
-  private resolveClosest3DStateId(lat: number, lng: number, isVillageHint: boolean): string {
-    if (isVillageHint) return 'village';
-    const anchors: Array<{ id: string; lat: number; lng: number }> = [
-      { id: 'jk', lat: 34.08, lng: 74.79 },
-      { id: 'ladakh', lat: 34.15, lng: 77.57 },
-      { id: 'hp', lat: 31.1, lng: 77.17 },
-      { id: 'punjab', lat: 31.62, lng: 74.87 },
-      { id: 'chandigarh', lat: 30.73, lng: 76.77 },
-      { id: 'uttarakhand', lat: 30.1, lng: 78.26 },
-      { id: 'haryana', lat: 28.45, lng: 77.02 },
-      { id: 'delhi', lat: 28.61, lng: 77.22 },
-      { id: 'rajasthan', lat: 26.91, lng: 75.78 },
-      { id: 'up', lat: 27.17, lng: 78.04 },
-      { id: 'bihar', lat: 25.59, lng: 85.13 },
-      { id: 'sikkim', lat: 27.33, lng: 88.61 },
-      { id: 'arunachal', lat: 27.58, lng: 91.85 },
-      { id: 'assam', lat: 26.14, lng: 91.73 },
-      { id: 'meghalaya', lat: 25.57, lng: 91.89 },
-      { id: 'west_bengal', lat: 22.57, lng: 88.36 },
-      { id: 'jharkhand', lat: 23.34, lng: 85.3 },
-      { id: 'odisha', lat: 20.29, lng: 85.82 },
-      { id: 'chhattisgarh', lat: 21.25, lng: 81.62 },
-      { id: 'madhya_pradesh', lat: 23.25, lng: 77.41 },
-      { id: 'gujarat', lat: 21.83, lng: 73.71 },
-      { id: 'maharashtra', lat: 18.92, lng: 72.83 },
-      { id: 'goa', lat: 15.49, lng: 73.82 },
-      { id: 'telangana', lat: 17.36, lng: 78.47 },
-      { id: 'andhra_pradesh', lat: 17.68, lng: 83.21 },
-      { id: 'karnataka', lat: 12.97, lng: 77.59 },
-      { id: 'tamil_nadu', lat: 13.08, lng: 80.27 },
-      { id: 'puducherry', lat: 11.94, lng: 79.8 },
-      { id: 'kerala', lat: 9.49, lng: 76.33 },
-      { id: 'lakshadweep', lat: 10.56, lng: 72.64 },
-      { id: 'andaman', lat: 11.62, lng: 92.72 },
-    ];
-    let bestId = 'delhi';
-    let bestD2 = Infinity;
-    for (const a of anchors) {
-      const d2 = (lat - a.lat) * (lat - a.lat) + (lng - a.lng) * (lng - a.lng);
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        bestId = a.id;
-      }
-    }
-    return bestId;
-  }
-
-  private fetchLiveIndiaWeather(placeName: string, lat: number, lng: number): void {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lng.toFixed(4)}&current=temperature_2m,weather_code,wind_speed_10m`;
-    fetch(url)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Weather unavailable'))))
-      .then((data) => {
-        if (this.disposed || !data?.current) return;
-        const code = Number(data.current.weather_code ?? 0);
-        const tempC = Math.round(Number(data.current.temperature_2m ?? 28));
-        const windKmh = Math.round(Number(data.current.wind_speed_10m ?? 10));
-        let condition = 'Clear Sky';
-        let weatherType: WeatherType = 'clear';
-        if (code >= 95) {
-          condition = 'Thunderstorm';
-          weatherType = 'storm';
-        } else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
-          condition = 'Rain / Monsoon';
-          weatherType = 'rain';
-        } else if (code >= 71 && code <= 77) {
-          condition = 'Snow / Cold';
-          weatherType = 'rain';
-        } else if (code >= 1 && code <= 3) {
-          condition = 'Partly Cloudy';
-        }
-        this.realWeatherInfo = {
-          placeName,
-          lat,
-          lng,
-          tempC,
-          windKmh,
-          condition,
-          weatherType,
-        };
-        if (this.realIndiaSync) {
-          this.weather = weatherType;
-          this.weatherAuto = false;
-          this.updateDayNightLighting();
-          this.pushPopup(`${placeName}: ${tempC}°C ${condition}`, 'cyan');
-        }
-        this.emitHud();
-      })
-      .catch(() => {
-        // Keep current weather quietly if offline or blocked
-      });
-  }
-
-  public toggleRealIndiaSync(): void {
-    gameAudio.init();
-    this.realIndiaSync = !this.realIndiaSync;
-    if (this.realIndiaSync) {
-      const ist = this.getIndiaIstClock();
-      this.gameTimeHours = ist.hoursFloat;
-      this.dayCycleAuto = false;
-      this.weatherAuto = false;
-      this.updateDayNightLighting();
-      const target = this.realWeatherInfo ?? {
-        placeName: 'New Delhi, India',
-        lat: 28.6129,
-        lng: 77.2295,
-      };
-      this.fetchLiveIndiaWeather(target.placeName, target.lat, target.lng);
-      this.showBanner(
-        'Real India Live Sync ON',
-        `Synced to ${ist.formatted} IST · Live India Weather`,
-        'neon',
-      );
-    } else {
-      this.dayCycleAuto = true;
-      this.weatherAuto = true;
-      this.showBanner('Real India Sync OFF', 'Game 24h day-night & weather cycle restored', 'sunset');
-    }
-    this.emitHud();
-  }
-
-  public syncRealIndianPlace(name: string, lat: number, lng: number, isVillageHint = false): void {
-    gameAudio.init();
-    const stateId = this.resolveClosest3DStateId(lat, lng, isVillageHint);
-    this.realIndiaSync = true;
-    this.dayCycleAuto = false;
-    this.weatherAuto = false;
-    const ist = this.getIndiaIstClock();
-    this.gameTimeHours = ist.hoursFloat;
-    this.travelToIndiaState(stateId);
-    this.activeIndianStateOverride = {
-      name,
-      x: this.playerX,
-      z: this.playerZ,
-    };
-    this.updateDayNightLighting();
-    this.fetchLiveIndiaWeather(name, lat, lng);
-    this.showBanner(`Live India: ${name}`, `${ist.formatted} IST · Syncing real weather...`, 'neon');
-    this.emitHud();
-  }
-
-  private cleanupRealWorldSector(): void {
-    if (this.realWorldSpawnedVehicles.length > 0) {
-      for (const rv of this.realWorldSpawnedVehicles) {
-        if (this.currentVehicle === rv) {
-          this.currentVehicle = null;
-          this.vipSirenOn = false;
-        }
-        const idx = this.world.vehicles.indexOf(rv);
-        if (idx >= 0) this.world.vehicles.splice(idx, 1);
-        this.scene.remove(rv.rig.group);
-        rv.rig.group.traverse((obj) => {
-          if (obj instanceof THREE.Mesh) {
-            obj.geometry.dispose();
-            if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-            else obj.material.dispose();
-          }
-        });
-      }
-      this.realWorldSpawnedVehicles = [];
-    }
-    if (this.realWorldSector) {
-      this.scene.remove(this.realWorldSector.group);
-      this.realWorldSector.dispose();
-      this.realWorldSector = null;
-    }
-    this.realWorldColliders = [];
-    this.realWorldRoads = [];
-  }
-
-  public async enterRealWorldLocation(
-    name: string,
-    lat: number,
-    lng: number,
-    isVillageHint = false,
-  ): Promise<void> {
-    gameAudio.init();
-    if (this.activeMission || this.activeRace || this.activeBoatRace) {
-      this.showBanner(
-        'Live GPS Locked',
-        'Complete or exit your active mission/race before entering Live GPS 3D!',
-        'alert',
-      );
-      this.emitHud();
-      return;
-    }
-
-    const reqId = ++this.realWorldRequestId;
-    this.realWorldLoading = true;
-    this.realWorldPlaceName = name;
-    this.activeModal = null;
-    this.showBanner(
-      'Generating Live GPS 3D World...',
-      `Fetching real streets & buildings for ${name}`,
-      'neon',
-    );
-    this.emitHud();
-
-    try {
-      const sector = await buildRealWorldSector(name, lat, lng, isVillageHint);
-      if (this.disposed || reqId !== this.realWorldRequestId) {
-        sector.dispose();
-        return;
-      }
-
-      if (this.currentVehicle) {
-        this.currentVehicle.speed = 0;
-        this.currentVehicle = null;
-        this.vipSirenOn = false;
-        gameAudio.updateDrivingAudio(false, 0, false);
-      }
-      this.activeInterior = null;
-      this.isSwimming = false;
-      this.isDiving = false;
-      this.isParachuting = false;
-      this.parachuteOpen = false;
-      this.isRidingFerris = false;
-      this.isRidingMetro = false;
-
-      this.cleanupRealWorldSector();
-      this.scene.add(sector.group);
-      this.realWorldSector = sector;
-      this.realWorldColliders = sector.colliders;
-      this.realWorldRoads = sector.roads;
-      this.realWorldMode = true;
-      this.realWorldLoading = false;
-      this.realWorldPlaceName = name;
-      this.world.oceanMesh.visible = false;
-
-      this.playerX = sector.spawnPoint.x;
-      this.playerZ = sector.spawnPoint.z;
-      this.playerY = 0;
-      this.playerVx = 0;
-      this.playerVz = 0;
-      this.playerVy = 0;
-      this.playerGrounded = true;
-      this.playerHeading = sector.spawnPoint.heading;
-      this.activeRig.group.visible = true;
-      this.activeRig.group.position.set(this.playerX, 0, this.playerZ);
-      this.activeRig.group.rotation.y = this.playerHeading;
-      this.partnerX = this.playerX + 1.6;
-      this.partnerZ = this.playerZ - 1.4;
-      this.k9X = this.playerX - 1.6;
-      this.k9Z = this.playerZ - 1.2;
-      this.prevTrackX = this.playerX;
-      this.prevTrackZ = this.playerZ;
-      this.activeIndianStateOverride = null;
       this.customWaypoint = null;
-
-      // Spawn 4 desi rides neatly along the real road
-      for (let i = 0; i < sector.vehicleSpawns.length; i++) {
-        const vs = sector.vehicleSpawns[i];
-        const spec = VEHICLE_SPECS[vs.kind];
-        if (!spec) continue;
-        const rig = createVehicleMesh(spec, this.textures, false);
-        rig.group.position.set(vs.x, 0, vs.z);
-        rig.group.rotation.y = vs.heading;
-        this.scene.add(rig.group);
-        const wv: WorldVehicle = {
-          id: `realworld_${reqId}_${i}_${vs.kind}`,
-          spec,
-          rig,
-          x: vs.x,
-          y: 0,
-          z: vs.z,
-          heading: vs.heading,
-          speed: 0,
-          vy: 0,
-          vx: 0,
-          vz: 0,
-          steerAngle: 0,
-          wheelSpin: 0,
-          rotorSpin: 0,
-          isTraffic: false,
-          isPatrol: false,
-          modColorIndex: 0,
-          turbo: false,
-          neon: false,
-          spoiler: false,
-          truckArt: false,
-          rimStyle: 'alloy',
-          suspensionMode: 'stock',
-          windowTint: 'clear',
-          hornStyle: 'stock',
-          hp: 160,
-          maxHp: 160,
-          wrecked: false,
-          wreckTimer: 0,
-          fuel: 100,
-          maxFuel: 100,
-          suspY: 0,
-          suspVy: 0,
-          deformPitch: 0,
-          headlightBroken: false,
-          spawnX: vs.x,
-          spawnZ: vs.z,
-          spawnHeading: vs.heading,
-          baseColor: rig.paintMat.color.getHex(),
-        };
-        this.world.vehicles.push(wv);
-        this.realWorldSpawnedVehicles.push(wv);
-      }
-
-      this.realIndiaSync = true;
-      this.dayCycleAuto = false;
-      this.weatherAuto = false;
-      const ist = this.getIndiaIstClock();
-      this.gameTimeHours = ist.hoursFloat;
-      this.updateDayNightLighting();
-      this.fetchLiveIndiaWeather(name, lat, lng);
-      this.updateWorldLodAndCulling(true);
-
-      gameAudio.playWhooshZoom();
-      this.spawnBurst(this.playerX, 1.2, this.playerZ, 18, 0x22d3ee, 6.2);
-      this.showBanner(
-        `LIVE GPS 3D: ${name}`,
-        `${sector.stats.roadCount} ${sector.stats.fromOsm ? 'Real OSM GPS Roads' : 'Desi GPS Roads'} · ${sector.stats.buildingCount} Buildings · Thar/Bullet/Tractor Ready!`,
-        'neon',
-      );
-      this.emitHud();
-    } catch {
-      if (!this.disposed && reqId === this.realWorldRequestId) {
-        this.realWorldLoading = false;
-        this.showBanner(
-          'Live GPS Fetch Error',
-          'Could not build 3D sector right now. Try again!',
-          'alert',
-        );
-        this.emitHud();
-      }
+      this.activeRig.group.visible = true;
     }
+    this.emitHud();
   }
 
-  public exitRealWorldMode(): void {
+  public cabToAirportGate(): void {
     gameAudio.init();
-    this.realWorldRequestId++;
-    this.realWorldLoading = false;
-    if (!this.realWorldMode) {
-      this.emitHud();
-      return;
-    }
+    if (this.airportSystem.getPhase() !== 'going_to_airport') return;
     if (this.currentVehicle) {
       this.currentVehicle.speed = 0;
       this.currentVehicle = null;
+      this.attachedTrailer = null;
       this.vipSirenOn = false;
       gameAudio.updateDrivingAudio(false, 0, false);
     }
-    this.cleanupRealWorldSector();
-    this.realWorldMode = false;
-    this.realWorldPlaceName = null;
-    this.world.oceanMesh.visible = true;
-
-    this.playerX = 0;
-    this.playerZ = 28;
+    this.activeInterior = null;
+    this.isSwimming = false;
+    this.isRidingGondola = false;
+    const gate = this.airportSystem.getGateCheckInPos();
+    this.playerX = gate.x;
+    this.playerZ = gate.z + 1.5;
     this.playerY = 0;
-    this.playerVx = 0;
-    this.playerVz = 0;
-    this.playerVy = 0;
-    this.playerGrounded = true;
-    this.playerHeading = 0;
+    this.customWaypoint = null;
     this.activeRig.group.visible = true;
-    this.activeRig.group.position.set(0, 0, 28);
-    this.activeRig.group.rotation.y = 0;
-    this.partnerX = 2.4;
-    this.partnerZ = 26.8;
-    this.k9X = -1.6;
-    this.k9Z = 26.8;
-    this.prevTrackX = 0;
-    this.prevTrackZ = 28;
-    this.activeIndianStateOverride = null;
-    this.updateDayNightLighting();
-    this.updateWorldLodAndCulling(true);
-    gameAudio.playWhooshZoom();
-    this.showBanner(
-      'Returned to 36-State Bharat',
-      'Back in Delhi NCR (India Gate) open world!',
-      'sunset',
-    );
+    this.airportSystem.beginBoardingIfReady();
+    this.emitHud();
+  }
+
+  public skipAirportFlight(): void {
+    gameAudio.init();
+    this.airportSystem.skipToLanding();
+    this.emitHud();
+  }
+
+  public cancelAirportFlight(): void {
+    gameAudio.init();
+    this.airportSystem.cancelTicket();
+    this.customWaypoint = null;
+    this.pushPopup('Flight ticket cancelled', 'alert');
     this.emitHud();
   }
 
@@ -3917,6 +4673,96 @@ export class LeonidaEngine {
   }
 
 
+  private getOceanWaveAt(x: number, z: number): number {
+    const amp = this.world.oceanWaveUniforms.uAmp.value;
+    const t = this.world.oceanWaveUniforms.uTime.value;
+    const lx = x - 352;
+    const ly = -z;
+    const wave = Math.sin(lx * 0.08 + t) * amp + Math.cos(ly * 0.065 + t * 0.85) * (amp * 0.72);
+    return Math.min(0.26, wave);
+  }
+
+  private isDirtOrSandAt(x: number, z: number): boolean {
+    if (this.stateWorlds?.active) return this.stateWorlds.active.isDirtOrSand(x, z);
+    if (x >= 80 && x <= 108 && Math.abs(z) < 105) return true;
+    if (x <= -96 && z <= -80) return true;
+    if (x < -34 && z > -34 && z < 34) return true;
+    if (x > 250 && Math.abs(z) < 75) return true;
+    if (Math.hypot(x + 220, z + 176) < 52) return true;
+    return false;
+  }
+
+  private shatterDestructibleProp(
+    prop: BuiltWorld['destructibleProps'][number],
+    hitterX: number,
+    hitterZ: number,
+    hitterVx: number,
+    hitterVz: number,
+    byPlayer = true,
+  ): void {
+    if (!prop.intact) return;
+    if (prop.kind === 'barrel') {
+      this.explodeFuelBarrel(prop, byPlayer);
+      return;
+    }
+    prop.intact = false;
+    prop.respawnTimer = 26;
+    const dx = prop.x - hitterX;
+    const dz = prop.z - hitterZ;
+    const len = Math.hypot(dx, dz) || 1;
+    const spd = Math.max(6, Math.min(22, Math.hypot(hitterVx, hitterVz) * 0.78));
+    prop.vx = (dx / len) * spd * 0.65 + hitterVx * 0.35;
+    prop.vz = (dz / len) * spd * 0.65 + hitterVz * 0.35;
+    prop.vy = prop.kind === 'hydrant' ? 6.2 : 3.8;
+    prop.spinX = (Math.random() > 0.5 ? 1 : -1) * (4.5 + Math.random() * 3.0);
+    prop.spinZ = (Math.random() > 0.5 ? 1 : -1) * (4.0 + Math.random() * 3.0);
+    if (prop.kind === 'hydrant') {
+      prop.sprayTimer = 4.2;
+      this.spawnBurst(prop.x, 0.5, prop.z, 12, 0x7dd3fc, 5.5);
+    } else if (prop.kind === 'lamp') {
+      this.spawnBurst(prop.x, 2.2, prop.z, 12, 0xfbbf24, 5.2);
+    } else if (prop.kind === 'cone') {
+      this.spawnBurst(prop.x, 0.4, prop.z, 7, 0xf97316, 4.0);
+    } else if (prop.kind === 'barrier') {
+      this.spawnBurst(prop.x, 0.5, prop.z, 10, 0xcbd5e1, 4.6);
+    } else {
+      this.spawnBurst(prop.x, 0.7, prop.z, 9, 0xb45309, 4.2);
+    }
+    gameAudio.playImpact(0.5);
+  }
+
+  private triggerBikeEjection(v: WorldVehicle, impactSpd: number): void {
+    if (this.currentVehicle !== v) return;
+    const launch = Math.min(24, Math.max(12, impactSpd * 0.85));
+    const sinH = Math.sin(v.heading);
+    const cosH = Math.cos(v.heading);
+    const floorY = this.world.getSurfaceHeight(v.x, v.z);
+    this.currentVehicle = null;
+    v.speed *= 0.22;
+    this.vehicleAirTime = 0;
+    if (v.rig.exhaustFlames) v.rig.exhaustFlames.visible = false;
+    this.playerX = THREE.MathUtils.clamp(v.x + sinH * 1.4, -278, 308);
+    this.playerZ = THREE.MathUtils.clamp(v.z + cosH * 1.4, -218, 228);
+    this.playerY = Math.max(0.6, v.y - floorY + 0.8);
+    this.bikeEjectVx = sinH * launch;
+    this.bikeEjectVz = cosH * launch;
+    this.playerVx = this.bikeEjectVx;
+    this.playerVz = this.bikeEjectVz;
+    this.playerVy = Math.min(9.5, 5.4 + impactSpd * 0.14);
+    this.playerGrounded = false;
+    this.bikeEjectTimer = 1.15;
+    this.playerHeading = v.heading;
+    this.activeRig.group.visible = true;
+    this.driftCombo = 0;
+    this.radioStation = 'off';
+    gameAudio.setRadioStation('off');
+    gameAudio.updateDrivingAudio(false, 0, false);
+    this.syncEquippedWeaponMesh();
+    this.damagePlayer(Math.min(28, Math.round(impactSpd * 0.65)));
+    this.showBanner('BIKE CRASH EJECTION!', 'Thrown clear off the bike — tuck & roll!', 'alert');
+    this.emitHud();
+  }
+
   public async loadCustomGlbForActive(file: File): Promise<void> {
     try {
       const pid = this.protagonist;
@@ -3934,10 +4780,20 @@ export class LeonidaEngine {
       rig.customGlbHolder.visible = true;
       rig.bodyPivot.visible = false;
       this.spawnBurst(this.playerX, 1.4, this.playerZ, 14, 0x22d3ee, 4.5);
-      this.showBanner('Custom .GLB Loaded!', `${file.name} applied to ${pid === 'lucia' ? 'Lucia' : 'Jason'}`, 'neon');
+      const modeLabel =
+        loaded.animationMode === 'embedded_clips'
+          ? 'Embedded Clips'
+          : loaded.animationMode === 'rigged_bones'
+            ? 'Script Bone Rig'
+            : 'Script Procedural Walk';
+      this.showBanner(
+        `3D Character Loaded (.${loaded.format.toUpperCase()})!`,
+        `${file.name} on ${pid === 'lucia' ? 'Lucia' : 'Jason'} · ${modeLabel}`,
+        'neon',
+      );
       this.emitHud();
     } catch {
-      this.showBanner('.GLB Load Failed', 'Please choose a valid .glb 3D character file.', 'alert');
+      this.showBanner('3D Character Load Failed', 'Please choose a valid .glb, .gltf, .fbx, or .obj character file.', 'alert');
       this.emitHud();
     }
   }
@@ -4172,7 +5028,20 @@ export class LeonidaEngine {
 
   public triggerJump(): void {
     gameAudio.init();
-    if (this.phase !== 'playing' || this.currentVehicle || this.isRidingFerris) return;
+    if (this.phase !== 'playing' || this.isRidingFerris) return;
+    if (this.currentVehicle) {
+      if (this.currentVehicle.spec.kind === 'bmx') {
+        const v = this.currentVehicle;
+        const groundY = this.world.getSurfaceHeight(v.x, v.z);
+        if (v.y <= groundY + 0.16) {
+          v.vy = this.superBmxCheat ? 17.5 : 10.2;
+          v.y = groundY + 0.18;
+          gameAudio.playJump();
+          this.spawnBurst(v.x, groundY + 0.25, v.z, this.superBmxCheat ? 14 : 6, 0x22c55e, 4.0);
+        }
+      }
+      return;
+    }
     if (this.isParachuting) {
       if (!this.parachuteOpen) {
         this.parachuteOpen = true;
@@ -4199,7 +5068,84 @@ export class LeonidaEngine {
       this.spawnBurst(this.playerX, 0.12, this.playerZ, 8, 0xe0f2fe, 3.2);
       return;
     }
-    if (!this.playerGrounded) return;
+    if (this.isSitting) {
+      this.isSitting = false;
+      this.emitHud();
+      return;
+    }
+    if (
+      !this.playerGrounded ||
+      this.vaultTimer > 0 ||
+      this.playerRagdollTimer > 0 ||
+      this.carriedNpc ||
+      this.refuelState ||
+      this.realismAnim?.doorAnim
+    ) {
+      return;
+    }
+    this.isInCover = false;
+
+    // Parkour Vaulting & Ledge Climb Pull-Up (up to 2.25m, including state biomes)
+    if (!this.activeInterior) {
+      const fwdX = Math.sin(this.playerHeading);
+      const fwdZ = Math.cos(this.playerHeading);
+      const curGround = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      const vaultCols = this.stateWorlds?.active ? this.stateWorlds.active.colliders : this.world.colliders;
+      let vaultObstacleTop = 0;
+      let vaultDist = 0;
+
+      for (const d of [1.15, 1.55]) {
+        const px = this.playerX + fwdX * d;
+        const pz = this.playerZ + fwdZ * d;
+        for (const c of vaultCols) {
+          if (px >= c.minX - 0.35 && px <= c.maxX + 0.35 && pz >= c.minZ - 0.35 && pz <= c.maxZ + 0.35) {
+            const boxTop = c.maxY ?? 2.4;
+            const relTop = boxTop - curGround;
+            if (relTop >= 0.42 && relTop <= 2.25) {
+              vaultObstacleTop = Math.max(vaultObstacleTop, boxTop);
+              vaultDist = d;
+            } else if (relTop > 2.25) {
+              vaultObstacleTop = -1;
+              break;
+            }
+          }
+        }
+        if (vaultObstacleTop < 0) break;
+      }
+
+      if (vaultObstacleTop <= 0) {
+        for (const veh of this.world.vehicles) {
+          if (Math.abs(veh.speed) > 3.2 || Math.abs(veh.y - curGround) > 0.8) continue;
+          if (veh.spec.kind === 'helicopter' || veh.spec.kind === 'fighter_jet' || veh.spec.kind === 'seaplane') continue;
+          const distV = Math.hypot(this.playerX + fwdX * 1.4 - veh.x, this.playerZ + fwdZ * 1.4 - veh.z);
+          if (distV < Math.max(veh.spec.width, veh.spec.length) * 0.56) {
+            vaultObstacleTop = curGround + 1.15;
+            vaultDist = 1.65;
+            break;
+          }
+        }
+      }
+
+      if (vaultObstacleTop > 0 && vaultDist > 0) {
+        const landDist = vaultDist + 1.55;
+        const endX = this.playerX + fwdX * landDist;
+        const endZ = this.playerZ + fwdZ * landDist;
+        const endClear = this.resolveCollisions(endX, endZ, 0.52, vaultCols, true, curGround, true);
+        if (Math.hypot(endClear.x - endX, endClear.z - endZ) < 0.45) {
+          this.vaultTimer = 0.42;
+          this.vaultStartX = this.playerX;
+          this.vaultStartZ = this.playerZ;
+          this.vaultEndX = endX;
+          this.vaultEndZ = endZ;
+          this.vaultBaseY = curGround;
+          this.vaultPeakY = vaultObstacleTop + 0.32;
+          gameAudio.playJump();
+          this.spawnBurst(this.playerX + fwdX * 0.9, curGround + 0.45, this.playerZ + fwdZ * 0.9, 5, 0x38bdf8, 2.2);
+          return;
+        }
+      }
+    }
+
     this.playerVy = this.superJumpCheat ? 14.8 : 8.4;
     this.playerGrounded = false;
     gameAudio.playJump();
@@ -4217,17 +5163,22 @@ export class LeonidaEngine {
       'Watch the paint, superstar!',
       'Chacha side ho jao, rocket aa raha hai!',
     ];
+    let spoke = false;
     for (const npc of this.world.npcs) {
       if (npc.state === 'downed' || npc.state === 'fighting') continue;
-      if (Math.hypot(npc.x - v.x, npc.z - v.z) < 11) {
+      if (Math.hypot(npc.x - v.x, npc.z - v.z) < 12) {
         npc.pauseTimer = 0.6;
-        if (npc.role === 'civilian' && npc.chatterCooldown <= 0) {
-          npc.chatterCooldown = 7;
-          this.emitNpcChatter(
-            npc.archetype === 'tourist' ? 'Beach Tourist' : 'Street Local',
-            hornLines[Math.floor(Math.random() * hornLines.length)],
-          );
-          break;
+        if (npc.role === 'civilian') {
+          npc.reactionState = 'startled';
+          npc.reactionTimer = 1.4;
+          if (!spoke && npc.chatterCooldown <= 0) {
+            spoke = true;
+            npc.chatterCooldown = 7;
+            this.emitNpcChatter(
+              npc.archetype === 'tourist' ? 'Beach Tourist' : 'Street Local',
+              hornLines[Math.floor(Math.random() * hornLines.length)],
+            );
+          }
         }
       }
     }
@@ -4275,13 +5226,33 @@ export class LeonidaEngine {
     _hemiGround.setHex(kfA.hemiGround).lerp(_hemiGroundB.setHex(kfB.hemiGround), t);
     _rimColor.setHex(kfA.rimColor).lerp(_rimColorB.setHex(kfB.rimColor), t);
 
+    const activeBiome = this.stateWorlds?.active;
+    const isCruise = this.airportSystem?.getPhase() === 'cruising_clouds';
+    const dayWeight = h >= 6 && h <= 18.5 ? 0.84 : 0.22;
+    if (isCruise) {
+      _skyColor.lerp(this._biomeScratchCol.setHex(0x60a5fa), 0.78);
+      _hemiSky.lerp(this._biomeScratchCol.setHex(0xe0f2fe), 0.75);
+    } else if (activeBiome) {
+      const atm = activeBiome.atmosphere;
+      _skyColor.lerp(this._biomeScratchCol.setHex(atm.skyHex), dayWeight);
+      _hemiSky.lerp(this._biomeScratchCol.setHex(atm.hemiSkyHex), dayWeight);
+      _hemiGround.lerp(this._biomeScratchCol.setHex(atm.hemiGroundHex), dayWeight);
+      _keyColor.lerp(this._biomeScratchCol.setHex(atm.sunTintHex), dayWeight * 0.65);
+    }
+
     if (this.scene.background instanceof THREE.Color) {
       this.scene.background.copy(_skyColor);
     }
     if (this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.color.copy(_skyColor);
-      this.scene.fog.density =
-        THREE.MathUtils.lerp(kfA.fogDensity, kfB.fogDensity, t) * (1 + overcastFactor * 0.35);
+      if (activeBiome && !isCruise) {
+        this.scene.fog.color.copy(_skyColor).lerp(this._biomeScratchCol.setHex(activeBiome.atmosphere.fogHex), dayWeight * 0.5);
+        this.scene.fog.density = activeBiome.atmosphere.fogDensity;
+      } else {
+        this.scene.fog.color.copy(_skyColor);
+        this.scene.fog.density = isCruise
+          ? 0.0014
+          : THREE.MathUtils.lerp(kfA.fogDensity, kfB.fogDensity, t) * (1 + overcastFactor * 0.35);
+      }
     }
 
     const outdoorScale = this.activeInterior !== null ? 0 : 1;
@@ -4325,12 +5296,10 @@ export class LeonidaEngine {
     }
 
     // Horizon Sun/Moon Celestial Disc
-    const sunAnchorX = this.realWorldMode ? REAL_WORLD_ORIGIN_X : 0;
-    const sunAnchorZ = this.realWorldMode ? REAL_WORLD_ORIGIN_Z : 0;
     this.world.celestialOrb.position.set(
-      sunAnchorX + this.sunOffsetX * 2.1,
+      this.sunOffsetX * 2.1,
       Math.max(18, this.sunOffsetY * 0.92),
-      sunAnchorZ + this.sunOffsetZ - 145,
+      this.sunOffsetZ - 145,
     );
     this.world.celestialOrb.visible = this.weather !== 'storm' && this.activeInterior === null;
     this.world.celestialMat.color.setHex(
@@ -4510,7 +5479,9 @@ export class LeonidaEngine {
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const list = this.activeInterior
       ? this.world.interiorSpots[this.activeInterior]
-      : this.world.spots;
+      : this.stateWorlds?.active
+        ? this.stateWorlds.active.spots
+        : this.world.spots;
     let best: InteractiveSpot | null = null;
     let bestDist = maxDist * maxDist;
     for (const spot of list) {
@@ -4532,7 +5503,7 @@ export class LeonidaEngine {
     let bestScore = Infinity;
 
     for (const npc of this.world.npcs) {
-      if (npc.state === 'downed') continue;
+      if (npc.state === 'downed' || npc.isAlly) continue;
       const dx = npc.x - this.playerX;
       const dz = npc.z - this.playerZ;
       const dist = Math.hypot(dx, dz);
@@ -4651,21 +5622,71 @@ export class LeonidaEngine {
     this.spawnBurst(x, y + 1.4, z, 14, 0xfef08a, 7.8);
     this.spawnBurst(x, y + 2.0, z, 10, 0x334155, 5.2);
 
-    if (dPlayer < radius * 0.72) {
-      this.damagePlayer(Math.round((1 - dPlayer / (radius * 0.72)) * 42));
+    if (dPlayer < radius * 1.15) {
+      const pDist = Math.max(0.5, dPlayer);
+      if (!this.currentVehicle) {
+        const pushFactor = (1 - dPlayer / (radius * 1.15)) * 12;
+        const kx = ((px - x) / pDist) * pushFactor;
+        const kz = ((pz - z) / pDist) * pushFactor;
+        this.playerVx += kx;
+        this.playerVz += kz;
+        if (pushFactor > 3.6) {
+          this.playerRagdollTimer = Math.max(this.playerRagdollTimer, 1.35);
+          this.playerRagdollVx = kx * 1.35;
+          this.playerRagdollVz = kz * 1.35;
+          this.playerRagdollSpin = (Math.random() > 0.5 ? 1 : -1) * 8.5;
+        }
+        if (this.playerGrounded && pushFactor > 4.5) {
+          this.playerVy = Math.max(this.playerVy, 4.8);
+          this.playerGrounded = false;
+        }
+      }
+      if (dPlayer < radius * 0.72) {
+        this.damagePlayer(Math.round((1 - dPlayer / (radius * 0.72)) * 42));
+      }
     }
     for (const npc of this.world.npcs) {
-      if (npc.state === 'downed') continue;
+      if (npc.state === 'downed' || npc.isAlly) continue;
       const nd = Math.hypot(npc.x - x, npc.z - z);
       if (nd < radius) {
-        this.damageNpc(npc, damage * (1 - (nd / radius) * 0.4), Math.atan2(npc.x - x, npc.z - z), byPlayer);
+        this.damageNpc(npc, damage * (1 - (nd / radius) * 0.4), Math.atan2(npc.x - x, npc.z - z), byPlayer, true);
       }
     }
     for (const v of this.world.vehicles) {
       if (v.wrecked) continue;
       const vd = Math.hypot(v.x - x, v.z - z);
-      if (vd < radius) {
-        this.damageVehicle(v, damage * 0.72 * (1 - (vd / radius) * 0.45), byPlayer);
+      if (vd < radius * 1.25) {
+        const safeVd = Math.max(0.8, vd);
+        const blastShare = (1 - vd / (radius * 1.25)) / Math.sqrt(Math.max(0.45, v.spec.mass / 1200));
+        const nx = (v.x - x) / safeVd;
+        const nz = (v.z - z) / safeVd;
+        if (v.spec.kind !== 'freight_train') {
+          v.vx += nx * blastShare * 18;
+          v.vz += nz * blastShare * 18;
+          v.speed += (nx * Math.sin(v.heading) + nz * Math.cos(v.heading)) * blastShare * 14;
+          v.vy = Math.max(v.vy, blastShare * 5.2);
+          v.suspVy -= blastShare * 4.5;
+          v.flipRoll += (Math.random() > 0.5 ? 1 : -1) * blastShare * 0.38;
+        }
+        if (vd < radius) {
+          this.damageVehicle(v, damage * 0.72 * (1 - (vd / radius) * 0.45), byPlayer);
+        }
+      }
+    }
+    for (const prop of this.world.destructibleProps) {
+      if (!prop.intact) continue;
+      const pd = Math.hypot(prop.x - x, prop.z - z);
+      if (pd < radius * 0.95) {
+        const safePd = Math.max(0.6, pd);
+        const imp = 16 * (1 - pd / (radius * 0.95));
+        this.shatterDestructibleProp(
+          prop,
+          x,
+          z,
+          ((prop.x - x) / safePd) * imp,
+          ((prop.z - z) / safePd) * imp,
+          byPlayer,
+        );
       }
     }
     for (const st of this.world.gasStations) {
@@ -4733,15 +5754,53 @@ export class LeonidaEngine {
         gameAudio.playWaterSpray();
         const wx = veh.x + Math.sin(turretYaw) * 3.6;
         const wz = veh.z + Math.cos(turretYaw) * 3.6;
+        const jetDirX = Math.sin(turretYaw);
+        const jetDirZ = Math.cos(turretYaw);
         for (let step = 0; step < 3; step++) {
           this.spawnBurst(
-            wx + Math.sin(turretYaw) * (2.5 + step * 3.2),
+            wx + jetDirX * (2.5 + step * 3.8),
             floorY + 2.2 - step * 0.25,
-            wz + Math.cos(turretYaw) * (2.5 + step * 3.2),
+            wz + jetDirZ * (2.5 + step * 3.8),
             4,
             0xbae6fd,
             5.8,
           );
+        }
+        // High-Pressure Water Jet Physics: Extinguish Fires, Cool Cars, Ragdoll NPCs & Scatter Props
+        const checkBeamHit = (tx: number, tz: number, beamRadius: number) => {
+          const rx = tx - wx;
+          const rz = tz - wz;
+          const proj = rx * jetDirX + rz * jetDirZ;
+          if (proj < -0.5 || proj > 16.5) return false;
+          const perp = Math.abs(rx * jetDirZ - rz * jetDirX);
+          return perp < beamRadius;
+        };
+        for (let fi = this.molotovFires.length - 1; fi >= 0; fi--) {
+          const mf = this.molotovFires[fi];
+          if (checkBeamHit(mf.x, mf.z, 4.2)) {
+            this.spawnBurst(mf.x, mf.y + 0.6, mf.z, 12, 0xe2e8f0, 4.5);
+            this.molotovFires.splice(fi, 1);
+            this.cash += 75;
+            this.pushPopup('Fire Extinguished! +$75', 'cyan');
+          }
+        }
+        for (const otherV of this.world.vehicles) {
+          if (otherV === veh || otherV.wrecked) continue;
+          if (otherV.hp < otherV.maxHp * 0.65 && checkBeamHit(otherV.x, otherV.z, 3.6)) {
+            otherV.hp = Math.min(otherV.maxHp, otherV.hp + 18);
+            this.spawnBurst(otherV.x, otherV.y + 1.1, otherV.z, 5, 0xe0f2fe, 3.8);
+          }
+        }
+        for (const npc of this.world.npcs) {
+          if (npc.state === 'downed' || npc.isAlly) continue;
+          if (checkBeamHit(npc.x, npc.z, 2.5)) {
+            this.damageNpc(npc, 26, turretYaw, true, true);
+          }
+        }
+        for (const prop of this.world.destructibleProps) {
+          if (prop.intact && checkBeamHit(prop.x, prop.z, 2.4)) {
+            this.shatterDestructibleProp(prop, veh.x, veh.z, jetDirX * 13, jetDirZ * 13, true);
+          }
         }
         if (
           this.activeJob?.kind === 'firefighter' &&
@@ -4805,6 +5864,9 @@ export class LeonidaEngine {
 
     this.fireCooldown = w.fireRate;
     this.attackAnimTimer = Math.min(0.28, w.fireRate * 0.9);
+    if (!w.isMelee && w.id !== 'grenade' && w.id !== 'sticky_c4' && w.id !== 'molotov') {
+      this.recoilKick = 1;
+    }
 
     const originX = inVehicle ? this.currentVehicle!.x : this.playerX;
     const originZ = inVehicle ? this.currentVehicle!.z : this.playerZ;
@@ -4834,24 +5896,34 @@ export class LeonidaEngine {
         this.emitHud();
         return;
       }
+      this.meleeComboStep = this.meleeComboResetTimer > 0 ? (this.meleeComboStep % 3) + 1 : 1;
+      this.meleeComboResetTimer = 0.85;
+      this.attackAnimTimer = 0.28;
+      const comboMult = this.meleeComboStep === 3 ? 1.55 : this.meleeComboStep === 2 ? 1.2 : 1.0;
+      if (this.meleeComboStep === 3 && this.playerGrounded && !this.isSwimming) {
+        this.playerVy = 3.2;
+        this.playerGrounded = false;
+      }
       if (w.id === 'chainsaw') gameAudio.playChainsawBuzz();
       else if (w.id === 'katana') gameAudio.playKatanaSlash();
       else if (w.id === 'bat') gameAudio.playBatHit();
       else gameAudio.playPunch();
       const hitNpc = this.findAimTargetNpc(w.range, 0.2);
       if (hitNpc) {
-        const dmg = w.damage + (this.fitnessLevel - 1) * 7;
+        const dmg = Math.round((w.damage + (this.fitnessLevel - 1) * 7) * comboMult);
         this.damageNpc(hitNpc, dmg, aimYaw, true);
         if (w.id === 'chainsaw') {
           this.spawnBurst(hitNpc.x, 1.2, hitNpc.z, 8, 0xf97316, 4.2);
+        } else if (this.meleeComboStep === 3) {
+          this.spawnBurst(hitNpc.x, 1.35, hitNpc.z, 10, 0xfacc15, 4.6);
         }
       } else {
         this.spawnBurst(
           this.playerX + Math.sin(aimYaw) * 1.1,
           1.2,
           this.playerZ + Math.cos(aimYaw) * 1.1,
-          4,
-          w.id === 'chainsaw' ? 0xf97316 : w.id === 'katana' ? 0x22d3ee : 0xf8fafc,
+          this.meleeComboStep === 3 ? 7 : 4,
+          w.id === 'chainsaw' ? 0xf97316 : w.id === 'katana' ? 0x22d3ee : this.meleeComboStep === 3 ? 0xfacc15 : 0xf8fafc,
           2.2,
         );
       }
@@ -5153,8 +6225,8 @@ export class LeonidaEngine {
   ): void {
     if (npc.state === 'downed') return;
     npc.hp -= damage;
-    npc.x = THREE.MathUtils.clamp(npc.x + Math.sin(hitHeading) * 0.55, -168, 278);
-    npc.z = THREE.MathUtils.clamp(npc.z + Math.cos(hitHeading) * 0.55, -145, 215);
+    npc.x = THREE.MathUtils.clamp(npc.x + Math.sin(hitHeading) * 0.55, -270, 290);
+    npc.z = THREE.MathUtils.clamp(npc.z + Math.cos(hitHeading) * 0.55, -210, 220);
     npc.rig.group.position.set(npc.x, this.world.getSurfaceHeight(npc.x, npc.z), npc.z);
     npc.rig.bodyPivot.scale.set(1.14, 0.88, 1.14);
 
@@ -5170,15 +6242,15 @@ export class LeonidaEngine {
       if (npc.rig.umbrellaGroup) npc.rig.umbrellaGroup.visible = false;
       if (npc.rig.phoneMesh) npc.rig.phoneMesh.visible = false;
 
-      if (!silentStealth && (hitByVehicle || damage >= 95)) {
-        const launchSpd = hitByVehicle ? 11.5 + Math.random() * 5.5 : 6.5 + Math.random() * 3.5;
+      if (!silentStealth && (hitByVehicle || damage >= 65)) {
+        const launchSpd = hitByVehicle ? 12.5 + Math.random() * 5.5 : 7.5 + Math.random() * 3.5;
         npc.ragdollActive = true;
-        npc.ragdollY = 0.45;
+        npc.ragdollY = 0.48;
         npc.ragdollVx = Math.sin(hitHeading) * launchSpd;
         npc.ragdollVz = Math.cos(hitHeading) * launchSpd;
-        npc.ragdollVy = hitByVehicle ? 7.8 + Math.random() * 4.2 : 4.8 + Math.random() * 2.5;
+        npc.ragdollVy = hitByVehicle ? 8.2 + Math.random() * 4.4 : 5.2 + Math.random() * 2.8;
         npc.ragdollSpinX = (Math.random() > 0.5 ? 1 : -1) * (9 + Math.random() * 6);
-        npc.ragdollSpinZ = (Math.random() - 0.5) * 10;
+        npc.ragdollSpinZ = (Math.random() - 0.5) * 11;
       } else {
         npc.ragdollActive = false;
         npc.rig.group.rotation.x = -Math.PI / 2;
@@ -5233,6 +6305,32 @@ export class LeonidaEngine {
         if (this.vigilanteNpcId === npc.id && this.activeJob?.kind === 'vigilante') {
           this.vigilanteNpcId = null;
           this.completeSideJobSuccess();
+        }
+        if (this.sniperContractState && npc.id === this.sniperContractState.targetNpcId) {
+          const sc = this.sniperContractState;
+          this.sniperContractState = null;
+          const distShot = Math.hypot((this.currentVehicle ? this.currentVehicle.x : this.playerX) - npc.x, (this.currentVehicle ? this.currentVehicle.z : this.playerZ) - npc.z);
+          const gotBonus = this.equippedWeapon === 'sniper' || distShot >= 32;
+          const payout = sc.rewardCash + (gotBonus ? sc.sniperBonus : 0);
+          this.cash += payout;
+          this.respect += 190;
+          gameAudio.playMissionComplete();
+          this.spawnBurst(npc.x, 1.5, npc.z, 20, 0x38bdf8, 6.2);
+          this.showBanner(
+            'CONTRACT TARGET ELIMINATED!',
+            `${sc.targetName} neutralized! +$${payout.toLocaleString()}${gotBonus ? ' (Incl. Long-Shot Sniper Bonus!)' : ''} & +190 Respect!`,
+            'neon',
+          );
+          this.saveCareer();
+        }
+        if (this.bossAmbushState && npc.id === this.bossAmbushState.bossNpcId) {
+          this.bossAmbushState = null;
+          this.cash += 1500;
+          this.respect += 140;
+          gameAudio.playCasinoWin();
+          this.spawnBurst(npc.x, 1.5, npc.z, 22, 0xfacc15, 6.4);
+          this.showBanner('RIVAL GANG BOSS DEFEATED!', 'Ambush crushed! +$1,500 Bounty & +140 Respect!', 'sunset');
+          this.saveCareer();
         }
         if (this.activeRampage) {
           this.activeRampage.kills += 1;
@@ -5348,14 +6446,25 @@ export class LeonidaEngine {
     this.weaponWheelOpen = false;
     this.skySwitchTransition = null;
     this.vehiclePuncturedTimer = 0;
+    this.bikeEjectTimer = 0;
+    this.playerRagdollTimer = 0;
+    this.vaultTimer = 0;
+    this.charWetness = 0;
+    this.mudLevel = 0;
     this.isRidingFerris = false;
     this.ferrisRideTimer = 0;
+    this.isRidingGondola = false;
     this.isRidingMetro = false;
     this.metroRideTimer = 0;
     this.vehicleAirTime = 0;
     this.radioStation = 'off';
     gameAudio.setRadioStation('off');
-    if (isBusted) {
+    if (this.stateWorlds?.active) {
+      const anc = this.stateWorlds.active.anchor;
+      this.playerX = anc.arrivalSpawnX;
+      this.playerZ = anc.arrivalSpawnZ;
+      this.playerHeading = anc.arrivalHeading;
+    } else if (isBusted) {
       this.playerX = -12;
       this.playerZ = -26;
       this.playerHeading = 0;
@@ -5382,6 +6491,10 @@ export class LeonidaEngine {
 
   private damagePlayer(amount: number, sourceX?: number, sourceZ?: number): void {
     if (this.phase !== 'playing' || this.outcomeState) return;
+    if (this.dodgeTimer > 0.08) return;
+    if (this.isInCover && !this.isAiming && !this.firingHeld) {
+      amount *= 0.65;
+    }
     let remaining = amount;
     if (this.armor > 0) {
       const absorbed = Math.min(this.armor, remaining * 0.72);
@@ -5391,6 +6504,17 @@ export class LeonidaEngine {
     this.health = Math.max(0, this.health - remaining);
     this.cameraShake = Math.max(this.cameraShake, 0.32);
     this.hitFlashTimer = 0.28;
+    if (!this.currentVehicle && amount >= 22 && this.playerRagdollTimer <= 0 && !this.isSwimming) {
+      this.playerRagdollTimer = 1.15;
+      const dx = sourceX !== undefined ? this.playerX - sourceX : -Math.sin(this.playerHeading);
+      const dz = sourceZ !== undefined ? this.playerZ - sourceZ : -Math.cos(this.playerHeading);
+      const dLen = Math.hypot(dx, dz) || 1;
+      this.playerRagdollVx = (dx / dLen) * 8.5;
+      this.playerRagdollVz = (dz / dLen) * 8.5;
+      this.playerRagdollSpin = (Math.random() > 0.5 ? 1 : -1) * 7.2;
+      this.playerVy = Math.max(this.playerVy, 3.6);
+      this.playerGrounded = false;
+    }
     if (sourceX !== undefined && sourceZ !== undefined) {
       const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
       const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
@@ -5573,6 +6697,29 @@ export class LeonidaEngine {
   public interactWithNearbySpot(): void {
     gameAudio.init();
     if (this.phase !== 'playing' || this.outcomeState || this.spotCooldown > 0 || this.workoutTimer > 0) return;
+    if (this.refuelState || this.realismAnim?.doorAnim) return;
+    if (this.isSitting) {
+      this.isSitting = false;
+      this.spotCooldown = 0.35;
+      this.emitHud();
+      return;
+    }
+    if (this.carriedNpc) {
+      this.dropCarriedNpc(true);
+      this.spotCooldown = 0.45;
+      this.emitHud();
+      return;
+    }
+    if (this.isRidingGondola) {
+      this.isRidingGondola = false;
+      this.playerX = 10;
+      this.playerZ = -48;
+      this.playerY = 0;
+      this.activeRig.group.visible = true;
+      this.spotCooldown = 0.6;
+      this.emitHud();
+      return;
+    }
     if (this.isRidingFerris) {
       this.exitFerrisRide();
       return;
@@ -5581,7 +6728,7 @@ export class LeonidaEngine {
       this.exitMetroRide();
       return;
     }
-    const zip = this.findNearestZipline(4.8);
+    const zip = this.stateWorlds?.active ? null : this.findNearestZipline(4.8);
     if (zip) {
       this.activeZipline = { line: zip.line, reverse: zip.reverse, progress: 0 };
       this.spotCooldown = 0.7;
@@ -5596,7 +6743,88 @@ export class LeonidaEngine {
       return;
     }
     const spot = this.findNearestInteractiveSpot(6.5);
-    if (!spot) return;
+    if (!spot) {
+      if (!this.currentVehicle && !this.isSwimming && !this.isParachuting) {
+        // (a) Animated Petrol Pump Refueling
+        const refuel = this.findRefuelCandidate();
+        if (refuel) {
+          this.isInCover = false;
+          this.playerVx = 0;
+          this.playerVz = 0;
+          this.playerHeading = Math.atan2(refuel.vehicle.x - this.playerX, refuel.vehicle.z - this.playerZ);
+          this.refuelState = {
+            vehicle: refuel.vehicle,
+            timer: 0,
+            dur: 2.4,
+            tickAccum: 0,
+            stationName: refuel.stationName,
+          };
+          gameAudio.playFuelTick();
+          this.spotCooldown = 0.5;
+          this.emitHud();
+          return;
+        }
+        // (b) Sit on Intact Park Bench
+        if (!this.activeInterior && !this.stateWorlds?.active) {
+          for (const b of this.world.benches) {
+            if (!this.isBenchIntact(b.propId)) continue;
+            if (Math.hypot(this.playerX - b.x, this.playerZ - b.z) < 2.2) {
+              this.isInCover = false;
+              this.isCrouching = false;
+              this.isSitting = true;
+              this.sitBenchX = b.x;
+              this.sitBenchZ = b.z;
+              this.sitBenchHeading = b.heading;
+              this.playerX = b.x;
+              this.playerZ = b.z;
+              this.playerVx = 0;
+              this.playerVz = 0;
+              this.playerHeading = b.heading;
+              this.spotCooldown = 0.4;
+              this.emitHud();
+              return;
+            }
+          }
+        }
+        // (c) Carry / Rescue Downed NPC
+        for (const npc of this.world.npcs) {
+          if (npc.state === 'downed' && !npc.ragdollActive && Math.hypot(this.playerX - npc.x, this.playerZ - npc.z) < 2.6) {
+            this.isInCover = false;
+            this.isCrouching = false;
+            this.carriedNpc = npc;
+            npc.downedTimer = Math.max(npc.downedTimer, 20);
+            npc.rig.group.rotation.x = 0;
+            gameAudio.playDoorClunk();
+            this.spotCooldown = 0.45;
+            this.emitHud();
+            return;
+          }
+        }
+        // (d) Partner Fist-Bump
+        if (
+          !this.activeInterior &&
+          this.fistBumpTimer <= 0 &&
+          Math.hypot(this.playerX - this.partnerX, this.playerZ - this.partnerZ) < 2.6
+        ) {
+          this.isInCover = false;
+          this.fistBumpTimer = 0.9;
+          this.playerHeading = Math.atan2(this.partnerX - this.playerX, this.partnerZ - this.playerZ);
+          this.partnerHeading = Math.atan2(this.playerX - this.partnerX, this.playerZ - this.partnerZ);
+          this.respect += 10;
+          gameAudio.playFistBump();
+          const midX = (this.playerX + this.partnerX) * 0.5;
+          const midZ = (this.playerZ + this.partnerZ) * 0.5;
+          const gy = this.world.getSurfaceHeight(midX, midZ);
+          this.spawnBurst(midX, gy + 1.25, midZ, 10, 0xfacc15, 3.4);
+          const partnerName = this.protagonist === 'jason' ? 'Lucia' : 'Jason';
+          this.showBanner(`Fist-Bump · ${partnerName}!`, '+10 Respect · Crew bond strong!', 'sunset');
+          this.spotCooldown = 0.9;
+          this.emitHud();
+          return;
+        }
+      }
+      return;
+    }
 
     if (spot.cost > this.cash) {
       this.showBanner(spot.name, `Need $${spot.cost} cash for this!`, 'alert');
@@ -5636,7 +6864,66 @@ export class LeonidaEngine {
       this.enterInterior('gator_bar');
       return;
     }
+    if (spot.kind === 'biome_airport') {
+      this.spotCooldown = 0.8;
+      if (this.airportSystem.getPhase() === 'going_to_airport') {
+        this.cabToAirportGate();
+      } else {
+        this.openMapSignal += 1;
+        this.emitHud();
+      }
+      return;
+    }
+    if (spot.kind === 'biome_stall') {
+      this.spotCooldown = 1.6;
+      this.health = this.maxHealth;
+      this.stamina = 100;
+      this.hunger = 100;
+      this.respect += spot.rewardRespect;
+      gameAudio.playStashPickup();
+      if (!this.currentVehicle) {
+        this.sipTimer = 2.1;
+        gameAudio.playSipDrink();
+      }
+      const gy = this.world.getSurfaceHeight(spot.x, spot.z);
+      this.spawnBurst(spot.x, gy + 1.3, spot.z, 14, 0xfbbf24, 4.4);
+      this.showBanner(
+        spot.name,
+        this.stateWorlds.active?.stallMessage ?? 'Refreshed! +100% HP & Stamina',
+        'sunset',
+      );
+      this.emitHud();
+      return;
+    }
+    if (spot.kind === 'biome_gondola') {
+      if (this.currentVehicle) {
+        this.currentVehicle.speed = 0;
+        this.currentVehicle = null;
+        gameAudio.updateDrivingAudio(false, 0, false);
+      }
+      this.isRidingGondola = true;
+      this.spotCooldown = 0.7;
+      this.pushPopup('Riding Gulmarg Gondola — Press E or F to exit', 'cyan');
+      this.emitHud();
+      return;
+    }
+    if (spot.kind === 'biome_mission') {
+      this.spotCooldown = 0.8;
+      if (this.stateWorlds.startMission()) {
+        const m = this.stateWorlds.missionState;
+        if (m) {
+          this.setCustomWaypoint(m.targetX, m.targetZ);
+          this.showBanner(m.title, `Reach all ${m.totalCheckpoints} checkpoints before time runs out!`, 'neon');
+        }
+        this.emitHud();
+      }
+      return;
+    }
     if (spot.kind === 'airport_terminal') {
+      if (this.airportSystem.getPhase() === 'going_to_airport') {
+        this.cabToAirportGate();
+        return;
+      }
       this.enterInterior('airport_terminal');
       return;
     }
@@ -5830,6 +7117,18 @@ export class LeonidaEngine {
       this.startGullyCricket();
       return;
     }
+    if (spot.kind === 'dhaba_shift') {
+      this.startDhabaShift();
+      return;
+    }
+    if (spot.kind === 'chiliad_rally') {
+      this.startRallyOrTriathlon('chiliad_rally');
+      return;
+    }
+    if (spot.kind === 'triathlon') {
+      this.startRallyOrTriathlon('triathlon');
+      return;
+    }
     if (spot.kind === 'kisan_job') {
       this.spotCooldown = 1.1;
       this.startSideJob('kisan_harvest');
@@ -5868,6 +7167,157 @@ export class LeonidaEngine {
       this.pushPopup('Kai Po Che! +$350 · +45 Respect', 'gold');
       this.showBanner('Patangbaazi Kai Po Che!', 'Colorful Patang kites soared over Swades Kisan Gaon!', 'sunset');
       this.emitHud();
+      return;
+    }
+    if (spot.kind === 'eat_cluckin') {
+      this.spotCooldown = 1.1;
+      this.cash -= spot.cost;
+      this.respect += spot.rewardRespect;
+      this.health = this.maxHealth;
+      this.hunger = 100;
+      this.fat = Math.min(100, this.fat + 14);
+      this.applyBodyMorph();
+      gameAudio.playStashPickup();
+      if (!this.currentVehicle) {
+        this.sipTimer = 2.1;
+        gameAudio.playSipDrink();
+      }
+      this.spawnBurst(spot.x, 1.3, spot.z, 12, 0xfacc15, 4.4);
+      this.showBanner("Cluckin' Bell Feast!", `100% Health & Hunger! (+14 Fat — work it off at Akhaada Gym!)`, 'sunset');
+      this.saveCareer();
+      this.emitHud();
+      return;
+    }
+    if (spot.kind === 'tattoo') {
+      this.spotCooldown = 0.8;
+      this.activeModal = 'barber';
+      this.emitHud();
+      return;
+    }
+    if (spot.kind === 'recruit_homie') {
+      this.spotCooldown = 0.9;
+      this.recruitGroveHomie();
+      return;
+    }
+    if (spot.kind === 'spray_tag') {
+      this.spotCooldown = 1.0;
+      let nearestTag = null;
+      let bestDist = 14;
+      for (const tag of this.world.sprayTags) {
+        if (tag.painted) continue;
+        const d = Math.hypot(tag.x - this.playerX, tag.z - this.playerZ);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestTag = tag;
+        }
+      }
+      if (!nearestTag) {
+        this.showBanner('Tag Already Grove Green!', 'Find other rival tags across Grove, Akhaada, Ocean Drive & Chiliad!', 'sunset');
+        this.emitHud();
+        return;
+      }
+      nearestTag.painted = true;
+      nearestTag.rivalMesh.visible = false;
+      nearestTag.groveMesh.visible = true;
+      const done = this.world.sprayTags.filter((t) => t.painted).length;
+      const total = this.world.sprayTags.length;
+      const bonus = done === total ? 5000 : 250;
+      this.cash += bonus;
+      this.respect += 85;
+      this.activeEmote = 'celebrate';
+      this.emoteTimer = 1.4;
+      gameAudio.playSprayPaint();
+      this.spawnBurst(nearestTag.x, 1.6, nearestTag.z, 16, 0x22c55e, 5.2);
+      this.checkAchievements();
+      this.showBanner(
+        done === total ? 'ALL 12 GROVE TAGS SPRAYED!' : `Grove Tag Sprayed (${done}/${total})!`,
+        done === total ? `+$5,000 Grove Street Master Bonus · +85 Respect!` : `${nearestTag.name} tagged Emerald Green (+$250 · +85 Respect)`,
+        'neon',
+      );
+      this.saveCareer();
+      this.emitHud();
+      return;
+    }
+    if (spot.kind === 'lowrider_meet') {
+      this.spotCooldown = 1.0;
+      if (!this.currentVehicle) {
+        const lr = this.world.vehicles.find((v) => !v.wrecked && v.spec.kind === 'lowrider');
+        if (lr) {
+          lr.x = -148;
+          lr.z = 92;
+          lr.y = this.world.getSurfaceHeight(-148, 92);
+          lr.heading = 0;
+          lr.speed = 0;
+          this.currentVehicle = lr;
+          this.activeRig.group.visible = false;
+        }
+      }
+      this.lowriderBattle = {
+        score: 0,
+        targetScore: 720,
+        timeLeft: 22,
+        targetKey: 'up',
+        prize: 1500,
+      };
+      gameAudio.playHydraulics();
+      this.showBanner('Lowrider Hydraulics Contest!', 'Press W/A/S/D or Arrow Prompts to bounce to the beat ($1,500 Prize)!', 'neon');
+      this.emitHud();
+      return;
+    }
+    if (spot.kind === 'basketball') {
+      this.spotCooldown = 1.0;
+      if (this.currentVehicle) {
+        this.currentVehicle.speed = 0;
+        this.activeRig.group.visible = true;
+        this.currentVehicle = null;
+      }
+      this.playerX = -139;
+      this.playerZ = 102;
+      this.playerHeading = Math.PI / 2;
+      this.basketballState = {
+        shotsLeft: 5,
+        points: 0,
+        meterPct: 10,
+        meterDir: 1,
+        prize: 500,
+      };
+      gameAudio.playMissionStart();
+      this.showBanner('Grove Street Hoops Challenge!', 'Press SPACE when the Shot Meter hits the glowing center sweet-spot!', 'sunset');
+      this.emitHud();
+      return;
+    }
+    if (spot.kind === 'burglary') {
+      this.spotCooldown = 1.2;
+      if (this.burglaryState) {
+        this.showBanner('Burglary Already Active!', 'Grab the glowing loot crates quietly (crouch/walk) before Noise hits 100%!', 'alert');
+        this.emitHud();
+        return;
+      }
+      for (const c of this.world.burglaryCrates) {
+        c.collected = false;
+        c.mesh.visible = true;
+      }
+      this.burglaryState = {
+        cratesLeft: this.world.burglaryCrates.length,
+        totalCrates: this.world.burglaryCrates.length,
+        noisePct: 0,
+        timeLeft: 75,
+        cashLooted: 0,
+      };
+      gameAudio.playMissionStart();
+      this.showBanner('Night Stealth Burglary Started!', 'Move slowly or crouch [X] to collect 5 crates! Sprinting raises Noise!', 'neon');
+      this.emitHud();
+      return;
+    }
+    if (spot.kind === 'school') {
+      this.spotCooldown = 1.0;
+      const isAir =
+        this.currentVehicle &&
+        (this.currentVehicle.spec.kind === 'helicopter' ||
+          this.currentVehicle.spec.kind === 'seaplane' ||
+          this.currentVehicle.spec.kind === 'fighter_jet' ||
+          this.currentVehicle.spec.kind === 'jetpack');
+      this.startSchoolChallenge(isAir ? 'flight' : 'driving');
       return;
     }
 
@@ -5923,6 +7373,10 @@ export class LeonidaEngine {
       this.health = Math.min(this.maxHealth, this.health + 15);
       this.hunger = Math.min(100, this.hunger + 30);
       gameAudio.playStashPickup();
+      if (!this.currentVehicle) {
+        this.sipTimer = 2.1;
+        gameAudio.playSipDrink();
+      }
       this.spawnBurst(spot.x, 1.2, spot.z, 12, 0xfde047, 4.2);
       this.showBanner(
         sk ? sk.name : spot.name,
@@ -5934,6 +7388,10 @@ export class LeonidaEngine {
       this.health = Math.min(this.maxHealth, this.health + 30);
       this.hunger = Math.min(100, this.hunger + 65);
       gameAudio.playStashPickup();
+      if (!this.currentVehicle) {
+        this.sipTimer = 2.1;
+        gameAudio.playSipDrink();
+      }
       this.spawnBurst(spot.x, 1.2, spot.z, 12, 0x22c55e, 4.4);
       this.showBanner(
         sk ? sk.name : spot.name,
@@ -6115,6 +7573,25 @@ export class LeonidaEngine {
   public toggleEnterExitVehicle(): void {
     gameAudio.init();
     if (this.outcomeState) return;
+    if (this.airportSystem?.isCinematicActive()) return;
+    if (this.realismAnim?.doorAnim) return;
+    this.isSitting = false;
+    this.isInCover = false;
+    if (this.refuelState) this.refuelState = null;
+    if (this.carriedNpc) {
+      this.dropCarriedNpc(true);
+      this.emitHud();
+      return;
+    }
+    if (this.isRidingGondola) {
+      this.isRidingGondola = false;
+      this.playerX = 10;
+      this.playerZ = -48;
+      this.playerY = 0;
+      this.activeRig.group.visible = true;
+      this.emitHud();
+      return;
+    }
     if (this.isRidingFerris) {
       this.exitFerrisRide();
       return;
@@ -6125,6 +7602,7 @@ export class LeonidaEngine {
     }
     if (this.currentVehicle) {
       const v = this.currentVehicle;
+      const preSpeed = Math.abs(v.speed);
       v.speed *= 0.4;
       this.vehicleAirTime = 0;
       if (v.rig.exhaustFlames) v.rig.exhaustFlames.visible = false;
@@ -6134,9 +7612,7 @@ export class LeonidaEngine {
         v.spec.kind === 'airboat' ||
         v.spec.kind === 'submarine'
       ) {
-        const rawExitX = v.x - Math.cos(v.heading) * 2.4;
-        const rawExitZ = v.z + Math.sin(v.heading) * 2.4;
-        const safeExit = this.resolveCollisions(rawExitX, rawExitZ, 0.68, this.world.colliders, true, 0, true);
+        const safeExit = this.findSafeVehicleExit(v, true);
         this.playerX = safeExit.x;
         this.playerZ = safeExit.z;
         this.playerY = 0;
@@ -6184,8 +7660,38 @@ export class LeonidaEngine {
           this.emitHud();
           return;
         }
-        const groundY = this.world.getSurfaceHeight(v.x, v.z);
-        const safeExit = this.resolveCollisions(exitX, exitZ, 0.68, this.world.colliders, true, groundY, true);
+        const safeExit = this.findSafeVehicleExit(v, true);
+        const safeY = this.world.getSurfaceHeight(safeExit.x, safeExit.z);
+        if (
+          preSpeed < 12 &&
+          v.rig.driverDoorPivot &&
+          safeExit.isDriverSide &&
+          !this.isWaterAt(safeExit.x, safeExit.z) &&
+          Math.abs(v.y - safeY) < 1.2
+        ) {
+          v.speed = 0;
+          v.vx = 0;
+          v.vz = 0;
+          this.currentVehicle = null;
+          this.driftCombo = 0;
+          this.radioStation = 'off';
+          gameAudio.setRadioStation('off');
+          gameAudio.updateDrivingAudio(false, 0, false);
+          gameAudio.playDoorClunk();
+          this.realismAnim.startDoorAnim(
+            'exit',
+            v,
+            v.x,
+            v.y,
+            v.z,
+            v.heading,
+            safeExit.x,
+            safeY,
+            safeExit.z,
+          );
+          this.emitHud();
+          return;
+        }
         this.playerX = safeExit.x;
         this.playerZ = safeExit.z;
         this.playerY = 0;
@@ -6207,9 +7713,75 @@ export class LeonidaEngine {
 
     if (this.activeInterior) return;
 
+    if (this.hotwireState) {
+      this.cancelHotwire();
+      return;
+    }
     const nearest = this.findNearestDrivableVehicle(this.isSwimming ? 7.4 : 6.5);
     if (nearest) {
       const wasOccupied = nearest.isTraffic || (nearest.isPatrol && Math.abs(nearest.speed) > 1.0);
+      const lockedKinds: VehicleKind[] = ['pegassi', 'cheetah', 'convertible', 'lowrider', 'patrol', 'scorpio_police', 'swat_van', 'mafia_suv'];
+      const requiresHotwire =
+        !wasOccupied &&
+        this.gameMode === 'story' &&
+        !nearest.id.startsWith('garage_') &&
+        !nearest.id.startsWith('sunshine_') &&
+        lockedKinds.includes(nearest.spec.kind);
+      if (requiresHotwire) {
+        this.hotwireState = {
+          vehicleId: nearest.id,
+          vehicleName: nearest.spec.name,
+          stage: 1,
+          totalStages: 2,
+          cursorPct: 10,
+          cursorDir: 1,
+          targetStart: 36,
+          targetWidth: 26,
+          timeLeft: 9.0,
+          alarmCooldown: 0,
+        };
+        this.playerX = nearest.x - Math.cos(nearest.heading) * 1.9;
+        this.playerZ = nearest.z + Math.sin(nearest.heading) * 1.9;
+        this.playerHeading = Math.atan2(nearest.x - this.playerX, nearest.z - this.playerZ);
+        gameAudio.playCarAlarmChirp();
+        for (const n of this.world.npcs) {
+          if (n.role === 'police' && Math.hypot(n.x - nearest.x, n.z - nearest.z) < 35) {
+            this.raiseWanted(1);
+            break;
+          }
+        }
+        this.showBanner('CAR ALARM TRIGGERED!', `Hotwire ${nearest.spec.name} — tap SPACE when the needle hits GREEN!`, 'alert');
+        this.emitHud();
+        return;
+      }
+
+      if (nearest.rig.driverDoorPivot && !this.isSwimming && Math.abs(nearest.speed) < 12) {
+        this.pendingEnterWasOccupied = wasOccupied;
+        nearest.isTraffic = false;
+        nearest.speed = 0;
+        nearest.vx = 0;
+        nearest.vz = 0;
+        const startY = this.world.getSurfaceHeight(this.playerX, this.playerZ) + this.playerY;
+        gameAudio.playDoorClunk();
+        this.realismAnim.startDoorAnim(
+          'enter',
+          nearest,
+          this.playerX,
+          startY,
+          this.playerZ,
+          this.playerHeading,
+          nearest.x,
+          nearest.y,
+          nearest.z,
+        );
+        this.emitHud();
+        return;
+      }
+      this.completeEnterVehicle(nearest, wasOccupied);
+    }
+  }
+
+  private completeEnterVehicle(nearest: WorldVehicle, wasOccupied: boolean): void {
       nearest.isTraffic = false;
       nearest.speed = 0;
       this.currentVehicle = nearest;
@@ -6219,17 +7791,14 @@ export class LeonidaEngine {
       this.activeRig.shadow.visible = true;
       this.activeRig.bodyPivot.rotation.set(0, 0, 0);
       const kind = nearest.spec.kind;
+      if (kind === 'jetpack') {
+        this.unlockAchievement('jetpack_ace');
+      }
       this.activeRig.group.visible =
         this.cameraMode !== 'cockpit' &&
-        (kind === 'bike' ||
-          kind === 'superbike' ||
-          kind === 'pizza_boy' ||
-          kind === 'golf_caddy' ||
-          kind === 'boat' ||
-          kind === 'jetski' ||
-          kind === 'airboat' ||
-          kind === 'convertible' ||
-          kind === 'helicopter');
+        kind !== 'submarine' &&
+        kind !== 'rhino' &&
+        kind !== 'fighter_jet';
 
       if (wasOccupied && this.world.npcs.length < 95) {
         const isCop = nearest.isPatrol;
@@ -6326,7 +7895,6 @@ export class LeonidaEngine {
           : 'sunset',
       );
       this.emitHud();
-    }
   }
 
   private enterInterior(id: Exclude<InteriorId, null>): void {
@@ -6518,8 +8086,8 @@ export class LeonidaEngine {
   }
 
   private isWaterAt(x: number, z: number): boolean {
-    if (this.realWorldMode) return false;
     if (this.activeInterior !== null) return false;
+    if (this.stateWorlds?.active) return this.stateWorlds.active.isWater(x, z);
     if (this.world.getSurfaceHeight(x, z) > 0.2) return false;
     // Vice Port Container Docks, South Keys Island, Sunshine Autos, North Point Mall & Leaf Links Golf Island are dry land
     if (x >= -116 && x <= -90 && z >= -76 && z <= -52) return false;
@@ -6663,12 +8231,14 @@ export class LeonidaEngine {
     regionClamp = true,
     prevGroundY = 0,
     allowWater = false,
-  ): { x: number; z: number; hit: boolean } {
+  ): { x: number; z: number; hit: boolean; hitNx: number; hitNz: number } {
     const edgeRadius = Math.min(halfW, halfL) * 0.92;
     const base = this.resolveCollisions(x, z, edgeRadius, [], regionClamp, prevGroundY, allowWater);
     let nx = base.x;
     let nz = base.z;
     let hit = base.hit;
+    let sumNx = 0;
+    let sumNz = 0;
 
     const sinH = Math.sin(heading);
     const cosH = Math.cos(heading);
@@ -6678,76 +8248,102 @@ export class LeonidaEngine {
     const extentZ = halfW * Math.abs(sinH) + halfL * Math.abs(cosH);
 
     let activeColliders = colliders;
-    if (this.realWorldMode) {
-      activeColliders = this.realWorldColliders;
-    } else if (this.activeInterior) {
+    if (this.activeInterior) {
       activeColliders = this.world.interiorColliders[this.activeInterior];
+    } else if (this.stateWorlds?.active && colliders === this.world.colliders) {
+      activeColliders = this.stateWorlds.active.colliders;
     } else if (colliders === this.world.colliders) {
       activeColliders = this.world.queryColliders(nx, nz, boundR + 2.5);
     }
+    const airportCols = !this.activeInterior && colliders.length > 0 && this.airportSystem
+      ? this.airportSystem.getParkedColliders()
+      : null;
 
-    for (const c of activeColliders) {
-      if (c.minY !== undefined && prevGroundY < c.minY) continue;
-      if (c.maxY !== undefined && prevGroundY > c.maxY) continue;
-      const bx = (c.minX + c.maxX) * 0.5;
-      const bz = (c.minZ + c.maxZ) * 0.5;
-      const bHalfX = (c.maxX - c.minX) * 0.5;
-      const bHalfZ = (c.maxZ - c.minZ) * 0.5;
-      const dx = nx - bx;
-      const dz = nz - bz;
-      if (Math.abs(dx) > bHalfX + boundR || Math.abs(dz) > bHalfZ + boundR) continue;
+    const resolveBoxList = (list: ColliderBox[]): boolean => {
+      let passHit = false;
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        if (c.minY !== undefined && prevGroundY < c.minY) continue;
+        if (c.maxY !== undefined && prevGroundY > c.maxY) continue;
+        const bx = (c.minX + c.maxX) * 0.5;
+        const bz = (c.minZ + c.maxZ) * 0.5;
+        const bHalfX = (c.maxX - c.minX) * 0.5;
+        const bHalfZ = (c.maxZ - c.minZ) * 0.5;
+        const dx = nx - bx;
+        const dz = nz - bz;
+        if (Math.abs(dx) > bHalfX + boundR || Math.abs(dz) > bHalfZ + boundR) continue;
 
-      // 4-axis SAT: X, Z, V.right, V.fwd
-      let minOverlap = Infinity;
-      let bestNx = 0;
-      let bestNz = 0;
+        // 4-axis SAT: X, Z, V.right, V.fwd
+        let minOverlap = Infinity;
+        let bestNx = 0;
+        let bestNz = 0;
 
-      const overX = extentX + bHalfX - Math.abs(dx);
-      if (overX <= 0) continue;
-      if (overX < minOverlap) {
-        minOverlap = overX;
-        bestNx = dx >= 0 ? 1 : -1;
-        bestNz = 0;
+        const overX = extentX + bHalfX - Math.abs(dx);
+        if (overX <= 0) continue;
+        if (overX < minOverlap) {
+          minOverlap = overX;
+          bestNx = dx >= 0 ? 1 : -1;
+          bestNz = 0;
+        }
+
+        const overZ = extentZ + bHalfZ - Math.abs(dz);
+        if (overZ <= 0) continue;
+        if (overZ < minOverlap) {
+          minOverlap = overZ;
+          bestNx = 0;
+          bestNz = dz >= 0 ? 1 : -1;
+        }
+
+        const projR = dx * cosH - dz * sinH;
+        const boxRadR = bHalfX * Math.abs(cosH) + bHalfZ * Math.abs(sinH);
+        const overR = halfW + boxRadR - Math.abs(projR);
+        if (overR <= 0) continue;
+        if (overR < minOverlap) {
+          minOverlap = overR;
+          const s = projR >= 0 ? 1 : -1;
+          bestNx = cosH * s;
+          bestNz = -sinH * s;
+        }
+
+        const projF = dx * sinH + dz * cosH;
+        const boxRadF = bHalfX * Math.abs(sinH) + bHalfZ * Math.abs(cosH);
+        const overF = halfL + boxRadF - Math.abs(projF);
+        if (overF <= 0) continue;
+        if (overF < minOverlap) {
+          minOverlap = overF;
+          const s = projF >= 0 ? 1 : -1;
+          bestNx = sinH * s;
+          bestNz = cosH * s;
+        }
+
+        if (minOverlap > 0.0002) {
+          nx += bestNx * minOverlap;
+          nz += bestNz * minOverlap;
+          sumNx += bestNx;
+          sumNz += bestNz;
+          hit = true;
+          passHit = true;
+        }
       }
+      return passHit;
+    };
 
-      const overZ = extentZ + bHalfZ - Math.abs(dz);
-      if (overZ <= 0) continue;
-      if (overZ < minOverlap) {
-        minOverlap = overZ;
-        bestNx = 0;
-        bestNz = dz >= 0 ? 1 : -1;
+    for (let pass = 0; pass < 3; pass++) {
+      let any = resolveBoxList(activeColliders);
+      if (airportCols && airportCols.length > 0) {
+        any = resolveBoxList(airportCols) || any;
       }
-
-      const projR = dx * cosH - dz * sinH;
-      const boxRadR = bHalfX * Math.abs(cosH) + bHalfZ * Math.abs(sinH);
-      const overR = halfW + boxRadR - Math.abs(projR);
-      if (overR <= 0) continue;
-      if (overR < minOverlap) {
-        minOverlap = overR;
-        const s = projR >= 0 ? 1 : -1;
-        bestNx = cosH * s;
-        bestNz = -sinH * s;
-      }
-
-      const projF = dx * sinH + dz * cosH;
-      const boxRadF = bHalfX * Math.abs(sinH) + bHalfZ * Math.abs(cosH);
-      const overF = halfL + boxRadF - Math.abs(projF);
-      if (overF <= 0) continue;
-      if (overF < minOverlap) {
-        minOverlap = overF;
-        const s = projF >= 0 ? 1 : -1;
-        bestNx = sinH * s;
-        bestNz = cosH * s;
-      }
-
-      if (minOverlap > 0.0002) {
-        nx += bestNx * minOverlap;
-        nz += bestNz * minOverlap;
-        hit = true;
-      }
+      if (!any) break;
     }
 
-    return { x: nx, z: nz, hit };
+    const nLen = Math.hypot(sumNx, sumNz);
+    return {
+      x: nx,
+      z: nz,
+      hit,
+      hitNx: nLen > 0.001 ? sumNx / nLen : 0,
+      hitNz: nLen > 0.001 ? sumNz / nLen : 0,
+    };
   }
 
   private resolveCollisions(
@@ -6814,19 +8410,18 @@ export class LeonidaEngine {
       regionClamp = false;
     }
 
-    if (this.realWorldMode && regionClamp) {
-      const minX = REAL_WORLD_ORIGIN_X - REAL_WORLD_HALF_EXTENT + radius;
-      const maxX = REAL_WORLD_ORIGIN_X + REAL_WORLD_HALF_EXTENT - radius;
-      const minZ = REAL_WORLD_ORIGIN_Z - REAL_WORLD_HALF_EXTENT + radius;
-      const maxZ = REAL_WORLD_ORIGIN_Z + REAL_WORLD_HALF_EXTENT - radius;
-      const clampedX = THREE.MathUtils.clamp(nx, minX, maxX);
-      const clampedZ = THREE.MathUtils.clamp(nz, minZ, maxZ);
+    if (this.stateWorlds?.active && !this.activeInterior && regionClamp) {
+      const clampedX = THREE.MathUtils.clamp(nx, -152 + radius, 152 - radius);
+      const clampedZ = THREE.MathUtils.clamp(nz, -152 + radius, 152 - radius);
       if (clampedX !== nx || clampedZ !== nz) hit = true;
       nx = clampedX;
       nz = clampedZ;
-    } else if (regionClamp && allowWater) {
-      const clampedX = THREE.MathUtils.clamp(nx, -169 + radius, 308 - radius);
-      const clampedZ = THREE.MathUtils.clamp(nz, -148 + radius, 218 - radius);
+      regionClamp = false;
+    }
+
+    if (regionClamp && allowWater) {
+      const clampedX = THREE.MathUtils.clamp(nx, -275 + radius, 308 - radius);
+      const clampedZ = THREE.MathUtils.clamp(nz, -205 + radius, 222 - radius);
       if (clampedX !== nx || clampedZ !== nz) hit = true;
       nx = clampedX;
       nz = clampedZ;
@@ -6843,11 +8438,16 @@ export class LeonidaEngine {
         hit = true;
       }
     } else if (regionClamp) {
-      // Valid walkable/drivable land, bridges, piers, Grassrivers boardwalks, Vicewood Hills/Tunnel, Sunshine Autos, Mall, Golf & Vice Port
+      // Valid walkable/drivable land, bridges, piers, Grassrivers boardwalks, Vicewood Hills/Tunnel, Sunshine Autos, Mall, Golf, Vice Port, Swades Gaon, Chiliad, Area 69 & Grove Street
       const regions: Array<[number, number, number, number]> = [
         [-94 + radius, 93 - radius, -94 + radius, 94 - radius], // Mainland
         [-78 + radius, 78 - radius, -122 + radius, -82], // Vicewood Hills Switchback & Express Tunnel
         [-116 + radius, -90, -76 + radius, -52 - radius], // Sunshine Autos Forecourt
+        [-172 + radius, -90, -148 + radius, -80], // Swades Kisan Gaon
+        [-276 + radius, -164, -230 + radius, -122], // Mount Chiliad Trail & Peak
+        [-192 + radius, -138, -162 + radius, -108], // Chiliad Dirt Connector
+        [-266 + radius, -168, -30 + radius, 70 - radius], // Area 69 & East Gate Road
+        [-190 + radius, -126, 70 + radius, 146 - radius], // Grove Street Mohalla & Connector
         [90, 126 - radius, -124 + radius, -82], // North Point Vice Mall
         [122, 146, -119 + radius, -109 - radius], // Leaf Links Timber Bridge
         [142 + radius, 204 - radius, -146 + radius, -88 - radius], // Leaf Links Golf Island
@@ -6909,39 +8509,58 @@ export class LeonidaEngine {
       }
     }
 
-    const activeColliders = this.realWorldMode
-      ? this.realWorldColliders
-      : !this.activeInterior && colliders === this.world.colliders
-        ? this.world.queryColliders(nx, nz, radius + 2.5)
-        : colliders;
+    const activeColliders =
+      !this.activeInterior && this.stateWorlds?.active && colliders === this.world.colliders
+        ? this.stateWorlds.active.colliders
+        : !this.activeInterior && colliders === this.world.colliders
+          ? this.world.queryColliders(nx, nz, radius + 2.5)
+          : colliders;
+    const airportCols =
+      !this.activeInterior && colliders.length > 0 && this.airportSystem
+        ? this.airportSystem.getParkedColliders()
+        : null;
 
-    for (const c of activeColliders) {
-      if (c.minY !== undefined && prevGroundY < c.minY) continue;
-      if (c.maxY !== undefined && prevGroundY > c.maxY) continue;
-      const closestX = THREE.MathUtils.clamp(nx, c.minX, c.maxX);
-      const closestZ = THREE.MathUtils.clamp(nz, c.minZ, c.maxZ);
-      const dx = nx - closestX;
-      const dz = nz - closestZ;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < radius * radius) {
-        hit = true;
-        const dist = Math.sqrt(d2);
-        if (dist > 0.0001) {
-          const push = radius - dist;
-          nx += (dx / dist) * push;
-          nz += (dz / dist) * push;
-        } else {
-          const leftPen = Math.abs(nx - c.minX);
-          const rightPen = Math.abs(c.maxX - nx);
-          const topPen = Math.abs(nz - c.minZ);
-          const botPen = Math.abs(c.maxZ - nz);
-          const m = Math.min(leftPen, rightPen, topPen, botPen);
-          if (m === leftPen) nx = c.minX - radius;
-          else if (m === rightPen) nx = c.maxX + radius;
-          else if (m === topPen) nz = c.minZ - radius;
-          else nz = c.maxZ + radius;
+    const pushCircleList = (list: ColliderBox[]): boolean => {
+      let passHit = false;
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        if (c.minY !== undefined && prevGroundY < c.minY) continue;
+        if (c.maxY !== undefined && prevGroundY > c.maxY) continue;
+        const closestX = THREE.MathUtils.clamp(nx, c.minX, c.maxX);
+        const closestZ = THREE.MathUtils.clamp(nz, c.minZ, c.maxZ);
+        const dx = nx - closestX;
+        const dz = nz - closestZ;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < radius * radius) {
+          hit = true;
+          passHit = true;
+          const dist = Math.sqrt(d2);
+          if (dist > 0.0001) {
+            const push = radius - dist;
+            nx += (dx / dist) * push;
+            nz += (dz / dist) * push;
+          } else {
+            const leftPen = Math.abs(nx - c.minX);
+            const rightPen = Math.abs(c.maxX - nx);
+            const topPen = Math.abs(nz - c.minZ);
+            const botPen = Math.abs(c.maxZ - nz);
+            const m = Math.min(leftPen, rightPen, topPen, botPen);
+            if (m === leftPen) nx = c.minX - radius;
+            else if (m === rightPen) nx = c.maxX + radius;
+            else if (m === topPen) nz = c.minZ - radius;
+            else nz = c.maxZ + radius;
+          }
         }
       }
+      return passHit;
+    };
+
+    for (let pass = 0; pass < 3; pass++) {
+      let any = pushCircleList(activeColliders);
+      if (airportCols && airportCols.length > 0) {
+        any = pushCircleList(airportCols) || any;
+      }
+      if (!any) break;
     }
     return { x: nx, z: nz, hit };
   }
@@ -6949,18 +8568,12 @@ export class LeonidaEngine {
   private updateSimulation(dt: number): void {
     this.elapsed += dt;
 
-    if (this.realIndiaSync) {
-      this.istClockSyncTimer -= dt;
-      if (this.istClockSyncTimer <= 0) {
-        this.istClockSyncTimer = 4.0;
-        this.gameTimeHours = this.getIndiaIstClock().hoursFloat;
-      }
-    } else if (this.dayCycleAuto && (this.phase === 'playing' || this.phase === 'title')) {
+    if (this.dayCycleAuto && (this.phase === 'playing' || this.phase === 'title')) {
       this.gameTimeHours = (this.gameTimeHours + dt * 0.14) % 24;
     }
 
     // Dynamic Tropical Weather Auto-Cycle + Wetness + Lightning
-    if (!this.realIndiaSync && this.weatherAuto && (this.phase === 'playing' || this.phase === 'title')) {
+    if (this.weatherAuto && (this.phase === 'playing' || this.phase === 'title')) {
       this.weatherAutoTimer -= dt;
       if (this.weatherAutoTimer <= 0) {
         const order: WeatherType[] = ['clear', 'rain', 'storm', 'clear'];
@@ -7056,6 +8669,10 @@ export class LeonidaEngine {
 
     if (this.reloadTimer > 0) {
       this.reloadTimer = Math.max(0, this.reloadTimer - dt);
+      if (this.reloadTimer <= 0.36 && !this.reloadClickPlayed) {
+        this.reloadClickPlayed = true;
+        gameAudio.playReloadClick();
+      }
       if (this.reloadTimer <= 0) {
         const w = this.getWeaponSpec(this.equippedWeapon);
         const needed = w.maxMag - w.ammo;
@@ -7063,6 +8680,77 @@ export class LeonidaEngine {
         w.ammo += load;
         w.reserveAmmo -= load;
       }
+    }
+
+    if (this.crashFlashAlpha > 0) {
+      this.crashFlashAlpha = Math.max(0, this.crashFlashAlpha - dt * 1.15);
+    }
+    if (this.sipTimer > 0) {
+      this.sipTimer = Math.max(0, this.sipTimer - dt);
+      if (!this.currentVehicle && Math.random() < 0.08) {
+        const gy = this.activeInterior ? -40 : this.world.getSurfaceHeight(this.playerX, this.playerZ);
+        this.spawnBurst(
+          this.playerX + Math.sin(this.playerHeading) * 0.25,
+          gy + this.playerY + 1.48,
+          this.playerZ + Math.cos(this.playerHeading) * 0.25,
+          1,
+          0xf8fafc,
+          0.9,
+        );
+      }
+    }
+    if (this.fistBumpTimer > 0) this.fistBumpTimer = Math.max(0, this.fistBumpTimer - dt);
+    if (this.recoilKick > 0) this.recoilKick = Math.max(0, this.recoilKick - dt * 8.5);
+    if (this.skidStopTimer > 0) this.skidStopTimer = Math.max(0, this.skidStopTimer - dt);
+    if (this.meleeComboResetTimer > 0) {
+      this.meleeComboResetTimer = Math.max(0, this.meleeComboResetTimer - dt);
+      if (this.meleeComboResetTimer <= 0) this.meleeComboStep = 0;
+    }
+    if (this.carWashSfxCooldown > 0) {
+      this.carWashSfxCooldown = Math.max(0, this.carWashSfxCooldown - dt);
+    }
+    if (
+      !this.activeInterior &&
+      !this.stateWorlds?.active &&
+      this.currentVehicle &&
+      !this.currentVehicle.wrecked &&
+      (this.currentVehicle.dirtLevel ?? 0) > 0.25 &&
+      this.carWashTimer <= 0 &&
+      Math.hypot(this.currentVehicle.x - 50, this.currentVehicle.z - 38) < 4.6
+    ) {
+      this.startCarWash(this.currentVehicle, true);
+    }
+    if (this.carWashTimer > 0) {
+      this.carWashTimer = Math.max(0, this.carWashTimer - dt);
+      const rollers = this.world.carWashRollers;
+      if (rollers[0]) rollers[0].rotation.y += dt * 11.5;
+      if (rollers[1]) rollers[1].rotation.y -= dt * 11.5;
+      if (rollers[2]) rollers[2].rotation.x += dt * 11.5;
+      if (this.carWashSfxCooldown <= 0 && this.carWashTimer > 0.6) {
+        this.carWashSfxCooldown = 0.72;
+        gameAudio.playCarWashSpray();
+      }
+      if (Math.random() < 0.45) {
+        this.spawnBurst(
+          50 + (Math.random() - 0.5) * 4.5,
+          1.4 + Math.random() * 1.4,
+          38 + (Math.random() - 0.5) * 4.5,
+          2,
+          Math.random() < 0.55 ? 0xf8fafc : 0x38bdf8,
+          2.6,
+        );
+      }
+      if (this.carWashVehicle && !this.carWashVehicle.wrecked) {
+        const cv = this.carWashVehicle;
+        cv.dirtLevel = Math.max(0, (cv.dirtLevel ?? 0) - dt * 0.45);
+        cv.hoodPopped = 0;
+        if (cv.dirtLevel <= 0.01) {
+          cv.dirtLevel = 0;
+          cv.rig.paintMat.color.setHex(cv.baseColor);
+          cv.rig.paintMat.roughness = cv.spec.kind === 'rickshaw' ? 0.32 : 0.14;
+        }
+      }
+      if (this.carWashTimer <= 0) this.carWashVehicle = null;
     }
 
     if (this.firingHeld && this.fireCooldown <= 0 && this.phase === 'playing') {
@@ -7101,13 +8789,35 @@ export class LeonidaEngine {
       b.group.position.y = b.baseY + Math.sin(this.elapsed * 1.45 + b.phase) * waveAmp;
       b.group.rotation.z = Math.sin(this.elapsed * 1.15 + b.phase) * (this.weather === 'storm' ? 0.065 : 0.035);
     }
-    this.world.oceanFoamStrip.position.x = 106.5 + Math.sin(this.elapsed * 1.45) * 0.95;
+    this.world.oceanFoamStrip.position.x = 101.6 + Math.sin(this.elapsed * 1.45) * 0.85;
     (this.world.oceanFoamStrip.material as THREE.MeshBasicMaterial).opacity =
       0.42 + Math.sin(this.elapsed * 1.45) * 0.18;
     this.world.fountainWater.position.y = 0.56 + Math.sin(this.elapsed * 3.1) * 0.025;
     this.world.ferrisWheel.rotation.z += dt * 0.26;
     this.world.radarDish.rotation.y += dt * 1.35;
+    this.world.area69RadarDish.rotation.y += dt * 1.15;
     this.world.lighthouseBeacon.rotation.y += dt * 0.9;
+    if (this.world.schoolGateRing.visible) {
+      this.world.schoolGateRing.rotation.z += dt * 1.9;
+    }
+    if (this.area69AlertCooldown > 0) this.area69AlertCooldown = Math.max(0, this.area69AlertCooldown - dt);
+    if (this.phase === 'playing' && !this.activeInterior && !this.stateWorlds?.active) {
+      const pX69 = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+      const pZ69 = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+      if (pX69 >= -262 && pX69 <= -184 && pZ69 >= -26 && pZ69 <= 66 && this.area69AlertCooldown <= 0) {
+        this.area69AlertCooldown = 14;
+        if (this.wantedStars < 5) {
+          this.wantedStars = 5;
+          this.wantedCooldown = 18;
+          gameAudio.playPoliceScanner();
+          this.showBanner(
+            'RESTRICTED AREA 69 BREACHED!',
+            '5-STAR MILITARY ALERT! Grab the Black Project Jetpack & escape!',
+            'alert',
+          );
+        }
+      }
+    }
 
     // Living Bharat World Animations: Amar Jawan Jyoti Flame, Tiranga Flags, Aarti Diyas & Soaring Birds
     const flamePulse = 0.9 + Math.sin(this.elapsed * 14) * 0.18 + Math.cos(this.elapsed * 23) * 0.1;
@@ -7248,21 +8958,68 @@ export class LeonidaEngine {
       }
     }
 
+    const inBiome = Boolean(this.stateWorlds?.active);
     this.updateWorldLodAndCulling();
-    this.updateTrafficAndPatrols(dt);
-    this.updateCoastGuard(dt);
-    this.updatePoliceChopper(dt);
-    this.updateInteriors(dt);
-    this.updateDestructibleProps(dt);
-    this.updatePoliceRoadblocks(dt);
-    this.updateRaceRivals(dt);
-    this.updateNpcs(dt);
-    this.updateShopkeepers(dt);
+    if (!inBiome) {
+      this.updateTrafficAndPatrols(dt);
+      this.updateCoastGuard(dt);
+      this.updatePoliceChopper(dt);
+      this.updateInteriors(dt);
+      this.updateDestructibleProps(dt);
+      this.updatePoliceRoadblocks(dt);
+      this.updateDynamicSpikeStrips(dt);
+      this.updateRaceRivals(dt);
+      this.cricketController.update(dt);
+      if (this.phase === 'playing') {
+        this.updateHotwire(dt);
+        this.updateDhabaShift(dt);
+        this.updateBossAmbushSpawner(dt);
+      }
+      this.updateNpcs(dt);
+      this.updateShopkeepers(dt);
+    } else {
+      const bpx = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+      const bpz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+      this.stateWorlds.update(
+        dt,
+        bpx,
+        bpz,
+        (idx, total) => {
+          gameAudio.playStashPickup();
+          const m = this.stateWorlds.missionState;
+          if (m) this.setCustomWaypoint(m.targetX, m.targetZ);
+          this.pushPopup(`Checkpoint ${idx}/${total}`, 'cyan');
+        },
+        (reward, title) => {
+          this.cash += reward;
+          this.respect += 200;
+          this.customWaypoint = null;
+          gameAudio.playCashRegister();
+          this.showBanner('Challenge Complete', `${title} · +$${reward.toLocaleString()}`, 'sunset');
+          this.emitHud();
+        },
+        (title) => {
+          this.customWaypoint = null;
+          this.showBanner('Time Up', `${title} failed — try again at the beacon!`, 'alert');
+          this.emitHud();
+        },
+      );
+    }
     this.updateBullets(dt);
     this.updateExplosiveProjectilesAndHazards(dt);
     this.updateShellCasings(dt);
 
     if (this.phase === 'title') {
+      this.customGlb[this.protagonist]?.updatePose(dt, {
+        moving: false,
+        sprint: false,
+        grounded: true,
+        swimming: false,
+        crouch: false,
+        speedFactor: 0,
+        cycle: 0,
+        elapsed: this.elapsed,
+      });
       const angle = this.elapsed * 0.22 - 0.85;
       const radius = 6.8;
       _camPos.set(
@@ -7282,6 +9039,32 @@ export class LeonidaEngine {
 
     if (this.outcomeState) {
       this.updateCamera(dt);
+      this.updateParticles(dt);
+      return;
+    }
+
+    // Real-time Air Bharat Airport & NPC Boarding Flight System
+    const apX = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const apZ = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    this.airportSystem.update(dt, apX, apZ, this.activeRig, this._biomeScratchVec);
+    if (this.airportSystem.isCinematicActive()) {
+      const ph = this.airportSystem.getPhase();
+      if (ph === 'checkin_queue' || ph === 'boarding_tarmac' || ph === 'deboarding') {
+        this.playerX = this._biomeScratchVec.x;
+        this.playerZ = this._biomeScratchVec.z;
+      }
+      if (this.currentVehicle) {
+        this.currentVehicle.speed = 0;
+        this.currentVehicle = null;
+        gameAudio.updateDrivingAudio(false, 0, false);
+      }
+      this.updateCamera(dt);
+      this.keyLight.position.set(
+        this.camera.position.x + this.sunOffsetX,
+        this.sunOffsetY,
+        this.camera.position.z + this.sunOffsetZ,
+      );
+      this.keyLight.target.position.set(this.camera.position.x, 0, this.camera.position.z);
       this.updateParticles(dt);
       return;
     }
@@ -7331,8 +9114,60 @@ export class LeonidaEngine {
       this.updateZiplining(dt);
     } else if (this.isRidingMetro) {
       this.updateMetroRide(dt);
+    } else if (this.isRidingGondola) {
+      if (this.stateWorlds.getGondolaPassengerPos(this._biomeScratchVec)) {
+        this.playerX = this._biomeScratchVec.x;
+        this.playerZ = this._biomeScratchVec.z;
+        this.activeRig.group.visible = false;
+      } else {
+        this.isRidingGondola = false;
+        this.activeRig.group.visible = true;
+      }
     } else if (this.isRidingFerris) {
       this.updateFerrisRide(dt);
+    } else if (this.realismAnim?.doorAnim) {
+      const animVeh = this.realismAnim.doorAnim.vehicle;
+      const done = this.realismAnim.updateDoorAnim(dt, this.activeRig, this._doorAnimOut);
+      this.playerX = this._doorAnimOut.x;
+      this.playerZ = this._doorAnimOut.z;
+      this.playerHeading = this._doorAnimOut.heading;
+      if (done === 'enter') {
+        this.completeEnterVehicle(animVeh, this.pendingEnterWasOccupied);
+      } else if (done === 'exit') {
+        this.playerY = 0;
+        this.playerVx = 0;
+        this.playerVz = 0;
+        this.playerVy = 0;
+        this.playerGrounded = true;
+        this.playerHeading = animVeh.heading;
+        this.isSwimming = this.isWaterAt(this.playerX, this.playerZ);
+        this.activeRig.group.visible = true;
+        this.syncEquippedWeaponMesh();
+        gameAudio.playDoorClunk();
+        this.emitHud();
+      }
+    } else if (this.refuelState) {
+      const rf = this.refuelState;
+      rf.timer += dt;
+      rf.tickAccum += dt;
+      rf.vehicle.fuel = Math.min(rf.vehicle.maxFuel, rf.vehicle.fuel + (rf.vehicle.maxFuel / rf.dur) * dt);
+      this.playerHeading = Math.atan2(rf.vehicle.x - this.playerX, rf.vehicle.z - this.playerZ);
+      const gy = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      this.activeRig.group.position.set(this.playerX, gy, this.playerZ);
+      this.activeRig.group.rotation.y = this.playerHeading;
+      if (rf.tickAccum >= 0.28) {
+        rf.tickAccum = 0;
+        gameAudio.playFuelTick();
+      }
+      if (rf.timer >= rf.dur) {
+        rf.vehicle.fuel = rf.vehicle.maxFuel;
+        this.nitroFuel = Math.max(this.nitroFuel, 100);
+        gameAudio.playStashPickup();
+        this.spawnBurst(rf.vehicle.x, rf.vehicle.y + 1.0, rf.vehicle.z, 12, 0xfbbf24, 3.8);
+        this.showBanner(`${rf.stationName} · Tank Full!`, `${rf.vehicle.spec.name} refueled to 100%`, 'neon');
+        this.refuelState = null;
+        this.emitHud();
+      }
     } else if (this.currentVehicle) {
       this.stamina = Math.min(100, this.stamina + 24 * dt);
       const accelInput =
@@ -7365,11 +9200,13 @@ export class LeonidaEngine {
       }
     }
 
+    this.updateCharacterRealism(dt);
+    this.updateRealismSystems(dt, inBiome);
     this.updatePartnerAi(dt);
     this.updateK9Companion(dt);
-    this.updateWorldEvents(dt);
+    if (!inBiome) this.updateWorldEvents(dt);
     this.updateObjectivesAndWanted(dt);
-    this.updateSpeedTraps(dt);
+    if (!inBiome) this.updateSpeedTraps(dt);
     this.updateGpsRoute();
     this.updateCamera(dt);
     this.updateParticles(dt);
@@ -7383,7 +9220,7 @@ export class LeonidaEngine {
     }
     this.prevTrackX = px;
     this.prevTrackZ = pz;
-    if (!this.activeInterior && !this.realWorldMode) {
+    if (!this.activeInterior) {
       let distName = this.world.getDistrictAt(px, pz);
       if (this.activeIndianStateOverride) {
         if (Math.hypot(px - this.activeIndianStateOverride.x, pz - this.activeIndianStateOverride.z) <= 26) {
@@ -7403,8 +9240,108 @@ export class LeonidaEngine {
     this.keyLight.target.position.set(px, 0, pz);
   }
 
+  private updateRealismSystems(dt: number, inBiome: boolean): void {
+    const isCold = Boolean(this.stateWorlds?.active?.isCold);
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+
+    // Full-body procedural realism overlay when on foot
+    const onFootFree =
+      !this.currentVehicle &&
+      !this.realismAnim.doorAnim &&
+      this.workoutTimer <= 0 &&
+      !this.activeZipline &&
+      !this.isRidingMetro &&
+      !this.isRidingGondola &&
+      !this.isRidingFerris &&
+      this.playerRagdollTimer <= 0 &&
+      this.bikeEjectTimer <= 0;
+
+    if (onFootFree && this.activeRig) {
+      const w = this.getWeaponSpec(this.equippedWeapon);
+      const groundY = this.activeInterior ? -40 : this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      const isVaultClimb = this.vaultTimer > 0 && this.vaultPeakY - this.vaultBaseY > 1.35;
+      this.realismAnim.applyFullBodyOverlay(
+        this.activeRig,
+        {
+          isInCover: this.isInCover,
+          coverNormalX: this.coverNormalX,
+          coverNormalZ: this.coverNormalZ,
+          isAiming: this.isAiming,
+          isFiring: this.firingHeld || this.attackAnimTimer > 0,
+          dodgeTimer: this.dodgeTimer,
+          dodgeDuration: 0.42,
+          isVaultClimb,
+          vaultProgress: isVaultClimb ? 1 - this.vaultTimer / 0.42 : 0,
+          meleeTimer: w.isMelee ? this.attackAnimTimer : 0,
+          meleeComboStep: this.meleeComboStep,
+          reloadTimer: this.reloadTimer,
+          reloadDuration: 0.85,
+          recoilKick: this.recoilKick,
+          sipTimer: this.sipTimer,
+          usingPhone: this.usingPhone,
+          isRefueling: Boolean(this.refuelState),
+          refuelTimer: this.refuelState?.timer ?? 0,
+          isSitting: this.isSitting,
+          skidStopTimer: this.skidStopTimer,
+          idleLifeTimer: this.idleLifeTimer,
+          isRaining: !this.activeInterior && !inBiome && this.weather !== 'clear',
+          isCarryingNpc: Boolean(this.carriedNpc),
+          carriedNpc: this.carriedNpc,
+          playerX: this.playerX,
+          playerY: groundY + this.playerY,
+          playerZ: this.playerZ,
+          playerHeading: this.playerHeading,
+          fistBumpTimer: this.fistBumpTimer,
+          isMoving: Math.hypot(this.playerVx, this.playerVz) > 0.45,
+          isSwimming: this.isSwimming,
+          isParachuting: this.isParachuting,
+          hasRangedWeapon: !w.isMelee,
+          simTime: this.elapsed,
+        },
+        dt,
+      );
+    }
+
+    // Keep vehicle dirt tint & popped hood rattle updated for nearby vehicles
+    for (let i = 0; i < this.world.vehicles.length; i++) {
+      const v = this.world.vehicles[i];
+      if ((v.dirtLevel ?? 0) <= 0.005 && (v.hoodPopped ?? 0) <= 0.01) continue;
+      const dx = v.x - px;
+      const dz = v.z - pz;
+      if (dx * dx + dz * dz > 70 * 70) continue;
+      this.realismAnim.updateVehicleWearAndCrash(v, this.elapsed, isCold);
+    }
+
+    // Cold breath vapor in snowy biomes (Kashmir / Ladakh)
+    if (isCold && !this.activeInterior) {
+      this.breathTimer -= dt;
+      if (this.breathTimer <= 0) {
+        this.breathTimer = 2.6;
+        if (!this.currentVehicle && !this.isSwimming) {
+          const gy = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+          this.realismAnim.spawnBreath(this.playerX, gy + this.playerY, this.playerZ, this.playerHeading);
+        }
+        const bNpcs = this.stateWorlds.active?.npcs;
+        if (bNpcs) {
+          for (let i = 0; i < bNpcs.length; i++) {
+            const bn = bNpcs[i];
+            if (Math.hypot(bn.x - px, bn.z - pz) < 28) {
+              this.realismAnim.spawnBreath(bn.x, this.world.getSurfaceHeight(bn.x, bn.z), bn.z, bn.heading);
+            }
+          }
+        }
+      }
+    }
+
+    this.realismAnim.updatePools(dt);
+    if ((this.frameCounter & 3) === 0) {
+      this.updateNearbyContextPrompt();
+    }
+  }
+
   private updateRain(dt: number): void {
-    if (this.activeInterior !== null || this.weather === 'clear') {
+    if (this.activeInterior !== null || this.stateWorlds?.active || this.weather === 'clear') {
       this.rainInstanced.visible = false;
       return;
     }
@@ -7440,9 +9377,11 @@ export class LeonidaEngine {
     const speedFactor = this.weather === 'storm' ? 1.45 : 1.0;
     this.textures.oceanWater.offset.x = (this.elapsed * 0.015 * speedFactor) % 1;
     this.textures.oceanWater.offset.y = (this.elapsed * 0.022 * speedFactor) % 1;
+    this.textures.oceanNormal.offset.x = (-this.elapsed * 0.02 * speedFactor) % 1;
+    this.textures.oceanNormal.offset.y = (this.elapsed * 0.028 * speedFactor) % 1;
 
     this.world.oceanWaveUniforms.uAmp.value =
-      this.weather === 'storm' ? 0.24 : this.weather === 'rain' ? 0.18 : 0.13;
+      this.weather === 'storm' ? 0.24 : this.weather === 'rain' ? 0.18 : 0.14;
     this.world.oceanWaveUniforms.uTime.value =
       this.elapsed * (this.weather === 'storm' ? 2.1 : 1.45);
   }
@@ -7463,6 +9402,7 @@ export class LeonidaEngine {
         continue;
       }
 
+      b.vy -= 5.8 * dt;
       const nextX = b.x + b.vx * dt;
       const nextY = b.y + b.vy * dt;
       const nextZ = b.z + b.vz * dt;
@@ -7503,7 +9443,7 @@ export class LeonidaEngine {
       if (b.fromPlayer) {
         let hitSomething = false;
         for (const npc of this.world.npcs) {
-          if (npc.state === 'downed') continue;
+          if (npc.state === 'downed' || npc.isAlly) continue;
           if (Math.hypot(npc.x - b.x, npc.z - b.z) < 0.95) {
             const headshot = Boolean(b.canHeadshot) && Math.random() < 0.38;
             const dealt = headshot ? b.damage * 2 : b.damage;
@@ -7528,10 +9468,11 @@ export class LeonidaEngine {
             if (hitSomething) break;
           }
         }
-        if (!hitSomething) {
+        if (!hitSomething && this.activeInterior === null) {
           for (const prop of this.world.destructibleProps) {
-            if (prop.intact && prop.kind === 'barrel' && Math.hypot(prop.x - b.x, prop.z - b.z) < 1.15) {
-              this.explodeFuelBarrel(prop, true);
+            if (!prop.intact) continue;
+            if (Math.hypot(prop.x - b.x, prop.z - b.z) < prop.radius + 0.65 && b.y < 3.4) {
+              this.shatterDestructibleProp(prop, b.x - b.vx * 0.05, b.z - b.vz * 0.05, b.vx * 0.14, b.vz * 0.14, true);
               hitSomething = true;
               break;
             }
@@ -7615,6 +9556,8 @@ export class LeonidaEngine {
       p.fuse -= dt;
       if (p.kind === 'grenade' || p.kind === 'molotov') {
         p.vy -= 18 * dt;
+      } else if (p.kind === 'rpg') {
+        p.vy -= 2.2 * dt;
       } else if (p.kind === 'stinger') {
         let tx = 0;
         let ty = 0;
@@ -7878,6 +9821,8 @@ export class LeonidaEngine {
         cv.hp < cv.maxHp ||
         cv.deformPitch > 0.005 ||
         cv.headlightBroken ||
+        (cv.dirtLevel ?? 0) > 0.1 ||
+        (cv.hoodPopped ?? 0) > 0.05 ||
         this.vehiclePuncturedTimer > 0;
       if (needsService) {
         for (const st of this.world.gasStations) {
@@ -7888,7 +9833,13 @@ export class LeonidaEngine {
             cv.fuel = cv.maxFuel;
             cv.hp = cv.maxHp;
             cv.deformPitch = 0;
+            cv.flipRoll = 0;
+            cv.waterSinkProgress = 0;
             cv.headlightBroken = false;
+            cv.dirtLevel = 0;
+            cv.hoodPopped = 0;
+            cv.rig.paintMat.color.setHex(cv.baseColor);
+            cv.rig.paintMat.roughness = cv.spec.kind === 'rickshaw' ? 0.32 : 0.14;
             this.nitroFuel = 100;
             this.vehiclePuncturedTimer = 0;
             gameAudio.playDoorClunk();
@@ -8009,7 +9960,7 @@ export class LeonidaEngine {
     let targetNpc: WorldNpc | null = null;
     let bestNpcDist = 28;
     for (const npc of this.world.npcs) {
-      if (npc.state !== 'fighting') continue;
+      if (npc.state !== 'fighting' || npc.isAlly) continue;
       const d = Math.hypot(npc.x - searchX, npc.z - searchZ);
       if (d < bestNpcDist) {
         bestNpcDist = d;
@@ -8156,26 +10107,296 @@ export class LeonidaEngine {
       rig.handGripPivot?.rotation.set(Math.PI * 0.35, 0.12, 0);
     }
 
+    if (this.fistBumpTimer > 0) {
+      const p = 1 - Math.min(1, this.fistBumpTimer / 0.9);
+      const extend = Math.sin(p * Math.PI);
+      const bounce = p > 0.42 && p < 0.62 ? Math.sin(((p - 0.42) / 0.2) * Math.PI) * 0.22 : 0;
+      this.partnerHeading = Math.atan2(this.playerX - this.partnerX, this.playerZ - this.partnerZ);
+      rig.rightShoulder.rotation.set(-1.42 * extend + bounce, 0, -0.12 * extend);
+      rig.rightForearm.rotation.x = -0.18 * extend - bounce;
+    }
+
     const inWater = this.isWaterAt(this.partnerX, this.partnerZ);
     const floorY = inWater ? -0.52 : this.world.getSurfaceHeight(this.partnerX, this.partnerZ);
     rig.group.position.set(this.partnerX, floorY, this.partnerZ);
     rig.group.rotation.y = this.partnerHeading;
   }
 
+  private updateCharacterRealism(dt: number): void {
+    const rig = this.activeRig;
+    if (!rig) return;
+    const pid = this.protagonist;
+    if (rig.winterCoatGroup) {
+      rig.winterCoatGroup.visible = Boolean(this.stateWorlds?.active?.isCold);
+    }
+
+    // 1. Auto Biker Helmet & Slung Weapon Visibility
+    if (rig.helmetGroup) {
+      const kind = this.currentVehicle?.spec.kind;
+      const isMoto =
+        kind === 'bike' || kind === 'superbike' || kind === 'quad_bike' || kind === 'pizza_boy';
+      rig.helmetGroup.visible = Boolean(this.currentVehicle && isMoto && !this.maskOn[pid]);
+      if (rig.sunglassesGroup) {
+        rig.sunglassesGroup.visible = this.sunglassesOn[pid] && !rig.helmetGroup.visible;
+      }
+    }
+    if (rig.holsteredPistolMesh) {
+      rig.holsteredPistolMesh.visible =
+        this.equippedWeapon !== 'pistol' && this.equippedWeapon !== 'katta';
+    }
+    if (rig.backWeaponGroup) {
+      const hasHeavy = this.weapons.some(
+        (w) => w.unlocked && (w.id === 'rifle' || w.id === 'shotgun' || w.id === 'sniper'),
+      );
+      const holdingHeavy =
+        this.equippedWeapon === 'rifle' ||
+        this.equippedWeapon === 'shotgun' ||
+        this.equippedWeapon === 'sniper' ||
+        this.equippedWeapon === 'rpg' ||
+        this.equippedWeapon === 'minigun';
+      rig.backWeaponGroup.visible =
+        hasHeavy && !holdingHeavy && !(this.heistCooldown > 0 || this.cash >= 15000) && !this.isSwimming;
+    }
+
+    // 2. Wet Skin/Clothes & Off-Road Mud Accumulation
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const onDirtOrGrass = this.activeInterior === null && this.isDirtOrSandAt(px, pz);
+    const inRainOutdoor = this.activeInterior === null && this.weather !== 'clear';
+    const roofProtection =
+      this.currentVehicle &&
+      !['bike', 'superbike', 'quad_bike', 'bmx', 'pizza_boy', 'convertible', 'jetski', 'boat', 'airboat'].includes(
+        this.currentVehicle.spec.kind,
+      );
+
+    if (this.isSwimming) {
+      this.charWetness = Math.min(1, this.charWetness + 2.4 * dt);
+      this.mudLevel = Math.max(0, this.mudLevel - 1.5 * dt);
+    } else if (inRainOutdoor && !roofProtection) {
+      this.charWetness = Math.min(1, this.charWetness + (this.weather === 'storm' ? 0.42 : 0.24) * dt);
+      this.mudLevel = Math.max(0, this.mudLevel - 0.18 * dt);
+    } else {
+      this.charWetness = Math.max(0, this.charWetness - 0.08 * dt);
+    }
+
+    const movingOnFootOrOpen =
+      (!this.currentVehicle && Math.hypot(this.playerVx, this.playerVz) > 0.6 && !this.isSwimming) ||
+      (this.currentVehicle &&
+        ['bike', 'superbike', 'quad_bike', 'bmx', 'tractor'].includes(this.currentVehicle.spec.kind) &&
+        Math.abs(this.currentVehicle.speed) > 2);
+    if (movingOnFootOrOpen && onDirtOrGrass && !this.isSwimming) {
+      this.mudLevel = Math.min(1, this.mudLevel + 0.14 * dt);
+    } else if (!this.isSwimming) {
+      this.mudLevel = Math.max(0, this.mudLevel - 0.025 * dt);
+    }
+
+    const hpScuff = this.health < 45 ? ((45 - this.health) / 45) * 0.25 : 0;
+    if (rig.skinMat && rig.baseSkinColor !== undefined) {
+      rig.skinMat.roughness = THREE.MathUtils.lerp(0.54, 0.17, this.charWetness);
+      rig.skinMat.envMapIntensity = 1.0 + this.charWetness * 0.75;
+      _charColorBase.setHex(rig.baseSkinColor);
+      if (this.hitFlashTimer > 0) {
+        _charColorTarget.setHex(0xef4444);
+        _charColorBase.lerp(_charColorTarget, 0.22);
+      } else if (this.mudLevel > 0.05) {
+        _charColorBase.lerp(_mudTintColor, this.mudLevel * 0.22);
+      }
+      rig.skinMat.color.copy(_charColorBase);
+    }
+    if (rig.topMat && rig.baseTopColor !== undefined) {
+      rig.topMat.roughness = THREE.MathUtils.lerp(0.72, 0.26, this.charWetness);
+      _charColorBase.setHex(rig.baseTopColor);
+      if (this.charWetness > 0.02) _charColorBase.multiplyScalar(1 - this.charWetness * 0.26);
+      if (this.mudLevel > 0.02 || hpScuff > 0) {
+        _charColorBase.lerp(_mudTintColor, Math.min(0.65, this.mudLevel * 0.32 + hpScuff));
+      }
+      rig.topMat.color.copy(_charColorBase);
+    }
+    if (rig.pantsMat && rig.basePantsColor !== undefined) {
+      rig.pantsMat.roughness = THREE.MathUtils.lerp(0.78, 0.3, this.charWetness);
+      _charColorBase.setHex(rig.basePantsColor);
+      if (this.charWetness > 0.02) _charColorBase.multiplyScalar(1 - this.charWetness * 0.28);
+      if (this.mudLevel > 0.02 || hpScuff > 0) {
+        _charColorBase.lerp(_mudTintColor, Math.min(0.72, this.mudLevel * 0.56 + hpScuff));
+      }
+      rig.pantsMat.color.copy(_charColorBase);
+    }
+    if (rig.shoeUpperMat && rig.baseShoeColor !== undefined) {
+      _charColorBase.setHex(rig.baseShoeColor);
+      if (this.mudLevel > 0.02) _charColorBase.lerp(_mudTintColor, this.mudLevel * 0.68);
+      rig.shoeUpperMat.color.copy(_charColorBase);
+    }
+
+    // 3. Facial Expressions & Natural Blinking
+    this.blinkTimer -= dt;
+    if (this.blinkTimer <= 0) {
+      this.blinkCloseTimer = 0.14;
+      this.blinkTimer = 2.4 + Math.random() * 2.8;
+    }
+    if (this.blinkCloseTimer > 0) this.blinkCloseTimer = Math.max(0, this.blinkCloseTimer - dt);
+    const eyelidX = this.blinkCloseTimer > 0 ? 0.08 : this.hitFlashTimer > 0 ? -0.35 : -1.05;
+    if (rig.leftEyelid && rig.rightEyelid) {
+      rig.leftEyelid.rotation.x = THREE.MathUtils.damp(rig.leftEyelid.rotation.x, eyelidX, 24, dt);
+      rig.rightEyelid.rotation.x = THREE.MathUtils.damp(rig.rightEyelid.rotation.x, eyelidX, 24, dt);
+    }
+    const angryFocus = this.isAiming || this.firingHeld || this.wantedStars > 0 || this.health < 40;
+    const hurtGrimace = this.hitFlashTimer > 0 || this.playerRagdollTimer > 0;
+    if (rig.leftBrow && rig.rightBrow) {
+      const targetZ = hurtGrimace ? -0.22 : angryFocus ? 0.28 : 0.08;
+      const targetY = hurtGrimace ? 0.238 : angryFocus ? 0.226 : 0.232;
+      rig.leftBrow.rotation.z = THREE.MathUtils.damp(rig.leftBrow.rotation.z, targetZ, 14, dt);
+      rig.rightBrow.rotation.z = THREE.MathUtils.damp(rig.rightBrow.rotation.z, -targetZ, 14, dt);
+      rig.leftBrow.position.y = THREE.MathUtils.damp(rig.leftBrow.position.y, targetY, 14, dt);
+      rig.rightBrow.position.y = THREE.MathUtils.damp(rig.rightBrow.position.y, targetY, 14, dt);
+    }
+    if (rig.lipsMesh) {
+      const hypeSmile = Boolean(
+        this.activeEmote ||
+          this.danceMiniGame ||
+          (this.cricketController.active && this.cricketController.phase === 'ball_result'),
+      );
+      const sx = hurtGrimace ? 1.24 : hypeSmile ? 1.18 : 1.0;
+      const sy = hurtGrimace ? 0.7 : hypeSmile ? 1.38 : 1.0;
+      rig.lipsMesh.scale.x = THREE.MathUtils.damp(rig.lipsMesh.scale.x, sx, 14, dt);
+      rig.lipsMesh.scale.y = THREE.MathUtils.damp(rig.lipsMesh.scale.y, sy, 14, dt);
+    }
+
+    // 4. Second-Order Hair Ponytail & Cloth Hem Spring Physics
+    const horzSpeed = this.currentVehicle
+      ? Math.abs(this.currentVehicle.speed)
+      : Math.hypot(this.playerVx, this.playerVz);
+    const windBias = THREE.MathUtils.clamp(horzSpeed / 26, 0, 1.15);
+    const vertLift = THREE.MathUtils.clamp(-this.playerVy * 0.06, -0.45, 0.55);
+    const hairTarget = -0.06 - windBias * 0.72 + vertLift + Math.sin(this.elapsed * (4.5 + windBias * 8)) * (0.04 + windBias * 0.09);
+    const hairAcc = (hairTarget - this.ponytailSpringPitch) * 68 - this.ponytailSpringVel * 8.5;
+    this.ponytailSpringVel += hairAcc * dt;
+    this.ponytailSpringPitch = THREE.MathUtils.clamp(this.ponytailSpringPitch + this.ponytailSpringVel * dt, -1.25, 0.55);
+
+    const clothTarget = windBias * 0.44 + Math.max(0, -this.playerVy * 0.04) + Math.sin(this.elapsed * 9 + 1) * (0.02 + windBias * 0.08);
+    const clothAcc = (clothTarget - this.clothSpringPitch) * 58 - this.clothSpringVel * 9.0;
+    this.clothSpringVel += clothAcc * dt;
+    this.clothSpringPitch = THREE.MathUtils.clamp(this.clothSpringPitch + this.clothSpringVel * dt, -0.25, 0.72);
+
+    if (rig.ponytail) {
+      rig.ponytail.rotation.x = this.ponytailSpringPitch;
+      rig.ponytail.rotation.z = Math.sin(this.walkCycle || this.elapsed * 2.2) * (0.08 + windBias * 0.14);
+      if (rig.ponytailTip) {
+        rig.ponytailTip.rotation.x = this.ponytailSpringPitch * 0.65 - this.ponytailSpringVel * 0.04;
+      }
+    }
+    if (rig.clothHemPivot) {
+      rig.clothHemPivot.rotation.x = this.clothSpringPitch;
+    }
+  }
+
   private updateOnFoot(dt: number, moveFwd: number, moveRight: number, sprint: boolean): void {
     const rig = this.activeRig;
+
+    // Smooth 1-Handed Parkour Vaulting Over Low Obstacles & Car Hoods
+    if (this.vaultTimer > 0) {
+      this.vaultTimer = Math.max(0, this.vaultTimer - dt);
+      const t = 1 - this.vaultTimer / 0.42;
+      this.playerX = THREE.MathUtils.lerp(this.vaultStartX, this.vaultEndX, t);
+      this.playerZ = THREE.MathUtils.lerp(this.vaultStartZ, this.vaultEndZ, t);
+      const endGroundY = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      const arcY = Math.sin(t * Math.PI) * Math.max(0.95, this.vaultPeakY - this.vaultBaseY);
+      const curFloorY = THREE.MathUtils.lerp(this.vaultBaseY, endGroundY, t);
+      rig.group.position.set(this.playerX, curFloorY + arcY, this.playerZ);
+      rig.group.rotation.y = this.playerHeading;
+      rig.bodyPivot.rotation.set(0.38 * Math.sin(t * Math.PI), 0, -0.35 * Math.sin(t * Math.PI));
+      rig.leftShoulder.rotation.set(-1.35, 0, -0.45);
+      rig.leftForearm.rotation.x = -0.22;
+      rig.rightShoulder.rotation.set(0.45, 0, 0.25);
+      rig.leftThigh.rotation.x = -0.85 * Math.sin(t * Math.PI);
+      rig.rightThigh.rotation.x = 0.35 * Math.sin(t * Math.PI);
+      rig.leftShin.rotation.x = 0.85;
+      rig.rightShin.rotation.x = 0.65;
+      rig.shadow.position.y = 0.025 - arcY;
+      this.playerY = 0;
+      this.playerVy = 0;
+      this.playerGrounded = true;
+      return;
+    }
+
+    // Euphoria-Style Ragdoll Tumble & Smooth Get-Up Recovery
+    if (this.playerRagdollTimer > 0) {
+      this.playerRagdollTimer = Math.max(0, this.playerRagdollTimer - dt);
+      const decay = Math.exp(-3.4 * dt);
+      this.playerRagdollVx *= decay;
+      this.playerRagdollVz *= decay;
+      const nextRag = this.resolveCollisions(
+        this.playerX + this.playerRagdollVx * dt,
+        this.playerZ + this.playerRagdollVz * dt,
+        0.62,
+        this.world.colliders,
+        true,
+        this.world.getSurfaceHeight(this.playerX, this.playerZ),
+        true,
+      );
+      this.playerX = nextRag.x;
+      this.playerZ = nextRag.z;
+      if (!this.playerGrounded) {
+        this.playerVy -= 22 * dt;
+        this.playerY += this.playerVy * dt;
+        if (this.playerY <= 0) {
+          this.playerY = 0;
+          this.playerVy = 0;
+          this.playerGrounded = true;
+          this.spawnBurst(this.playerX, 0.15, this.playerZ, 6, 0xcbd5e1, 2.2);
+        }
+      }
+      const floorY = this.activeInterior ? -40 : this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      rig.group.position.set(this.playerX, floorY + this.playerY, this.playerZ);
+      if (this.playerRagdollTimer > 0.38) {
+        rig.bodyPivot.rotation.x += this.playerRagdollSpin * dt;
+        rig.bodyPivot.rotation.z = Math.sin(this.elapsed * 14) * 0.42;
+        rig.hipGroup.position.y = 0.56;
+        rig.leftShoulder.rotation.set(-0.85 + Math.sin(this.elapsed * 16) * 0.45, 0, -0.48);
+        rig.rightShoulder.rotation.set(-0.65 - Math.sin(this.elapsed * 16) * 0.45, 0, 0.48);
+        rig.leftThigh.rotation.x = Math.sin(this.elapsed * 12) * 0.52;
+        rig.rightThigh.rotation.x = -Math.sin(this.elapsed * 12) * 0.52;
+      } else {
+        const rec = 1 - Math.exp(-10 * dt);
+        rig.bodyPivot.rotation.x *= 1 - rec;
+        rig.bodyPivot.rotation.z *= 1 - rec;
+        rig.hipGroup.position.y += (0.92 - rig.hipGroup.position.y) * rec;
+        rig.leftShoulder.rotation.x *= 1 - rec;
+        rig.rightShoulder.rotation.x *= 1 - rec;
+        rig.leftThigh.rotation.x *= 1 - rec;
+        rig.rightThigh.rotation.x *= 1 - rec;
+      }
+      rig.shadow.position.y = 0.025 - this.playerY;
+      return;
+    }
+
     const inputMag = Math.min(1, Math.hypot(moveFwd, moveRight));
     const inWaterNow = this.isWaterAt(this.playerX, this.playerZ);
     const swimming = inWaterNow && this.playerY <= 0.12;
     this.isSwimming = swimming;
     if (swimming) this.isCrouching = false;
 
-    const canSprint = sprint && !this.isAiming && !this.isCrouching && this.stamina > 3;
+    if (this.isSitting) {
+      if (inputMag > 0.35) {
+        this.isSitting = false;
+      } else {
+        this.playerX = this.sitBenchX;
+        this.playerZ = this.sitBenchZ;
+        this.playerVx = 0;
+        this.playerVz = 0;
+        this.playerHeading = this.sitBenchHeading;
+      }
+    }
+
+    const canSprint =
+      sprint && !this.isAiming && !this.isCrouching && !this.isInCover && !this.carriedNpc && !this.isSitting && this.stamina > 3;
     const maxSprintSpeed = swimming
       ? 11.2
       : 15.5 + Math.min(4.5, (this.fitnessLevel - 1) * 0.45);
-    const walkBaseSpeed = swimming ? 7.2 : this.isCrouching ? 5.0 : this.isAiming ? 5.8 : 9.5;
-    const targetSpeed = (canSprint ? maxSprintSpeed : walkBaseSpeed) * (inputMag > 0.08 ? inputMag : 0);
+    const walkBaseSpeed = swimming ? 7.2 : this.isInCover ? 3.8 : this.isCrouching ? 5.0 : this.isAiming ? 5.8 : 9.5;
+    const carryMult = this.carriedNpc ? 0.68 : 1.0;
+    const targetSpeed = this.isSitting
+      ? 0
+      : (canSprint ? maxSprintSpeed : walkBaseSpeed) * carryMult * (inputMag > 0.08 ? inputMag : 0);
 
     if (canSprint && inputMag > 0.08) {
       const staminaSkillRed = 1 - (this.skills.stamina / 100) * 0.35;
@@ -8200,19 +10421,56 @@ export class LeonidaEngine {
 
     let wantVx = 0;
     let wantVz = 0;
-    if (this.dodgeTimer > 0) {
+    if (this.bikeEjectTimer > 0) {
+      this.bikeEjectTimer = Math.max(0, this.bikeEjectTimer - dt);
+      const decay = Math.exp((this.playerGrounded ? -4.2 : -0.6) * dt);
+      this.bikeEjectVx *= decay;
+      this.bikeEjectVz *= decay;
+      wantVx = this.bikeEjectVx;
+      wantVz = this.bikeEjectVz;
+    } else if (this.dodgeTimer > 0) {
       this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
       wantVx = this.dodgeDirX * 13.5;
       wantVz = this.dodgeDirZ * 13.5;
-    } else if (inputMag > 0.08) {
+    } else if (inputMag > 0.08 && !this.isSitting) {
       const rawX = fx * moveFwd + rx * moveRight;
       const rawZ = fz * moveFwd + rz * moveRight;
       const mag = Math.hypot(rawX, rawZ) || 1;
       wantVx = (rawX / mag) * targetSpeed;
       wantVz = (rawZ / mag) * targetSpeed;
+      if (this.isInCover) {
+        if (sprint) {
+          this.isInCover = false;
+        } else {
+          // Strafe smoothly along the cover wall tangent
+          const tx = -this.coverNormalZ;
+          const tz = this.coverNormalX;
+          const along = wantVx * tx + wantVz * tz;
+          wantVx = tx * along;
+          wantVz = tz * along;
+        }
+      }
     }
 
-    const accelRate = this.dodgeTimer > 0 ? 18 : swimming ? 6.5 : inputMag > 0.08 ? 11.5 : 10.5;
+    if (
+      !swimming &&
+      this.playerGrounded &&
+      !this.isInCover &&
+      !this.isSitting &&
+      !this.carriedNpc &&
+      this.dodgeTimer <= 0 &&
+      this.bikeEjectTimer <= 0 &&
+      this.skidStopTimer <= 0 &&
+      this.prevFootSpeed > 10.5 &&
+      (inputMag < 0.08 || wantVx * this.playerVx + wantVz * this.playerVz < -18)
+    ) {
+      this.skidStopTimer = 0.32;
+      gameAudio.playFootstepSkid();
+      const sgy = this.activeInterior ? -40 : this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      this.spawnBurst(this.playerX, sgy + 0.12, this.playerZ, 5, 0xd6d3d1, 2.2);
+    }
+
+    const accelRate = this.bikeEjectTimer > 0 ? 16 : this.dodgeTimer > 0 ? 18 : swimming ? 6.5 : inputMag > 0.08 ? 11.5 : 10.5;
     const velBlend = 1 - Math.exp(-accelRate * dt);
     this.playerVx += (wantVx - this.playerVx) * velBlend;
     this.playerVz += (wantVz - this.playerVz) * velBlend;
@@ -8220,14 +10478,14 @@ export class LeonidaEngine {
     const moving = actualSpeed > 0.45;
 
     let turnDelta = 0;
-    if (this.isAiming && !swimming && this.dodgeTimer <= 0) {
+    if (this.isAiming && !swimming && this.dodgeTimer <= 0 && this.bikeEjectTimer <= 0) {
       const aimHeading = Math.atan2(fx, fz);
       let diff = aimHeading - this.playerHeading;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.playerHeading += diff * (1 - Math.exp(-16 * dt));
       if (moving) this.walkCycle += dt * (actualSpeed * 1.2);
-    } else if (moving && this.dodgeTimer <= 0) {
+    } else if (moving && this.dodgeTimer <= 0 && this.bikeEjectTimer <= 0) {
       const targetHeading = Math.atan2(this.playerVx, this.playerVz);
       let diff = targetHeading - this.playerHeading;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -8254,8 +10512,10 @@ export class LeonidaEngine {
             : moving
               ? 0.05 + sprintFrac * 0.14
               : 0;
-    rig.bodyPivot.rotation.z = this.playerTurnLean;
-    if (this.dodgeTimer > 0) {
+    rig.bodyPivot.rotation.z = this.bikeEjectTimer > 0 ? 0.38 : this.playerTurnLean;
+    if (this.bikeEjectTimer > 0) {
+      rig.bodyPivot.rotation.x += 9.5 * dt;
+    } else if (this.dodgeTimer > 0) {
       rig.bodyPivot.rotation.x = targetFwdLean;
     } else {
       rig.bodyPivot.rotation.x += (targetFwdLean - rig.bodyPivot.rotation.x) * (1 - Math.exp(-10 * dt));
@@ -8296,18 +10556,38 @@ export class LeonidaEngine {
     rig.bodyPivot.scale.z += (1 - rig.bodyPivot.scale.z) * recover;
 
     const curGroundY = this.activeInterior ? -40 : this.world.getSurfaceHeight(this.playerX, this.playerZ);
-    const res = this.resolveCollisions(
-      this.playerX + this.playerVx * dt,
-      this.playerZ + this.playerVz * dt,
-      0.68,
-      this.world.colliders,
-      true,
-      curGroundY,
-      this.activeInterior === null,
-    );
+    const totalDx = this.playerVx * dt;
+    const totalDz = this.playerVz * dt;
+    const moveDist = Math.hypot(totalDx, totalDz);
+    const steps = moveDist > 0.35 ? Math.min(6, Math.ceil(moveDist / 0.35)) : 1;
+    const stepDx = totalDx / steps;
+    const stepDz = totalDz / steps;
+    let res = { x: this.playerX, z: this.playerZ, hit: false };
+    const inBiomeOutdoor = Boolean(this.stateWorlds?.active && !this.activeInterior);
+    for (let s = 0; s < steps; s++) {
+      const prevX = res.x;
+      const prevZ = res.z;
+      const stepG = this.activeInterior ? -40 : this.world.getSurfaceHeight(prevX, prevZ);
+      let candX = prevX + stepDx;
+      let candZ = prevZ + stepDz;
+      if (inBiomeOutdoor && this.playerGrounded) {
+        if (this.world.getSurfaceHeight(candX, prevZ) - stepG > 1.35) candX = prevX;
+        if (this.world.getSurfaceHeight(prevX, candZ) - stepG > 1.35) candZ = prevZ;
+      }
+      const stepRes = this.resolveCollisions(
+        candX,
+        candZ,
+        0.68,
+        this.world.colliders,
+        true,
+        stepG,
+        this.activeInterior === null,
+      );
+      res = stepRes;
+    }
+    let pushedByEntity = false;
     if (this.activeInterior === null) {
       for (const veh of this.world.vehicles) {
-        if (veh.wrecked) continue;
         if (Math.abs(veh.y - curGroundY) > 1.8) continue;
         const halfW = veh.spec.width * 0.46;
         const halfL = veh.spec.length * 0.46;
@@ -8315,11 +10595,115 @@ export class LeonidaEngine {
         if (vCol.hit) {
           res.x = vCol.x;
           res.z = vCol.z;
+          pushedByEntity = true;
         }
       }
     }
+    // Player-vs-NPC circle separation (main world & active biome)
+    const minNpcDist = 1.02;
+    for (let i = 0; i < this.world.npcs.length; i++) {
+      const npc = this.world.npcs[i];
+      if (npc.state === 'downed' || npc === this.carriedNpc) continue;
+      const dx = res.x - npc.x;
+      const dz = res.z - npc.z;
+      if (Math.abs(dx) > minNpcDist || Math.abs(dz) > minNpcDist) continue;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 0.0001 && d2 < minNpcDist * minNpcDist) {
+        const d = Math.sqrt(d2);
+        const push = minNpcDist - d;
+        res.x += (dx / d) * push;
+        res.z += (dz / d) * push;
+        pushedByEntity = true;
+      }
+    }
+    const biomeNpcs = this.stateWorlds?.active?.npcs;
+    if (biomeNpcs) {
+      for (let i = 0; i < biomeNpcs.length; i++) {
+        const bn = biomeNpcs[i];
+        const dx = res.x - bn.x;
+        const dz = res.z - bn.z;
+        if (Math.abs(dx) > minNpcDist || Math.abs(dz) > minNpcDist) continue;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 0.0001 && d2 < minNpcDist * minNpcDist) {
+          const d = Math.sqrt(d2);
+          const push = minNpcDist - d;
+          res.x += (dx / d) * push;
+          res.z += (dz / d) * push;
+          pushedByEntity = true;
+        }
+      }
+    }
+    if (pushedByEntity) {
+      res = this.resolveCollisions(
+        res.x,
+        res.z,
+        0.68,
+        this.world.colliders,
+        true,
+        curGroundY,
+        this.activeInterior === null,
+      );
+    }
     this.playerX = res.x;
     this.playerZ = res.z;
+
+    if (this.isInCover) {
+      const cCheck = this.findNearestCover(2.15);
+      if (!cCheck || swimming || this.isParachuting) {
+        this.isInCover = false;
+      } else {
+        this.coverNormalX = cCheck.nx;
+        this.coverNormalZ = cCheck.nz;
+        if (!this.isAiming && !this.firingHeld) {
+          const targetH = Math.atan2(cCheck.nx, cCheck.nz);
+          let diff = targetH - this.playerHeading;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          this.playerHeading += diff * (1 - Math.exp(-12 * dt));
+        }
+      }
+    }
+
+    this.prevFootSpeed = actualSpeed;
+    if (
+      !moving &&
+      !swimming &&
+      !this.isAiming &&
+      !this.firingHeld &&
+      !this.isInCover &&
+      !this.isSitting &&
+      !this.activeEmote &&
+      !this.danceMiniGame &&
+      this.attackAnimTimer <= 0 &&
+      this.reloadTimer <= 0 &&
+      this.sipTimer <= 0 &&
+      !this.carriedNpc
+    ) {
+      this.idleLifeTimer += dt;
+    } else {
+      this.idleLifeTimer = 0;
+    }
+
+    if (moving && !swimming && this.playerGrounded && !this.activeInterior && this.dodgeTimer <= 0) {
+      const stepSign = Math.sin(this.walkCycle) >= 0 ? 1 : -1;
+      if (stepSign !== this.lastFootStepSign) {
+        this.lastFootStepSign = stepSign;
+        const isCold = Boolean(this.stateWorlds?.active?.isCold);
+        const onDirt = this.isDirtOrSandAt(this.playerX, this.playerZ) || this.stateWorlds?.active?.biome === 'rajasthan' || this.stateWorlds?.active?.biome === 'goa';
+        const wetRain = !this.stateWorlds?.active && this.weather !== 'clear';
+        if (isCold || onDirt || wetRain) {
+          const tint = isCold ? 0x94a3b8 : onDirt ? 0x6b4f35 : 0x334155;
+          this.realismAnim.spawnFootprint(
+            this.playerX,
+            this.world.getSurfaceHeight(this.playerX, this.playerZ),
+            this.playerZ,
+            this.playerHeading,
+            stepSign > 0,
+            tint,
+          );
+        }
+      }
+    }
     const isNowInWater = this.isWaterAt(this.playerX, this.playerZ);
     this.isSwimming = isNowInWater && this.playerY <= 0.12;
     if (this.isSwimming) {
@@ -8336,7 +10720,7 @@ export class LeonidaEngine {
       if (this.isDiving) {
         this.oxygen = Math.max(0, this.oxygen - 5.2 * dt);
         if (Math.random() < 0.25) {
-          this.spawnBurst(this.playerX, -this.diveDepth + 0.35, this.playerZ, 1, 0xe0f2fe, 1.4);
+          this.spawnBurst(this.playerX, -0.25 - this.diveDepth, this.playerZ, 1, 0xe0f2fe, 1.4);
         }
         if (this.oxygen <= 0) {
           this.damagePlayer(6.5 * dt);
@@ -8353,7 +10737,7 @@ export class LeonidaEngine {
     const surfaceFloorY = this.activeInterior
       ? -40
       : this.isSwimming
-        ? -0.58 - this.diveDepth + Math.sin(this.elapsed * 3.1) * 0.05
+        ? -1.16 - this.diveDepth + Math.sin(this.elapsed * 3.1) * 0.045
         : this.world.getSurfaceHeight(this.playerX, this.playerZ);
 
     rig.group.position.set(this.playerX, this.playerY + surfaceFloorY, this.playerZ);
@@ -8364,33 +10748,69 @@ export class LeonidaEngine {
       this.swimSplashTimer -= dt;
       if (this.swimSplashTimer <= 0) {
         this.swimSplashTimer = canSprint ? 0.12 : 0.22;
-        this.spawnBurst(this.playerX, 0.05, this.playerZ, 2, 0xe0f2fe, 2.2);
+        this.spawnBurst(this.playerX, -0.14, this.playerZ, 2, 0xe0f2fe, 2.2);
       }
     }
 
+    if (this.cricketController.active) {
+      this.playerX = -100.4;
+      this.playerZ = 8;
+      this.playerY = 0;
+      this.playerVx = 0;
+      this.playerVz = 0;
+      this.playerHeading = -Math.PI / 2;
+      this.walkCycle = 0;
+      rig.group.position.set(this.playerX, this.world.getSurfaceHeight(this.playerX, this.playerZ), this.playerZ);
+      rig.group.rotation.y = this.playerHeading;
+      rig.shadow.visible = true;
+      const swingT = this.cricketController.batSwingTimer;
+      const swingArc = swingT > 0 ? Math.sin((1 - swingT / 0.34) * Math.PI) : 0;
+      rig.leftThigh.rotation.x = -0.18;
+      rig.rightThigh.rotation.x = 0.14;
+      rig.leftShin.rotation.x = 0.22;
+      rig.rightShin.rotation.x = 0.18;
+      rig.hipGroup.rotation.y = -0.35 + swingArc * 1.15;
+      rig.hipGroup.position.y = 0.88;
+      rig.rightShoulder.rotation.set(-0.55 - swingArc * 1.65, 0.22 - swingArc * 0.55, 0);
+      rig.rightForearm.rotation.x = -0.68 + swingArc * 0.4;
+      rig.leftShoulder.rotation.set(-0.62 - swingArc * 1.15, 0.35, 0.16);
+      rig.leftForearm.rotation.x = -0.58;
+      rig.handGripPivot?.rotation.set(Math.PI * 0.36, 0, 0);
+      this.customGlb[this.protagonist]?.updatePose(dt, {
+        moving: false,
+        sprint: false,
+        grounded: true,
+        swimming: false,
+        crouch: false,
+        speedFactor: 0,
+        cycle: 0,
+        elapsed: this.elapsed,
+        weaponId: 'bat',
+        aiming: false,
+        attackAnim: swingT,
+        wetness: this.charWetness,
+      });
+      return;
+    }
+
     const glb = this.customGlb[this.protagonist];
-    if (glb?.mixer) {
-      const nextClip = moving ? (canSprint ? 'run' : 'walk') : 'idle';
-      if (glb.activeClip !== nextClip) {
-        const prevAct =
-          glb.activeClip === 'run'
-            ? glb.runAction
-            : glb.activeClip === 'walk'
-              ? glb.walkAction
-              : glb.idleAction;
-        const nextAct =
-          nextClip === 'run'
-            ? glb.runAction
-            : nextClip === 'walk'
-              ? glb.walkAction
-              : glb.idleAction;
-        if (nextAct && prevAct && nextAct !== prevAct) {
-          nextAct.reset().fadeIn(0.18).play();
-          prevAct.fadeOut(0.18);
-        }
-        glb.activeClip = nextClip;
-      }
-      glb.mixer.update(dt);
+    if (glb) {
+      glb.updatePose(dt, {
+        moving,
+        sprint: canSprint,
+        grounded: this.playerGrounded,
+        swimming: this.isSwimming,
+        crouch: this.isCrouching,
+        speedFactor: actualSpeed / 9.5,
+        cycle: this.walkCycle,
+        turnLean: this.playerTurnLean,
+        elapsed: this.elapsed,
+        weaponId: this.equippedWeapon,
+        aiming: this.isAiming || this.firingHeld,
+        attackAnim: this.attackAnimTimer,
+        wetness: this.charWetness,
+        hitFlash: this.hitFlashTimer,
+      });
     }
 
     const holdingGun = !this.getWeaponSpec(this.equippedWeapon).isMelee;
@@ -8592,14 +11012,46 @@ export class LeonidaEngine {
         rig.handGripPivot?.rotation.set(Math.PI * 0.34, 0, 0);
         rig.hipGroup.rotation.y = swing * 0.48;
       } else if (this.equippedWeapon === 'bat' || this.equippedWeapon === 'katana' || this.equippedWeapon === 'chainsaw') {
-        rig.rightShoulder.rotation.set(this.equippedWeapon === 'chainsaw' ? -0.62 : -0.28, 0.06, -0.08);
-        rig.rightForearm.rotation.x = this.equippedWeapon === 'chainsaw' ? -0.78 : -0.42;
+        rig.rightShoulder.rotation.set(this.equippedWeapon === 'chainsaw' ? -0.62 : -0.36, 0.14, -0.08);
+        rig.rightForearm.rotation.x = this.equippedWeapon === 'chainsaw' ? -0.78 : -0.54;
         rig.handGripPivot?.rotation.set(Math.PI * 0.38, 0, 0);
-        if (this.equippedWeapon === 'chainsaw') {
-          rig.leftShoulder.rotation.set(-0.68, 0.45, 0.14);
-          rig.leftForearm.rotation.x = -0.75;
+        if (this.equippedWeapon === 'chainsaw' || this.equippedWeapon === 'katana' || this.equippedWeapon === 'bat') {
+          rig.leftShoulder.rotation.set(-0.48, 0.42, 0.14);
+          rig.leftForearm.rotation.x = -0.68;
         }
       }
+    }
+
+    // Foot IK & Terrain Slope Adaptation (samples left/right feet & bends uphill knee on slopes/Chiliad/ramps)
+    if (!this.isSwimming && this.playerGrounded && !this.activeInterior && !this.activeEmote && !this.danceMiniGame) {
+      const cosH = Math.cos(this.playerHeading);
+      const sinH = Math.sin(this.playerHeading);
+      const hLeft = this.world.getSurfaceHeight(this.playerX - cosH * 0.16, this.playerZ + sinH * 0.16);
+      const hRight = this.world.getSurfaceHeight(this.playerX + cosH * 0.16, this.playerZ - sinH * 0.16);
+      const hFwd = this.world.getSurfaceHeight(this.playerX + sinH * 0.25, this.playerZ + cosH * 0.25);
+      const hBack = this.world.getSurfaceHeight(this.playerX - sinH * 0.25, this.playerZ - cosH * 0.25);
+      const sideDiff = THREE.MathUtils.clamp(hLeft - hRight, -0.35, 0.35);
+      const slopeDiff = Math.max(Math.abs(sideDiff), Math.abs(hFwd - hBack) * 0.55);
+      if (slopeDiff > 0.03) {
+        const drop = Math.min(0.16, slopeDiff * 0.55);
+        rig.hipGroup.position.y -= drop;
+        const kneeBend = Math.min(0.58, Math.abs(sideDiff) * 1.9);
+        if (sideDiff > 0.03) {
+          rig.leftThigh.rotation.x -= kneeBend * 0.65;
+          rig.leftShin.rotation.x += kneeBend;
+          rig.hipGroup.rotation.z = THREE.MathUtils.damp(rig.hipGroup.rotation.z, -sideDiff * 0.35, 12, dt);
+        } else if (sideDiff < -0.03) {
+          rig.rightThigh.rotation.x -= kneeBend * 0.65;
+          rig.rightShin.rotation.x += kneeBend;
+          rig.hipGroup.rotation.z = THREE.MathUtils.damp(rig.hipGroup.rotation.z, -sideDiff * 0.35, 12, dt);
+        } else {
+          rig.hipGroup.rotation.z = THREE.MathUtils.damp(rig.hipGroup.rotation.z, 0, 12, dt);
+        }
+      } else {
+        rig.hipGroup.rotation.z = THREE.MathUtils.damp(rig.hipGroup.rotation.z, 0, 12, dt);
+      }
+    } else {
+      rig.hipGroup.rotation.z = THREE.MathUtils.damp(rig.hipGroup.rotation.z, 0, 12, dt);
     }
 
     rig.shadow.position.y = 0.025 - this.playerY;
@@ -8632,15 +11084,20 @@ export class LeonidaEngine {
       if (rig.rightDumbbell) rig.rightDumbbell.visible = false;
       this.syncEquippedWeaponMesh();
       this.fitnessLevel += 1;
+      this.muscle = Math.min(100, this.muscle + 15);
+      this.fat = Math.max(0, this.fat - 10);
+      this.skills.strength = Math.min(100, Number((this.skills.strength + 4).toFixed(1)));
+      this.applyBodyMorph();
       this.respect += 45;
       this.stamina = 100;
       this.health = Math.min(this.maxHealth, this.health + 20);
       rig.bodyPivot.scale.set(1.16, 0.86, 1.16);
       gameAudio.playCheckpoint();
       this.spawnBurst(this.playerX, 1.3, this.playerZ, 18, 0xf97316, 5.8);
+      this.checkAchievements();
       this.showBanner(
         'Workout Complete!',
-        `Fitness Lv.${this.fitnessLevel} · Max Stamina, +20 HP & Stronger Melee (+45 Respect)`,
+        `Fitness Lv.${this.fitnessLevel} · Muscle ${Math.round(this.muscle)}% · Fat ${Math.round(this.fat)}% · +45 Respect`,
         'sunset',
       );
       this.emitHud();
@@ -8673,11 +11130,17 @@ export class LeonidaEngine {
     const nextIdx = (targetVehicle.modColorIndex + step) % VEHICLE_MOD_COLORS.length;
     targetVehicle.modColorIndex = nextIdx;
     const hex = VEHICLE_MOD_COLORS[nextIdx];
+    targetVehicle.baseColor = hex;
+    targetVehicle.dirtLevel = 0;
+    targetVehicle.hoodPopped = 0;
     targetVehicle.rig.paintMat.color.setHex(hex);
+    targetVehicle.rig.paintMat.roughness = targetVehicle.spec.kind === 'rickshaw' ? 0.32 : 0.14;
     targetVehicle.rig.neonMat?.color.setHex(hex);
     targetVehicle.hp = targetVehicle.maxHp;
     targetVehicle.fuel = targetVehicle.maxFuel;
     targetVehicle.deformPitch = 0;
+    targetVehicle.flipRoll = 0;
+    targetVehicle.waterSinkProgress = 0;
     targetVehicle.headlightBroken = false;
     targetVehicle.wrecked = false;
     const clearedStars = this.wantedStars;
@@ -8685,6 +11148,7 @@ export class LeonidaEngine {
     this.wantedCooldown = 0;
     gameAudio.playDoorClunk();
     gameAudio.playStashPickup();
+    this.startCarWash(targetVehicle, false);
     this.spawnBurst(targetVehicle.x, targetVehicle.y + 1.2, targetVehicle.z, 18, 0x22d3ee, 5.2);
     this.spawnBurst(targetVehicle.x, targetVehicle.y + 1.4, targetVehicle.z, 12, 0xf43f5e, 4.6);
     this.showBanner(
@@ -8912,12 +11376,8 @@ export class LeonidaEngine {
       : this.world.getSurfaceHeight(this.playerX, this.playerZ);
     const absY = curSurface + this.playerY + this.playerVy * dt;
 
-    const minPx = this.realWorldMode ? REAL_WORLD_ORIGIN_X - REAL_WORLD_HALF_EXTENT : -172;
-    const maxPx = this.realWorldMode ? REAL_WORLD_ORIGIN_X + REAL_WORLD_HALF_EXTENT : 300;
-    const minPz = this.realWorldMode ? REAL_WORLD_ORIGIN_Z - REAL_WORLD_HALF_EXTENT : -116;
-    const maxPz = this.realWorldMode ? REAL_WORLD_ORIGIN_Z + REAL_WORLD_HALF_EXTENT : 214;
-    const nextX = THREE.MathUtils.clamp(this.playerX + this.playerVx * dt, minPx, maxPx);
-    const nextZ = THREE.MathUtils.clamp(this.playerZ + this.playerVz * dt, minPz, maxPz);
+    const nextX = THREE.MathUtils.clamp(this.playerX + this.playerVx * dt, -172, 300);
+    const nextZ = THREE.MathUtils.clamp(this.playerZ + this.playerVz * dt, -116, 214);
     const res =
       absY < 15
         ? this.resolveCollisions(nextX, nextZ, 0.68, this.world.colliders, true, Math.max(0, absY), true)
@@ -9018,13 +11478,18 @@ export class LeonidaEngine {
     const isAirboat = spec.kind === 'airboat';
     const isSubmarine = spec.kind === 'submarine';
     const isWaterCraft = isBoat || isJetski || isAirboat || isSubmarine;
-    const isBike = spec.kind === 'bike' || spec.kind === 'superbike' || spec.kind === 'bullet_350';
+    const isBmx = spec.kind === 'bmx';
+    const isQuad = spec.kind === 'quad_bike';
+    const isJetpack = spec.kind === 'jetpack';
+    const isHarvester = spec.kind === 'harvester';
+    const isFreight = spec.kind === 'freight_train';
+    const isBike = spec.kind === 'bike' || spec.kind === 'superbike' || spec.kind === 'bullet_350' || isBmx;
     const isHeli = spec.kind === 'helicopter';
     const isSeaplane = spec.kind === 'seaplane';
     const isJet = spec.kind === 'fighter_jet';
-    const isAirCraft = isHeli || isSeaplane || isJet;
-    const isCabrio = spec.kind === 'convertible';
-    const isElectric = spec.kind === 'golf_caddy' || spec.kind === 'submarine';
+    const isAirCraft = isHeli || isSeaplane || isJet || isJetpack;
+    const isCabrio = spec.kind === 'convertible' || spec.kind === 'lowrider';
+    const isElectric = spec.kind === 'golf_caddy' || spec.kind === 'submarine' || isBmx;
     const punctured = !isWaterCraft && !isAirCraft && this.vehiclePuncturedTimer > 0;
     if (!isElectric) {
       const burnRate = (0.06 + Math.abs(accelInput) * 0.34 + (this.nitroActive ? 0.3 : 0)) * dt;
@@ -9078,13 +11543,19 @@ export class LeonidaEngine {
 
     const targetVx = Math.sin(v.heading) * v.speed;
     const targetVz = Math.cos(v.heading) * v.speed;
+    const isOffRoader =
+      spec.kind === 'tractor' ||
+      spec.kind === 'harvester' ||
+      spec.kind === 'quad_bike' ||
+      spec.kind === 'thar_4x4' ||
+      spec.kind === 'monster_truck' ||
+      spec.kind === 'desi_truck';
+    const onDirtOrSand = !isAirCraft && !isWaterCraft && this.isDirtOrSandAt(v.x, v.z);
+    const surfaceGrip = onDirtOrSand ? (isOffRoader ? 0.92 : 0.72) : 1.0;
+    const biomeGrip = this.stateWorlds?.active ? this.stateWorlds.active.gripMultiplier : 1.0;
     const weatherGrip =
       !isAirCraft && !isWaterCraft
-        ? this.weather === 'storm'
-          ? 0.58
-          : this.weather === 'rain'
-            ? 0.72
-            : 1.0
+        ? (this.weather === 'storm' ? 0.58 : this.weather === 'rain' ? 0.72 : 1.0) * surfaceGrip * biomeGrip
         : 1.0;
     const lateralGrip =
       (isAirCraft ? 3.2 : isWaterCraft ? 2.6 : punctured ? 3.5 : handbrake ? 3.2 : 8.5) * weatherGrip * (jasonWheelmanActive ? 1.45 : 1.0);
@@ -9153,20 +11624,16 @@ export class LeonidaEngine {
       if ((isSeaplane || isJet) && isFlyingHigh && v.speed < 16 && accelInput >= 0) {
         v.speed = THREE.MathUtils.lerp(v.speed, isJet ? 28 : 14, dt * 2.5);
       }
-      const targetVy = ascendHeld ? (isJet ? 22 : isSeaplane ? 15 : 16) : descendHeld ? (isJet ? -18 : -14) : 0;
+      const targetVy = ascendHeld ? (isJet ? 22 : isJetpack ? 12.5 : isSeaplane ? 15 : 16) : descendHeld ? (isJet ? -18 : isJetpack ? -11 : -14) : 0;
       v.vy += (targetVy - v.vy) * (1 - Math.exp(-5.5 * dt));
-      v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, floorY, isJet ? 110 : 84);
+      v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, floorY, isJet ? 110 : isJetpack ? 64 : 84);
 
-      const minAx = this.realWorldMode ? REAL_WORLD_ORIGIN_X - REAL_WORLD_HALF_EXTENT : -188;
-      const maxAx = this.realWorldMode ? REAL_WORLD_ORIGIN_X + REAL_WORLD_HALF_EXTENT : 305;
-      const minAz = this.realWorldMode ? REAL_WORLD_ORIGIN_Z - REAL_WORLD_HALF_EXTENT : -135;
-      const maxAz = this.realWorldMode ? REAL_WORLD_ORIGIN_Z + REAL_WORLD_HALF_EXTENT : 225;
-      nx = THREE.MathUtils.clamp(nx, minAx, maxAx);
-      nz = THREE.MathUtils.clamp(nz, minAz, maxAz);
+      nx = THREE.MathUtils.clamp(nx, -285, 315);
+      nz = THREE.MathUtils.clamp(nz, -225, 235);
       if (v.y < floorY + 14) {
-        const res = this.resolveCollisions(nx, nz, isJet ? 2.6 : isSeaplane ? 2.5 : 2.2, this.world.colliders, false);
-        nx = THREE.MathUtils.clamp(res.x, minAx, maxAx);
-        nz = THREE.MathUtils.clamp(res.z, minAz, maxAz);
+        const res = this.resolveCollisions(nx, nz, isJet ? 2.6 : isSeaplane ? 2.5 : isJetpack ? 0.95 : 2.2, this.world.colliders, false);
+        nx = THREE.MathUtils.clamp(res.x, -285, 315);
+        nz = THREE.MathUtils.clamp(res.z, -225, 235);
       }
       v.x = nx;
       v.z = nz;
@@ -9176,11 +11643,14 @@ export class LeonidaEngine {
       if (isHeli) {
         if (v.rig.mainRotor) v.rig.mainRotor.rotation.y = v.rotorSpin;
         if (v.rig.tailRotor) v.rig.tailRotor.rotation.x = v.rotorSpin * 1.85;
-      } else {
+      } else if (!isJetpack) {
         if (v.rig.mainRotor) v.rig.mainRotor.rotation.z = v.rotorSpin * 1.4;
         if (v.y <= floorY + 0.35 && this.isWaterAt(v.x, v.z) && Math.abs(v.speed) > 4 && Math.random() < 0.45) {
           this.spawnBurst(v.x - Math.sin(v.heading) * 2.5, 0.12, v.z - Math.cos(v.heading) * 2.5, 1, 0xe0f2fe, 2.2);
         }
+      }
+      if (isJetpack && (ascendHeld || v.y > floorY + 0.3 || Math.abs(v.speed) > 2) && Math.random() < 0.65) {
+        this.spawnBurst(v.x - Math.sin(v.heading) * 0.42, v.y + 0.55, v.z - Math.cos(v.heading) * 0.42, 1, 0xf97316, 2.5);
       }
       if (isJet && (accelInput > 0.2 || this.nitroActive) && Math.random() < 0.5) {
         this.spawnBurst(v.x - Math.sin(v.heading) * 3.8, v.y + 0.6, v.z - Math.cos(v.heading) * 3.8, 1, 0x38bdf8, 3.0);
@@ -9189,8 +11659,36 @@ export class LeonidaEngine {
           gameAudio.playAfterburner();
         }
       }
-      if (isHeli && v.y < floorY + 3.5 && Math.random() < 0.35) {
-        this.spawnBurst(v.x + (Math.random() - 0.5) * 3.5, floorY + 0.2, v.z + (Math.random() - 0.5) * 3.5, 1, 0xe2e8f0, 2.4);
+      if ((isHeli || isJetpack) && v.y < floorY + 7.5) {
+        const downwashStrength = 1 - THREE.MathUtils.clamp((v.y - floorY) / 7.5, 0, 1);
+        const overWater = this.isWaterAt(v.x, v.z);
+        if (Math.random() < 0.35 + downwashStrength * 0.45) {
+          const ang = Math.random() * Math.PI * 2;
+          const r = (isJetpack ? 1.2 : 2.6) + Math.random() * 2.2;
+          this.spawnBurst(
+            v.x + Math.cos(ang) * r,
+            floorY + 0.16,
+            v.z + Math.sin(ang) * r,
+            1,
+            overWater ? 0xe0f2fe : 0xd6b07a,
+            1.9 + downwashStrength * 1.8,
+          );
+        }
+        if (downwashStrength > 0.35) {
+          for (const prop of this.world.destructibleProps) {
+            if (prop.intact && prop.kind === 'cone' && Math.hypot(prop.x - v.x, prop.z - v.z) < 5.5) {
+              const pd = Math.max(0.5, Math.hypot(prop.x - v.x, prop.z - v.z));
+              this.shatterDestructibleProp(
+                prop,
+                v.x,
+                v.z,
+                ((prop.x - v.x) / pd) * 9,
+                ((prop.z - v.z) / pd) * 9,
+                true,
+              );
+            }
+          }
+        }
       }
       v.rig.shadow.position.y = floorY + 0.03 - v.y;
     } else if (isWaterCraft) {
@@ -9270,12 +11768,31 @@ export class LeonidaEngine {
       const vHalfW = spec.width * 0.48;
       const vHalfL = spec.length * 0.48;
       const stepDist = Math.hypot(nx - v.x, nz - v.z);
-      const substeps = stepDist > 0.85 ? Math.min(4, Math.ceil(stepDist / 0.85)) : 1;
-      let res = { x: v.x, z: v.z, hit: false };
+      const substeps = stepDist > 0.65 ? Math.min(8, Math.ceil(stepDist / 0.65)) : 1;
+      const totalStepX = (nx - v.x) / substeps;
+      const totalStepZ = (nz - v.z) / substeps;
+      const inBiomeDrive = Boolean(this.stateWorlds?.active);
+      let res = { x: v.x, z: v.z, hit: false, hitNx: 0, hitNz: 0 };
+      let lastHitNx = 0;
+      let lastHitNz = 0;
       for (let s = 1; s <= substeps; s++) {
-        const tx = res.x + (nx - v.x) / substeps;
-        const tz = res.z + (nz - v.z) / substeps;
-        const stepGroundY = this.world.getSurfaceHeight(res.x, res.z);
+        const prevX = res.x;
+        const prevZ = res.z;
+        const stepGroundY = this.world.getSurfaceHeight(prevX, prevZ);
+        let tx = prevX + totalStepX;
+        let tz = prevZ + totalStepZ;
+        if (inBiomeDrive && !isWaterCraft && !isAirCraft) {
+          if (this.isWaterAt(tx, tz) || this.world.getSurfaceHeight(tx, tz) - stepGroundY > 1.35) {
+            if (this.isWaterAt(tx, prevZ) || this.world.getSurfaceHeight(tx, prevZ) - stepGroundY > 1.35) {
+              tx = prevX;
+              res.hit = true;
+            }
+            if (this.isWaterAt(prevX, tz) || this.world.getSurfaceHeight(prevX, tz) - stepGroundY > 1.35) {
+              tz = prevZ;
+              res.hit = true;
+            }
+          }
+        }
         const stepRes = this.resolveVehicleObbVsColliders(
           tx,
           tz,
@@ -9290,21 +11807,69 @@ export class LeonidaEngine {
         res.z = stepRes.z;
         if (stepRes.hit) {
           res.hit = true;
+          if (stepRes.hitNx !== 0 || stepRes.hitNz !== 0) {
+            lastHitNx = stepRes.hitNx;
+            lastHitNz = stepRes.hitNz;
+          }
+          const spdAbs = Math.abs(v.speed);
+          const fwdDot =
+            spdAbs > 0.5 && (lastHitNx !== 0 || lastHitNz !== 0)
+              ? (Math.sin(v.heading) * lastHitNx + Math.cos(v.heading) * lastHitNz) * Math.sign(v.speed)
+              : -1;
+          if (fwdDot > -0.68 && spdAbs < 22) {
+            // Smooth glancing wall slide
+            continue;
+          }
           break;
         }
       }
       if (res.hit && Math.abs(v.speed) > 10) {
         const impactSpd = Math.abs(v.speed);
-        this.cameraShake = Math.min(0.8, impactSpd * 0.024);
-        this.hitstopTimer = 0.04;
-        gameAudio.playImpact(impactSpd / maxSpd);
-        v.speed *= -0.32;
-        v.vx *= -0.32;
-        v.vz *= -0.32;
-        this.spawnBurst(res.x, curGroundY + 0.8, res.z, 8, 0xf43f5e, 5.5);
-        this.damageVehicle(v, impactSpd * 1.15);
+        const headOnDot =
+          lastHitNx !== 0 || lastHitNz !== 0
+            ? Math.abs(Math.sin(v.heading) * lastHitNx + Math.cos(v.heading) * lastHitNz)
+            : 1;
+        if (headOnDot < 0.68 && impactSpd < 22) {
+          // Glancing wall scrape: slide along wall instead of dead stop bounce
+          const tanX = -lastHitNz;
+          const tanZ = lastHitNx;
+          const proj = v.vx * tanX + v.vz * tanZ;
+          v.vx = tanX * proj * 0.88;
+          v.vz = tanZ * proj * 0.88;
+          v.speed *= 0.86;
+          this.spawnBurst(res.x, curGroundY + 0.7, res.z, 3, 0xfbbf24, 3.2);
+        } else {
+          this.cameraShake = Math.min(0.85, impactSpd * 0.025);
+          this.hitstopTimer = 0.04;
+          gameAudio.playImpact(impactSpd / maxSpd);
+          v.speed *= -0.32;
+          v.vx *= -0.32;
+          v.vz *= -0.32;
+          v.suspVy = Math.max(-4.5, v.suspVy - impactSpd * 0.14);
+          if (spec.kind !== 'rhino' && !isFreight && impactSpd > 19) {
+            v.flipRoll += (Math.random() > 0.5 ? 1 : -1) * Math.min(0.85, impactSpd * 0.026);
+          }
+          if (impactSpd > 14) {
+            v.hoodPopped = Math.min(1, (v.hoodPopped ?? 0) + 0.75);
+            this.crashFlashAlpha = Math.max(this.crashFlashAlpha, Math.min(0.85, (impactSpd - 11) * 0.045));
+            this.spawnBurst(
+              res.x + Math.sin(v.heading) * vHalfL * 0.7,
+              curGroundY + 1.05,
+              res.z + Math.cos(v.heading) * vHalfL * 0.7,
+              6,
+              0x334155,
+              2.8,
+            );
+          }
+          this.spawnBurst(res.x, curGroundY + 0.8, res.z, 8, 0xfbbf24, 5.5);
+          this.damageVehicle(v, impactSpd * 1.15);
+          if ((isBike || isQuad || spec.kind === 'pizza_boy') && impactSpd > 20) {
+            this.triggerBikeEjection(v, impactSpd);
+            return;
+          }
+        }
       } else if (res.hit) {
-        v.speed *= 0.45;
+        v.speed *= 0.65;
       }
 
       if (Math.abs(v.speed) > 8.5) {
@@ -9322,6 +11887,7 @@ export class LeonidaEngine {
         }
       }
 
+      let hitOtherCar = false;
       for (const other of this.world.vehicles) {
         if (other === v || other.spec.kind === 'boat' || other.spec.kind === 'jetski' || other.spec.kind === 'airboat' || other.spec.kind === 'submarine' || other.spec.kind === 'helicopter' || other.spec.kind === 'seaplane' || other.spec.kind === 'fighter_jet') continue;
         if (Math.abs(other.y - curGroundY) > 2.2) continue;
@@ -9338,11 +11904,19 @@ export class LeonidaEngine {
           other.spec.length * 0.48,
         );
         if (obbCol.hit) {
-          res.x += obbCol.pushX * 0.58;
-          res.z += obbCol.pushZ * 0.58;
+          hitOtherCar = true;
+          const massA = Math.max(120, spec.mass);
+          const massB = Math.max(120, other.spec.mass);
+          const totalMass = massA + massB;
+          const shareA = massB / totalMass;
+          const shareB = massA / totalMass;
+          const impactSpd = Math.abs(v.speed);
+
+          res.x += obbCol.pushX * Math.max(0.18, shareA);
+          res.z += obbCol.pushZ * Math.max(0.18, shareA);
           const otherCol = this.resolveVehicleObbVsColliders(
-            other.x - obbCol.pushX * 0.42,
-            other.z - obbCol.pushZ * 0.42,
+            other.x - obbCol.pushX * Math.max(0.25, shareB * 1.15),
+            other.z - obbCol.pushZ * Math.max(0.25, shareB * 1.15),
             other.heading,
             other.spec.width * 0.48,
             other.spec.length * 0.48,
@@ -9352,31 +11926,88 @@ export class LeonidaEngine {
           );
           other.x = otherCol.x;
           other.z = otherCol.z;
-          other.speed *= 0.25;
+          const relVx = Math.sin(v.heading) * v.speed;
+          const relVz = Math.cos(v.heading) * v.speed;
+          other.vx += relVx * shareB * 0.85;
+          other.vz += relVz * shareB * 0.85;
+          other.speed = THREE.MathUtils.clamp(
+            other.speed * 0.35 + (relVx * Math.sin(other.heading) + relVz * Math.cos(other.heading)) * shareB * 0.8,
+            -22,
+            26,
+          );
+          other.suspVy -= Math.min(4.2, impactSpd * shareB * 0.18);
+          other.flipRoll += (Math.random() > 0.5 ? 1 : -1) * Math.min(0.65, impactSpd * shareB * 0.024);
           other.rig.group.position.set(other.x, other.y, other.z);
-          if (spec.kind === 'monster_truck' && Math.abs(v.speed) > 6) {
+
+          if (spec.kind === 'monster_truck' && impactSpd > 6) {
             this.cameraShake = 0.48;
             gameAudio.playImpact(0.95);
             v.speed *= 0.92;
+            this.spawnBurst(other.x, other.y + 0.9, other.z, 8, 0xfbbf24, 4.8);
             this.raiseWanted(1);
             this.damageVehicle(other, 165, true);
-          } else if (Math.abs(v.speed) > 13.5) {
+          } else if (impactSpd > 13.5) {
             this.cameraShake = 0.45;
             gameAudio.playImpact(0.8);
-            if (spec.kind === 'rhino') {
-              v.speed *= 0.92;
+            this.spawnBurst(other.x, other.y + 0.8, other.z, 6, 0xfbbf24, 4.2);
+            if (impactSpd > 14) {
+              v.hoodPopped = Math.min(1, (v.hoodPopped ?? 0) + 0.75);
+              other.hoodPopped = Math.min(1, (other.hoodPopped ?? 0) + 0.65);
+              this.crashFlashAlpha = Math.max(this.crashFlashAlpha, Math.min(0.85, (impactSpd - 11) * 0.045));
+              this.spawnBurst(
+                res.x + Math.sin(v.heading) * vHalfL * 0.7,
+                curGroundY + 1.05,
+                res.z + Math.cos(v.heading) * vHalfL * 0.7,
+                5,
+                0x334155,
+                2.6,
+              );
+            }
+            if (spec.kind === 'rhino' || isFreight || isHarvester) {
+              v.speed *= 0.94;
               this.raiseWanted(1);
-              this.damageVehicle(other, 140, true);
+              this.damageVehicle(other, 145, true);
             } else {
-              v.speed *= 0.45;
+              v.speed *= THREE.MathUtils.clamp(0.88 - shareA * 0.55, 0.32, 0.92);
               this.raiseWanted(1);
-              this.damageVehicle(other, 20, true);
-              this.damageVehicle(v, 14);
+              this.damageVehicle(other, Math.round(impactSpd * shareB * 1.9), true);
+              this.damageVehicle(v, Math.round(impactSpd * shareA * 1.4));
+            }
+            if ((isBike || isQuad || spec.kind === 'pizza_boy') && impactSpd > 19) {
+              this.triggerBikeEjection(v, impactSpd);
+              return;
             }
           } else {
-            v.speed *= spec.kind === 'rhino' || spec.kind === 'monster_truck' ? 0.95 : 0.72;
+            v.speed *= THREE.MathUtils.clamp(0.94 - shareA * 0.35, 0.55, 0.96);
           }
         }
+      }
+      if (hitOtherCar) {
+        const postWall = this.resolveVehicleObbVsColliders(
+          res.x,
+          res.z,
+          v.heading,
+          vHalfW,
+          vHalfL,
+          this.world.colliders,
+          true,
+          curGroundY,
+        );
+        res.x = postWall.x;
+        res.z = postWall.z;
+      }
+      if (isHarvester && v.rig.mainRotor) {
+        v.rig.mainRotor.rotation.x += dt * (2.5 + Math.abs(v.speed) * 0.45);
+        if (Math.abs(v.speed) > 4 && Math.random() < 0.35) {
+          this.spawnBurst(v.x + Math.sin(v.heading) * 3.1, v.y + 0.6, v.z + Math.cos(v.heading) * 3.1, 1, 0xfacc15, 2.4);
+        }
+      }
+      if (isBmx && Math.abs(v.speed) > 3) {
+        if (this.fat > 0) {
+          this.fat = Math.max(0, this.fat - dt * 1.1);
+          if (this.frameCounter % 30 === 0) this.applyBodyMorph();
+        }
+        this.stamina = Math.max(20, this.stamina - dt * 2.2);
       }
 
       if (spec.kind === 'rhino' && v.rig.mainRotor) {
@@ -9466,6 +12097,26 @@ export class LeonidaEngine {
         v.vy = 0;
         this.vehicleAirTime = 0;
       }
+      if (this.isWaterAt(v.x, v.z) && v.y <= 0.08 && !isFreight) {
+        const sinkRate = spec.kind === 'thar_4x4' || spec.kind === 'monster_truck' ? 0.16 : 0.34;
+        v.waterSinkProgress = Math.min(1, v.waterSinkProgress + dt * sinkRate);
+        v.speed *= Math.exp(-3.6 * dt);
+        v.vx *= Math.exp(-3.6 * dt);
+        v.vz *= Math.exp(-3.6 * dt);
+        if (Math.random() < 0.55) {
+          this.spawnBurst(v.x + (Math.random() - 0.5) * 1.2, 0.12, v.z + (Math.random() - 0.5) * 1.2, 1, 0xe0f2fe, 2.2);
+        }
+        v.y = -v.waterSinkProgress * 1.65;
+        if (v.waterSinkProgress >= 0.78) {
+          v.hp = Math.min(v.hp, 15);
+          this.toggleEnterExitVehicle();
+          this.showBanner('VEHICLE FLOODED & SUNK!', 'Engine drowned in deep water — swimming to shore!', 'alert');
+          return;
+        }
+      } else {
+        v.waterSinkProgress = Math.max(0, v.waterSinkProgress - dt * 0.5);
+      }
+
       v.rig.shadow.position.y = nextGroundY + 0.03 - v.y;
       if (this.payNSprayCooldown <= 0 && Math.hypot(v.x - 50, v.z - 38) < 4.5) {
         this.triggerPayNSpray(v);
@@ -9485,16 +12136,54 @@ export class LeonidaEngine {
     this.playerZ = v.z;
     this.playerHeading = v.heading;
 
+    const sinH = Math.sin(v.heading);
+    const cosH = Math.cos(v.heading);
+    let wavePitch = 0;
+    let waveRoll = 0;
+    let slopePitch = 0;
+    let slopeRoll = 0;
+
+    if (isWaterCraft && !isSubmarine) {
+      const halfL = Math.max(1.2, spec.length * 0.44);
+      const halfW = Math.max(0.8, spec.width * 0.44);
+      const wCenter = this.getOceanWaveAt(v.x, v.z);
+      const wFwd = this.getOceanWaveAt(v.x + sinH * halfL, v.z + cosH * halfL);
+      const wBack = this.getOceanWaveAt(v.x - sinH * halfL, v.z - cosH * halfL);
+      const wLeft = this.getOceanWaveAt(v.x + cosH * halfW, v.z - sinH * halfW);
+      const wRight = this.getOceanWaveAt(v.x - cosH * halfW, v.z + sinH * halfW);
+      wavePitch = THREE.MathUtils.clamp(-Math.atan2(wFwd - wBack, halfL * 2), -0.22, 0.22);
+      waveRoll = THREE.MathUtils.clamp(Math.atan2(wLeft - wRight, halfW * 2), -0.22, 0.22);
+      v.y = -0.14 + wCenter;
+    }
+
     const vehicleBaseY = isAirCraft
       ? v.y
       : isSubmarine
         ? v.y
         : isWaterCraft
-          ? -0.12 + Math.sin(this.elapsed * 2.2) * 0.14
+          ? v.y
           : v.y;
     v.rig.group.position.set(v.x, vehicleBaseY, v.z);
     v.rig.group.rotation.y = v.heading;
     const isAirborne = !isAirCraft && !isWaterCraft && v.y > this.world.getSurfaceHeight(v.x, v.z) + 0.35;
+
+    if (!isAirCraft && !isWaterCraft && !isAirborne && v.waterSinkProgress <= 0.05) {
+      const wheelBaseHalf = Math.max(1.0, spec.length * 0.42);
+      const trackHalf = Math.max(0.65, spec.width * 0.42);
+      const hFwd = this.world.getSurfaceHeight(v.x + sinH * wheelBaseHalf, v.z + cosH * wheelBaseHalf);
+      const hBack = this.world.getSurfaceHeight(v.x - sinH * wheelBaseHalf, v.z - cosH * wheelBaseHalf);
+      const hLeft = this.world.getSurfaceHeight(v.x + cosH * trackHalf, v.z - sinH * trackHalf);
+      const hRight = this.world.getSurfaceHeight(v.x - cosH * trackHalf, v.z + sinH * trackHalf);
+      slopePitch = THREE.MathUtils.clamp(-Math.atan2(hFwd - hBack, wheelBaseHalf * 2), -0.58, 0.58);
+      slopeRoll = THREE.MathUtils.clamp(Math.atan2(hLeft - hRight, trackHalf * 2), -0.45, 0.45);
+    }
+
+    if (isAirborne && Math.abs(steerInput) > 0.4 && Math.abs(v.speed) > 16) {
+      v.flipRoll += -steerInput * 1.45 * dt;
+    } else {
+      v.flipRoll *= Math.exp(-5.5 * dt);
+      if (Math.abs(v.flipRoll) < 0.004) v.flipRoll = 0;
+    }
 
     // GTA 6 4-Wheel Suspension Spring-Damper + Road Micro-Bump Physics
     if (!isAirCraft && !isWaterCraft && !isAirborne) {
@@ -9528,7 +12217,11 @@ export class LeonidaEngine {
       (isAirCraft
         ? -steerInput * (isJet ? 0.42 : 0.24)
         : -steerInput * Math.min(isBike || isJetski || spec.kind === 'pizza_boy' ? 0.34 : 0.11, Math.abs(v.speed) * (isBike || isJetski || spec.kind === 'pizza_boy' ? 0.011 : 0.0034)) +
-          (punctured ? Math.sin(this.elapsed * 26) * 0.05 : 0)) + hydRoll;
+          (punctured ? Math.sin(this.elapsed * 26) * 0.05 : 0)) +
+      hydRoll +
+      waveRoll +
+      slopeRoll +
+      v.flipRoll;
     const wheeliePitch =
       (spec.kind === 'superbike' || spec.kind === 'bullet_350' || spec.kind === 'bike' || spec.kind === 'pizza_boy') &&
       (accelInput > 0.45 || this.nitroActive) &&
@@ -9537,6 +12230,7 @@ export class LeonidaEngine {
         ? -0.24
         : 0;
     const brakeDive = !isAirCraft && !isWaterCraft && accelInput < -0.05 && v.speed > 2.5 ? 0.052 : 0;
+    const sinkPitch = v.waterSinkProgress > 0 ? v.waterSinkProgress * 0.28 : 0;
     const targetPitch =
       (isHeli
         ? (v.speed / maxSpd) * 0.18 + accelInput * 0.08
@@ -9550,7 +12244,10 @@ export class LeonidaEngine {
                 ? wheeliePitch
                 : -accelInput * (isWaterCraft ? 0.06 : 0.032) + brakeDive) +
       v.deformPitch +
-      hydPitch;
+      hydPitch +
+      wavePitch +
+      slopePitch +
+      sinkPitch;
     v.rig.bodyTilt.rotation.z += (targetRoll - v.rig.bodyTilt.rotation.z) * (1 - Math.exp(-10 * dt));
     v.rig.bodyTilt.rotation.x += (targetPitch - v.rig.bodyTilt.rotation.x) * (1 - Math.exp(-10 * dt));
 
@@ -9575,16 +12272,27 @@ export class LeonidaEngine {
     if (isWaterCraft && !isSubmarine && Math.abs(v.speed) > 8 && Math.random() < 0.55) {
       this.spawnBurst(rearX, 0.15, rearZ, 2, 0xe0f2fe, 2.2);
     } else if (!isAirCraft && !isWaterCraft && !isAirborne && Math.abs(v.speed) > 9) {
-      const onVillageOrDesertDirt =
-        this.realWorldMode ||
-        (v.x <= -96 && v.z <= -80) ||
-        (v.x < -34 && v.z > -32 && v.z < 32) ||
-        (v.x > 84 && v.x < 108 && Math.abs(v.z) < 92) ||
-        (v.x > 250 && Math.abs(v.z) < 70);
-      if (onVillageOrDesertDirt && Math.random() < (this.realWorldMode ? 0.24 : 0.42)) {
+      if (onDirtOrSand && Math.random() < 0.46) {
         this.spawnBurst(rearX, v.y + 0.18, rearZ, 2, 0xd6b07a, 2.4);
       } else if (this.weather !== 'clear' && Math.abs(v.speed) > 15 && Math.random() < 0.34) {
         this.spawnBurst(rearX, v.y + 0.2, rearZ, 1, 0xcbd5e1, 2.0);
+      }
+    }
+    if (!isAirCraft && !isWaterCraft && !isAirborne && Math.abs(v.speed) > 2.5) {
+      const isCold = Boolean(this.stateWorlds?.active?.isCold);
+      const onSoft = onDirtOrSand || this.stateWorlds?.active?.biome === 'rajasthan' || this.stateWorlds?.active?.biome === 'goa';
+      const inRain = !this.stateWorlds?.active && this.weather !== 'clear';
+      if (isCold || onSoft || inRain) {
+        if (!v.wrecked) {
+          v.dirtLevel = Math.min(1, (v.dirtLevel ?? 0) + dt * Math.min(0.055, Math.abs(v.speed) * 0.0024));
+        }
+        this.tireTrackTimer -= dt;
+        if (this.tireTrackTimer <= 0) {
+          this.tireTrackTimer = 0.065;
+          const tint = isCold ? 0x94a3b8 : onSoft ? 0x6b4f35 : 0x1e293b;
+          const trackHalfW = isBike || isBmx || spec.kind === 'pizza_boy' ? 0 : spec.width * 0.36;
+          this.realismAnim.spawnTireTrack(v.x, v.y, v.z, v.heading, trackHalfW, spec.length * 0.34, tint);
+        }
       }
     }
     if (v.hp < v.maxHp * 0.25 && Math.random() < 0.32) {
@@ -9595,26 +12303,91 @@ export class LeonidaEngine {
       gameAudio.playNitroWhoosh();
     }
 
-    // Keep protagonist seated visibly on Bike, Superbike, Pizza Boy, Golf Caddy, Speedboat, Jet Ski, Airboat, Open-Top Convertible, or Helicopter Cockpit
-    if (isBike || (isWaterCraft && !isSubmarine) || isCabrio || isHeli || spec.kind === 'pizza_boy' || spec.kind === 'golf_caddy') {
+    // Keep protagonist seated visibly on Bike, Superbike, BMX, Quad Bike, Jetpack, Pizza Boy, Golf Caddy, Speedboat, Jet Ski, Airboat, Open-Top Convertible, or Helicopter Cockpit
+    if (isBike || isQuad || isJetpack || (isWaterCraft && !isSubmarine) || isCabrio || isHeli || spec.kind === 'pizza_boy' || spec.kind === 'golf_caddy') {
       const rig = this.activeRig;
       rig.group.visible = this.cameraMode !== 'cockpit';
-      const fwdSeatOffset = isHeli ? 0.65 : isAirboat ? 0.25 : isCabrio ? -0.15 : isJetski ? -0.18 : spec.kind === 'golf_caddy' ? -0.12 : 0;
-      const seatY = isHeli ? 0.88 : isAirboat ? 0.82 : spec.kind === 'golf_caddy' ? 0.48 : isCabrio ? 0.32 : isJetski ? 0.62 : isBoat ? 0.58 : 0.32;
-      rig.group.position.set(
-        v.x + Math.sin(v.heading) * fwdSeatOffset,
-        vehicleBaseY + seatY,
-        v.z + Math.cos(v.heading) * fwdSeatOffset,
-      );
-      rig.group.rotation.y = v.heading;
-      rig.leftThigh.rotation.x = -0.82;
-      rig.rightThigh.rotation.x = -0.82;
-      rig.leftShin.rotation.x = 0.85;
-      rig.rightShin.rotation.x = 0.85;
-      rig.leftShoulder.rotation.x = -1.02;
-      rig.rightShoulder.rotation.x = -1.02;
-      rig.leftForearm.rotation.x = -0.35;
-      rig.rightForearm.rotation.x = -0.35;
+      if (isJetpack) {
+        rig.group.position.set(v.x, vehicleBaseY + 0.08, v.z);
+        rig.group.rotation.y = v.heading;
+        rig.leftThigh.rotation.x = -0.18 + Math.sin(this.elapsed * 5) * 0.06;
+        rig.rightThigh.rotation.x = 0.14 - Math.sin(this.elapsed * 5) * 0.06;
+        rig.leftShin.rotation.x = 0.25;
+        rig.rightShin.rotation.x = 0.25;
+        rig.leftShoulder.rotation.x = -0.75;
+        rig.rightShoulder.rotation.x = -0.75;
+        rig.leftForearm.rotation.x = -0.55;
+        rig.rightForearm.rotation.x = -0.55;
+      } else {
+        const fwdSeatOffset = isHeli ? 0.65 : isAirboat ? 0.25 : isCabrio ? -0.15 : isJetski ? -0.18 : spec.kind === 'golf_caddy' ? -0.12 : 0;
+        const seatY = isHeli ? 0.88 : isAirboat ? 0.82 : spec.kind === 'golf_caddy' ? 0.48 : isCabrio ? 0.32 : isJetski ? 0.62 : isBoat ? 0.58 : isBmx ? 0.38 : isQuad ? 0.45 : 0.32;
+        rig.group.position.set(
+          v.x + Math.sin(v.heading) * fwdSeatOffset,
+          vehicleBaseY + seatY,
+          v.z + Math.cos(v.heading) * fwdSeatOffset,
+        );
+        rig.group.rotation.y = v.heading;
+        const pedalOsc = isBmx && Math.abs(v.speed) > 0.6 ? Math.sin(this.elapsed * Math.abs(v.speed) * 1.4) * 0.45 : 0;
+        rig.leftThigh.rotation.x = -0.82 + pedalOsc;
+        rig.rightThigh.rotation.x = -0.82 - pedalOsc;
+        rig.leftShin.rotation.x = 0.85;
+        rig.rightShin.rotation.x = 0.85;
+        // Steering wheel / handlebar hands follow steerAngle dynamically + bike body lean
+        const steer = THREE.MathUtils.clamp(v.steerAngle * 1.45, -0.58, 0.58);
+        rig.leftShoulder.rotation.set(-1.02 + steer * 0.32, 0.06, -steer * 0.14);
+        rig.rightShoulder.rotation.set(-1.02 - steer * 0.32, -0.06, -steer * 0.14);
+        rig.leftForearm.rotation.x = -0.35 - steer * 0.18;
+        rig.rightForearm.rotation.x = -0.35 + steer * 0.18;
+        rig.headGroup.rotation.y = THREE.MathUtils.damp(rig.headGroup.rotation.y, steer * 0.45, 10, dt);
+        rig.bodyPivot.rotation.z = THREE.MathUtils.damp(
+          rig.bodyPivot.rotation.z,
+          isBike ? targetRoll * 0.85 : targetRoll * 0.25,
+          10,
+          dt,
+        );
+      }
+      if (v.rig.steeringWheel) {
+        v.rig.steeringWheel.rotation.z = -v.steerAngle * 2.6;
+      }
+      this.customGlb[this.protagonist]?.updatePose(dt, {
+        moving: false,
+        sprint: false,
+        grounded: true,
+        swimming: false,
+        crouch: false,
+        seated: true,
+        speedFactor: 0,
+        cycle: 0,
+        elapsed: this.elapsed,
+        weaponId: this.equippedWeapon,
+        steerAngle: v.steerAngle,
+        wetness: this.charWetness,
+      });
+    } else {
+      this.realismAnim.applySeatedDriverPose(this.activeRig, v, dt, this.cameraMode === 'cockpit');
+    }
+
+    // Articulated Tractor Trolley & Truck Freight Trailer Kinematics
+    if (this.attachedTrailer && this.attachedTrailer.attachedToVehicleId === v.id) {
+      const tr = this.attachedTrailer;
+      const towHitchX = v.x - Math.sin(v.heading) * (spec.length * 0.54);
+      const towHitchZ = v.z - Math.cos(v.heading) * (spec.length * 0.54);
+      let newHeading = Math.atan2(towHitchX - tr.x, towHitchZ - tr.z);
+      let hDiff = newHeading - tr.heading;
+      while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+      while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+      if (v.speed < -0.5) {
+        newHeading = tr.heading + hDiff * 0.35;
+      }
+      tr.heading = newHeading;
+      tr.x = towHitchX - Math.sin(tr.heading) * tr.rig.hitchPointLocalZ;
+      tr.z = towHitchZ - Math.cos(tr.heading) * tr.rig.hitchPointLocalZ;
+      tr.y = this.world.getSurfaceHeight(tr.x, tr.z);
+      tr.rig.group.position.set(tr.x, tr.y, tr.z);
+      tr.rig.group.rotation.y = tr.heading;
+      for (const wg of tr.rig.wheels) {
+        if (wg.children[0]) wg.children[0].rotation.x += (v.speed / 0.52) * dt;
+      }
     }
 
     v.steerAngle += (steerInput * 0.42 - v.steerAngle) * (1 - Math.exp(-12 * dt));
@@ -9655,6 +12428,7 @@ export class LeonidaEngine {
   }
 
   private updateWorldLodAndCulling(force = false): void {
+    if (this.stateWorlds?.active) return;
     if (!force && this.frameCounter % 3 !== 0) return;
     const px = this.phase === 'title' ? 74 : this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.phase === 'title' ? -10 : this.currentVehicle ? this.currentVehicle.z : this.playerZ;
@@ -9834,6 +12608,8 @@ export class LeonidaEngine {
           v.suspY = 0;
           v.suspVy = 0;
           v.deformPitch = 0;
+          v.flipRoll = 0;
+          v.waterSinkProgress = 0;
           v.headlightBroken = false;
           v.speed = 0;
           v.vx = 0;
@@ -9923,6 +12699,34 @@ export class LeonidaEngine {
         );
         v.x = col.x;
         v.z = col.z;
+        if (this.currentVehicle && this.currentVehicle !== v && Math.abs(this.currentVehicle.y - v.y) < 2.2) {
+          const pObb = this.resolveVehicleObbVsVehicleObb(
+            v.x,
+            v.z,
+            v.heading,
+            v.spec.width * 0.48,
+            v.spec.length * 0.48,
+            this.currentVehicle.x,
+            this.currentVehicle.z,
+            this.currentVehicle.heading,
+            this.currentVehicle.spec.width * 0.48,
+            this.currentVehicle.spec.length * 0.48,
+          );
+          if (pObb.hit) {
+            const pCol = this.resolveVehicleObbVsColliders(
+              v.x + pObb.pushX,
+              v.z + pObb.pushZ,
+              v.heading,
+              v.spec.width * 0.48,
+              v.spec.length * 0.48,
+              this.world.colliders,
+              true,
+              v.y,
+            );
+            v.x = pCol.x;
+            v.z = pCol.z;
+          }
+        }
         v.y = this.world.getSurfaceHeight(v.x, v.z);
         v.rig.group.position.set(v.x, v.y, v.z);
         v.rig.group.rotation.y = v.heading;
@@ -10042,6 +12846,33 @@ export class LeonidaEngine {
             nextTz += obb.pushZ;
             v.speed = 0;
           }
+        }
+        // Fallback traffic-vs-traffic OBB separation + gentle lane re-align
+        for (const other of this.world.vehicles) {
+          if (other === v || other === this.currentVehicle || Math.abs(other.x - nextTx) > 6 || Math.abs(other.z - nextTz) > 6) continue;
+          if (Math.abs(other.y - v.y) > 2.2) continue;
+          const tObb = this.resolveVehicleObbVsVehicleObb(
+            nextTx,
+            nextTz,
+            v.heading,
+            v.spec.width * 0.46,
+            v.spec.length * 0.46,
+            other.x,
+            other.z,
+            other.heading,
+            other.spec.width * 0.46,
+            other.spec.length * 0.46,
+          );
+          if (tObb.hit) {
+            nextTx += tObb.pushX * 0.5;
+            nextTz += tObb.pushZ * 0.5;
+            v.speed *= 0.4;
+          }
+        }
+        if (v.trafficLaneCoord !== undefined) {
+          const align = 1 - Math.exp(-1.8 * dt);
+          if (v.trafficLaneAxis === 'z') nextTx += (v.trafficLaneCoord - nextTx) * align;
+          else nextTz += (v.trafficLaneCoord - nextTz) * align;
         }
         v.x = nextTx;
         v.z = nextTz;
@@ -10317,34 +13148,7 @@ export class LeonidaEngine {
         }
 
         if (hitTriggered) {
-          if (prop.kind === 'barrel') {
-            this.explodeFuelBarrel(prop, true);
-            continue;
-          }
-          prop.intact = false;
-          prop.respawnTimer = 26;
-          const dx = prop.x - hitterX;
-          const dz = prop.z - hitterZ;
-          const len = Math.hypot(dx, dz) || 1;
-          const spd = Math.max(6, Math.min(18, Math.hypot(hitterVx, hitterVz) * 0.72));
-          prop.vx = (dx / len) * spd * 0.6 + hitterVx * 0.35;
-          prop.vz = (dz / len) * spd * 0.6 + hitterVz * 0.35;
-          prop.vy = prop.kind === 'hydrant' ? 5.6 : 3.2;
-          prop.spinX = (Math.random() > 0.5 ? 1 : -1) * (4.2 + Math.random() * 2.5);
-          prop.spinZ = (Math.random() > 0.5 ? 1 : -1) * (3.8 + Math.random() * 2.5);
-          if (prop.kind === 'hydrant') {
-            prop.sprayTimer = 3.8;
-            this.spawnBurst(prop.x, 0.5, prop.z, 12, 0x7dd3fc, 5.5);
-          } else if (prop.kind === 'lamp') {
-            this.spawnBurst(prop.x, 2.2, prop.z, 12, 0xfbbf24, 5.2);
-          } else if (prop.kind === 'cone') {
-            this.spawnBurst(prop.x, 0.4, prop.z, 7, 0xf97316, 4.0);
-          } else if (prop.kind === 'barrier') {
-            this.spawnBurst(prop.x, 0.5, prop.z, 10, 0xcbd5e1, 4.6);
-          } else {
-            this.spawnBurst(prop.x, 0.7, prop.z, 9, 0xb45309, 4.2);
-          }
-          gameAudio.playImpact(0.5);
+          this.shatterDestructibleProp(prop, hitterX, hitterZ, hitterVx, hitterVz, true);
         }
       } else {
         if (prop.sprayTimer > 0) {
@@ -10731,6 +13535,7 @@ export class LeonidaEngine {
 
     for (let npcIdx = 0; npcIdx < this.world.npcs.length; npcIdx++) {
       const npc = this.world.npcs[npcIdx];
+      if (npc === this.carriedNpc) continue;
       const dxToPlayer = px - npc.x;
       const dzToPlayer = pz - npc.z;
       const distSqToPlayer = dxToPlayer * dxToPlayer + dzToPlayer * dzToPlayer;
@@ -10770,8 +13575,8 @@ export class LeonidaEngine {
           npc.ragdollVx = (npc.ragdollVx ?? 0) * Math.exp(-1.6 * stepDt);
           npc.ragdollVz = (npc.ragdollVz ?? 0) * Math.exp(-1.6 * stepDt);
           npc.ragdollVy = (npc.ragdollVy ?? 0) - 22 * stepDt;
-          npc.x = THREE.MathUtils.clamp(npc.x + npc.ragdollVx * stepDt, -172, 290);
-          npc.z = THREE.MathUtils.clamp(npc.z + npc.ragdollVz * stepDt, -148, 218);
+          npc.x = THREE.MathUtils.clamp(npc.x + npc.ragdollVx * stepDt, -270, 290);
+          npc.z = THREE.MathUtils.clamp(npc.z + npc.ragdollVz * stepDt, -210, 220);
           npc.ragdollY = (npc.ragdollY ?? 0.3) + npc.ragdollVy * stepDt;
           const groundY = this.world.getSurfaceHeight(npc.x, npc.z);
           if (npc.ragdollY <= groundY + 0.22) {
@@ -10796,7 +13601,7 @@ export class LeonidaEngine {
           npc.rig.group.position.set(npc.x, npc.ragdollY, npc.z);
         }
         npc.downedTimer -= stepDt;
-        if (npc.downedTimer <= 0 && !npc.missionEnemy) {
+        if (npc.downedTimer <= 0 && !npc.missionEnemy && !npc.isAlly) {
           npc.hp = npc.maxHp;
           npc.x = npc.homeX;
           npc.z = npc.homeZ;
@@ -10818,6 +13623,67 @@ export class LeonidaEngine {
       }
 
       const distToPlayer = Math.sqrt(distSqToPlayer);
+
+      if (npc.isAlly) {
+        let hostile: WorldNpc | null = null;
+        let bestH = 28;
+        for (const cand of this.world.npcs) {
+          if (cand.isAlly || cand.state === 'downed') continue;
+          if (cand.role === 'gang' || cand.missionEnemy || (cand.role === 'police' && this.wantedStars > 0)) {
+            const hd = Math.hypot(cand.x - npc.x, cand.z - npc.z);
+            if (hd < bestH) {
+              bestH = hd;
+              hostile = cand;
+            }
+          }
+        }
+        if (hostile) {
+          const hx = hostile.x - npc.x;
+          const hz = hostile.z - npc.z;
+          npc.heading = Math.atan2(hx, hz);
+          if (bestH > 10) {
+            const step = npc.speed * 1.3 * stepDt;
+            const col = this.resolveCollisions(npc.x + (hx / bestH) * step, npc.z + (hz / bestH) * step, 0.55, this.world.colliders);
+            npc.x = col.x;
+            npc.z = col.z;
+            npc.walkCycle += stepDt * 10;
+            const s = Math.sin(npc.walkCycle);
+            npc.rig.leftThigh.rotation.x = s * 0.55;
+            npc.rig.rightThigh.rotation.x = -s * 0.55;
+          }
+          npc.rig.rightShoulder.rotation.set(-1.32, 0.08, 0);
+          npc.rig.rightForearm.rotation.x = -0.24;
+          if (npc.attackCooldown <= 0 && bestH < 28) {
+            npc.attackCooldown = npc.weapon === 'smg' ? 0.35 : 0.72;
+            if (npc.rig.muzzleFlash) npc.rig.muzzleFlash.visible = true;
+            gameAudio.playGunshot(npc.weapon === 'smg' ? 'smg' : 'pistol');
+            this.spawnBullet(npc.x + Math.sin(npc.heading) * 0.7, 1.35, npc.z + Math.cos(npc.heading) * 0.7, npc.heading, 58, 22, true, 0.65);
+          }
+        } else {
+          if (distToPlayer > 28) {
+            npc.x = THREE.MathUtils.clamp(px - Math.cos(this.playerHeading) * 2.5, -270, 290);
+            npc.z = THREE.MathUtils.clamp(pz + Math.sin(this.playerHeading) * 2.5, -210, 220);
+          } else if (distToPlayer > 3.2) {
+            const step = (distToPlayer > 8 ? 8.2 : npc.speed * 1.2) * stepDt;
+            const col = this.resolveCollisions(npc.x + (dxToPlayer / distToPlayer) * step, npc.z + (dzToPlayer / distToPlayer) * step, 0.55, this.world.colliders);
+            npc.x = col.x;
+            npc.z = col.z;
+            npc.heading = Math.atan2(dxToPlayer, dzToPlayer);
+            npc.walkCycle += stepDt * 10;
+            const s = Math.sin(npc.walkCycle);
+            npc.rig.leftThigh.rotation.x = s * 0.55;
+            npc.rig.rightThigh.rotation.x = -s * 0.55;
+            npc.rig.rightShoulder.rotation.set(-s * 0.35, 0, 0);
+          } else {
+            npc.rig.leftThigh.rotation.x = 0;
+            npc.rig.rightThigh.rotation.x = 0;
+            npc.rig.rightShoulder.rotation.set(0, 0, 0);
+          }
+        }
+        npc.rig.group.position.set(npc.x, this.world.getSurfaceHeight(npc.x, npc.z), npc.z);
+        npc.rig.group.rotation.y = npc.heading;
+        continue;
+      }
 
       if (npc.stunnedTimer && npc.stunnedTimer > 0) {
         npc.stunnedTimer -= stepDt;
@@ -10842,7 +13708,7 @@ export class LeonidaEngine {
       if (npc.role === 'police' && this.wantedStars > 0 && distToPlayer < 40 && this.phase === 'playing') {
         npc.state = 'fighting';
         npc.reactionState = 'none';
-      } else if (npc.role === 'gang' && (npc.missionEnemy || (this.gunfireAlertTimer > 0 && distToPlayer < 22))) {
+      } else if (npc.role === 'gang' && !npc.isAlly && (npc.missionEnemy || (this.gunfireAlertTimer > 0 && distToPlayer < 22))) {
         npc.state = 'fighting';
         npc.reactionState = 'none';
       } else if (npc.role === 'civilian' && this.gunfireAlertTimer > 0 && distToPlayer < 26) {
@@ -10889,6 +13755,24 @@ export class LeonidaEngine {
           }
           npc.reactionState = 'hands_up';
           npc.reactionTimer = 1.6;
+        }
+      }
+
+      // Civilians whip out glowing phones to film supercars cruising slowly or drifting nearby
+      if (
+        npc.role === 'civilian' &&
+        npc.state === 'walking' &&
+        npc.reactionState === 'none' &&
+        this.currentVehicle &&
+        distToPlayer < 14 &&
+        Math.random() < 0.015
+      ) {
+        const ck = this.currentVehicle.spec.kind;
+        const cSpd = Math.abs(this.currentVehicle.speed);
+        const isShowCar = ck === 'pegassi' || ck === 'cheetah' || ck === 'convertible';
+        if (this.isDrifting || (isShowCar && cSpd > 1.5 && cSpd < 16)) {
+          npc.reactionState = 'filming';
+          npc.reactionTimer = 3.8;
         }
       }
 
@@ -10942,6 +13826,14 @@ export class LeonidaEngine {
           );
           npc.x = col.x;
           npc.z = col.z;
+          for (const veh of this.world.vehicles) {
+            if (Math.abs(veh.x - npc.x) > 7 || Math.abs(veh.z - npc.z) > 7) continue;
+            const vc = this.resolveCircleVsVehicleObb(npc.x, npc.z, 0.52, veh.x, veh.z, veh.heading, veh.spec.width * 0.46, veh.spec.length * 0.46);
+            if (vc.hit) {
+              npc.x = vc.x;
+              npc.z = vc.z;
+            }
+          }
           moving = true;
           npc.walkCycle += dt * 10;
         }
@@ -11010,6 +13902,30 @@ export class LeonidaEngine {
         continue;
       }
 
+      // Startled Jump-Back Reaction (triggered by nearby car horn!)
+      if (npc.reactionState === 'startled') {
+        if (npc.rig.phoneMesh) npc.rig.phoneMesh.visible = false;
+        npc.heading = Math.atan2(dxToPlayer, dzToPlayer);
+        const hop = Math.sin(Math.min(1, npc.reactionTimer / 1.4) * Math.PI * 2);
+        const hopY = Math.max(0, hop) * 0.24;
+        if (npc.reactionTimer > 0.95) {
+          const backX = -dxToPlayer / (distToPlayer || 1);
+          const backZ = -dzToPlayer / (distToPlayer || 1);
+          const sCol = this.resolveCollisions(npc.x + backX * 2.2 * dt, npc.z + backZ * 2.2 * dt, 0.58, this.world.colliders);
+          npc.x = sCol.x;
+          npc.z = sCol.z;
+        }
+        npc.rig.leftShoulder.rotation.set(-2.35, 0, -0.35);
+        npc.rig.rightShoulder.rotation.set(-2.35, 0, 0.35);
+        npc.rig.leftForearm.rotation.x = -0.55;
+        npc.rig.rightForearm.rotation.x = -0.55;
+        npc.rig.leftThigh.rotation.x = -hopY * 1.4;
+        npc.rig.rightThigh.rotation.x = -hopY * 1.4;
+        npc.rig.group.position.set(npc.x, this.world.getSurfaceHeight(npc.x, npc.z) + hopY, npc.z);
+        npc.rig.group.rotation.y = npc.heading;
+        continue;
+      }
+
       // GTA 6 Influencer / Tourist Filming Pose (Phone out, pointing toward player/chaos!)
       if (npc.reactionState === 'filming') {
         if (npc.rig.phoneMesh) npc.rig.phoneMesh.visible = true;
@@ -11039,6 +13955,14 @@ export class LeonidaEngine {
         );
         npc.x = col.x;
         npc.z = col.z;
+        for (const veh of this.world.vehicles) {
+          if (Math.abs(veh.x - npc.x) > 7 || Math.abs(veh.z - npc.z) > 7) continue;
+          const vc = this.resolveCircleVsVehicleObb(npc.x, npc.z, 0.52, veh.x, veh.z, veh.heading, veh.spec.width * 0.46, veh.spec.length * 0.46);
+          if (vc.hit) {
+            npc.x = vc.x;
+            npc.z = vc.z;
+          }
+        }
         npc.heading = Math.atan2(awayX, awayZ);
         npc.walkCycle += dt * 14;
         const s = Math.sin(npc.walkCycle);
@@ -11168,8 +14092,9 @@ export class LeonidaEngine {
       const col = this.resolveCollisions(npc.x + vx * stepDt, npc.z + vz * stepDt, 0.58, this.world.colliders);
       npc.x = col.x;
       npc.z = col.z;
+      let npcPushed = false;
       for (const veh of this.world.vehicles) {
-        if (veh.wrecked || veh.spec.kind === 'boat' || veh.spec.kind === 'jetski' || veh.spec.kind === 'airboat' || veh.spec.kind === 'helicopter' || veh.spec.kind === 'seaplane') continue;
+        if (veh.spec.kind === 'boat' || veh.spec.kind === 'jetski' || veh.spec.kind === 'airboat' || veh.spec.kind === 'helicopter' || veh.spec.kind === 'seaplane') continue;
         if (Math.abs(veh.x - npc.x) > 8 || Math.abs(veh.z - npc.z) > 8) continue;
         const vCol = this.resolveCircleVsVehicleObb(
           npc.x,
@@ -11184,7 +14109,30 @@ export class LeonidaEngine {
         if (vCol.hit) {
           npc.x = vCol.x;
           npc.z = vCol.z;
+          npcPushed = true;
         }
+      }
+      for (let j = npcIdx + 1; j < this.world.npcs.length; j++) {
+        const other = this.world.npcs[j];
+        if (other.state === 'downed' || other === this.carriedNpc) continue;
+        const sdx = npc.x - other.x;
+        const sdz = npc.z - other.z;
+        if (Math.abs(sdx) > 0.86 || Math.abs(sdz) > 0.86) continue;
+        const sd2 = sdx * sdx + sdz * sdz;
+        if (sd2 > 0.0001 && sd2 < 0.86 * 0.86) {
+          const sd = Math.sqrt(sd2);
+          const halfPush = (0.86 - sd) * 0.5;
+          npc.x += (sdx / sd) * halfPush;
+          npc.z += (sdz / sd) * halfPush;
+          other.x -= (sdx / sd) * halfPush;
+          other.z -= (sdz / sd) * halfPush;
+          npcPushed = true;
+        }
+      }
+      if (npcPushed) {
+        const finalNpc = this.resolveCollisions(npc.x, npc.z, 0.58, this.world.colliders);
+        npc.x = finalNpc.x;
+        npc.z = finalNpc.z;
       }
 
       const targetHeading = Math.atan2(dx, dz);
@@ -11341,20 +14289,24 @@ export class LeonidaEngine {
       earned += 450;
       extraNote = '+$450 Pizza Boy Speed Tip · +75 Respect';
     } else if (job.kind === 'kisan_harvest') {
+      const trailerBonus = this.attachedTrailer ? Math.round(earned * 0.5) : 0;
+      earned += trailerBonus;
       if (this.currentVehicle?.spec.kind === 'tractor') {
         earned += 700;
-        extraNote = '+$700 Punjab Tractor Kisan Bonus · +110 Respect';
+        extraNote = `+$700 Tractor Bonus${trailerBonus > 0 ? ` + $${trailerBonus} Trolley Hitch` : ''} · +110 Respect`;
       } else {
-        extraNote = 'Gaon Harvest Delivered · +110 Respect';
+        extraNote = `Gaon Harvest Delivered${trailerBonus > 0 ? ` (+$${trailerBonus} Trailer Bonus)` : ''} · +110 Respect`;
       }
       this.respect += 35;
       this.unlockAchievement('gaon_kisan_job');
     } else if (job.kind === 'highway_cargo') {
+      const trailerBonus = this.attachedTrailer ? Math.round(earned * 0.5) : 0;
+      earned += trailerBonus;
       if (this.currentVehicle?.spec.kind === 'desi_truck') {
         earned += 900;
-        extraNote = '+$900 Desi Truck Freight Bonus · +140 Respect';
+        extraNote = `+$900 Desi Truck Bonus${trailerBonus > 0 ? ` + $${trailerBonus} Trailer Hitch` : ''} · +140 Respect`;
       } else {
-        extraNote = 'Interstate Freight Delivered · +140 Respect';
+        extraNote = `Interstate Freight Delivered${trailerBonus > 0 ? ` (+$${trailerBonus} Trailer Bonus)` : ''} · +140 Respect`;
       }
       this.respect += 65;
       this.unlockAchievement('gaon_kisan_job');
@@ -11572,7 +14524,7 @@ export class LeonidaEngine {
       }
     }
 
-    // Gang Turf Capture & Passive Income
+    // 3-Wave San Andreas Gang Turf Capture & Passive Income
     let capturedCount = 0;
     for (const turf of this.world.turfs) {
       if (turf.captured) {
@@ -11581,20 +14533,68 @@ export class LeonidaEngine {
       }
       let turfEnemies = 0;
       for (const npc of this.world.npcs) {
-        if (npc.role === 'gang' && npc.state !== 'downed') {
+        if (npc.role === 'gang' && !npc.isAlly && npc.state !== 'downed') {
           if (Math.hypot(npc.x - turf.x, npc.z - turf.z) <= turf.radius + 8) {
             turfEnemies += 1;
           }
         }
       }
       if (Math.hypot(px - turf.x, pz - turf.z) < turf.radius && turfEnemies === 0) {
-        turf.captured = true;
-        turf.ringMat.color.setHex(0x10b981);
-        this.cash += 2500;
-        this.respect += 250;
-        gameAudio.playMissionComplete();
-        this.spawnBurst(turf.x, 1.5, turf.z, 20, 0x10b981, 6.0);
-        this.showBanner(`${turf.name} Captured!`, '+$2,500 Bonus + $500 passive income every 25s', 'neon');
+        if (turf.wave < turf.maxWaves) {
+          turf.wave += 1;
+          const waveCount = 3 + turf.wave;
+          for (let w = 0; w < waveCount; w++) {
+            const ang = (w / waveCount) * Math.PI * 2 + 0.4;
+            const ex = turf.x + Math.cos(ang) * (turf.radius * 0.72);
+            const ez = turf.z + Math.sin(ang) * (turf.radius * 0.72);
+            const wId: WeaponId = turf.wave >= 3 ? 'smg' : 'pistol';
+            const rig = createNpcCharacter(0x9333ea, 0x111827, 0xb47b56, false, this.textures, wId, 'gang', 0x7e22ce);
+            rig.group.position.set(ex, this.world.getSurfaceHeight(ex, ez), ez);
+            this.scene.add(rig.group);
+            this.world.npcs.push({
+              id: `turf_wave_${turf.id}_${turf.wave}_${w}_${Date.now()}`,
+              role: 'gang',
+              archetype: 'gang',
+              rig,
+              x: ex,
+              z: ez,
+              homeX: ex,
+              homeZ: ez,
+              heading: Math.atan2(px - ex, pz - ez),
+              lookYaw: 0,
+              walkCycle: 0,
+              speed: 3.3 + turf.wave * 0.25,
+              hp: 75 + turf.wave * 20,
+              maxHp: 75 + turf.wave * 20,
+              state: 'fighting',
+              reactionState: 'none',
+              reactionTimer: 0,
+              chatterCooldown: 5,
+              weapon: wId,
+              downedTimer: 0,
+              attackCooldown: 0.65,
+              missionEnemy: false,
+              waypoints: [{ x: ex, z: ez }],
+              wpIndex: 0,
+              pauseTimer: 0,
+            });
+          }
+          gameAudio.playMissionStart();
+          this.spawnBurst(turf.x, 1.5, turf.z, 16, 0xa855f7, 5.5);
+          this.showBanner(
+            `${turf.name} · WAVE ${turf.wave}/${turf.maxWaves}!`,
+            `${waveCount} Ballas/Rival Gangsters incoming! Defend the turf!`,
+            'alert',
+          );
+        } else {
+          turf.captured = true;
+          turf.ringMat.color.setHex(0x10b981);
+          this.cash += 2500;
+          this.respect += 250;
+          gameAudio.playMissionComplete();
+          this.spawnBurst(turf.x, 1.5, turf.z, 20, 0x10b981, 6.0);
+          this.showBanner(`${turf.name} Captured!`, '+$2,500 Bonus + $500 passive income every 25s', 'neon');
+        }
       }
     }
     const ownedPropertiesCount = this.world.properties.filter((p) => p.owned).length;
@@ -11610,6 +14610,128 @@ export class LeonidaEngine {
           `+$${totalPassive.toLocaleString()} banked (${capturedCount} turfs · ${ownedPropertiesCount} businesses) — Collect in Phone!`,
           'sunset',
         );
+      }
+    }
+
+    // Lowrider Hydraulics Contest Update
+    if (this.lowriderBattle) {
+      this.lowriderBattle.timeLeft -= dt;
+      if (this.lowriderBattle.timeLeft <= 0) {
+        const { score, targetScore, prize } = this.lowriderBattle;
+        this.lowriderBattle = null;
+        if (score >= targetScore) {
+          this.cash += prize;
+          this.respect += 160;
+          this.unlockAchievement('lowrider_champ');
+          gameAudio.playMissionComplete();
+          this.showBanner('LOWRIDER BOUNCE KING!', `Score ${score}/${targetScore} · +$${prize} · +160 Respect!`, 'sunset');
+          this.saveCareer();
+        } else {
+          this.showBanner('Hydraulics Battle Ended', `Scored ${score}/${targetScore} — hit W/A/S/D prompts faster next time!`, 'alert');
+        }
+      }
+    }
+
+    // Grove Street Basketball Update
+    if (this.basketballState) {
+      this.basketballState.meterPct += this.basketballState.meterDir * dt * 135;
+      if (this.basketballState.meterPct >= 100) {
+        this.basketballState.meterPct = 100;
+        this.basketballState.meterDir = -1;
+      } else if (this.basketballState.meterPct <= 0) {
+        this.basketballState.meterPct = 0;
+        this.basketballState.meterDir = 1;
+      }
+      if (Math.hypot(px - -139, pz - 102) > 12 || this.currentVehicle) {
+        this.basketballState = null;
+        this.showBanner('Left Basketball Court', 'Hoops round ended.', 'alert');
+      }
+    }
+
+    // Night Stealth Burglary Update
+    if (this.burglaryState) {
+      this.burglaryState.timeLeft -= dt;
+      const moveSpd = Math.hypot(this.playerVx, this.playerVz);
+      if (this.currentVehicle || (moveSpd > 6.2 && !this.isCrouching)) {
+        this.burglaryState.noisePct = Math.min(100, this.burglaryState.noisePct + dt * (this.currentVehicle ? 38 : 24));
+      } else {
+        this.burglaryState.noisePct = Math.max(0, this.burglaryState.noisePct - dt * 12);
+      }
+      for (const crate of this.world.burglaryCrates) {
+        if (crate.collected) continue;
+        crate.mesh.rotation.y += dt * 1.4;
+        if (Math.hypot(px - crate.x, pz - crate.z) < 2.2) {
+          crate.collected = true;
+          crate.mesh.visible = false;
+          this.burglaryState.cratesLeft -= 1;
+          this.burglaryState.cashLooted += 350;
+          this.cash += 350;
+          gameAudio.playStashPickup();
+          this.spawnBurst(crate.x, 1.0, crate.z, 12, 0xfacc15, 4.4);
+          this.pushPopup(`Looted +$350 (${this.burglaryState.cratesLeft} crates left)`, 'gold');
+        }
+      }
+      if (this.burglaryState.cratesLeft <= 0) {
+        const bonus = 1800;
+        this.cash += bonus;
+        this.respect += 180;
+        this.burglaryState = null;
+        gameAudio.playMissionComplete();
+        this.showBanner('SILENT BURGLARY CLEARED!', `All 5 crates looted quietly! +$1,800 Stealth Bonus · +180 Respect!`, 'neon');
+        this.saveCareer();
+      } else if (this.burglaryState.noisePct >= 100 || this.burglaryState.timeLeft <= 0) {
+        const bustedNoise = this.burglaryState.noisePct >= 100;
+        this.burglaryState = null;
+        if (bustedNoise) this.raiseWanted(3);
+        this.showBanner(
+          bustedNoise ? 'ALARM TRIPPED!' : 'Burglary Time Up!',
+          bustedNoise ? 'Too much noise — Police alerted (+3 Stars)!' : 'Escaped before sunrise!',
+          'alert',
+        );
+      }
+    }
+
+    // Driving & Flight School Gates Update
+    if (this.schoolState) {
+      this.schoolState.timeLeft -= dt;
+      const gates = this.schoolState.kind === 'driving' ? DRIVING_SCHOOL_GATES : FLIGHT_SCHOOL_GATES;
+      const curGate = gates[this.schoolState.gateIndex];
+      const pyAbs = this.currentVehicle ? this.currentVehicle.y : this.playerY;
+      const hitDist = this.schoolState.kind === 'driving' ? 6.2 : 9.0;
+      const heightOk = this.schoolState.kind === 'driving' || Math.abs(pyAbs - curGate.y) < 10.5;
+      if (curGate && heightOk && Math.hypot(px - curGate.x, pz - curGate.z) < hitDist) {
+        this.spawnBurst(curGate.x, curGate.y, curGate.z, 16, 0x22d3ee, 5.2);
+        this.schoolState.gateIndex += 1;
+        if (this.schoolState.gateIndex >= gates.length) {
+          const left = this.schoolState.timeLeft;
+          const kind = this.schoolState.kind;
+          const medal: MissionMedal = left >= 28 ? 'gold' : left >= 12 ? 'silver' : 'bronze';
+          const prize = medal === 'gold' ? 2500 : medal === 'silver' ? 1500 : 800;
+          this.schoolMedals[kind] = medal;
+          this.cash += prize;
+          this.respect += 220;
+          this.schoolState = null;
+          this.world.schoolGateRing.visible = false;
+          this.unlockAchievement('school_ace');
+          gameAudio.playMissionComplete();
+          this.showBanner(
+            `${kind === 'driving' ? 'DRIVING' : 'FLIGHT'} SCHOOL ${medal.toUpperCase()} MEDAL!`,
+            `All ${gates.length} gates cleared! +$${prize.toLocaleString()} · +220 Respect`,
+            'sunset',
+          );
+          this.saveCareer();
+        } else {
+          const nextG = gates[this.schoolState.gateIndex];
+          this.schoolState.targetX = nextG.x;
+          this.schoolState.targetY = nextG.y;
+          this.schoolState.targetZ = nextG.z;
+          this.world.schoolGateRing.position.set(nextG.x, nextG.y, nextG.z);
+          gameAudio.playCheckpoint();
+        }
+      } else if (this.schoolState.timeLeft <= 0) {
+        this.schoolState = null;
+        this.world.schoolGateRing.visible = false;
+        this.showBanner('School Trial Time Up!', 'Try again from Escobar Airport School or Phone!', 'alert');
       }
     }
 
@@ -11659,6 +14781,72 @@ export class LeonidaEngine {
         } else {
           this.completeSideJobSuccess();
         }
+      }
+    }
+
+    // Mount Chiliad Off-Road Rally & Vice Beach Ironman Triathlon
+    if (this.rallyTriathlonState) {
+      this.rallyTriathlonState.timeLeft -= dt;
+      if (this.rallyTriathlonState.timeLeft <= 0) {
+        const title = this.rallyTriathlonState.title;
+        this.rallyTriathlonState = null;
+        this.world.raceBeaconGroup.visible = false;
+        this.showBanner(`${title} Time Up!`, 'Return to start line to try again!', 'alert');
+      } else {
+        const cp = this.rallyTriathlonState.checkpoints[this.rallyTriathlonState.checkpoint];
+        if (cp && Math.hypot(px - cp.x, pz - cp.z) < 7.2) {
+          this.spawnBurst(cp.x, this.world.getSurfaceHeight(cp.x, cp.z) + 1.4, cp.z, 18, 0xfacc15, 5.8);
+          this.rallyTriathlonState.checkpoint += 1;
+          if (this.rallyTriathlonState.checkpoint >= this.rallyTriathlonState.totalCheckpoints) {
+            const prize = this.rallyTriathlonState.prize;
+            const kind = this.rallyTriathlonState.kind;
+            const title = this.rallyTriathlonState.title;
+            this.rallyTriathlonState = null;
+            this.world.raceBeaconGroup.visible = false;
+            this.cash += prize;
+            this.respect += kind === 'triathlon' ? 300 : 250;
+            if (kind === 'triathlon') {
+              this.skills.stamina = Math.min(100, Number((this.skills.stamina + 8).toFixed(1)));
+            } else {
+              this.skills.driving = Math.min(100, Number((this.skills.driving + 6).toFixed(1)));
+            }
+            gameAudio.playMissionComplete();
+            this.pushSocialPost(
+              this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
+              this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+              `Conquered ${title}! Claimed $${prize.toLocaleString()} trophy!`,
+              kind === 'triathlon' ? 'IRONMAN' : 'CHILIAD RALLY',
+              280,
+            );
+            this.showBanner(`${title.toUpperCase()} WON!`, `+$${prize.toLocaleString()} Prize & +${kind === 'triathlon' ? 300 : 250} Respect!`, 'sunset');
+            this.saveCareer();
+          } else {
+            const nextCp = this.rallyTriathlonState.checkpoints[this.rallyTriathlonState.checkpoint];
+            this.rallyTriathlonState.stageLabel = nextCp.stage;
+            this.rallyTriathlonState.timeLeft += 12;
+            this.world.raceBeaconGroup.position.set(nextCp.x, this.world.getSurfaceHeight(nextCp.x, nextCp.z), nextCp.z);
+            gameAudio.playCheckpoint();
+            this.showBanner(
+              `${this.rallyTriathlonState.stageLabel} (${this.rallyTriathlonState.checkpoint}/${this.rallyTriathlonState.totalCheckpoints})`,
+              `Next: ${nextCp.label}`,
+              'neon',
+            );
+          }
+        }
+      }
+    }
+
+    // Sniper Assassination Contract Timeout
+    if (this.sniperContractState) {
+      this.sniperContractState.timeLeft -= dt;
+      if (this.sniperContractState.timeLeft <= 0) {
+        const tgt = this.world.npcs.find((n) => n.id === this.sniperContractState?.targetNpcId);
+        if (tgt) {
+          tgt.state = 'downed';
+          tgt.downedTimer = 1;
+        }
+        this.showBanner('Contract Expired!', `${this.sniperContractState.targetName} escaped in an armored chopper.`, 'alert');
+        this.sniperContractState = null;
       }
     }
 
@@ -12051,7 +15239,7 @@ export class LeonidaEngine {
     let hostileTarget: WorldNpc | null = null;
     let bestDist = 18;
     for (const npc of this.world.npcs) {
-      if (npc.state === 'downed') continue;
+      if (npc.state === 'downed' || npc.isAlly) continue;
       if (npc.role === 'gang' || npc.missionEnemy || npc.state === 'fighting') {
         const d = Math.hypot(npc.x - this.playerX, npc.z - this.playerZ);
         if (d < bestDist) {
@@ -12076,8 +15264,8 @@ export class LeonidaEngine {
       this.k9Z = goalZ;
     } else if (dist > (hostileTarget ? 1.15 : 0.65)) {
       const spd = hostileTarget ? 12.2 : dist > 5 ? 11.5 : 7.2;
-      this.k9X = THREE.MathUtils.clamp(this.k9X + (dx / dist) * spd * dt, -172, 290);
-      this.k9Z = THREE.MathUtils.clamp(this.k9Z + (dz / dist) * spd * dt, -145, 220);
+      this.k9X = THREE.MathUtils.clamp(this.k9X + (dx / dist) * spd * dt, -270, 290);
+      this.k9Z = THREE.MathUtils.clamp(this.k9Z + (dz / dist) * spd * dt, -210, 220);
       this.k9Heading = Math.atan2(dx, dz);
       this.k9WalkCycle += dt * spd * 1.8;
       const swing = Math.sin(this.k9WalkCycle) * 0.55;
@@ -12230,6 +15418,22 @@ export class LeonidaEngine {
       return;
     }
 
+    if (this.airportSystem?.applyCamera(this.camera, Math.max(dt, 0.016))) {
+      return;
+    }
+
+    if (this.isRidingGondola && this.stateWorlds.getGondolaPassengerPos(this._biomeScratchVec)) {
+      _camDesired.set(
+        this._biomeScratchVec.x - 10.5,
+        this._biomeScratchVec.y + 4.8,
+        this._biomeScratchVec.z + 11.5,
+      );
+      this.camera.position.lerp(_camDesired, 1 - Math.exp(-5.5 * dt));
+      _camTarget.set(this._biomeScratchVec.x + 8, this._biomeScratchVec.y - 2.5, this._biomeScratchVec.z - 6);
+      this.camera.lookAt(_camTarget);
+      return;
+    }
+
     if (this.skySwitchTransition) {
       this.skySwitchTransition.timer += Math.max(dt, 0.016);
       const t = Math.min(1, this.skySwitchTransition.timer / this.skySwitchTransition.duration);
@@ -12254,6 +15458,19 @@ export class LeonidaEngine {
       );
       this.camera.position.lerp(_camDesired, 1 - Math.exp(-5.5 * dt));
       _camTarget.set(px, py + 0.5, pz);
+    } else if (this.cricketController.active) {
+      if (this.cricketController.phase === 'shot_live') {
+        _camDesired.set(-95.8, 3.2, 8.6);
+        _camTarget.set(
+          THREE.MathUtils.lerp(-106, this.cricketController.ballWorldX, 0.72),
+          Math.max(0.8, this.cricketController.ballWorldY * 0.6),
+          THREE.MathUtils.lerp(8.0, this.cricketController.ballWorldZ, 0.72),
+        );
+      } else {
+        _camDesired.set(-95.4, 2.7, 8.4 + this.cricketController.shotAim * 0.45);
+        _camTarget.set(-107.2, 1.05, 8.0 - this.cricketController.shotAim * 2.2);
+      }
+      this.camera.position.lerp(_camDesired, 1 - Math.exp(-9 * dt));
     } else if (this.isRidingMetro) {
       const mh = this.world.metroTrain.rotation.y;
       const mx = this.world.metroTrain.position.x;
@@ -12356,8 +15573,8 @@ export class LeonidaEngine {
         _camDesired.x = THREE.MathUtils.clamp(_camDesired.x, -131.2, -108.8);
         _camDesired.z = THREE.MathUtils.clamp(_camDesired.z, -8.2, 8.4);
       } else {
-        _camDesired.x = THREE.MathUtils.clamp(_camDesired.x, isAirCraft ? -205 : -178, isAirCraft ? 320 : 302);
-        _camDesired.z = THREE.MathUtils.clamp(_camDesired.z, isAirCraft ? -155 : -124, isAirCraft ? 245 : 220);
+        _camDesired.x = THREE.MathUtils.clamp(_camDesired.x, -295, 325);
+        _camDesired.z = THREE.MathUtils.clamp(_camDesired.z, -245, 245);
       }
 
       if (this.currentVehicle && Math.abs(this.currentVehicle.speed) > 4) {
@@ -12366,6 +15583,47 @@ export class LeonidaEngine {
 
       const damp = 1 - Math.exp(-(this.currentVehicle ? 7.2 : this.isAiming ? 15 : 9.5) * dt);
       this.camera.position.lerp(_camDesired, damp);
+      // Camera wall occlusion ray-march (5 samples) + terrain clearance clamp
+      const camAnchorY = py + 0.6;
+      const camDx = this.camera.position.x - px;
+      const camDy = this.camera.position.y - camAnchorY;
+      const camDz = this.camera.position.z - pz;
+      const camSpan = Math.hypot(camDx, camDz);
+      if (camSpan > 0.6) {
+        const camCols = this.getStaticCollidersAt((px + this.camera.position.x) * 0.5, (pz + this.camera.position.z) * 0.5, camSpan * 0.6 + 2);
+        const camAirCols = !this.activeInterior && this.airportSystem ? this.airportSystem.getParkedColliders() : null;
+        let blockedT = 1.0;
+        const checkCamBlocked = (sx: number, sy: number, sz: number, list: ColliderBox[]): boolean => {
+          for (let i = 0; i < list.length; i++) {
+            const c = list[i];
+            if (sx >= c.minX - 0.3 && sx <= c.maxX + 0.3 && sz >= c.minZ - 0.3 && sz <= c.maxZ + 0.3) {
+              const minY = c.minY ?? -2;
+              const maxY = c.maxY ?? 18;
+              if (sy >= minY && sy <= maxY + 0.25) return true;
+            }
+          }
+          return false;
+        };
+        for (let s = 1; s <= 5; s++) {
+          const t = s / 5;
+          const sx = px + camDx * t;
+          const sy = camAnchorY + camDy * t;
+          const sz = pz + camDz * t;
+          if (checkCamBlocked(sx, sy, sz, camCols) || (camAirCols && checkCamBlocked(sx, sy, sz, camAirCols))) {
+            blockedT = Math.max(0.22, (s - 1) / 5);
+            break;
+          }
+        }
+        if (blockedT < 0.999) {
+          this.camera.position.set(px + camDx * blockedT, camAnchorY + camDy * blockedT, pz + camDz * blockedT);
+        }
+      }
+      if (!this.activeInterior) {
+        const minCamY = this.world.getSurfaceHeight(this.camera.position.x, this.camera.position.z) + 0.55;
+        if (this.camera.position.y < minCamY) {
+          this.camera.position.y = minCamY;
+        }
+      }
       const lookAheadX = this.currentVehicle ? this.currentVehicle.vx * 0.1 : this.playerVx * 0.12;
       const lookAheadZ = this.currentVehicle ? this.currentVehicle.vz * 0.1 : this.playerVz * 0.12;
       const lookDist = isScoped ? 24 : this.isAiming ? 12 : 2.5;
@@ -12558,52 +15816,587 @@ export class LeonidaEngine {
       this.currentVehicle = null;
       gameAudio.updateDrivingAudio(false, 0, false);
     }
-    this.gullyCricketState = {
-      ballsLeft: 6,
-      runs: 0,
-      targetRuns: 18,
-      prize: 1500,
-    };
+    this.playerX = -100.4;
+    this.playerZ = 8;
+    this.playerY = 0;
+    this.playerVx = 0;
+    this.playerVz = 0;
+    this.playerHeading = -Math.PI / 2;
+    this.cricketController.startMatch();
+    this.syncEquippedWeaponMesh();
     gameAudio.playMissionStart();
-    this.showBanner('Gully Cricket Batting Challenge!', 'Tap Swing Bat (or Space) to time your shots! Score 18+ runs from 6 balls for $1,500!', 'neon');
+    this.showBanner(
+      'REAL 3D GULLY CRICKET!',
+      'A/D: Aim Shot · SPACE: Sixer Loft · J / Click: Drive · SHIFT: Defend · E: Exit',
+      'neon',
+    );
     this.emitHud();
   }
 
-  public swingCricketBat(): void {
-    gameAudio.init();
-    if (!this.gullyCricketState) return;
-    const gs = this.gullyCricketState;
-    if (gs.ballsLeft <= 0) return;
-    gs.ballsLeft -= 1;
-    const outcomes = [0, 1, 2, 4, 6];
-    const hit = outcomes[Math.floor(Math.random() * outcomes.length)];
-    gs.runs += hit;
-    gameAudio.playCricketBatHit();
-    this.spawnBurst(this.playerX, 1.4, this.playerZ + 2, 12, hit >= 4 ? 0xfacc15 : 0x38bdf8, 4.5);
-    if (hit === 0) {
-      this.showBanner('Dot Ball!', 'Missed the timing! 0 runs.', 'alert');
-    } else if (hit === 4) {
-      this.showBanner('CHAUKA! Boundary!', '+4 Runs over the gully wall!', 'sunset');
-    } else if (hit === 6) {
-      this.showBanner('CHHAKKA! Massive Six!', '+6 Runs out of the maidan!', 'neon');
-    } else {
-      this.showBanner(`Shot for ${hit} Run${hit > 1 ? 's' : ''}!`, 'Good placement between fielders.', 'neon');
-    }
+  public stopGullyCricket(): void {
+    if (!this.cricketController.active) return;
+    this.cricketController.stopMatch();
+    this.syncEquippedWeaponMesh();
+    this.showBanner('Left Crease', 'Cricket match forfeited.', 'alert');
+    this.emitHud();
+  }
 
-    if (gs.ballsLeft <= 0) {
-      if (gs.runs >= gs.targetRuns) {
-        this.cash += gs.prize;
-        this.respect += 120;
-        this.unlockAchievement('cricket_star');
-        gameAudio.playMissionComplete();
-        this.showBanner('GULLY CRICKET CHAMPION!', `Scored ${gs.runs}/${gs.targetRuns} runs! +$${gs.prize.toLocaleString()} & +120 Respect!`, 'neon');
-        this.saveCareer();
-      } else {
-        this.showBanner('Match Over', `Scored ${gs.runs}/${gs.targetRuns} runs. Try again for the trophy!`, 'alert');
+  public adjustCricketAim(delta: number): void {
+    this.cricketController.adjustAim(delta);
+    this.emitHud();
+  }
+
+  public setCricketAim(value: number): void {
+    this.cricketController.setAim(value);
+    this.emitHud();
+  }
+
+  public swingCricketBat(kind: CricketShotKind = 'loft'): void {
+    gameAudio.init();
+    this.cricketController.swingShot(kind);
+    this.emitHud();
+  }
+
+  public tryToggleTrailerHitch(): boolean {
+    if (!this.currentVehicle || this.phase !== 'playing') return false;
+    const v = this.currentVehicle;
+    if (this.attachedTrailer && this.attachedTrailer.attachedToVehicleId === v.id) {
+      this.attachedTrailer.attachedToVehicleId = null;
+      const releasedName = this.attachedTrailer.name;
+      this.attachedTrailer = null;
+      gameAudio.playDoorClunk();
+      this.showBanner('Trailer Detached', `${releasedName} unhitched cleanly.`, 'sunset');
+      this.emitHud();
+      return true;
+    }
+    const hitchKinds: VehicleKind[] = ['tractor', 'harvester', 'desi_truck', 'truck', 'thar_4x4', 'monster_truck'];
+    if (!hitchKinds.includes(v.spec.kind)) return false;
+
+    const rearX = v.x - Math.sin(v.heading) * (v.spec.length * 0.54);
+    const rearZ = v.z - Math.cos(v.heading) * (v.spec.length * 0.54);
+    let best: WorldTrailer | null = null;
+    let bestDist = 9.0;
+    for (const tr of this.world.trailers) {
+      const frontX = tr.x + Math.sin(tr.heading) * tr.rig.hitchPointLocalZ;
+      const frontZ = tr.z + Math.cos(tr.heading) * tr.rig.hitchPointLocalZ;
+      const d = Math.min(Math.hypot(rearX - frontX, rearZ - frontZ), Math.hypot(v.x - tr.x, v.z - tr.z));
+      if (d < bestDist) {
+        bestDist = d;
+        best = tr;
       }
-      this.gullyCricketState = null;
+    }
+    if (!best) return false;
+    best.attachedToVehicleId = v.id;
+    this.attachedTrailer = best;
+    gameAudio.playDoorClunk();
+    this.spawnBurst(rearX, v.y + 0.8, rearZ, 10, 0xfacc15, 4.2);
+    this.showBanner('Trailer Hitched!', `${best.name} connected (+50% Cargo/Harvest Bonus!). Press [H] to detach.`, 'neon');
+    this.emitHud();
+    return true;
+  }
+
+  public triggerHotwireAttempt(): void {
+    const hw = this.hotwireState;
+    if (!hw) return;
+    gameAudio.playHotwireSpark();
+    const hit = hw.cursorPct >= hw.targetStart && hw.cursorPct <= hw.targetStart + hw.targetWidth;
+    if (hit) {
+      if (hw.stage < hw.totalStages) {
+        hw.stage += 1;
+        hw.targetStart = 20 + Math.random() * 52;
+        hw.targetWidth = 22;
+        hw.timeLeft += 3.5;
+        this.pushPopup(`WIRE ${hw.stage - 1}/${hw.totalStages} SPLICED!`, 'cyan');
+      } else {
+        const veh = this.world.vehicles.find((v) => v.id === hw.vehicleId);
+        this.hotwireState = null;
+        if (veh) {
+          veh.isTraffic = false;
+          veh.speed = 0;
+          veh.rig.headlightMat.emissiveIntensity = 1.6;
+          this.currentVehicle = veh;
+          this.vehicleAirTime = 0;
+          this.vehiclePuncturedTimer = 0;
+          this.isSwimming = false;
+          this.radioStation = this.savedCarStation;
+          gameAudio.setRadioStation(this.radioStation);
+          const kind = veh.spec.kind;
+          this.activeRig.group.visible =
+            this.cameraMode !== 'cockpit' &&
+            (kind === 'convertible' || kind === 'lowrider');
+          this.respect += 45;
+          gameAudio.playDoorClunk();
+          this.spawnBurst(veh.x, veh.y + 1.0, veh.z, 12, 0x22d3ee, 4.5);
+          this.showBanner('ENGINE HOTWIRED!', `${veh.spec.name} unlocked cleanly! +45 Respect`, 'neon');
+        }
+      }
+    } else {
+      hw.timeLeft = Math.max(0, hw.timeLeft - 2.4);
+      gameAudio.playCarAlarmChirp();
+      this.pushPopup('WRONG WIRE! -2.4s', 'alert');
     }
     this.emitHud();
+  }
+
+  public cancelHotwire(): void {
+    if (!this.hotwireState) return;
+    this.hotwireState = null;
+    this.showBanner('Hotwire Aborted', 'Backed away from the locked vehicle.', 'alert');
+    this.emitHud();
+  }
+
+  private updateHotwire(dt: number): void {
+    const hw = this.hotwireState;
+    if (!hw) return;
+    hw.timeLeft -= dt;
+    hw.alarmCooldown -= dt;
+    hw.cursorPct += hw.cursorDir * (105 + hw.stage * 28) * dt;
+    if (hw.cursorPct >= 98) {
+      hw.cursorPct = 98;
+      hw.cursorDir = -1;
+    } else if (hw.cursorPct <= 2) {
+      hw.cursorPct = 2;
+      hw.cursorDir = 1;
+    }
+    const veh = this.world.vehicles.find((v) => v.id === hw.vehicleId);
+    if (veh) {
+      const flash = Math.sin(this.elapsed * 18) > 0;
+      veh.rig.headlightMat.emissiveIntensity = flash ? 3.2 : 0.4;
+    }
+    if (hw.alarmCooldown <= 0) {
+      hw.alarmCooldown = 2.0;
+      gameAudio.playCarAlarmChirp();
+    }
+    if (hw.timeLeft <= 0) {
+      this.hotwireState = null;
+      this.raiseWanted(1);
+      if (veh) veh.rig.headlightMat.emissiveIntensity = 1.6;
+      this.showBanner('HOTWIRE FAILED!', 'Car alarm alerted Leonida Patrol! (+1 Wanted Star)', 'alert');
+    }
+  }
+
+  public startDhabaShift(): void {
+    gameAudio.init();
+    if (this.currentVehicle) {
+      this.currentVehicle.speed = 0;
+      this.currentVehicle = null;
+      gameAudio.updateDrivingAudio(false, 0, false);
+    }
+    const orders: Array<{ id: 'chai' | 'paratha' | 'lassi' | 'samosa'; label: string }> = [
+      { id: 'chai', label: 'Masala Kulhad Chai' },
+      { id: 'paratha', label: 'Desi Ghee Aloo Paratha' },
+      { id: 'lassi', label: 'Sweet Punjabi Lassi' },
+      { id: 'samosa', label: 'Crispy Chutney Samosa' },
+    ];
+    const names = ['Trucker Balwinder', 'Highway Rider Riya', 'Bazaar Seth Ji', 'Kisan Harpreet'];
+    const pick = orders[Math.floor(Math.random() * orders.length)];
+    this.dhabaShiftState = {
+      customerName: names[Math.floor(Math.random() * names.length)],
+      orderId: pick.id,
+      orderLabel: pick.label,
+      patience: 10,
+      maxPatience: 10,
+      served: 0,
+      goal: 6,
+      combo: 0,
+      earnings: 0,
+      timeLeft: 48,
+    };
+    gameAudio.playMissionStart();
+    this.showBanner('DHABA OWNER SHIFT STARTED!', 'Serve matching orders using [1-4] or HUD buttons!', 'sunset');
+    this.emitHud();
+  }
+
+  public serveDhabaOrder(dishId: 'chai' | 'paratha' | 'lassi' | 'samosa'): void {
+    const ds = this.dhabaShiftState;
+    if (!ds) return;
+    gameAudio.init();
+    if (dishId === ds.orderId) {
+      ds.combo = Math.min(5, ds.combo + 1);
+      ds.served += 1;
+      const tip = 160 + ds.combo * 45;
+      ds.earnings += tip;
+      this.cash += tip;
+      gameAudio.playCashRegister();
+      this.spawnBurst(-97.5, 1.5, -49.5, 10, 0x34d399, 4.4);
+      this.pushPopup(`Order Served! +$${tip} (${ds.combo}x Combo)`, 'gold');
+    } else {
+      ds.combo = 0;
+      ds.patience = Math.max(0, ds.patience - 3.5);
+      gameAudio.playImpact(0.5);
+      this.pushPopup('Wrong Dish! Customer upset!', 'alert');
+    }
+
+    if (ds.served >= ds.goal) {
+      const bonus = 500;
+      this.cash += bonus;
+      this.respect += 110;
+      const total = ds.earnings + bonus;
+      this.dhabaShiftState = null;
+      gameAudio.playMissionComplete();
+      this.showBanner('DHABA RUSH COMPLETE!', `Served ${ds.goal} hungry travelers! Earned +$${total.toLocaleString()} & +110 Respect!`, 'neon');
+      this.saveCareer();
+      this.emitHud();
+      return;
+    }
+
+    const orders: Array<{ id: 'chai' | 'paratha' | 'lassi' | 'samosa'; label: string }> = [
+      { id: 'chai', label: 'Masala Kulhad Chai' },
+      { id: 'paratha', label: 'Desi Ghee Aloo Paratha' },
+      { id: 'lassi', label: 'Sweet Punjabi Lassi' },
+      { id: 'samosa', label: 'Crispy Chutney Samosa' },
+    ];
+    const names = ['Trucker Balwinder', 'Highway Rider Riya', 'Bazaar Seth Ji', 'Kisan Harpreet', 'Tourist Kabir'];
+    const next = orders[Math.floor(Math.random() * orders.length)];
+    ds.orderId = next.id;
+    ds.orderLabel = next.label;
+    ds.customerName = names[Math.floor(Math.random() * names.length)];
+    ds.patience = ds.maxPatience;
+    this.emitHud();
+  }
+
+  private updateDhabaShift(dt: number): void {
+    const ds = this.dhabaShiftState;
+    if (!ds) return;
+    ds.timeLeft -= dt;
+    ds.patience -= dt;
+    if (ds.patience <= 0) {
+      ds.combo = 0;
+      ds.patience = ds.maxPatience;
+      const orders: Array<{ id: 'chai' | 'paratha' | 'lassi' | 'samosa'; label: string }> = [
+        { id: 'chai', label: 'Masala Kulhad Chai' },
+        { id: 'paratha', label: 'Desi Ghee Aloo Paratha' },
+        { id: 'lassi', label: 'Sweet Punjabi Lassi' },
+        { id: 'samosa', label: 'Crispy Chutney Samosa' },
+      ];
+      const next = orders[Math.floor(Math.random() * orders.length)];
+      ds.orderId = next.id;
+      ds.orderLabel = next.label;
+      this.pushPopup('Customer walked out! Combo reset.', 'alert');
+    }
+    if (ds.timeLeft <= 0) {
+      const earned = ds.earnings;
+      const served = ds.served;
+      this.dhabaShiftState = null;
+      this.respect += served * 15;
+      this.showBanner('Dhaba Shift Ended', `Served ${served} orders · Total Shift Earnings $${earned.toLocaleString()}!`, 'sunset');
+    }
+  }
+
+  public startRallyOrTriathlon(kind: 'chiliad_rally' | 'triathlon'): void {
+    gameAudio.init();
+    if (this.activeRace) {
+      this.activeRace = null;
+      for (const r of this.world.raceRivals) r.rig.group.visible = false;
+    }
+    if (kind === 'chiliad_rally') {
+      const cps = [
+        { x: -168, z: -136, label: 'Foothill Dirt Switchback', stage: 'Hill Climb 1/7' },
+        { x: -186, z: -152, label: 'Pine Ridge Ascent', stage: 'Hill Climb 2/7' },
+        { x: -202, z: -164, label: 'Cliff Hairpin Turn', stage: 'Ridge Climb 3/7' },
+        { x: -212, z: -172, label: 'West Summit Approach', stage: 'Steep Ridge 4/7' },
+        { x: -217, z: -182, label: 'Snowline Loop', stage: 'Peak Ridge 5/7' },
+        { x: -222, z: -179, label: 'Timber Shed Hairpin', stage: 'Final Climb 6/7' },
+        { x: -220, z: -176, label: 'Mount Chiliad Summit Ramp!', stage: 'SUMMIT FINISH' },
+      ];
+      this.rallyTriathlonState = {
+        kind: 'chiliad_rally',
+        title: 'Mount Chiliad Off-Road Rally',
+        stageLabel: cps[0].stage,
+        checkpoint: 0,
+        totalCheckpoints: cps.length,
+        timeLeft: 95,
+        prize: 2800,
+        checkpoints: cps,
+      };
+      this.world.raceBeaconGroup.position.set(cps[0].x, this.world.getSurfaceHeight(cps[0].x, cps[0].z), cps[0].z);
+      this.world.raceBeaconGroup.visible = true;
+      gameAudio.playMissionStart();
+      this.showBanner('MOUNT CHILIAD OFF-ROAD RALLY!', `Climb 7 mountain trail checkpoints to the Summit for $2,800!`, 'sunset');
+    } else {
+      const cps = [
+        { x: 118, z: 12, label: 'Vice Surf Entry Buoy', stage: 'SWIM LEG 1/3' },
+        { x: 142, z: -6, label: 'Outer Reef Sea Buoy', stage: 'SWIM LEG 2/3' },
+        { x: 132, z: -28, label: 'Starfish Channel Turn', stage: 'SWIM LEG 3/3' },
+        { x: 102, z: -36, label: 'Ocean Drive Beach Transition', stage: 'SPRINT LEG 1/2' },
+        { x: 78, z: -12, label: 'Ocean Drive Palm Sprint', stage: 'SPRINT LEG 2/2' },
+        { x: 68, z: 20, label: 'Beach Akhaada Gym Finish Line!', stage: 'IRONMAN FINISH' },
+      ];
+      this.rallyTriathlonState = {
+        kind: 'triathlon',
+        title: 'Vice Beach Ironman Triathlon',
+        stageLabel: cps[0].stage,
+        checkpoint: 0,
+        totalCheckpoints: cps.length,
+        timeLeft: 135,
+        prize: 3200,
+        checkpoints: cps,
+      };
+      this.world.raceBeaconGroup.position.set(cps[0].x, this.world.getSurfaceHeight(cps[0].x, cps[0].z), cps[0].z);
+      this.world.raceBeaconGroup.visible = true;
+      gameAudio.playMissionStart();
+      this.showBanner('VICE BEACH IRONMAN TRIATHLON!', `Swim ocean buoys then sprint Ocean Drive for $3,200 + +8 Stamina!`, 'neon');
+    }
+    this.emitHud();
+  }
+
+  public startSniperContract(): void {
+    gameAudio.init();
+    if (this.sniperContractState) {
+      this.showBanner('Active Contract', `Eliminate ${this.sniperContractState.targetName} in ${this.sniperContractState.district}!`, 'alert');
+      this.emitHud();
+      return;
+    }
+    const contracts = [
+      { targetName: 'Don Mateo Vance', district: 'Starfish Island Compound', x: 234, z: -26 },
+      { targetName: 'Cartel Chief Salazar', district: 'Vice Port Container Yard', x: 96, z: 148 },
+      { targetName: 'Syndicate BrokerViktor', district: 'Escobar Hangar Apron', x: -134, z: -14 },
+      { targetName: 'Kala Bhai Underboss', district: 'Downtown Plaza Terrace', x: -18, z: 18 },
+    ];
+    const pick = contracts[Math.floor(Math.random() * contracts.length)];
+    const targetId = `sniper_vip_${Date.now()}`;
+    const bossRig = createNpcCharacter(0xf43f5e, 0x0f172a, 0xc28a68, false, this.textures, 'rifle', 'gang');
+    const by = this.world.getSurfaceHeight(pick.x, pick.z);
+    bossRig.group.position.set(pick.x, by, pick.z);
+    this.scene.add(bossRig.group);
+    this.world.npcs.push({
+      id: targetId,
+      role: 'gang',
+      archetype: 'gang',
+      rig: bossRig,
+      x: pick.x,
+      z: pick.z,
+      homeX: pick.x,
+      homeZ: pick.z,
+      heading: 0,
+      lookYaw: 0,
+      walkCycle: 0,
+      speed: 2.9,
+      hp: 180,
+      maxHp: 180,
+      state: 'fighting',
+      reactionState: 'none',
+      reactionTimer: 0,
+      chatterCooldown: 8,
+      weapon: 'rifle',
+      downedTimer: 0,
+      attackCooldown: 0.9,
+      missionEnemy: true,
+      waypoints: [{ x: pick.x, z: pick.z }, { x: pick.x + 5, z: pick.z + 4 }],
+      wpIndex: 0,
+      pauseTimer: 0,
+    });
+    for (let g = 0; g < 2; g++) {
+      const gx = pick.x + (g === 0 ? -3.2 : 3.2);
+      const gz = pick.z + 2.4;
+      const gRig = createNpcCharacter(0x1e293b, 0x0f172a, 0xb87d56, false, this.textures, 'smg', 'gang');
+      gRig.group.position.set(gx, this.world.getSurfaceHeight(gx, gz), gz);
+      this.scene.add(gRig.group);
+      this.world.npcs.push({
+        id: `sniper_guard_${Date.now()}_${g}`,
+        role: 'gang',
+        archetype: 'bouncer',
+        rig: gRig,
+        x: gx,
+        z: gz,
+        homeX: gx,
+        homeZ: gz,
+        heading: 0,
+        lookYaw: 0,
+        walkCycle: 0,
+        speed: 3.1,
+        hp: 95,
+        maxHp: 95,
+        state: 'fighting',
+        reactionState: 'none',
+        reactionTimer: 0,
+        chatterCooldown: 10,
+        weapon: 'smg',
+        downedTimer: 0,
+        attackCooldown: 1.0,
+        missionEnemy: true,
+        waypoints: [{ x: gx, z: gz }],
+        wpIndex: 0,
+        pauseTimer: 0,
+      });
+    }
+    this.sniperContractState = {
+      targetName: pick.targetName,
+      district: pick.district,
+      timeLeft: 95,
+      rewardCash: 2200,
+      sniperBonus: 600,
+      targetX: pick.x,
+      targetZ: pick.z,
+      targetNpcId: targetId,
+    };
+    // Grant Sniper Rifle clip if already unlocked so player can snipe cleanly
+    const snp = this.weapons.find((w) => w.id === 'sniper');
+    if (snp && !snp.unlocked) {
+      snp.unlocked = true;
+      snp.ammo = snp.maxMag;
+      snp.reserveAmmo = 10;
+    }
+    gameAudio.playMissionStart();
+    this.showBanner('ASSASSINATION CONTRACT!', `Eliminate ${pick.targetName} at ${pick.district} (+$600 Long-Shot Sniper Bonus)!`, 'alert');
+    this.emitHud();
+  }
+
+  private updateBossAmbushSpawner(dt: number): void {
+    if (this.bossAmbushState) {
+      const alive = this.world.npcs.find((n) => n.id === this.bossAmbushState?.bossNpcId && n.state !== 'downed');
+      if (!alive) this.bossAmbushState = null;
+      return;
+    }
+    this.bossAmbushCooldown -= dt;
+    if (this.bossAmbushCooldown > 0 || this.wantedStars < 3 || this.activeInterior !== null) return;
+    if (this.cricketController.active || this.dhabaShiftState || this.hotwireState) return;
+    if (this.world.npcs.length >= 90) return;
+
+    this.bossAmbushCooldown = 75;
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    if (this.isWaterAt(px, pz)) return;
+
+    const ang = Math.random() * Math.PI * 2;
+    const bx = THREE.MathUtils.clamp(px + Math.cos(ang) * 26, -240, 270);
+    const bz = THREE.MathUtils.clamp(pz + Math.sin(ang) * 26, -180, 200);
+    if (this.isWaterAt(bx, bz)) return;
+
+    const bossId = `gang_boss_ambush_${Date.now()}`;
+    const bossRig = createNpcCharacter(0x991b1b, 0x090d16, 0xb87d56, false, this.textures, 'rifle', 'gang');
+    bossRig.group.position.set(bx, this.world.getSurfaceHeight(bx, bz), bz);
+    this.scene.add(bossRig.group);
+    this.world.npcs.push({
+      id: bossId,
+      role: 'gang',
+      archetype: 'gang',
+      rig: bossRig,
+      x: bx,
+      z: bz,
+      homeX: bx,
+      homeZ: bz,
+      heading: Math.atan2(px - bx, bz ? pz - bz : 1),
+      lookYaw: 0,
+      walkCycle: 0,
+      speed: 3.4,
+      hp: 260,
+      maxHp: 260,
+      state: 'fighting',
+      reactionState: 'none',
+      reactionTimer: 0,
+      chatterCooldown: 6,
+      weapon: 'rifle',
+      downedTimer: 0,
+      attackCooldown: 0.75,
+      missionEnemy: true,
+      waypoints: [{ x: px, z: pz }],
+      wpIndex: 0,
+      pauseTimer: 0,
+    });
+    for (let i = 0; i < 2; i++) {
+      const gx = bx + (i === 0 ? -2.4 : 2.4);
+      const gz = bz + 1.8;
+      const gRig = createNpcCharacter(0x7c3aed, 0x111827, 0xb87d56, false, this.textures, 'smg', 'gang');
+      gRig.group.position.set(gx, this.world.getSurfaceHeight(gx, gz), gz);
+      this.scene.add(gRig.group);
+      this.world.npcs.push({
+        id: `boss_hench_${Date.now()}_${i}`,
+        role: 'gang',
+        archetype: 'gang',
+        rig: gRig,
+        x: gx,
+        z: gz,
+        homeX: gx,
+        homeZ: gz,
+        heading: 0,
+        lookYaw: 0,
+        walkCycle: 0,
+        speed: 3.3,
+        hp: 105,
+        maxHp: 105,
+        state: 'fighting',
+        reactionState: 'none',
+        reactionTimer: 0,
+        chatterCooldown: 8,
+        weapon: 'smg',
+        downedTimer: 0,
+        attackCooldown: 0.9,
+        missionEnemy: true,
+        waypoints: [{ x: px, z: pz }],
+        wpIndex: 0,
+        pauseTimer: 0,
+      });
+    }
+    this.bossAmbushState = { bossNpcId: bossId, driverSuvId: '' };
+    gameAudio.playPoliceScanner();
+    this.emitNpcChatter('Rival Boss', 'Pack him up boys! Nobody moves in our district alive!');
+    this.showBanner('RIVAL GANG BOSS AMBUSH!', 'Cartel Hit Squad & Boss arrived! Drop the Boss for +$1,500 Bounty!', 'alert');
+  }
+
+  private updateDynamicSpikeStrips(dt: number): void {
+    const chaseActive =
+      this.wantedStars >= 3 &&
+      this.phase === 'playing' &&
+      this.activeInterior === null &&
+      this.currentVehicle !== null &&
+      this.currentVehicle.spec.kind !== 'helicopter' &&
+      this.currentVehicle.spec.kind !== 'seaplane' &&
+      this.currentVehicle.spec.kind !== 'fighter_jet' &&
+      this.currentVehicle.spec.kind !== 'boat' &&
+      this.currentVehicle.spec.kind !== 'jetski' &&
+      this.currentVehicle.spec.kind !== 'submarine';
+
+    if (chaseActive && Math.abs(this.currentVehicle!.speed) > 9.5) {
+      this.spikeDeployCooldown -= dt;
+      if (this.spikeDeployCooldown <= 0) {
+        this.spikeDeployCooldown = 14.5;
+        const v = this.currentVehicle!;
+        const sx = THREE.MathUtils.clamp(v.x + Math.sin(v.heading) * 24, -240, 270);
+        const sz = THREE.MathUtils.clamp(v.z + Math.cos(v.heading) * 24, -180, 200);
+        if (!this.isWaterAt(sx, sz)) {
+          const slot = this.dynamicSpikeStrips.find((s) => !s.active) ?? this.dynamicSpikeStrips[0];
+          const sy = this.world.getSurfaceHeight(sx, sz);
+          slot.active = true;
+          slot.x = sx;
+          slot.y = sy;
+          slot.z = sz;
+          slot.heading = v.heading;
+          slot.timer = 16;
+          slot.mesh.position.set(sx, sy + 0.02, sz);
+          slot.mesh.rotation.y = v.heading;
+          slot.mesh.visible = true;
+          gameAudio.playPoliceScanner();
+          this.emitNpcChatter('State Patrol', 'Stinger Spike Strip deployed ahead of suspect!');
+        }
+      }
+    }
+
+    for (const s of this.dynamicSpikeStrips) {
+      if (!s.active) continue;
+      s.timer -= dt;
+      if (
+        this.currentVehicle &&
+        this.vehiclePuncturedTimer <= 0 &&
+        this.currentVehicle.spec.kind !== 'rhino' &&
+        Math.abs(this.currentVehicle.y - s.y) < 1.5 &&
+        Math.hypot(this.currentVehicle.x - s.x, this.currentVehicle.z - s.z) < 3.2
+      ) {
+        this.vehiclePuncturedTimer = 6.5;
+        this.cameraShake = Math.max(this.cameraShake, 0.45);
+        gameAudio.playSpikePop();
+        this.spawnBurst(s.x, s.y + 0.35, s.z, 12, 0xfacc15, 5.4);
+        this.damageVehicle(this.currentVehicle, 14);
+        this.showBanner('TYRES SHREDDED BY SPIKE STRIP!', 'Patrol stinger burst your tyres for 6.5s!', 'alert');
+        s.active = false;
+        s.mesh.visible = false;
+        continue;
+      }
+      if (s.timer <= 0) {
+        s.active = false;
+        s.mesh.visible = false;
+      }
+    }
   }
 
   public callBhaicharaSquad(): void {
@@ -12639,14 +16432,15 @@ export class LeonidaEngine {
         speed: 3.4,
         hp: 160,
         maxHp: 160,
-        state: 'fighting',
+        state: 'walking',
         reactionState: 'none',
         reactionTimer: 0,
         chatterCooldown: 4,
         weapon: 'rifle',
         downedTimer: 0,
         attackCooldown: 0.6,
-        missionEnemy: true,
+        missionEnemy: false,
+        isAlly: true,
         waypoints: [{ x: sx, z: sz }],
         wpIndex: 0,
         pauseTimer: 0,
@@ -12721,7 +16515,9 @@ export class LeonidaEngine {
     }
     for (const npc of this.world.npcs) {
       if (npc.state === 'downed') continue;
-      if (npc.role === 'gang' || npc.missionEnemy) {
+      if (npc.isAlly) {
+        blips.push({ x: npc.x, z: npc.z, type: 'ally' });
+      } else if (npc.role === 'gang' || npc.missionEnemy) {
         blips.push({ x: npc.x, z: npc.z, type: 'enemy' });
       }
     }
@@ -12746,6 +16542,13 @@ export class LeonidaEngine {
         blips.push({ x: cp.x, z: cp.z, type: 'race' });
       }
     }
+    if (this.rallyTriathlonState) {
+      const cp = this.rallyTriathlonState.checkpoints[this.rallyTriathlonState.checkpoint];
+      if (cp) blips.push({ x: cp.x, z: cp.z, type: 'race' });
+    }
+    if (this.sniperContractState) {
+      blips.push({ x: this.sniperContractState.targetX, z: this.sniperContractState.targetZ, type: 'enemy' });
+    }
     for (const st of this.world.gasStations) {
       blips.push({ x: st.x, z: st.z, type: 'gas_station' });
     }
@@ -12769,7 +16572,7 @@ export class LeonidaEngine {
       let enemiesLeft = 0;
       if (!t.captured) {
         for (const npc of this.world.npcs) {
-          if (npc.role === 'gang' && npc.state !== 'downed' && Math.hypot(npc.x - t.x, npc.z - t.z) <= t.radius + 8) {
+          if (npc.role === 'gang' && !npc.isAlly && npc.state !== 'downed' && Math.hypot(npc.x - t.x, npc.z - t.z) <= t.radius + 8) {
             enemiesLeft += 1;
           }
         }
@@ -12782,6 +16585,8 @@ export class LeonidaEngine {
         radius: t.radius,
         captured: t.captured,
         enemiesLeft,
+        wave: t.wave,
+        maxWaves: t.maxWaves,
       };
     });
 
@@ -12816,9 +16621,7 @@ export class LeonidaEngine {
                   ? -100
                   : pz;
     const districtLabel =
-      this.realWorldMode && this.realWorldPlaceName
-        ? `LIVE GPS · ${this.realWorldPlaceName}`
-        : this.activeInterior === 'malibu'
+      this.activeInterior === 'malibu'
           ? 'Malibu Club Interior'
           : this.activeInterior === 'bank'
             ? 'Reserve Bank Vault'
@@ -12830,10 +16633,12 @@ export class LeonidaEngine {
                   ? 'Escobar Intl Terminal'
                   : this.activeInterior === 'vice_mall'
                     ? 'North Point Vice Mall'
-                    : this.activeIndianStateOverride &&
-                        Math.hypot(px - this.activeIndianStateOverride.x, pz - this.activeIndianStateOverride.z) <= 26
-                      ? this.activeIndianStateOverride.name
-                      : this.world.getDistrictAt(px, pz);
+                    : this.stateWorlds?.active
+                      ? this.stateWorlds.active.stateInfo.name
+                      : this.activeIndianStateOverride &&
+                          Math.hypot(px - this.activeIndianStateOverride.x, pz - this.activeIndianStateOverride.z) <= 26
+                        ? this.activeIndianStateOverride.name
+                        : this.world.getDistrictAt(px, pz);
 
     const nearbyZip = this.findNearestZipline(4.8);
     this.onHudUpdate({
@@ -12927,7 +16732,102 @@ export class LeonidaEngine {
       squadActive: this.squadActive,
       railCrossingClosed: this.railCrossingClosed,
       vipSirenOn: this.vipSirenOn && Boolean(this.currentVehicle),
-      gullyCricketState: this.gullyCricketState ? { ...this.gullyCricketState } : null,
+      gullyCricketState: this.cricketController.getHudState(),
+      hotwireState: this.hotwireState
+        ? {
+            vehicleName: this.hotwireState.vehicleName,
+            stage: this.hotwireState.stage,
+            totalStages: this.hotwireState.totalStages,
+            cursorPct: this.hotwireState.cursorPct,
+            targetStart: this.hotwireState.targetStart,
+            targetWidth: this.hotwireState.targetWidth,
+            timeLeft: this.hotwireState.timeLeft,
+          }
+        : null,
+      dhabaShiftState: this.dhabaShiftState
+        ? {
+            customerName: this.dhabaShiftState.customerName,
+            orderId: this.dhabaShiftState.orderId,
+            orderLabel: this.dhabaShiftState.orderLabel,
+            patiencePct: Math.max(0, Math.round((this.dhabaShiftState.patience / this.dhabaShiftState.maxPatience) * 100)),
+            served: this.dhabaShiftState.served,
+            goal: this.dhabaShiftState.goal,
+            combo: this.dhabaShiftState.combo,
+            earnings: this.dhabaShiftState.earnings,
+            timeLeft: this.dhabaShiftState.timeLeft,
+          }
+        : null,
+      rallyTriathlonState: this.rallyTriathlonState
+        ? {
+            kind: this.rallyTriathlonState.kind,
+            title: this.rallyTriathlonState.title,
+            stageLabel: this.rallyTriathlonState.stageLabel,
+            checkpoint: this.rallyTriathlonState.checkpoint,
+            totalCheckpoints: this.rallyTriathlonState.totalCheckpoints,
+            timeLeft: this.rallyTriathlonState.timeLeft,
+            prize: this.rallyTriathlonState.prize,
+          }
+        : null,
+      sniperContractState: this.sniperContractState
+        ? {
+            targetName: this.sniperContractState.targetName,
+            district: this.sniperContractState.district,
+            distanceM: Math.round(Math.hypot(px - this.sniperContractState.targetX, pz - this.sniperContractState.targetZ)),
+            timeLeft: this.sniperContractState.timeLeft,
+            rewardCash: this.sniperContractState.rewardCash,
+            sniperBonus: this.sniperContractState.sniperBonus,
+          }
+        : null,
+      bossAmbushActive: Boolean(this.bossAmbushState),
+      attachedTrailerName: this.attachedTrailer ? this.attachedTrailer.name : null,
+      nearbyTrailerName: (() => {
+        if (!this.currentVehicle || this.attachedTrailer) return null;
+        const hitchKinds: VehicleKind[] = ['tractor', 'harvester', 'desi_truck', 'truck', 'thar_4x4', 'monster_truck'];
+        if (!hitchKinds.includes(this.currentVehicle.spec.kind)) return null;
+        const v = this.currentVehicle;
+        for (const tr of this.world.trailers) {
+          if (Math.hypot(v.x - tr.x, v.z - tr.z) < 9.5) return tr.name;
+        }
+        return null;
+      })(),
+      muscle: Math.round(this.muscle),
+      fat: Math.round(this.fat),
+      beardStyle: { ...this.beardStyle },
+      tattooStyle: { ...this.tattooStyle },
+      sprayTagsPainted: this.world.sprayTags.filter((t) => t.painted).length,
+      totalSprayTags: this.world.sprayTags.length,
+      groveHomieCount: this.world.npcs.filter((n) => n.isAlly && n.state !== 'downed').length,
+      schoolMedals: { ...this.schoolMedals },
+      turfWarState: (() => {
+        const activeTurf = turfs.find((t) => !t.captured && Math.hypot(px - t.x, pz - t.z) <= t.radius + 8);
+        return activeTurf
+          ? {
+              turfName: activeTurf.name,
+              wave: activeTurf.wave ?? 1,
+              maxWaves: activeTurf.maxWaves ?? 3,
+              enemiesLeft: activeTurf.enemiesLeft,
+            }
+          : null;
+      })(),
+      lowriderBattle: this.lowriderBattle ? { ...this.lowriderBattle } : null,
+      basketballState: this.basketballState ? { ...this.basketballState } : null,
+      burglaryState: this.burglaryState ? { ...this.burglaryState } : null,
+      schoolState: this.schoolState ? { ...this.schoolState } : null,
+      airportFlight: this.airportSystem ? this.airportSystem.getHudState(px, pz) : null,
+      activeBiome: this.stateWorlds?.active ? this.stateWorlds.active.biome : 'main',
+      activeStateId: this.stateWorlds?.activeStateId ?? 'delhi',
+      biomeMission: this.stateWorlds?.missionState ? { ...this.stateWorlds.missionState } : null,
+      isRidingGondola: this.isRidingGondola,
+      openMapSignal: this.openMapSignal,
+      isInCover: this.isInCover,
+      isSitting: this.isSitting,
+      isCarryingNpc: Boolean(this.carriedNpc),
+      isRefueling: Boolean(this.refuelState),
+      refuelPct: this.refuelState ? Math.min(100, (this.refuelState.timer / this.refuelState.dur) * 100) : 0,
+      carWashActive: this.carWashTimer > 0,
+      crashFlashAlpha: this.crashFlashAlpha,
+      meleeComboStep: this.meleeComboStep,
+      nearbyContextPrompt: this.nearbyContextPrompt,
       activeMission: this.activeMission
         ? {
             id: this.activeMission.def.id,
@@ -13000,13 +16900,6 @@ export class LeonidaEngine {
       dayCycleAuto: this.dayCycleAuto,
       weather: this.weather,
       weatherAuto: this.weatherAuto,
-      realIndiaSync: this.realIndiaSync,
-      istTimeFormatted: this.getIndiaIstClock().formatted,
-      realWeatherInfo: this.realWeatherInfo ? { ...this.realWeatherInfo } : null,
-      realWorldMode: this.realWorldMode,
-      realWorldPlaceName: this.realWorldPlaceName,
-      realWorldLoading: this.realWorldLoading,
-      realWorldRoads: this.realWorldRoads,
       timeOfDay: this.getTimeOfDayBand(),
       cameraMode: this.cameraMode,
       muted: gameAudio.isMuted(),
@@ -13209,9 +17102,13 @@ export class LeonidaEngine {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
-    this.cleanupRealWorldSector();
     gameAudio.setRainAmbience(0);
     gameAudio.dispose();
+    this.world.vehicles = this.mainVehicles;
+    this.world.npcs = this.mainNpcs;
+    this.stateWorlds?.dispose();
+    this.airportSystem?.dispose();
+    this.realismAnim?.dispose();
     this.textures.dispose();
     this.composer?.dispose();
     this.scene.traverse((obj) => {

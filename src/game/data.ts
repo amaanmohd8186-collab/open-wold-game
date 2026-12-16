@@ -1,4 +1,11 @@
-import { VehicleSpec, ChapterMissionDef, FinaleChoice, IndiaStateInfo } from './types';
+import {
+  VehicleSpec,
+  ChapterMissionDef,
+  FinaleChoice,
+  IndiaStateInfo,
+  BeardStyleId,
+  TattooId,
+} from './types';
 
 export const RACE_CHECKPOINTS: Array<{ x: number; z: number; label: string }> = [
   { x: 76, z: 18, label: 'Ocean Drive Strip' },
@@ -395,6 +402,84 @@ export const VEHICLE_SPECS: Record<string, VehicleSpec> = {
     mass: 3.2,
     length: 4.5,
     width: 2.25,
+  },
+  jetpack: {
+    kind: 'jetpack',
+    name: 'Area 69 Thruster Jetpack',
+    primaryColor: 0xcbd5e1,
+    accentColor: 0xf97316,
+    maxSpeed: 42,
+    acceleration: 30,
+    turnSpeed: 3.4,
+    driftGrip: 0.91,
+    mass: 0.45,
+    length: 1.1,
+    width: 0.9,
+  },
+  bmx: {
+    kind: 'bmx',
+    name: 'Grove Stunt BMX Cycle',
+    primaryColor: 0x16a34a,
+    accentColor: 0xe2e8f0,
+    maxSpeed: 28,
+    acceleration: 24,
+    turnSpeed: 3.9,
+    driftGrip: 0.94,
+    mass: 0.3,
+    length: 1.75,
+    width: 0.62,
+  },
+  lowrider: {
+    kind: 'lowrider',
+    name: "Grove '64 Savanna Lowrider",
+    primaryColor: 0x166534,
+    accentColor: 0xfde047,
+    maxSpeed: 42,
+    acceleration: 28,
+    turnSpeed: 2.7,
+    driftGrip: 0.9,
+    mass: 1.35,
+    length: 4.95,
+    width: 2.06,
+  },
+  harvester: {
+    kind: 'harvester',
+    name: 'Swades Combine Harvester',
+    primaryColor: 0x15803d,
+    accentColor: 0xfacc15,
+    maxSpeed: 24,
+    acceleration: 18,
+    turnSpeed: 1.9,
+    driftGrip: 0.97,
+    mass: 4.4,
+    length: 5.8,
+    width: 2.75,
+  },
+  quad_bike: {
+    kind: 'quad_bike',
+    name: 'Chiliad Trail Quad ATV',
+    primaryColor: 0xdc2626,
+    accentColor: 0x18181b,
+    maxSpeed: 40,
+    acceleration: 32,
+    turnSpeed: 3.25,
+    driftGrip: 0.93,
+    mass: 0.8,
+    length: 2.25,
+    width: 1.28,
+  },
+  freight_train: {
+    kind: 'freight_train',
+    name: 'Bharat WDM-3A Freight Loco',
+    primaryColor: 0x1d4ed8,
+    accentColor: 0xf97316,
+    maxSpeed: 48,
+    acceleration: 22,
+    turnSpeed: 1.45,
+    driftGrip: 0.98,
+    mass: 7.5,
+    length: 7.4,
+    width: 2.45,
   },
 };
 
@@ -822,6 +907,61 @@ export const ACHIEVEMENTS_CATALOG: Array<{ id: string; title: string; desc: stri
   { id: 'village_pioneer', title: 'Swades Kisan', desc: 'Visit the real 3D Indian Village (Swades Kisan Gaon)' },
   { id: 'gaon_kisan_job', title: 'Mandi & Highway Legend', desc: 'Complete a Gaon Kisan Harvest or Highway Cargo run' },
   { id: 'patang_master', title: 'Patangbaaz Ustad', desc: 'Fly colorful Patang kites over Swades Kisan Gaon' },
+  { id: 'jetpack_ace', title: 'Black Project Ace', desc: 'Steal or fly the Area 69 Thruster Jetpack' },
+  { id: 'grove_king', title: 'Grove Street OG', desc: 'Recruit Grove Street Homies and defend the Mohalla' },
+  { id: 'tagger_pro', title: 'King of the Tags', desc: 'Spray 6+ Grove Street graffiti tags across the map' },
+  { id: 'mr_olympia', title: 'Grove Hercules', desc: 'Pump Muscle stat to 85+ at Iron Gym' },
+  { id: 'lowrider_champ', title: 'Hydraulic Bounce King', desc: 'Win a Lowrider Hydraulics battle in Grove Street' },
+  { id: 'school_ace', title: 'San Andreas License', desc: 'Pass Driving or Flight School obstacle gates' },
+];
+
+export const BEARD_STYLES: Array<{ id: BeardStyleId; label: string; cost: number }> = [
+  { id: 'none', label: 'Clean Shaven', cost: 100 },
+  { id: 'stubble', label: 'Desi Stubble', cost: 180 },
+  { id: 'goatee', label: 'Grove Goatee', cost: 260 },
+  { id: 'full_beard', label: 'Sher-e-Punjab Full Beard', cost: 350 },
+  { id: 'handlebar', label: 'Royal Handlebar', cost: 420 },
+];
+
+export const TATTOO_STYLES: Array<{ id: TattooId; label: string; cost: number; accent: string }> = [
+  { id: 'none', label: 'No Ink (Clean)', cost: 120, accent: '#94a3b8' },
+  { id: 'grove_dragon', label: 'Grove Emerald Dragon', cost: 650, accent: '#22c55e' },
+  { id: 'trident_arm', label: 'Mahakal Trishul Sleeve', cost: 800, accent: '#f59e0b' },
+  { id: 'tribal_sleeve', label: 'San Andreas Tribal Band', cost: 720, accent: '#38bdf8' },
+  { id: 'gang_crown', label: 'Golden OG Crown', cost: 950, accent: '#facc15' },
+];
+
+export const SPRAY_TAG_SPOTS: Array<{ id: string; name: string; x: number; z: number; rotY: number }> = [
+  { id: 'tag_grove_culdesac', name: 'Grove Cul-de-Sac Wall', x: -165, z: 118, rotY: 0.7 },
+  { id: 'tag_grove_corner', name: 'Grove Basketball Backwall', x: -136, z: 99, rotY: -Math.PI / 2 },
+  { id: 'tag_grove_entry', name: 'Grove Mohalla Arch', x: -148, z: 81, rotY: 0 },
+  { id: 'tag_cluckin', name: 'Cluckin Bell Side Alley', x: -129, z: 89, rotY: Math.PI / 2 },
+  { id: 'tag_cuba', name: 'Little Cuba Club Wall', x: -58, z: 36, rotY: Math.PI / 2 },
+  { id: 'tag_akhaada', name: 'Akhaada Chowk Gym Wall', x: -10, z: 48, rotY: 0 },
+  { id: 'tag_downtown', name: 'Downtown Metro Pillar', x: 18, z: -42, rotY: -Math.PI / 4 },
+  { id: 'tag_ocean_drive', name: 'Ocean Beach Boardwalk', x: 88, z: 12, rotY: -Math.PI / 2 },
+  { id: 'tag_marina', name: 'Vice Port Pier Shed', x: 64, z: 92, rotY: 0 },
+  { id: 'tag_gaon', name: 'Swades Gaon Chaupal Wall', x: -124, z: -116, rotY: 0.4 },
+  { id: 'tag_chiliad', name: 'Mount Chiliad Summit Board', x: -214, z: -176, rotY: -Math.PI / 2 },
+  { id: 'tag_airport', name: 'Escobar Gate Barrier', x: -118, z: 24, rotY: Math.PI / 2 },
+];
+
+export const DRIVING_SCHOOL_GATES: Array<{ x: number; y: number; z: number; label: string }> = [
+  { x: -112, y: 1.6, z: 42, label: 'Slalom Entry Gate' },
+  { x: -94, y: 1.6, z: 36, label: 'Apex Hairpin Left' },
+  { x: -94, y: 1.6, z: 14, label: 'Straight Boost Gate' },
+  { x: -116, y: 1.6, z: 4, label: 'Handbrake Turn Gate' },
+  { x: -136, y: 1.6, z: 22, label: 'Reverse Slalom Exit' },
+  { x: -120, y: 1.6, z: 44, label: 'School Finish Box' },
+];
+
+export const FLIGHT_SCHOOL_GATES: Array<{ x: number; y: number; z: number; label: string }> = [
+  { x: -116, y: 16, z: 24, label: 'Runway Climb Ring 1' },
+  { x: -160, y: 24, z: -30, label: 'Area 69 Border Turn' },
+  { x: -210, y: 36, z: -120, label: 'Chiliad Approach Ring' },
+  { x: -220, y: 40, z: -176, label: 'Mount Chiliad Peak Ring' },
+  { x: -140, y: 28, z: -80, label: 'Gaon Valley Descent' },
+  { x: -116, y: 12, z: 38, label: 'Airport Touchdown Gate' },
 ];
 
 export const FINALE_CHOICES: FinaleChoice[] = [

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Anchor,
   ArrowDown,
@@ -23,7 +23,6 @@ import {
   Flag,
   Gamepad2,
   Landmark,
-  Loader2,
   Map as MapIcon,
   Maximize2,
   Moon,
@@ -31,7 +30,6 @@ import {
   Pause,
   Radio,
   RotateCw,
-  Satellite,
   Scissors,
   Shield,
   ShieldAlert,
@@ -49,10 +47,15 @@ import {
   Volume2,
   VolumeX,
   Waves,
+  Car,
+  FastForward,
+  Plane,
   Wrench,
+  X,
   Zap,
 } from 'lucide-react';
 import {
+  BeardStyleId,
   EmoteId,
   HairStyleId,
   HudSnapshot,
@@ -61,6 +64,7 @@ import {
   ProtagonistId,
   RadioStationId,
   SideJobKind,
+  TattooId,
   TimeOfDay,
   VehicleKind,
   WeaponAttachmentFlags,
@@ -151,13 +155,30 @@ interface GameHUDProps {
   onOpenStats: () => void;
   onToggleAutoDrs: () => void;
   onToggleFestivalMode: () => void;
-  onSwingCricketBat: () => void;
-  onTravelToIndiaState: (stateId: string) => void;
+  onSwingCricketBat: (kind?: 'loft' | 'drive' | 'defend') => void;
+  onAdjustCricketAim: (delta: number) => void;
+  onStopCricket: () => void;
+  onToggleTrailerHitch: () => void;
+  onHotwireAttempt: () => void;
+  onCancelHotwire: () => void;
+  onServeDhabaOrder: (dishId: 'chai' | 'paratha' | 'lassi' | 'samosa') => void;
+  onStartDhabaShift: () => void;
+  onStartRallyTriathlon: (kind: 'chiliad_rally' | 'triathlon') => void;
+  onStartSniperContract: () => void;
+  onTravelToIndiaState: (stateId: string, startAtGate?: boolean) => void;
+  onCabToAirportGate: () => void;
+  onSkipAirportFlight: () => void;
+  onCancelAirportFlight: () => void;
   onToggleVipSiren: () => void;
-  onSyncRealIndianPlace: (name: string, lat: number, lng: number, isVillageHint?: boolean) => void;
-  onToggleRealIndiaSync: () => void;
-  onEnterRealWorldLocation: (name: string, lat: number, lng: number, isVillageHint?: boolean) => void;
-  onExitRealWorldMode: () => void;
+  onSetBeardStyle: (id: BeardStyleId) => void;
+  onSetTattooStyle: (id: TattooId) => void;
+  onRecruitGroveHomie: () => void;
+  onLowriderInput: (dir: 'up' | 'down' | 'left' | 'right') => void;
+  onShootBasketball: () => void;
+  onStartSchoolChallenge: (kind: 'driving' | 'flight') => void;
+  onCancelSchool: () => void;
+  onToggleCover?: () => void;
+  onPhoneOpenChange?: (open: boolean) => void;
 }
 
 const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
@@ -321,18 +342,47 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onToggleAutoDrs,
   onToggleFestivalMode,
   onSwingCricketBat,
+  onAdjustCricketAim,
+  onStopCricket,
+  onToggleTrailerHitch,
+  onHotwireAttempt,
+  onCancelHotwire,
+  onServeDhabaOrder,
+  onStartDhabaShift,
+  onStartRallyTriathlon,
+  onStartSniperContract,
   onTravelToIndiaState,
+  onCabToAirportGate,
+  onSkipAirportFlight,
+  onCancelAirportFlight,
   onToggleVipSiren,
-  onSyncRealIndianPlace,
-  onToggleRealIndiaSync,
-  onEnterRealWorldLocation,
-  onExitRealWorldMode,
+  onSetBeardStyle,
+  onSetTattooStyle,
+  onRecruitGroveHomie,
+  onLowriderInput,
+  onShootBasketball,
+  onStartSchoolChallenge,
+  onCancelSchool,
+  onToggleCover,
+  onPhoneOpenChange,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [touchMode, setTouchMode] = useState<boolean>(isCompactTouchDevice);
+  const lastOpenMapSignalRef = useRef(hud.openMapSignal);
+
+  useEffect(() => {
+    onPhoneOpenChange?.(phoneOpen);
+  }, [phoneOpen, onPhoneOpenChange]);
+
+  useEffect(() => {
+    if (hud.openMapSignal !== lastOpenMapSignalRef.current) {
+      lastOpenMapSignalRef.current = hud.openMapSignal;
+      setMapOpen(true);
+    }
+  }, [hud.openMapSignal]);
 
   useEffect(() => {
     const syncTouchMode = () => {
@@ -407,9 +457,29 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                                               ? Zap
                                               : hud.nearbySpot?.kind === 'patang'
                                                 ? Sun
-                                                : hud.nearbySpot?.kind === 'interior_exit'
-                                                  ? DoorOpen
-                                                  : Store;
+                                                : hud.nearbySpot?.kind === 'basketball'
+                                                  ? Trophy
+                                                  : hud.nearbySpot?.kind === 'eat_cluckin'
+                                                    ? Coffee
+                                                    : hud.nearbySpot?.kind === 'lowrider_meet'
+                                                      ? Music
+                                                      : hud.nearbySpot?.kind === 'burglary'
+                                                        ? ShieldAlert
+                                                        : hud.nearbySpot?.kind === 'tattoo'
+                                                          ? Scissors
+                                                          : hud.nearbySpot?.kind === 'recruit_homie'
+                                                            ? Users
+                                                            : hud.nearbySpot?.kind === 'dhaba_shift'
+                                                              ? Coffee
+                                                              : hud.nearbySpot?.kind === 'triathlon'
+                                                                ? Trophy
+                                                                : hud.nearbySpot?.kind === 'school' ||
+                                                                    hud.nearbySpot?.kind === 'spray_tag' ||
+                                                                    hud.nearbySpot?.kind === 'chiliad_rally'
+                                                                  ? Flag
+                                                                  : hud.nearbySpot?.kind === 'interior_exit'
+                                                                    ? DoorOpen
+                                                                    : Store;
 
   const WeatherIcon =
     hud.weather === 'storm' ? CloudLightning : hud.weather === 'rain' ? CloudRain : Sun;
@@ -553,6 +623,133 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* Lowrider Hydraulics Rhythm Contest Overlay */}
+      {hud.lowriderBattle && !hud.outcomeOverlay && (
+        <div className="pointer-events-auto fixed bottom-24 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2 rounded-2xl border border-[#22c55e]/65 bg-[#090d16]/94 px-5 py-3 shadow-2xl">
+          <div className="flex w-full items-center justify-between gap-4 text-xs font-bold">
+            <span className="text-[#4ade80]">LOWRIDER HYDRAULICS</span>
+            <span className="font-mono-num text-[#22d3ee]">
+              {hud.lowriderBattle.score}/{hud.lowriderBattle.targetScore}
+            </span>
+            <span className="font-mono-num text-[#facc15]">
+              {Math.ceil(hud.lowriderBattle.timeLeft)}s
+            </span>
+          </div>
+          <div className="flex items-center gap-2 pt-1">
+            {(
+              [
+                { dir: 'left', keyLabel: 'A', Icon: ArrowLeft },
+                { dir: 'up', keyLabel: 'W', Icon: ArrowUp },
+                { dir: 'down', keyLabel: 'S', Icon: ArrowDown },
+                { dir: 'right', keyLabel: 'D', Icon: ArrowRight },
+              ] as const
+            ).map(({ dir, keyLabel, Icon }) => {
+              const active = hud.lowriderBattle?.targetKey === dir;
+              return (
+                <button
+                  key={dir}
+                  type="button"
+                  onClick={() => onLowriderInput(dir)}
+                  className={`flex h-12 w-12 cursor-pointer flex-col items-center justify-center rounded-xl border-2 font-bold transition-transform active:scale-95 ${
+                    active
+                      ? 'scale-105 border-[#22d3ee] bg-[#22c55e] text-[#052e16] shadow-lg'
+                      : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                  <span className="text-[9px]">{keyLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Grove Street Basketball Shooting Overlay */}
+      {hud.basketballState && !hud.outcomeOverlay && (
+        <div className="pointer-events-auto fixed bottom-24 left-1/2 z-20 flex w-[270px] -translate-x-1/2 flex-col items-center gap-2 rounded-2xl border border-[#f97316]/70 bg-[#090d16]/94 px-4 py-3 shadow-2xl">
+          <div className="flex w-full items-center justify-between text-xs font-bold">
+            <span className="text-[#fb923c]">GROVE HOOPS</span>
+            <span className="font-mono-num text-[#34d399]">Pts: {hud.basketballState.points}</span>
+            <span className="font-mono-num text-[#facc15]">
+              Shots: {hud.basketballState.shotsLeft}
+            </span>
+          </div>
+          <div className="relative h-4 w-full overflow-hidden rounded-full border border-white/15 bg-[#141c2b]">
+            <div
+              className="absolute top-0 bottom-0 border-x border-[#4ade80] bg-[#22c55e]/35"
+              style={{ left: '38%', width: '24%' }}
+            />
+            <div
+              className="absolute top-0 bottom-0 w-2 rounded-full bg-[#f43f5e]"
+              style={{ left: `calc(${Math.max(2, Math.min(98, hud.basketballState.meterPct))}% - 4px)` }}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={onShootBasketball}
+            className="flex min-h-[42px] w-full cursor-pointer items-center justify-center rounded-xl bg-[#f97316] text-xs font-extrabold tracking-wide text-[#0b101a] uppercase shadow-md hover:bg-[#fb923c] active:scale-[0.98]"
+          >
+            SHOOT BALL [SPACE]
+          </button>
+        </div>
+      )}
+
+      {/* Night Stealth Burglary Noise & Crates Overlay */}
+      {hud.burglaryState && !hud.outcomeOverlay && (
+        <div className="pointer-events-none fixed bottom-24 left-1/2 z-20 flex w-[270px] -translate-x-1/2 flex-col gap-1.5 rounded-2xl border border-[#a855f7]/70 bg-[#090d16]/94 px-4 py-2.5 shadow-2xl">
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span className="text-[#c084fc]">NIGHT BURGLARY</span>
+            <span className="font-mono-num text-[#34d399]">
+              +${hud.burglaryState.cashLooted.toLocaleString()}
+            </span>
+            <span className="font-mono-num text-[#facc15]">
+              {Math.ceil(hud.burglaryState.timeLeft)}s
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-[#e2e8f0]">
+            <span>Crates Left: {hud.burglaryState.cratesLeft}/{hud.burglaryState.totalCrates}</span>
+            <span className="font-mono-num font-bold text-[#fda4af]">
+              Noise {Math.round(hud.burglaryState.noisePct)}%
+            </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-white/15">
+            <div
+              className={`h-full transition-[width] duration-75 ${
+                hud.burglaryState.noisePct >= 75
+                  ? 'bg-[#ef4444]'
+                  : hud.burglaryState.noisePct >= 45
+                    ? 'bg-[#f59e0b]'
+                    : 'bg-[#22d3ee]'
+              }`}
+              style={{ width: `${Math.min(100, hud.burglaryState.noisePct)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Driving & Flight School Gate Tracker */}
+      {hud.schoolState && !hud.outcomeOverlay && (
+        <div className="pointer-events-auto fixed bottom-24 left-1/2 z-20 flex items-center gap-3 rounded-2xl border border-[#38bdf8]/70 bg-[#090d16]/94 px-4 py-2.5 shadow-2xl">
+          <div>
+            <div className="text-[11px] font-bold tracking-wider text-[#38bdf8] uppercase">
+              {hud.schoolState.title}
+            </div>
+            <div className="font-mono-num text-xs font-semibold text-[#f8fafc]">
+              Gate {hud.schoolState.gateIndex + 1}/{hud.schoolState.totalGates} ·{' '}
+              <span className="text-[#facc15]">{Math.ceil(hud.schoolState.timeLeft)}s</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onCancelSchool}
+            className="min-h-[34px] cursor-pointer rounded-lg border border-[#f43f5e]/55 bg-[#f43f5e]/15 px-2.5 text-[11px] font-bold text-[#fda4af] hover:bg-[#f43f5e]/25"
+          >
+            Quit
+          </button>
         </div>
       )}
 
@@ -809,8 +1006,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             blips={hud.blips}
             landmarks={hud.landmarks}
             customWaypoint={hud.customWaypoint}
-            realWorldMode={hud.realWorldMode}
-            realWorldRoads={hud.realWorldRoads}
             onOpenWorldMap={() => setMapOpen(true)}
           />
         ) : (
@@ -1141,29 +1336,245 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
 
           {hud.gullyCricketState && (
-            <div className="pointer-events-auto w-[264px] rounded-xl border border-[#22c55e]/75 bg-[#0b101a]/95 p-3 text-center shadow-2xl">
-              <div className="flex items-center justify-between text-[10px] font-bold tracking-wider text-[#34d399] uppercase">
-                <span>GULLY CRICKET MATCH</span>
-                <span className="font-mono-num text-[#fbbf24]">
-                  BALLS LEFT: {hud.gullyCricketState.ballsLeft}
+            <div className="pointer-events-auto w-[312px] rounded-xl border border-[#22c55e]/80 bg-[#0b101a]/95 p-3 text-center shadow-2xl sm:w-[348px]">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-bold tracking-wider uppercase">
+                <span className="text-[#34d399]">REAL 3D GULLY CRICKET</span>
+                <span className="rounded bg-[#141c2b] px-1.5 py-0.5 font-mono-num text-[#22d3ee]">
+                  {hud.gullyCricketState.deliveryType}
                 </span>
+                <button
+                  type="button"
+                  onClick={onStopCricket}
+                  className="cursor-pointer rounded border border-white/15 bg-[#141c2b] px-1.5 py-0.5 text-[9px] text-[#fda4af] hover:border-[#f43f5e]"
+                >
+                  Exit [E]
+                </button>
               </div>
-              <div className="mt-1.5 flex items-baseline justify-center gap-2">
-                <span className="font-mono-num text-2xl font-black text-[#f8fafc]">
-                  {hud.gullyCricketState.runs}
-                </span>
-                <span className="text-xs font-semibold text-[#94a3b8]">
-                  / {hud.gullyCricketState.targetRuns} TARGET · ${hud.gullyCricketState.prize.toLocaleString()}
-                </span>
+
+              <div className="mt-1.5 flex items-baseline justify-between rounded-lg bg-[#111827] px-2.5 py-1.5">
+                <div className="text-left">
+                  <span className="font-mono-num text-2xl font-black text-[#f8fafc]">
+                    {hud.gullyCricketState.runs}
+                  </span>
+                  <span className="font-mono-num text-xs font-bold text-[#f43f5e]">
+                    /{hud.gullyCricketState.maxWickets - hud.gullyCricketState.wicketsLeft}
+                  </span>
+                  <span className="ml-1.5 text-[10px] font-semibold text-[#94a3b8]">
+                    Target {hud.gullyCricketState.targetRuns}
+                  </span>
+                </div>
+                <div className="text-right font-mono-num text-[10px]">
+                  <div className="font-bold text-[#fbbf24]">
+                    Balls {hud.gullyCricketState.ballsLeft}/{hud.gullyCricketState.totalBalls}
+                  </div>
+                  <div className="text-[#34d399]">
+                    ${hud.gullyCricketState.prize.toLocaleString()}
+                  </div>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={onSwingCricketBat}
-                className="mt-2.5 flex min-h-[42px] w-full cursor-pointer items-center justify-center rounded-xl bg-[#22c55e] text-xs font-extrabold tracking-wide text-[#052e16] uppercase shadow-md hover:bg-[#4ade80] active:scale-[0.98]"
-              >
-                SWING BAT [SPACE]
-              </button>
+
+              <div className="mt-1.5 truncate text-[11px] font-medium text-[#e2e8f0]">
+                {hud.gullyCricketState.lastBallText}
+              </div>
+
+              {/* Sweet-Spot Timing Meter */}
+              <div className="mt-2">
+                <div className="mb-0.5 flex items-center justify-between text-[9px] font-bold uppercase text-[#94a3b8]">
+                  <span>Timing Meter</span>
+                  <span className={hud.gullyCricketState.canSwing ? 'text-[#4ade80]' : 'text-[#64748b]'}>
+                    {hud.gullyCricketState.canSwing ? 'SWING NOW!' : 'WATCH BALL'}
+                  </span>
+                </div>
+                <div className="relative h-3 w-full overflow-hidden rounded-full border border-white/15 bg-[#141c2b]">
+                  <div
+                    className="absolute top-0 bottom-0 border-x border-[#4ade80] bg-[#22c55e]/35"
+                    style={{ left: '52%', width: '28%' }}
+                  />
+                  <div
+                    className="absolute top-0 bottom-0 w-2 rounded-full bg-[#facc15]"
+                    style={{
+                      left: `calc(${Math.max(2, Math.min(98, hud.gullyCricketState.timingMeterPct))}% - 4px)`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Shot Aim Direction (-1 Leg .. +1 Off) */}
+              <div className="mt-2 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onAdjustCricketAim(-0.25)}
+                  className="flex h-7 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-[#141c2b] text-[10px] font-bold text-[#e2e8f0] hover:border-[#22d3ee]"
+                >
+                  A ◀
+                </button>
+                <div className="relative h-2.5 flex-1 overflow-hidden rounded-full border border-white/10 bg-[#141c2b]">
+                  <div className="absolute top-0 bottom-0 left-1/2 w-0.5 -translate-x-1/2 bg-white/25" />
+                  <div
+                    className="absolute top-0 bottom-0 w-2.5 rounded-full bg-[#22d3ee]"
+                    style={{
+                      left: `calc(${((hud.gullyCricketState.shotAim + 1) * 50).toFixed(1)}% - 5px)`,
+                    }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onAdjustCricketAim(0.25)}
+                  className="flex h-7 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-[#141c2b] text-[10px] font-bold text-[#e2e8f0] hover:border-[#22d3ee]"
+                >
+                  ▶ D
+                </button>
+              </div>
+
+              {/* 3 Real Shots */}
+              <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onSwingCricketBat('loft')}
+                  className="flex min-h-[40px] cursor-pointer flex-col items-center justify-center rounded-xl bg-[#22c55e] px-1 text-[10px] font-extrabold text-[#052e16] uppercase shadow-md hover:bg-[#4ade80] active:scale-[0.97]"
+                >
+                  <span>SIXER</span>
+                  <span className="text-[8px] opacity-80">[SPACE]</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwingCricketBat('drive')}
+                  className="flex min-h-[40px] cursor-pointer flex-col items-center justify-center rounded-xl bg-[#22d3ee] px-1 text-[10px] font-extrabold text-[#082f49] uppercase shadow-md hover:bg-[#67e8f9] active:scale-[0.97]"
+                >
+                  <span>DRIVE</span>
+                  <span className="text-[8px] opacity-80">[J / CLICK]</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwingCricketBat('defend')}
+                  className="flex min-h-[40px] cursor-pointer flex-col items-center justify-center rounded-xl border border-white/20 bg-[#1e293b] px-1 text-[10px] font-extrabold text-[#f8fafc] uppercase shadow-md hover:border-[#fbbf24] active:scale-[0.97]"
+                >
+                  <span>DEFEND</span>
+                  <span className="text-[8px] opacity-80">[SHIFT]</span>
+                </button>
+              </div>
             </div>
+          )}
+
+          {hud.hotwireState && !hud.outcomeOverlay && (
+            <div className="pointer-events-auto w-[284px] rounded-xl border border-[#f43f5e]/85 bg-[#0b101a]/95 p-3 text-center shadow-2xl">
+              <div className="flex items-center justify-between text-[10px] font-bold tracking-wider uppercase">
+                <span className="animate-pulse text-[#fb7185]">ALARM · HOTWIRE</span>
+                <span className="font-mono-num text-[#fbbf24]">
+                  Wire {hud.hotwireState.stage}/{hud.hotwireState.totalStages} ·{' '}
+                  {Math.ceil(hud.hotwireState.timeLeft)}s
+                </span>
+              </div>
+              <div className="mt-1 truncate text-xs font-bold text-[#f8fafc]">
+                {hud.hotwireState.vehicleName}
+              </div>
+              <div className="relative mt-2 h-4 w-full overflow-hidden rounded-full border border-white/15 bg-[#141c2b]">
+                <div
+                  className="absolute top-0 bottom-0 border-x border-[#4ade80] bg-[#22c55e]/45"
+                  style={{
+                    left: `${hud.hotwireState.targetStart}%`,
+                    width: `${hud.hotwireState.targetWidth}%`,
+                  }}
+                />
+                <div
+                  className="absolute top-0 bottom-0 w-2 rounded-full bg-[#facc15]"
+                  style={{
+                    left: `calc(${Math.max(2, Math.min(98, hud.hotwireState.cursorPct))}% - 4px)`,
+                  }}
+                />
+              </div>
+              <div className="mt-2.5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={onHotwireAttempt}
+                  className="flex min-h-[40px] flex-1 cursor-pointer items-center justify-center rounded-xl bg-[#f43f5e] text-xs font-extrabold text-white uppercase shadow-md hover:bg-[#fb7185] active:scale-[0.97]"
+                >
+                  SPARK WIRE [SPACE]
+                </button>
+                <button
+                  type="button"
+                  onClick={onCancelHotwire}
+                  className="min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-[#141c2b] px-3 text-xs font-semibold text-[#cbd5e1] hover:border-[#f43f5e]"
+                >
+                  Abort [F]
+                </button>
+              </div>
+            </div>
+          )}
+
+          {hud.dhabaShiftState && !hud.outcomeOverlay && (
+            <div className="pointer-events-auto w-[308px] rounded-xl border border-[#f59e0b]/80 bg-[#0b101a]/95 p-3 text-center shadow-2xl">
+              <div className="flex items-center justify-between text-[10px] font-bold tracking-wider uppercase">
+                <span className="text-[#fbbf24]">DHABA OWNER SHIFT</span>
+                <span className="font-mono-num text-[#34d399]">
+                  {hud.dhabaShiftState.served}/{hud.dhabaShiftState.goal} · ${hud.dhabaShiftState.earnings}
+                </span>
+                <span className="font-mono-num text-[#fda4af]">
+                  {Math.ceil(hud.dhabaShiftState.timeLeft)}s
+                </span>
+              </div>
+              <div className="mt-1.5 rounded-lg bg-[#111827] px-2.5 py-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#cbd5e1]">{hud.dhabaShiftState.customerName}</span>
+                  <span className="font-mono-num text-[10px] font-bold text-[#22d3ee]">
+                    {hud.dhabaShiftState.combo}x Combo
+                  </span>
+                </div>
+                <div className="mt-0.5 text-sm font-black text-[#fde047]">
+                  Order: {hud.dhabaShiftState.orderLabel}
+                </div>
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className={`h-full transition-[width] duration-75 ${
+                      hud.dhabaShiftState.patiencePct < 30 ? 'bg-[#ef4444]' : 'bg-[#22c55e]'
+                    }`}
+                    style={{ width: `${Math.max(0, Math.min(100, hud.dhabaShiftState.patiencePct))}%` }}
+                  />
+                </div>
+              </div>
+              <div className="mt-2 grid grid-cols-4 gap-1.5">
+                {(
+                  [
+                    { id: 'chai', num: '1', label: 'Chai' },
+                    { id: 'paratha', num: '2', label: 'Paratha' },
+                    { id: 'lassi', num: '3', label: 'Lassi' },
+                    { id: 'samosa', num: '4', label: 'Samosa' },
+                  ] as const
+                ).map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => onServeDhabaOrder(d.id)}
+                    className={`flex min-h-[40px] cursor-pointer flex-col items-center justify-center rounded-xl border text-[10px] font-bold transition-transform active:scale-95 ${
+                      hud.dhabaShiftState?.orderId === d.id
+                        ? 'border-[#fbbf24] bg-[#f59e0b] text-[#0b101a]'
+                        : 'border-white/15 bg-[#141c2b] text-[#e2e8f0] hover:border-[#fbbf24]'
+                    }`}
+                  >
+                    <span>{d.label}</span>
+                    <span className="font-mono-num text-[8px] opacity-75">[{d.num}]</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {hud.bossAmbushActive && !hud.outcomeOverlay && (
+            <div className="animate-pulse rounded-lg border border-[#ef4444]/85 bg-[#450a0a]/92 px-3 py-1 text-[11px] font-bold tracking-wide text-[#fecaca] shadow-lg">
+              RIVAL BOSS HIT SQUAD AMBUSH! Eliminate Boss (+$1,500 Bounty)
+            </div>
+          )}
+
+          {touchMode && hud.mode === 'driving' && (hud.attachedTrailerName || hud.nearbyTrailerName) && (
+            <button
+              type="button"
+              onClick={onToggleTrailerHitch}
+              className="pointer-events-auto cursor-pointer rounded-xl border border-[#84cc16]/80 bg-[#0b101a]/92 px-3 py-1.5 text-xs font-bold text-[#bef264] shadow-lg"
+            >
+              {hud.attachedTrailerName
+                ? `Detach ${hud.attachedTrailerName}`
+                : `Hitch ${hud.nearbyTrailerName}`}
+            </button>
           )}
 
           {hud.stealthTargetReady && !hud.robberyState && (
@@ -1172,27 +1583,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           )}
 
-          {hud.realWorldLoading && (
-            <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#10b981]/60 bg-[#052e16]/95 px-3.5 py-2 text-xs font-bold text-[#a7f3d0] shadow-xl">
-              <Loader2 className="h-4 w-4 animate-spin text-[#34d399]" />
-              <span>Building Live 3D GPS Roads &amp; Houses...</span>
-            </div>
-          )}
-
-          {hud.realWorldMode && !hud.realWorldLoading && (
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[#10b981]/60 bg-[#0b101a]/92 px-3 py-1.5 shadow-xl">
-              <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-[#34d399]">
-                <Satellite className="h-3.5 w-3.5" />
-                <span className="max-w-[160px] truncate">{hud.realWorldPlaceName ?? 'Live GPS 3D'}</span>
-              </span>
-              <button
-                type="button"
-                onClick={onExitRealWorldMode}
-                className="flex min-h-[28px] cursor-pointer items-center gap-1 rounded-lg border border-[#f43f5e]/55 bg-[#4c0519]/90 px-2.5 text-[11px] font-bold text-[#ffe4e6] hover:bg-[#881337]"
-              >
-                <ArrowLeft className="h-3 w-3" />
-                <span>Exit to Bharat</span>
-              </button>
+          {hud.turfWarState && (
+            <div className="rounded-lg border border-[#22c55e]/75 bg-[#052e16]/92 px-3 py-1.5 text-center shadow-lg">
+              <div className="text-[10px] font-bold tracking-wider text-[#4ade80] uppercase">
+                GANG TURF WAR · {hud.turfWarState.turfName}
+              </div>
+              <div className="font-mono-num text-xs font-extrabold text-[#f8fafc]">
+                Wave {hud.turfWarState.wave}/{hud.turfWarState.maxWaves} ·{' '}
+                <span className="text-[#fda4af]">{hud.turfWarState.enemiesLeft} Rivals Left</span>
+              </div>
             </div>
           )}
         </div>
@@ -1224,7 +1623,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <div className="text-right">
                   <div className="flex items-center justify-end gap-1 text-[10px] font-semibold">
                     <span className="font-mono-num text-[#fbbf24]">
-                      {hud.realIndiaSync ? `${hud.istTimeFormatted} IST` : hud.gameTimeFormatted}
+                      {hud.gameTimeFormatted}
                     </span>
                     <button
                       type="button"
@@ -1238,11 +1637,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <div className="font-mono-num text-base font-extrabold leading-tight tracking-tight text-[#22c55e] sm:text-lg">
                     ${hud.cash.toLocaleString()}
                   </div>
-                  {hud.realIndiaSync && hud.realWeatherInfo && (
-                    <div className="truncate text-[9px] font-semibold text-[#6ee7b7]">
-                      {hud.realWeatherInfo.tempC}°C · {hud.realWeatherInfo.condition}
-                    </div>
-                  )}
                 </div>
                 <ProtagonistPortrait
                   who={hud.protagonist}
@@ -1320,6 +1714,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </span>
                 </div>
               )}
+              <div className="flex items-center justify-between gap-1 pt-0.5 font-mono-num text-[8px] font-bold text-[#cbd5e1]/85">
+                <span className="text-[#fb923c]">MUS {Math.round(hud.muscle)}%</span>
+                <span className="text-[#fde047]">FAT {Math.round(hud.fat)}%</span>
+                <span className="text-[#4ade80]">TAG {hud.sprayTagsPainted}/{hud.totalSprayTags}</span>
+                <span className="text-[#34d399]">OG {hud.groveHomieCount}/3</span>
+              </div>
             </div>
 
             {/* Signature Special Skill Trigger */}
@@ -1539,6 +1939,42 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             </div>
           )}
+
+          {hud.rallyTriathlonState && (
+            <div className="max-w-[185px] rounded-xl border border-[#a855f7]/65 bg-[#0b101a]/92 px-2.5 py-1.5 text-right shadow-lg lg:max-w-[270px] lg:px-3 lg:py-2">
+              <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold text-[#c084fc] lg:text-xs">
+                <span className="truncate">{hud.rallyTriathlonState.title}</span>
+                <span className="font-mono-num text-[#facc15]">
+                  {Math.ceil(hud.rallyTriathlonState.timeLeft)}s
+                </span>
+              </div>
+              <div className="mt-0.5 truncate text-[10px] font-semibold text-[#e2e8f0]">
+                {hud.rallyTriathlonState.stageLabel}
+              </div>
+              <div className="mt-0.5 font-mono-num text-[10px] text-[#34d399] lg:text-xs">
+                CP {hud.rallyTriathlonState.checkpoint + 1}/{hud.rallyTriathlonState.totalCheckpoints} · $
+                {hud.rallyTriathlonState.prize.toLocaleString()}
+              </div>
+            </div>
+          )}
+
+          {hud.sniperContractState && (
+            <div className="max-w-[185px] rounded-xl border border-[#f43f5e]/70 bg-[#0b101a]/92 px-2.5 py-1.5 text-right shadow-lg lg:max-w-[270px] lg:px-3 lg:py-2">
+              <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold text-[#fb7185] lg:text-xs">
+                <span className="truncate">HIT: {hud.sniperContractState.targetName}</span>
+                <span className="font-mono-num text-[#facc15]">
+                  {Math.ceil(hud.sniperContractState.timeLeft)}s
+                </span>
+              </div>
+              <div className="mt-0.5 text-[10px] text-[#e2e8f0]">
+                {hud.sniperContractState.district} · {hud.sniperContractState.distanceM}m
+              </div>
+              <div className="mt-0.5 font-mono-num text-[10px] text-[#34d399]">
+                ${hud.sniperContractState.rewardCash.toLocaleString()} (+$
+                {hud.sniperContractState.sniperBonus} Sniper)
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1580,6 +2016,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onSetAiming={onSetAiming}
             onToggleCrouch={onToggleCrouch}
             onDodgeRoll={onDodgeRoll}
+            isInCover={hud.isInCover}
+            onToggleCover={onToggleCover}
             onTogglePartnerMode={onTogglePartnerMode}
             onReload={onReload}
             onUseItem={onUseItem}
@@ -1599,8 +2037,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 blips={hud.blips}
                 landmarks={hud.landmarks}
                 customWaypoint={hud.customWaypoint}
-                realWorldMode={hud.realWorldMode}
-                realWorldRoads={hud.realWorldRoads}
                 onOpenWorldMap={() => setMapOpen(true)}
               />
               <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-lg border border-white/12 bg-[#0b101a]/86 px-1.5 py-1 shadow-md">
@@ -2069,6 +2505,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </button>
               )}
 
+              {hud.mode === 'driving' && (hud.attachedTrailerName || hud.nearbyTrailerName) && (
+                <button
+                  type="button"
+                  onClick={onToggleTrailerHitch}
+                  className="pointer-events-auto cursor-pointer rounded-lg border border-[#84cc16]/75 bg-[#0b101a]/92 px-3 py-1.5 text-xs font-semibold text-[#bef264] shadow-md hover:border-[#a3e635]"
+                >
+                  {hud.attachedTrailerName
+                    ? `Press H · Detach ${hud.attachedTrailerName}`
+                    : `Press H · Hitch ${hud.nearbyTrailerName}`}
+                </button>
+              )}
+
               {hud.driftCombo > 40 && hud.mode === 'driving' && (
                 <div className="rounded-lg border border-[#22d3ee]/45 bg-[#0b101a]/90 px-3 py-1 font-mono-num text-xs font-bold text-[#67e8f9]">
                   DRIFT +{hud.driftCombo}
@@ -2226,6 +2674,36 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         Swamp &amp; Bay Airboat · Rear Prop Fan
                       </div>
                     )}
+                    {hud.vehicleKind === 'jetpack' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#22d3ee]">
+                        Space Ascend · Shift Descend · F Dismount
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'bmx' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#4ade80]">
+                        Space Bunny-Hop · Stunt Ramp Ready
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'lowrider' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#c084fc]">
+                        [L] Hydraulics Bounce · Grove Street Cruiser
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'harvester' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#fbbf24]">
+                        Swades Combine Harvester · Heavy Torque
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'quad_bike' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#fb923c]">
+                        Mount Chiliad 4×4 ATV · Trail Climber
+                      </div>
+                    )}
+                    {hud.vehicleKind === 'freight_train' && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#facc15]">
+                        Heavy Diesel Freight · W/S Throttle
+                      </div>
+                    )}
                     {hud.vehicleKind !== 'rhino' &&
                       hud.vehicleKind !== 'firetruck' &&
                       hud.vehicleKind !== 'fighter_jet' &&
@@ -2327,6 +2805,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onActivateSpecial={onActivateSpecial}
           onOpenPhotoMode={onOpenPhotoMode}
           onOpenStats={onOpenStats}
+          onRecruitGroveHomie={onRecruitGroveHomie}
+          onStartSchoolChallenge={onStartSchoolChallenge}
+          onStartDhabaShift={onStartDhabaShift}
+          onStartRallyTriathlon={onStartRallyTriathlon}
+          onStartSniperContract={onStartSniperContract}
         />
       )}
 
@@ -2337,6 +2820,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onSleep={onSleepAtSafehouse}
           onSetOutfit={onSetOutfit}
           onSetHairStyle={onSetHairStyle}
+          onSetBeardStyle={onSetBeardStyle}
+          onSetTattooStyle={onSetTattooStyle}
           onToggleSunglasses={onToggleSunglasses}
           onToggleHeistMask={onToggleHeistMask}
           onApplyVehicleMod={onApplyVehicleMod}
@@ -2350,6 +2835,224 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onCasinoOutcome={onCasinoOutcome}
         />
       )}
+      {/* Soft cloud-wisp transition veil during mid-cruise 3D state world swap */}
+      {hud.airportFlight && hud.airportFlight.fadeAlpha > 0.01 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-30 bg-[#eaf4ff] transition-opacity duration-150"
+          style={{ opacity: hud.airportFlight.fadeAlpha }}
+        />
+      )}
+
+      {/* Air Bharat Live Boarding Pass & Flight Status Strip */}
+      {hud.airportFlight && (
+        <div className="pointer-events-auto fixed left-1/2 top-16 z-40 w-[min(92vw,440px)] -translate-x-1/2 rounded-xl border border-white/15 bg-[#0b101a]/95 px-4 py-2.5 text-[#f8fafc] shadow-2xl">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-bold tracking-wider">
+            <div className="flex items-center gap-1.5 text-[#fb923c]">
+              <Plane className="h-3.5 w-3.5" />
+              <span>AIR BHARAT {hud.airportFlight.flightNumber}</span>
+            </div>
+            <div className="font-mono text-xs font-extrabold text-[#f8fafc]">
+              {hud.airportFlight.fromCode} → {hud.airportFlight.toCode}
+            </div>
+            <div className="text-[10px] text-[#94a3b8]">
+              GATE {hud.airportFlight.gate} · {hud.airportFlight.seat}
+            </div>
+          </div>
+
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <span className="truncate text-xs font-semibold text-[#e2e8f0]">
+              {hud.airportFlight.statusText}
+            </span>
+            <span className="shrink-0 font-mono text-[11px] font-bold text-[#38bdf8]">
+              {hud.airportFlight.phase === 'going_to_airport'
+                ? `${hud.airportFlight.distanceToAirportM}m to Gate`
+                : hud.airportFlight.phase === 'checkin_queue' || hud.airportFlight.phase === 'boarding_tarmac'
+                  ? `${hud.airportFlight.boardedCount}/${hud.airportFlight.totalPassengers} boarded`
+                  : `${hud.airportFlight.progressPct}%`}
+            </span>
+          </div>
+
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full bg-[#f97316] transition-all duration-200"
+              style={{ width: `${hud.airportFlight.progressPct}%` }}
+            />
+          </div>
+
+          {hud.airportFlight.announcement && (
+            <p className="mt-1 truncate text-[10px] text-[#94a3b8]">
+              {hud.airportFlight.announcement}
+            </p>
+          )}
+
+          {(hud.airportFlight.canCabToAirport || hud.airportFlight.canSkip) && (
+            <div className="mt-2 flex items-center justify-end gap-2">
+              {hud.airportFlight.canCabToAirport && (
+                <>
+                  <button
+                    type="button"
+                    onClick={onCancelAirportFlight}
+                    className="flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-white/15 bg-[#141c2b] px-2.5 text-[11px] font-semibold text-[#cbd5e1] hover:bg-white/10"
+                  >
+                    <X className="h-3 w-3" />
+                    <span>Cancel</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onCabToAirportGate}
+                    className="flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-md bg-[#38bdf8] px-3 text-[11px] font-extrabold text-[#0b101a] hover:bg-[#7dd3fc]"
+                  >
+                    <Car className="h-3.5 w-3.5" />
+                    <span>Cab to Airport Gate</span>
+                  </button>
+                </>
+              )}
+              {hud.airportFlight.canSkip && (
+                <button
+                  type="button"
+                  onClick={onSkipAirportFlight}
+                  className="flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-md bg-[#f97316] px-3 text-[11px] font-extrabold text-[#0b101a] hover:bg-[#fb923c]"
+                >
+                  <FastForward className="h-3.5 w-3.5" />
+                  <span>Skip to Landing</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Active Regional Biome Challenge Tracker */}
+      {hud.biomeMission && !hud.airportFlight && (
+        <div className="pointer-events-none fixed left-1/2 top-16 z-30 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-[#facc15]/40 bg-[#0b101a]/95 px-3.5 py-1.5 text-xs font-semibold text-[#f8fafc] shadow-lg">
+          <Trophy className="h-3.5 w-3.5 text-[#facc15]" />
+          <span>{hud.biomeMission.title}</span>
+          <span className="font-mono text-[#38bdf8]">
+            {hud.biomeMission.checkpoint}/{hud.biomeMission.totalCheckpoints}
+          </span>
+          <span className="font-mono text-[#fbbf24]">{Math.ceil(hud.biomeMission.timeLeft)}s</span>
+          <span className="text-[#4ade80]">${hud.biomeMission.rewardCash.toLocaleString()}</span>
+        </div>
+      )}
+
+      {/* Gulmarg Gondola Exit Hint */}
+      {hud.isRidingGondola && !hud.airportFlight && (
+        <div className="pointer-events-none fixed bottom-24 left-1/2 z-30 -translate-x-1/2 rounded-lg border border-white/15 bg-[#0b101a]/95 px-4 py-1.5 text-xs font-semibold text-[#f8fafc] shadow-lg">
+          Gulmarg Gondola · Press E or F to exit
+        </div>
+      )}
+
+      {/* Realism Action Status & Nearby Context Prompt */}
+      {!hud.airportFlight &&
+        (hud.isRefueling ||
+          hud.carWashActive ||
+          hud.isCarryingNpc ||
+          hud.isSitting ||
+          hud.isInCover ||
+          hud.meleeComboStep >= 2 ||
+          hud.nearbyContextPrompt) && (
+          <div className="fixed bottom-28 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1.5">
+            {hud.isRefueling && (
+              <div className="pointer-events-none flex min-w-[210px] flex-col gap-1 rounded-lg border border-[#fbbf24]/45 bg-[#0b101a]/95 px-3.5 py-2 text-xs font-semibold text-[#f8fafc] shadow-lg">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-1.5 text-[#fde68a]">
+                    <Zap className="h-3.5 w-3.5 text-[#fbbf24]" />
+                    Refueling Tank
+                  </span>
+                  <span className="font-mono text-[#fbbf24]">{Math.round(hud.refuelPct)}%</span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded bg-white/10">
+                  <div
+                    className="h-full bg-[#fbbf24] transition-[width] duration-75"
+                    style={{ width: `${Math.min(100, Math.max(0, hud.refuelPct))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+            {hud.carWashActive && (
+              <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-[#38bdf8]/45 bg-[#0b101a]/95 px-3.5 py-1.5 text-xs font-semibold text-[#e0f2fe] shadow-lg">
+                <Wrench className="h-3.5 w-3.5 text-[#38bdf8]" />
+                <span>Auto Car Wash · Cleaning & Polishing</span>
+              </div>
+            )}
+            {hud.isCarryingNpc && (
+              <button
+                type="button"
+                onClick={onInteractSpot}
+                className="flex items-center gap-2 rounded-lg border border-[#34d399]/50 bg-[#0b101a]/95 px-3.5 py-1.5 text-xs font-semibold text-[#d1fae5] shadow-lg"
+              >
+                <Shield className="h-3.5 w-3.5 text-[#34d399]" />
+                <span>Carrying Injured Person · Press E to Revive & Set Down</span>
+              </button>
+            )}
+            {hud.isSitting && !hud.isCarryingNpc && (
+              <button
+                type="button"
+                onClick={onInteractSpot}
+                className="flex items-center gap-2 rounded-lg border border-white/15 bg-[#0b101a]/95 px-3.5 py-1.5 text-xs font-semibold text-[#f8fafc] shadow-lg"
+              >
+                <span>Sitting · Press E, Space, or Move to Stand Up</span>
+              </button>
+            )}
+            {hud.isInCover && !hud.isSitting && !hud.isCarryingNpc && (
+              <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-[#38bdf8]/45 bg-[#0b101a]/95 px-3.5 py-1 text-[11px] font-semibold text-[#bae6fd] shadow-lg">
+                <Shield className="h-3.5 w-3.5 text-[#38bdf8]" />
+                <span>IN COVER · Aim/Fire to Peek · Z to Exit</span>
+              </div>
+            )}
+            {hud.meleeComboStep >= 2 && hud.mode === 'foot' && (
+              <div className="pointer-events-none rounded-lg border border-[#fb923c]/50 bg-[#0b101a]/95 px-3 py-1 text-[11px] font-bold tracking-wide text-[#fed7aa] shadow-lg">
+                {hud.meleeComboStep === 3 ? 'COMBO x3 · UPPERCUT!' : 'COMBO x2 · ROUNDHOUSE!'}
+              </div>
+            )}
+            {hud.nearbyContextPrompt &&
+              !hud.nearbySpot &&
+              !hud.isRefueling &&
+              !hud.isCarryingNpc &&
+              !hud.isSitting && (
+                <button
+                  type="button"
+                  onClick={onInteractSpot}
+                  className="flex items-center gap-2 rounded-lg border border-[#facc15]/45 bg-[#0b101a]/95 px-3.5 py-1.5 text-xs font-semibold text-[#fef9c3] shadow-lg"
+                >
+                  <span className="rounded bg-[#facc15] px-1.5 py-0.5 text-[10px] font-extrabold text-[#0b101a]">
+                    E
+                  </span>
+                  <span>{hud.nearbyContextPrompt}</span>
+                </button>
+              )}
+          </div>
+        )}
+
+      {/* High-Impact Windshield Crack Flash Overlay */}
+      {hud.crashFlashAlpha > 0.02 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-40"
+          style={{ opacity: Math.min(0.9, hud.crashFlashAlpha) }}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 1200 675" preserveAspectRatio="none" className="h-full w-full">
+            <g stroke="#f8fafc" strokeLinecap="round" fill="none">
+              <circle cx="910" cy="215" r="22" strokeWidth="2.2" strokeOpacity="0.85" />
+              <circle cx="910" cy="215" r="54" strokeWidth="1.2" strokeOpacity="0.55" />
+              <circle cx="910" cy="215" r="102" strokeWidth="0.9" strokeOpacity="0.35" />
+              <path
+                d="M910 215 L1200 40 M910 215 L1190 260 M910 215 L1085 620 M910 215 L790 540 M910 215 L620 290 M910 215 L670 85 M910 215 L880 0 M910 215 L1040 0 M790 540 L720 675 M620 290 L480 355 M1085 620 L1200 660"
+                strokeWidth="1.6"
+                strokeOpacity="0.72"
+              />
+              <circle cx="240" cy="145" r="14" strokeWidth="1.6" strokeOpacity="0.5" />
+              <path
+                d="M240 145 L0 45 M240 145 L110 340 M240 145 L410 190 M240 145 L290 0"
+                strokeWidth="1.1"
+                strokeOpacity="0.45"
+              />
+            </g>
+            <rect width="1200" height="675" fill="#dc2626" fillOpacity="0.12" />
+          </svg>
+        </div>
+      )}
+
       {mapOpen && (
         <WorldMapModal
           hud={hud}
@@ -2358,10 +3061,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onClearWaypoint={onClearWaypoint}
           onFastTravel={onFastTravel}
           onTravelToIndiaState={onTravelToIndiaState}
-          onSyncRealIndianPlace={onSyncRealIndianPlace}
-          onToggleRealIndiaSync={onToggleRealIndiaSync}
-          onEnterRealWorldLocation={onEnterRealWorldLocation}
-          onExitRealWorldMode={onExitRealWorldMode}
         />
       )}
     </div>

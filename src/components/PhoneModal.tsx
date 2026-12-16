@@ -5,8 +5,11 @@ import {
   Camera,
   Car,
   CheckCircle2,
+  Coffee,
+  Crosshair,
   Dices,
   Dog,
+  Flag,
   Flame,
   Glasses,
   Heart,
@@ -59,6 +62,11 @@ interface PhoneModalProps {
   onActivateSpecial?: () => void;
   onOpenPhotoMode?: () => void;
   onOpenStats?: () => void;
+  onRecruitGroveHomie?: () => void;
+  onStartSchoolChallenge?: (kind: 'driving' | 'flight') => void;
+  onStartDhabaShift?: () => void;
+  onStartRallyTriathlon?: (kind: 'chiliad_rally' | 'triathlon') => void;
+  onStartSniperContract?: () => void;
 }
 
 type PhoneTab = 'contacts' | 'jobs' | 'reels' | 'cheats' | 'character';
@@ -75,6 +83,12 @@ const QUICK_CHEATS: Array<{ code: string; title: string; desc: string }> = [
   { code: 'LEAVEMEALONE', title: 'LEAVEMEALONE', desc: 'Clear All Wanted Stars' },
   { code: 'SUPERJUMP', title: 'SUPERJUMP', desc: 'Toggle 2.2x High Jump' },
   { code: 'MOONWALK', title: 'MOONWALK', desc: 'Toggle Low Gravity Moonwalk' },
+  { code: 'ROCKETMAN', title: 'ROCKETMAN', desc: 'Spawn Area 69 Thruster Jetpack' },
+  { code: 'BUFFMEUP', title: 'BUFFMEUP', desc: 'Max 100% Muscle & 0% Fat' },
+  { code: 'BTCDBCB', title: 'BTCDBCB', desc: 'Max 100% Fat Heavyweight' },
+  { code: 'BMXBIKE', title: 'BMXBIKE', desc: 'Spawn Grove Freestyle BMX' },
+  { code: 'CJPHONEHOME', title: 'CJPHONEHOME', desc: 'Toggle Mega BMX Bunny-Hop' },
+  { code: 'AGBDLCID', title: 'AGBDLCID', desc: 'Spawn Swades Combine Harvester' },
 ];
 
 const OUTFITS: Array<{ id: OutfitId; label: string; swatch: string }> = [
@@ -113,6 +127,11 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   onActivateSpecial,
   onOpenPhotoMode,
   onOpenStats,
+  onRecruitGroveHomie,
+  onStartSchoolChallenge,
+  onStartDhabaShift,
+  onStartRallyTriathlon,
+  onStartSniperContract,
 }) => {
   const [tab, setTab] = useState<PhoneTab>('contacts');
   const [cheatInput, setCheatInput] = useState('');
@@ -303,6 +322,52 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                   {hud.squadActive ? 'ACTIVE' : '$500'}
                 </span>
               </button>
+
+              {onRecruitGroveHomie && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRecruitGroveHomie();
+                    onClose();
+                  }}
+                  className="flex min-h-[56px] w-full cursor-pointer items-center justify-between rounded-xl border border-[#22c55e]/45 bg-[#141c2b] px-3.5 py-2.5 text-left hover:border-[#22c55e]"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#22c55e]/15 text-[#4ade80]">
+                      <Users className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-[#f8fafc]">Recruit Grove Street Homie</div>
+                      <div className="text-[11px] text-[#94a3b8]">Green-bandana street crew backup (Max 3)</div>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#4ade80]">
+                    {hud.groveHomieCount}/3 · FREE
+                  </span>
+                </button>
+              )}
+
+              {onStartSniperContract && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartSniperContract();
+                    onClose();
+                  }}
+                  className="flex min-h-[56px] w-full cursor-pointer items-center justify-between rounded-xl border border-[#f43f5e]/55 bg-[#141c2b] px-3.5 py-2.5 text-left hover:border-[#f43f5e]"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#f43f5e]/15 text-[#fb7185]">
+                      <Crosshair className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-[#f8fafc]">Rival Boss Sniper Contract</div>
+                      <div className="text-[11px] text-[#94a3b8]">Eliminate guarded boss (+$600 long-range sniper bonus)</div>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#34d399]">+$2,200</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -500,12 +565,111 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                     <Package className="h-4 w-4 text-[#fb923c]" />
                     <div>
                       <div className="text-xs font-bold">All-India Highway Truck Cargo</div>
-                      <div className="text-[11px] text-[#94a3b8]">Gujarat Port to Agra UP (+$900 bonus in Desi Truck)</div>
+                      <div className="text-[11px] text-[#94a3b8]">Hitch cargo trailer (+50% haul bonus!)</div>
                     </div>
                   </div>
                   <span className="font-mono-num text-xs font-bold text-[#34d399]">+$2,200</span>
                 </button>
+
+                {onStartDhabaShift && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onStartDhabaShift();
+                      onClose();
+                    }}
+                    className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-[#f59e0b]/45 bg-[#141c2b] px-3.5 py-2 text-left hover:border-[#fbbf24]"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Coffee className="h-4 w-4 text-[#fbbf24]" />
+                      <div>
+                        <div className="text-xs font-bold">Bharat Dhaba Owner Shift</div>
+                        <div className="text-[11px] text-[#94a3b8]">Serve Chai, Paratha, Lassi & Samosa orders</div>
+                      </div>
+                    </div>
+                    <span className="font-mono-num text-xs font-bold text-[#34d399]">+$1,400+</span>
+                  </button>
+                )}
+
+                {onStartRallyTriathlon && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onStartRallyTriathlon('chiliad_rally');
+                        onClose();
+                      }}
+                      className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-[#a855f7]/45 bg-[#141c2b] px-3.5 py-2 text-left hover:border-[#c084fc]"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Flag className="h-4 w-4 text-[#c084fc]" />
+                        <div>
+                          <div className="text-xs font-bold">Mount Chiliad Off-Road Rally</div>
+                          <div className="text-[11px] text-[#94a3b8]">7 mountain dirt checkpoints to summit</div>
+                        </div>
+                      </div>
+                      <span className="font-mono-num text-xs font-bold text-[#34d399]">+$2,800</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onStartRallyTriathlon('triathlon');
+                        onClose();
+                      }}
+                      className="flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl border border-[#22d3ee]/45 bg-[#141c2b] px-3.5 py-2 text-left hover:border-[#22d3ee]"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Trophy className="h-4 w-4 text-[#22d3ee]" />
+                        <div>
+                          <div className="text-xs font-bold">Vice Beach Ironman Triathlon</div>
+                          <div className="text-[11px] text-[#94a3b8]">Ocean swim + sprint challenge (+8 Stamina)</div>
+                        </div>
+                      </div>
+                      <span className="font-mono-num text-xs font-bold text-[#34d399]">+$3,200</span>
+                    </button>
+                  </>
+                )}
               </div>
+
+              {onStartSchoolChallenge && (
+                <div className="rounded-xl border border-[#38bdf8]/35 bg-[#141c2b] p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-[11px] font-bold tracking-wider text-[#38bdf8] uppercase">
+                      San Andreas Driving &amp; Flight School
+                    </span>
+                    <span className="text-[10px] text-[#94a3b8]">6 Timed Gates</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onStartSchoolChallenge('driving');
+                        onClose();
+                      }}
+                      className="flex min-h-[46px] cursor-pointer flex-col items-start justify-center rounded-lg border border-white/15 bg-[#0f172a] px-3 py-1.5 text-left hover:border-[#22d3ee]"
+                    >
+                      <span className="text-xs font-bold text-[#f8fafc]">Driving School</span>
+                      <span className="font-mono-num text-[10px] text-[#fbbf24]">
+                        {hud.schoolMedals.driving ? `Medal: ${hud.schoolMedals.driving.toUpperCase()}` : 'Not Cleared'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onStartSchoolChallenge('flight');
+                        onClose();
+                      }}
+                      className="flex min-h-[46px] cursor-pointer flex-col items-start justify-center rounded-lg border border-white/15 bg-[#0f172a] px-3 py-1.5 text-left hover:border-[#22d3ee]"
+                    >
+                      <span className="text-xs font-bold text-[#f8fafc]">Flight School</span>
+                      <span className="font-mono-num text-[10px] text-[#fbbf24]">
+                        {hud.schoolMedals.flight ? `Medal: ${hud.schoolMedals.flight.toUpperCase()}` : 'Not Cleared'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="rounded-xl border border-white/10 bg-[#141c2b] p-3">
                 <div className="mb-2 flex items-center justify-between">
@@ -533,7 +697,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                         </span>
                       ) : (
                         <span className="font-mono-num text-[11px] text-[#fb7185]">
-                          {turf.enemiesLeft} guards
+                          W{turf.wave}/{turf.maxWaves} · {turf.enemiesLeft} guards
                         </span>
                       )}
                     </div>
@@ -831,20 +995,20 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                 </div>
               )}
 
-              {/* Custom .GLB Character Importer */}
+              {/* Custom 3D Character Importer */}
               <div className="rounded-xl border border-[#22d3ee]/45 bg-[#111827] p-3">
                 <div className="text-xs font-bold text-[#22d3ee]">
-                  Custom .GLB 3D Character (CGTrader / Blender)
+                  Custom 3D Character (.GLB / .GLTF / .FBX / .OBJ)
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-[#cbd5e1]/85">
-                  Download any character <span className="font-semibold text-white">.glb</span> file
-                  (like the CGTrader Lucia GTA 6 model) and load it offline onto{' '}
-                  {pid === 'lucia' ? 'Lucia' : 'Jason'}. Auto-scaled with walk & run animation.
+                  Import any <span className="font-semibold text-white">.glb, .gltf, .fbx, or .obj</span> model
+                  offline onto {pid === 'lucia' ? 'Lucia' : 'Jason'}. Auto-scaled with embedded clips, rigged bones,
+                  or script-driven walk/run/jump movement!
                 </p>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".glb,.gltf"
+                  accept=".glb,.gltf,.fbx,.obj"
                   onChange={handleFileChange}
                   className="hidden"
                 />
@@ -855,7 +1019,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                     className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#22d3ee] px-3 text-xs font-bold text-[#0b101a]"
                   >
                     <Upload className="h-4 w-4" />
-                    <span>{customGlb ? 'Change .GLB File' : 'Load .GLB Character'}</span>
+                    <span>{customGlb ? 'Change 3D Character' : 'Load 3D Character'}</span>
                   </button>
                   {customGlb && (
                     <button
@@ -870,7 +1034,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                 </div>
                 {customGlb && (
                   <div className="mt-1.5 truncate text-[11px] font-medium text-[#34d399]">
-                    Active .GLB: {customGlb}
+                    Active 3D Model: {customGlb}
                   </div>
                 )}
               </div>

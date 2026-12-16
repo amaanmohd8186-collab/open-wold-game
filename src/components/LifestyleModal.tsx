@@ -17,10 +17,13 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { BEARD_STYLES, TATTOO_STYLES } from '../game/data';
 import {
+  BeardStyleId,
   HairStyleId,
   HudSnapshot,
   OutfitId,
+  TattooId,
   VehicleKind,
   WeaponAttachmentFlags,
   WeaponId,
@@ -32,6 +35,8 @@ interface LifestyleModalProps {
   onSleep: () => void;
   onSetOutfit: (outfit: OutfitId) => void;
   onSetHairStyle: (hair: HairStyleId) => void;
+  onSetBeardStyle: (beard: BeardStyleId) => void;
+  onSetTattooStyle: (tattoo: TattooId) => void;
   onToggleSunglasses: () => void;
   onToggleHeistMask: () => void;
   onApplyVehicleMod: (
@@ -175,6 +180,8 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
   onSleep,
   onSetOutfit,
   onSetHairStyle,
+  onSetBeardStyle,
+  onSetTattooStyle,
   onToggleSunglasses,
   onToggleHeistMask,
   onApplyVehicleMod,
@@ -613,6 +620,104 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
                 </span>
                 <span>{maskOn ? 'EQUIPPED' : 'OFF'}</span>
               </button>
+
+              {/* San Andreas Physique Stats */}
+              <div className="rounded-xl border border-white/10 bg-[#141c2b] p-3">
+                <div className="mb-2 flex items-center justify-between text-[11px] font-bold tracking-wider text-[#22d3ee] uppercase">
+                  <span>Physique Stats</span>
+                  <span className="text-[10px] font-normal text-[#94a3b8]">Gym +Muscle · Cluckin +Fat · BMX -Fat</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <div className="flex justify-between font-semibold text-[#fb923c]">
+                      <span>Muscle</span>
+                      <span className="font-mono-num">{Math.round(hud.muscle)}%</span>
+                    </div>
+                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className="h-full bg-[#f97316] transition-[width] duration-150"
+                        style={{ width: `${Math.min(100, hud.muscle)}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex justify-between font-semibold text-[#fde047]">
+                      <span>Body Fat</span>
+                      <span className="font-mono-num">{Math.round(hud.fat)}%</span>
+                    </div>
+                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className="h-full bg-[#eab308] transition-[width] duration-150"
+                        style={{ width: `${Math.min(100, hud.fat)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3D Beard Styles */}
+              <div>
+                <div className="mb-1.5 text-[11px] font-bold tracking-wider text-[#94a3b8] uppercase">
+                  3D Beard &amp; Mustache Trim
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {BEARD_STYLES.map((b) => {
+                    const equipped = hud.beardStyle[pid] === b.id;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => onSetBeardStyle(b.id)}
+                        className={`flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border px-3 text-xs font-semibold ${
+                          equipped
+                            ? 'border-[#34d399] bg-[#10b981]/20 text-white'
+                            : 'border-white/10 bg-[#141c2b] text-[#cbd5e1]'
+                        }`}
+                      >
+                        <span className="truncate">{b.label}</span>
+                        <span className="ml-1.5 shrink-0 font-mono-num text-[11px] text-[#fbbf24]">
+                          {equipped ? 'ON' : isSandbox ? 'FREE' : `$${b.cost}`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3D Body Tattoos */}
+              <div>
+                <div className="mb-1.5 text-[11px] font-bold tracking-wider text-[#94a3b8] uppercase">
+                  Grove Ink &amp; Body Tattoos
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {TATTOO_STYLES.map((t) => {
+                    const equipped = hud.tattooStyle[pid] === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => onSetTattooStyle(t.id)}
+                        className={`flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border px-3 text-xs font-semibold ${
+                          equipped
+                            ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-white'
+                            : 'border-white/10 bg-[#141c2b] text-[#cbd5e1]'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span
+                            className="h-3 w-3 shrink-0 rounded-full border border-white/40"
+                            style={{ backgroundColor: t.accent }}
+                          />
+                          <span className="truncate">{t.label}</span>
+                        </span>
+                        <span className="ml-1.5 shrink-0 font-mono-num text-[11px] text-[#fbbf24]">
+                          {equipped ? 'INKED' : isSandbox ? 'FREE' : `$${t.cost}`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
 

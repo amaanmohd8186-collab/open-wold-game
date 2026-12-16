@@ -1,5 +1,5 @@
 import React from 'react';
-import { LandmarkInfo, MinimapBlip, RealWorldRoadSegment } from '../game/types';
+import { LandmarkInfo, MinimapBlip } from '../game/types';
 
 interface MinimapProps {
   playerX: number;
@@ -9,8 +9,6 @@ interface MinimapProps {
   blips: MinimapBlip[];
   landmarks: LandmarkInfo[];
   customWaypoint: { x: number; z: number } | null;
-  realWorldMode?: boolean;
-  realWorldRoads?: RealWorldRoadSegment[];
   onOpenWorldMap?: () => void;
 }
 
@@ -22,16 +20,14 @@ export const Minimap: React.FC<MinimapProps> = ({
   blips,
   landmarks,
   customWaypoint,
-  realWorldMode = false,
-  realWorldRoads = [],
   onOpenWorldMap,
 }) => {
   const size = 148;
   const half = size / 2;
-  const scale = realWorldMode ? size / 660 : size / 475;
+  const scale = size / 590;
 
-  const toMapX = (wx: number) => half + (wx - (realWorldMode ? 900 : 55)) * scale;
-  const toMapY = (wz: number) => half + (wz - (realWorldMode ? 900 : 42)) * scale;
+  const toMapX = (wx: number) => half + (wx - 22) * scale;
+  const toMapY = (wz: number) => half + (wz - 10) * scale;
 
   const px = toMapX(playerX);
   const py = toMapY(playerZ);
@@ -48,35 +44,6 @@ export const Minimap: React.FC<MinimapProps> = ({
         className="pointer-events-auto relative h-[86px] w-[86px] cursor-pointer overflow-hidden rounded-lg border-2 border-white/25 bg-[#0b101a]/92 shadow-lg transition-colors hover:border-[#22d3ee] sm:h-[96px] sm:w-[96px] lg:h-[112px] lg:w-[112px]"
       >
         <svg viewBox={`0 0 ${size} ${size}`} className="block h-full w-full">
-          {realWorldMode ? (
-            <>
-              {/* Live OSM GPS Sector Backdrop & Real Streets */}
-              <rect x={0} y={0} width={size} height={size} fill="#183324" />
-              <rect
-                x={toMapX(900 - 345)}
-                y={toMapY(900 - 345)}
-                width={690 * scale}
-                height={690 * scale}
-                fill="#1e3d2b"
-                stroke="#22d3ee"
-                strokeOpacity={0.35}
-                strokeWidth={0.9}
-              />
-              {realWorldRoads.map((r, idx) => (
-                <line
-                  key={idx}
-                  x1={toMapX(r.x1)}
-                  y1={toMapY(r.z1)}
-                  x2={toMapX(r.x2)}
-                  y2={toMapY(r.z2)}
-                  stroke={r.isDirt ? '#a16207' : '#475569'}
-                  strokeWidth={Math.max(1.2, r.width * scale * 0.92)}
-                  strokeLinecap="round"
-                />
-              ))}
-            </>
-          ) : (
-            <>
               {/* Atlantic Vice Bay Backdrop */}
               <rect x={0} y={0} width={size} height={size} fill="#0e7490" />
 
@@ -138,6 +105,38 @@ export const Minimap: React.FC<MinimapProps> = ({
                 fill="#14532d"
               />
               <line x1={toMapX(0)} y1={toMapY(-84)} x2={toMapX(0)} y2={toMapY(-112)} stroke="#475569" strokeWidth={2} />
+
+              {/* Mount Chiliad Peak (-258..-182, -210..-140) */}
+              <circle cx={toMapX(-220)} cy={toMapY(-176)} r={36 * scale} fill="#3f6212" />
+              <circle cx={toMapX(-220)} cy={toMapY(-176)} r={12 * scale} fill="#cbd5e1" opacity={0.85} />
+
+              {/* Area 69 Restricted Military Base (-262..-184, -26..66) */}
+              <rect
+                x={toMapX(-262)}
+                y={toMapY(-26)}
+                width={78 * scale}
+                height={92 * scale}
+                rx={2}
+                fill="#292524"
+                stroke="#ef4444"
+                strokeWidth={0.9}
+              />
+
+              {/* Swades Kisan Gaon (-170..-100, -146..-82) */}
+              <rect x={toMapX(-170)} y={toMapY(-146)} width={70 * scale} height={64 * scale} rx={2} fill="#365314" />
+
+              {/* Grove Street Desi Mohalla (-186..-128, 76..144) */}
+              <rect
+                x={toMapX(-186)}
+                y={toMapY(76)}
+                width={58 * scale}
+                height={68 * scale}
+                rx={2}
+                fill="#14532d"
+                stroke="#22c55e"
+                strokeWidth={0.8}
+              />
+              <circle cx={toMapX(-156)} cy={toMapY(112)} r={12 * scale} fill="#1f2937" stroke="#22c55e" strokeWidth={0.7} />
 
               {/* Sunshine Autos (-116..-90, -76..-52) & North Point Mall (90..126, -124..-82) */}
               <rect x={toMapX(-116)} y={toMapY(-76)} width={26 * scale} height={24 * scale} rx={1} fill="#334155" />
@@ -285,8 +284,6 @@ export const Minimap: React.FC<MinimapProps> = ({
                   opacity={0.75}
                 />
               ))}
-            </>
-          )}
 
           {/* Blips */}
           {blips.map((b, i) => {

@@ -9,7 +9,6 @@ import {
   Plane,
   Radar,
   RotateCcw,
-  Satellite,
   Search,
   Trash2,
   X,
@@ -17,8 +16,8 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { INDIA_STATES_DATA } from '../game/data';
+import { BIOME_LABELS, getStateTravelMeta } from '../game/stateWorlds';
 import { HudSnapshot, IndiaRegionId, IndiaStateInfo } from '../game/types';
-import { REAL_INDIA_PRESETS, RealIndiaMapPanel } from './RealIndiaMapPanel';
 
 interface WorldMapModalProps {
   hud: HudSnapshot;
@@ -26,23 +25,19 @@ interface WorldMapModalProps {
   onSetWaypoint: (x: number, z: number) => void;
   onClearWaypoint: () => void;
   onFastTravel?: (x: number, z: number, label: string, cost?: number) => void;
-  onTravelToIndiaState?: (stateId: string) => void;
-  onSyncRealIndianPlace?: (name: string, lat: number, lng: number, isVillageHint?: boolean) => void;
-  onToggleRealIndiaSync?: () => void;
-  onEnterRealWorldLocation?: (name: string, lat: number, lng: number, isVillageHint?: boolean) => void;
-  onExitRealWorldMode?: () => void;
+  onTravelToIndiaState?: (stateId: string, startAtGate?: boolean) => void;
 }
 
-type AtlasMode = 'bharat' | 'real_india' | 'radar';
+type AtlasMode = 'bharat' | 'radar';
 type MapCategoryFilter = 'all' | 'missions' | 'shops' | 'enemies' | 'vehicles' | 'collectibles';
 type RegionFilter = 'All' | IndiaRegionId;
 
-const WORLD_MIN_X = -180;
-const WORLD_MAX_X = 290;
-const WORLD_MIN_Z = -154;
-const WORLD_MAX_Z = 224;
-const VB_W = WORLD_MAX_X - WORLD_MIN_X; // 470
-const VB_H = WORLD_MAX_Z - WORLD_MIN_Z; // 378
+const WORLD_MIN_X = -275;
+const WORLD_MAX_X = 305;
+const WORLD_MIN_Z = -215;
+const WORLD_MAX_Z = 225;
+const VB_W = WORLD_MAX_X - WORLD_MIN_X; // 580
+const VB_H = WORLD_MAX_Z - WORLD_MIN_Z; // 440
 
 const INDIA_OUTLINE_PATH =
   'M 162,28 L 194,24 L 222,40 L 216,66 L 200,82 L 220,104 L 216,128 L 248,142 L 278,156 L 316,162 L 330,144 L 348,148 L 346,168 L 372,164 L 398,136 L 444,126 L 464,146 L 448,176 L 434,210 L 424,242 L 408,236 L 396,244 L 386,214 L 368,200 L 342,208 L 334,236 L 312,248 L 298,274 L 266,304 L 244,344 L 220,388 L 212,434 L 184,468 L 166,478 L 144,440 L 128,390 L 116,336 L 106,282 L 82,272 L 56,244 L 58,214 L 82,208 L 76,184 L 106,154 L 136,124 L 142,92 L 138,58 Z';
@@ -54,10 +49,6 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   onClearWaypoint,
   onFastTravel,
   onTravelToIndiaState,
-  onSyncRealIndianPlace,
-  onToggleRealIndiaSync,
-  onEnterRealWorldLocation,
-  onExitRealWorldMode,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [atlasMode, setAtlasMode] = useState<AtlasMode>('bharat');
@@ -164,8 +155,8 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     const fracY = (e.clientY - rect.top) / rect.height;
     const svgX = vbX + fracX * curW;
     const svgY = vbY + fracY * curH;
-    const worldX = Math.max(-175, Math.min(282, svgX + WORLD_MIN_X));
-    const worldZ = Math.max(-148, Math.min(218, svgY + WORLD_MIN_Z));
+    const worldX = Math.max(-270, Math.min(295, svgX + WORLD_MIN_X));
+    const worldZ = Math.max(-210, Math.min(220, svgY + WORLD_MIN_Z));
     onSetWaypoint(worldX, worldZ);
   };
 
@@ -239,7 +230,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Switch between Bharat Atlas SVG Map, Real-World Google Maps, and Live 3D Sector Radar */}
+            {/* Switch between Bharat Atlas SVG Map and Live 3D Sector Radar */}
             <div className="flex items-center rounded-xl border border-white/15 bg-[#141c2b] p-0.5">
               <button
                 type="button"
@@ -255,18 +246,6 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setAtlasMode('real_india')}
-                className={`flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
-                  atlasMode === 'real_india'
-                    ? 'bg-[#10b981] text-[#052e16]'
-                    : 'text-[#cbd5e1] hover:text-white'
-                }`}
-              >
-                <Satellite className="h-3.5 w-3.5" />
-                <span>Real India (Live Maps)</span>
-              </button>
-              <button
-                type="button"
                 onClick={() => setAtlasMode('radar')}
                 className={`flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
                   atlasMode === 'radar'
@@ -278,20 +257,6 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 <span>3D City Radar</span>
               </button>
             </div>
-
-            {hud.realWorldMode && onExitRealWorldMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  onExitRealWorldMode();
-                  onClose();
-                }}
-                className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#f43f5e]/60 bg-[#4c0519]/90 px-3 text-xs font-bold text-[#ffe4e6] transition-colors hover:bg-[#881337]"
-              >
-                <RotateCcw className="h-3.5 w-3.5 text-[#fda4af]" />
-                <span>Exit Live GPS</span>
-              </button>
-            )}
 
             {onTravelToIndiaState && (
               <button
@@ -391,7 +356,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               <span className="text-[#34d399]">+$100,000 Bharat Ratna</span>
             </div>
           </div>
-        ) : atlasMode === 'radar' ? (
+        ) : (
           <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 bg-[#0b101a] px-4 py-2">
             {(
               [
@@ -417,33 +382,9 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               </button>
             ))}
           </div>
-        ) : null}
+        )}
 
         {/* Main Content Split: Map + Sidebar */}
-        {atlasMode === 'real_india' ? (
-          <RealIndiaMapPanel
-            hud={hud}
-            selectedPreset={{
-              name: hud.realWeatherInfo?.placeName ?? REAL_INDIA_PRESETS[0].name,
-              subtitle: 'Real-Time India Location',
-              lat: hud.realWeatherInfo?.lat ?? REAL_INDIA_PRESETS[0].lat,
-              lng: hud.realWeatherInfo?.lng ?? REAL_INDIA_PRESETS[0].lng,
-              isVillage: false,
-            }}
-            onSelectPlace={() => {}}
-            onSyncAndTeleport={(place) => {
-              onSyncRealIndianPlace?.(place.name, place.lat, place.lng, place.isVillage);
-              onClose();
-            }}
-            onToggleRealIndiaSync={() => {
-              onToggleRealIndiaSync?.();
-            }}
-            onDriveInsidePlace={(place) => {
-              onEnterRealWorldLocation?.(place.name, place.lat, place.lng, place.isVillage);
-              onClose();
-            }}
-          />
-        ) : (
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           {atlasMode === 'bharat' ? (
             /* ALL-INDIA INTERACTIVE SVG MAP (ALL 28 STATES + 8 UTs) */
@@ -532,7 +473,14 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                     <g
                       key={st.id}
                       transform={`translate(${st.mapX}, ${st.mapY})`}
-                      onClick={() => setSelectedState(st)}
+                      onClick={() => {
+                        if (selectedState.id === st.id && onTravelToIndiaState) {
+                          onTravelToIndiaState(st.id, false);
+                          onClose();
+                        } else {
+                          setSelectedState(st);
+                        }
+                      }}
                       className="cursor-pointer"
                       opacity={visibleByRegion ? 1 : 0.25}
                     >
@@ -578,54 +526,65 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               </svg>
 
               {/* Selected State Action Card */}
-              <div className="pointer-events-auto absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-[#0b101a]/95 px-3.5 py-2.5 shadow-xl sm:right-auto sm:max-w-md">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: selectedState.accentColor }}
-                    />
-                    <span className="truncate font-display text-sm font-bold text-[#f8fafc]">
-                      {selectedState.name}
-                    </span>
-                    {discoveredSet.has(selectedState.name) && (
-                      <span className="rounded bg-[#10b981]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#34d399]">
-                        VISITED
-                      </span>
-                    )}
+              {(() => {
+                const selMeta = getStateTravelMeta(selectedState.id);
+                const curMeta = getStateTravelMeta(hud.activeStateId);
+                return (
+                  <div className="pointer-events-auto absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/15 bg-[#0b101a]/95 px-3.5 py-2.5 shadow-xl sm:right-auto sm:max-w-xl">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: selectedState.accentColor }}
+                        />
+                        <span className="truncate font-display text-sm font-bold text-[#f8fafc]">
+                          {selectedState.name}
+                        </span>
+                        <span className="text-[10px] font-bold tracking-wider text-[#38bdf8]">
+                          {curMeta.iata} → {selMeta.iata}
+                        </span>
+                        {discoveredSet.has(selectedState.name) && (
+                          <span className="text-[10px] font-bold text-[#34d399]">Visited</span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-[#cbd5e1]">
+                        {BIOME_LABELS[selMeta.biome]} · {selMeta.tempC}°C {selMeta.weatherLabel}
+                      </p>
+                      <p className="truncate text-[10px] text-[#94a3b8]">
+                        {selMeta.airportName} · {selectedState.landmark}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onTravelToIndiaState && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onTravelToIndiaState(selectedState.id, false);
+                              onClose();
+                            }}
+                            className="flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#f97316] px-3 text-xs font-extrabold text-[#0b101a] hover:bg-[#fb923c]"
+                          >
+                            <Plane className="h-3.5 w-3.5" />
+                            <span>Fly via Airport</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onTravelToIndiaState(selectedState.id, true);
+                              onClose();
+                            }}
+                            className="flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-[#38bdf8]/50 bg-[#141c2b] px-2.5 text-xs font-semibold text-[#7dd3fc] hover:bg-[#0ea5e9]/20"
+                          >
+                            <Navigation className="h-3.5 w-3.5" />
+                            <span>Board Now</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <p className="mt-0.5 truncate text-[11px] text-[#94a3b8]">
-                    Capital: <span className="text-[#e2e8f0]">{selectedState.capital}</span> ·{' '}
-                    {selectedState.landmark}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSetWaypoint(selectedState.worldX, selectedState.worldZ);
-                      setAtlasMode('radar');
-                    }}
-                    className="flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-[#22d3ee]/45 bg-[#141c2b] px-2.5 text-xs font-semibold text-[#67e8f9] hover:bg-[#22d3ee]/20"
-                  >
-                    <MapPin className="h-3.5 w-3.5" />
-                    <span>Pin GPS</span>
-                  </button>
-                  {onTravelToIndiaState && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onTravelToIndiaState(selectedState.id);
-                        onClose();
-                      }}
-                      className="flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg bg-[#f97316] px-3 text-xs font-extrabold text-[#0b101a] hover:bg-[#fb923c]"
-                    >
-                      <Plane className="h-3.5 w-3.5" />
-                      <span>Fly Here</span>
-                    </button>
-                  )}
-                </div>
-              </div>
+                );
+              })()}
             </div>
           ) : (
             /* LIVE 3D SECTOR RADAR (INDIANIZED ZONES + REAL-TIME BLIPS) */
@@ -701,6 +660,53 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   strokeDasharray="4 4"
                 />
                 <line x1={toSvgX(-120)} y1={toSvgY(38)} x2={toSvgX(-84)} y2={toSvgY(38)} stroke="#334155" strokeWidth={8} />
+
+                {/* Mount Chiliad Peak (-258..-182, -210..-140) */}
+                <circle
+                  cx={toSvgX(-220)}
+                  cy={toSvgY(-176)}
+                  r={40}
+                  fill="#3f6212"
+                  stroke="#a3e635"
+                  strokeWidth={1.2}
+                />
+                <circle cx={toSvgX(-220)} cy={toSvgY(-176)} r={14} fill="#e2e8f0" fillOpacity={0.85} />
+                <line x1={toSvgX(-220)} y1={toSvgY(-140)} x2={toSvgX(-166)} y2={toSvgY(-114)} stroke="#78716c" strokeWidth={4} strokeDasharray="3 2" />
+
+                {/* Area 69 Restricted Military Base (-262..-184, -26..66) */}
+                <rect
+                  x={toSvgX(-262)}
+                  y={toSvgY(-26)}
+                  width={78}
+                  height={92}
+                  rx={4}
+                  fill="#292524"
+                  stroke="#ef4444"
+                  strokeWidth={1.6}
+                  strokeDasharray="5 3"
+                />
+                <rect x={toSvgX(-240)} y={toSvgY(-12)} width={36} height={60} rx={2} fill="#1c1917" />
+
+                {/* Grove Street Desi Mohalla (-186..-128, 76..144) */}
+                <rect
+                  x={toSvgX(-186)}
+                  y={toSvgY(76)}
+                  width={58}
+                  height={68}
+                  rx={4}
+                  fill="#14532d"
+                  stroke="#22c55e"
+                  strokeWidth={1.3}
+                />
+                <circle
+                  cx={toSvgX(-156)}
+                  cy={toSvgY(112)}
+                  r={12}
+                  fill="#1f2937"
+                  stroke="#4ade80"
+                  strokeWidth={1.5}
+                />
+                <line x1={toSvgX(-156)} y1={toSvgY(76)} x2={toSvgX(-156)} y2={toSvgY(102)} stroke="#334155" strokeWidth={6} />
 
                 {/* Swades Kisan Gaon — Real 3D Indian Village (-170..-100, -146..-82) */}
                 <rect
@@ -794,6 +800,10 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
 
                 {/* Indianized Sector Labels */}
                 <g fontSize={7.2} fontWeight="bold" fill="#94a3b8" fillOpacity={0.82} textAnchor="middle">
+                  <text x={toSvgX(-220)} y={toSvgY(-192)} fill="#fde047">MOUNT CHILIAD PEAK</text>
+                  <text x={toSvgX(-222)} y={toSvgY(20)} fill="#fca5a5">AREA 69 RESTRICTED</text>
+                  <text x={toSvgX(-156)} y={toSvgY(112)} fill="#4ade80">GROVE STREET MOHALLA</text>
+                  <text x={toSvgX(-118)} y={toSvgY(54)} fill="#38bdf8">DRIVING / FLIGHT SCHOOL</text>
                   <text x={toSvgX(-135)} y={toSvgY(-120)} fill="#bef264">DESI VILLAGE · GAON</text>
                   <text x={toSvgX(0)} y={toSvgY(-110)} fill="#bae6fd">J&amp;K · LADAKH · HIMALAYAS</text>
                   <text x={toSvgX(-103)} y={toSvgY(-62)} fill="#67e8f9">JHARKHAND</text>
@@ -1022,18 +1032,21 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                         >
                           <div className="flex items-center gap-1.5">
                             <span className="truncate font-semibold">{st.name}</span>
+                            <span className="shrink-0 text-[10px] font-bold text-[#38bdf8]">
+                              {getStateTravelMeta(st.id).iata}
+                            </span>
                             {isVisited && <CheckCircle2 className="h-3 w-3 shrink-0 text-[#34d399]" />}
                           </div>
                           <span className="truncate text-[10px] text-[#94a3b8]">
-                            {st.region} {st.isUT ? '· UT' : ''} · {st.landmark}
+                            {BIOME_LABELS[getStateTravelMeta(st.id).biome]} · {getStateTravelMeta(st.id).tempC}°C
                           </span>
                         </button>
                         {onTravelToIndiaState && (
                           <button
                             type="button"
-                            title={`Fly to ${st.name}`}
+                            title={`Fly via Airport to ${st.name}`}
                             onClick={() => {
-                              onTravelToIndiaState(st.id);
+                              onTravelToIndiaState(st.id, false);
                               onClose();
                             }}
                             className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[#f97316]/45 bg-[#0b101a] text-[#fb923c] hover:bg-[#f97316] hover:text-[#0b101a]"
@@ -1092,7 +1105,6 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             </div>
           </div>
         </div>
-        )}
       </div>
     </div>
   );

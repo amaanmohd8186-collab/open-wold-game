@@ -5,9 +5,11 @@ import {
   CharacterRig,
   createAirportTerminalInterior,
   createAlligatorMesh,
+  createArea69Complex,
   createArtDecoHotel,
   createAtmMachineMesh,
   createBankVaultInterior,
+  createBasketballProp,
   createBeachLoungeSet,
   createBeachUmbrellaSet,
   createBoatRaceBuoy,
@@ -31,6 +33,7 @@ import {
   createGatorBarInterior,
   createGatorShack,
   createGolfClubhouse,
+  createGroveStreetCulDeSac,
   createGullyCricketPitch,
   createGymBuilding,
   createHandItemMesh,
@@ -49,6 +52,7 @@ import {
   createMarketStall,
   createMetroLoopAndTrain,
   createMetroStationPlatform,
+  createMountChiliadPeak,
   createMountainTunnelShell,
   createNpcCharacter,
   createPalmTree,
@@ -60,12 +64,14 @@ import {
   createRaceStartArch,
   createRailwayPhatakAndTrain,
   createRampageSkullMesh,
+  createSchoolGateRing,
   createSeaBridge,
   createSharkMesh,
   createShootingRangeBooth,
   createSouthKeysLighthouseAndTiki,
   createSpeedboat,
   createSpeedCameraGantry,
+  createSprayTagProp,
   createStrayCowMesh,
   createStreetBillboard,
   createStreetKiosk,
@@ -76,6 +82,7 @@ import {
   createSuperyachtMesh,
   createTrafficCone,
   createTrafficSignalGantry,
+  createTrailerRig,
   createTrashBin,
   createVehicleMesh,
   createVercettiMansion,
@@ -92,6 +99,7 @@ import {
   PoliceBarricadeRig,
   RailwayPhatakAndTrainRig,
   TrafficSignalRig,
+  TrailerRig,
   VehicleRig,
   ZiplineRig,
 } from './models';
@@ -115,6 +123,7 @@ import {
   VEHICLE_SPECS,
   CHAPTER_MISSIONS,
   FINALE_CHOICES,
+  SPRAY_TAG_SPOTS,
 } from './data';
 
 
@@ -169,6 +178,8 @@ export interface WorldVehicle {
   suspY: number;
   suspVy: number;
   deformPitch: number;
+  flipRoll: number;
+  waterSinkProgress: number;
   headlightBroken: boolean;
   wrecked: boolean;
   wreckTimer: number;
@@ -176,6 +187,8 @@ export interface WorldVehicle {
   spawnZ: number;
   spawnHeading: number;
   baseColor: number;
+  dirtLevel?: number;
+  hoodPopped?: number;
 }
 
 export interface WorldTurf {
@@ -185,8 +198,28 @@ export interface WorldTurf {
   z: number;
   radius: number;
   captured: boolean;
+  wave: number;
+  maxWaves: number;
   ringMesh: THREE.Mesh;
   ringMat: THREE.MeshBasicMaterial;
+}
+
+export interface WorldSprayTag {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  painted: boolean;
+  rivalMesh: THREE.Mesh;
+  groveMesh: THREE.Mesh;
+}
+
+export interface WorldBurglaryCrate {
+  id: string;
+  x: number;
+  z: number;
+  collected: boolean;
+  mesh: THREE.Group;
 }
 
 export interface WorldStash {
@@ -213,7 +246,7 @@ export interface WorldNpc {
   hp: number;
   maxHp: number;
   state: 'walking' | 'chatting' | 'fleeing' | 'fighting' | 'downed';
-  reactionState: 'none' | 'filming' | 'hands_up';
+  reactionState: 'none' | 'filming' | 'hands_up' | 'startled';
   reactionTimer: number;
   chatterCooldown: number;
   weapon: WeaponId;
@@ -221,6 +254,7 @@ export interface WorldNpc {
   stunnedTimer?: number;
   attackCooldown: number;
   missionEnemy?: boolean;
+  isAlly?: boolean;
   waypoints: Array<{ x: number; z: number }>;
   wpIndex: number;
   pauseTimer: number;
@@ -419,9 +453,22 @@ export interface WorldZipline {
   rig: ZiplineRig;
 }
 
+export interface WorldTrailer {
+  id: string;
+  kind: 'kisan_trolley' | 'cargo_trailer';
+  name: string;
+  rig: TrailerRig;
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  attachedToVehicleId: string | null;
+}
+
 export interface BuiltWorld {
   colliders: ColliderBox[];
   vehicles: WorldVehicle[];
+  trailers: WorldTrailer[];
   stashes: WorldStash[];
   rampages: WorldRampage[];
   lootDrops: WorldLootDrop[];
@@ -506,6 +553,13 @@ export interface BuiltWorld {
     phase: number;
   }>;
   diyaMeshes: Array<{ mesh: THREE.Mesh; baseY: number; phase: number }>;
+  area69RadarDish: THREE.Group;
+  sprayTags: WorldSprayTag[];
+  burglaryCrates: WorldBurglaryCrate[];
+  schoolGateRing: THREE.Group;
+  basketballProp: THREE.Group;
+  benches: Array<{ x: number; z: number; heading: number; propId: string }>;
+  carWashRollers: THREE.Object3D[];
   getDistrictAt: (x: number, z: number) => string;
   getSurfaceHeight: (x: number, z: number) => number;
   queryColliders: (x: number, z: number, radius: number) => ColliderBox[];
@@ -526,7 +580,7 @@ export {
 
 
 export function buildLeonidaWorld(
-  scene: THREE.Scene,
+  scene: THREE.Object3D,
   textures: ProceduralTextureSet,
 ): BuiltWorld {
   const colliders: ColliderBox[] = [];
@@ -584,9 +638,24 @@ export function buildLeonidaWorld(
     roughness: 0.25,
   });
 
-  // 1. Mainland & Beach Terrain extending to horizon
+  // 1. Mainland & Beach Terrain (sculpted so eastern Atlantic ocean & Grassrivers swamp dip cleanly into deep seabed!)
+  const mainlandGeo = new THREE.PlaneGeometry(900, 900, 90, 90);
+  const mlPos = mainlandGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < mlPos.count; i++) {
+    const wx = mlPos.getX(i);
+    const wz = -mlPos.getY(i);
+    const inSwamp = wx >= -124 && wx <= 42 && wz >= 99 && wz <= 207;
+    if (inSwamp) {
+      mlPos.setZ(i, -1.95);
+    } else if (wx > 98.5) {
+      const t = Math.min(1, (wx - 98.5) / 8.0);
+      mlPos.setZ(i, -1.95 * t);
+    }
+  }
+  mlPos.needsUpdate = true;
+  mainlandGeo.computeVertexNormals();
   const mainland = new THREE.Mesh(
-    new THREE.PlaneGeometry(900, 900),
+    mainlandGeo,
     new THREE.MeshStandardMaterial({
       map: textures.beachSand,
       roughness: 0.92,
@@ -594,7 +663,7 @@ export function buildLeonidaWorld(
     }),
   );
   mainland.rotation.x = -Math.PI / 2;
-  mainland.position.y = -0.26;
+  mainland.position.y = -0.2;
   mainland.receiveShadow = true;
   scene.add(mainland);
 
@@ -629,15 +698,17 @@ export function buildLeonidaWorld(
     colliders.push({ minX: 91.75, maxX: 92.65, minZ, maxZ, label: 'Ocean Drive Seawall' });
   }
 
-  // 2. Atlantic Turquoise Ocean + Land-Masked GPU Vertex Waves (never floods roads/islands!)
-  const oceanGeo = new THREE.PlaneGeometry(512, 920, 44, 64);
+  // 2. Atlantic Turquoise Ocean + Land-Masked GPU Vertex Waves & Sunlit Crest Highlights
+  const oceanGeo = new THREE.PlaneGeometry(760, 1000, 60, 76);
   const oceanPos = oceanGeo.attributes.position as THREE.BufferAttribute;
   const oceanDryMaskAttr = new Float32Array(oceanPos.count);
   for (let i = 0; i < oceanPos.count; i++) {
-    const wx = 352 + oceanPos.getX(i);
+    const wx = 380 + oceanPos.getX(i);
     const wz = -oceanPos.getY(i);
     const onDryLand =
-      (wx < 96 && wz > -126 && wz < 98) || // Mainland & Vicewood
+      (wx < 98.5 && wz > -126 && wz < 98) || // Mainland & Vicewood
+      (wx < 98.5 && wz <= -126) || // North Vicewood & Chiliad hills
+      (wx < 45 && wz >= 97 && wz <= 212) || // Grassrivers Bayou (uses dedicated swampWater)
       (wx >= 86 && wx <= 130 && wz >= -128 && wz <= -78) || // North Point Mall
       (wx >= 138 && wx <= 208 && wz >= -150 && wz <= -84) || // Leaf Links Golf Island
       (wx >= 48 && wx <= 122 && wz >= 92 && wz <= 166) || // Vice Port Terminal
@@ -645,7 +716,7 @@ export function buildLeonidaWorld(
       (wx >= 140 && wx <= 238 && wz >= 154 && wz <= 218); // South Keys Island
     if (onDryLand) {
       oceanDryMaskAttr[i] = 1;
-      oceanPos.setZ(i, -0.95);
+      oceanPos.setZ(i, -1.65);
     }
   }
   oceanGeo.setAttribute('aDryMask', new THREE.BufferAttribute(oceanDryMaskAttr, 1));
@@ -654,15 +725,20 @@ export function buildLeonidaWorld(
 
   const oceanWaveUniforms = {
     uTime: { value: 0 },
-    uAmp: { value: 0.13 },
+    uAmp: { value: 0.14 },
   };
   const oceanMat = new THREE.MeshStandardMaterial({
+    color: 0x0ea5e9,
     map: textures.oceanWater,
     normalMap: textures.oceanNormal,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughness: 0.08,
-    metalness: 0.72,
-    envMapIntensity: 1.45,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    emissive: 0x0369a1,
+    emissiveIntensity: 0.22,
+    roughness: 0.1,
+    metalness: 0.45,
+    envMapIntensity: 1.5,
+    transparent: true,
+    opacity: 0.9,
   });
   oceanMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = oceanWaveUniforms.uTime;
@@ -673,36 +749,54 @@ export function buildLeonidaWorld(
         `#include <common>
         attribute float aDryMask;
         uniform float uTime;
-        uniform float uAmp;`,
+        uniform float uAmp;
+        varying float vWaveCrest;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+        vWaveCrest = 0.0;
         if (aDryMask > 0.5) {
-          transformed.z = -0.95;
+          transformed.z = -1.65;
         } else {
           float wave = sin(transformed.x * 0.08 + uTime) * uAmp + cos(transformed.y * 0.065 + uTime * 0.85) * (uAmp * 0.72);
-          transformed.z = min(0.26, wave);
+          transformed.z = min(0.24, wave);
+          vWaveCrest = clamp((wave / max(0.05, uAmp)) * 0.5 + 0.5, 0.0, 1.0);
         }`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying float vWaveCrest;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec3 deepWater = vec3(0.02, 0.25, 0.44);
+        vec3 crestTurquoise = vec3(0.14, 0.72, 0.88);
+        vec3 foamTint = vec3(0.82, 0.95, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb * 0.65 + deepWater * 0.35, crestTurquoise, smoothstep(0.35, 0.85, vWaveCrest) * 0.55);
+        diffuseColor.rgb = mix(diffuseColor.rgb, foamTint, smoothstep(0.86, 1.0, vWaveCrest) * 0.35);`,
       );
   };
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
   oceanMesh.rotation.x = -Math.PI / 2;
-  oceanMesh.position.set(352, -0.52, 0);
+  oceanMesh.position.set(380, -0.22, 0);
   oceanMesh.receiveShadow = true;
   scene.add(oceanMesh);
 
   const oceanFoamStrip = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.2, 420),
+    new THREE.PlaneGeometry(3.4, 210),
     new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.52,
       depthWrite: false,
     }),
   );
   oceanFoamStrip.rotation.x = -Math.PI / 2;
-  oceanFoamStrip.position.set(106.5, -0.24, 0);
+  oceanFoamStrip.position.set(101.4, -0.15, 0);
   scene.add(oceanFoamStrip);
 
   // 3. Realistic PBR Road Grid + Deduplicated Material Cache + Curbs + Intersections
@@ -801,14 +895,20 @@ export function buildLeonidaWorld(
 
   // GTA 6 Map Expansion: Grassrivers Swamp & Gator Marshland (South z = 98..208, x = -126..16, well west of Vice Port)
   const swampWaterMat = new THREE.MeshStandardMaterial({
-    color: 0x115e59,
+    color: 0x0f766e,
+    normalMap: textures.oceanNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    emissive: 0x042f2e,
+    emissiveIntensity: 0.25,
     roughness: 0.14,
-    metalness: 0.5,
-    envMapIntensity: 1.25,
+    metalness: 0.42,
+    envMapIntensity: 1.35,
+    transparent: true,
+    opacity: 0.9,
   });
-  const swampWater = new THREE.Mesh(new THREE.PlaneGeometry(142, 110), swampWaterMat);
+  const swampWater = new THREE.Mesh(new THREE.PlaneGeometry(168, 114), swampWaterMat);
   swampWater.rotation.x = -Math.PI / 2;
-  swampWater.position.set(-56, -0.34, 154);
+  swampWater.position.set(-42, -0.24, 154);
   swampWater.receiveShadow = true;
   scene.add(swampWater);
 
@@ -1598,13 +1698,16 @@ export function buildLeonidaWorld(
     [-12, 6.5, Math.PI],
     [12, 6.5, Math.PI],
   ];
+  const benches: Array<{ x: number; z: number; heading: number; propId: string }> = [];
   for (const [bx, bz, brot] of benchConfigs) {
     const bench = createParkBench();
     bench.position.set(bx, 0.04, bz);
     bench.rotation.y = brot;
     scene.add(bench);
+    const propId = `prop_bench_${destructibleProps.length}`;
+    benches.push({ x: bx, z: bz, heading: brot, propId });
     destructibleProps.push({
-      id: `prop_bench_${destructibleProps.length}`,
+      id: propId,
       kind: 'bench',
       mesh: bench,
       x: bx,
@@ -2419,6 +2522,46 @@ export function buildLeonidaWorld(
     { minX: 48.6, maxX: 51.4, minZ: 31.1, maxZ: 32.3, label: "Pay 'n' Spray Pillar" },
     { minX: 48.6, maxX: 51.4, minZ: 43.7, maxZ: 44.9, label: "Pay 'n' Spray Pillar" },
   );
+
+  // Animated spinning foam car-wash brushes mounted under the Pay 'n' Spray gantry
+  const carWashGroup = new THREE.Group();
+  carWashGroup.position.set(50, 0, 38);
+  carWashGroup.rotation.y = Math.PI / 2;
+  const carWashRollers: THREE.Object3D[] = [];
+  const rollerCyanMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.72, metalness: 0.08 });
+  const rollerPinkMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.72, metalness: 0.08 });
+  const rollerCoreMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.65 });
+  const bristleRingGeo = new THREE.CylinderGeometry(0.68, 0.62, 0.36, 10);
+  const vertCoreGeo = new THREE.CylinderGeometry(0.14, 0.14, 3.85, 8);
+  for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
+    const sx = sideIdx === 0 ? -4.35 : 4.35;
+    const roller = new THREE.Group();
+    roller.position.set(sx, 2.25, 0.45);
+    roller.add(new THREE.Mesh(vertCoreGeo, rollerCoreMat));
+    for (let r = 0; r < 6; r++) {
+      const seg = new THREE.Mesh(bristleRingGeo, (r + sideIdx) % 2 === 0 ? rollerCyanMat : rollerPinkMat);
+      seg.position.y = -1.25 + r * 0.5;
+      seg.rotation.y = r * 0.45;
+      roller.add(seg);
+    }
+    carWashGroup.add(roller);
+    carWashRollers.push(roller);
+  }
+  const topRoller = new THREE.Group();
+  topRoller.position.set(0, 3.92, -0.45);
+  const topCore = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 7.6, 8), rollerCoreMat);
+  topCore.rotation.z = Math.PI / 2;
+  topRoller.add(topCore);
+  for (let r = 0; r < 8; r++) {
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.42, 0.68, 10), r % 2 === 0 ? rollerPinkMat : rollerCyanMat);
+    seg.rotation.z = Math.PI / 2;
+    seg.position.x = -3.0 + r * 0.86;
+    seg.rotation.x = r * 0.4;
+    topRoller.add(seg);
+  }
+  carWashGroup.add(topRoller);
+  carWashRollers.push(topRoller);
+  scene.add(carWashGroup);
   spots.push({
     id: 'spot_pay_n_spray',
     kind: 'pay_n_spray',
@@ -2623,6 +2766,8 @@ export function buildLeonidaWorld(
       suspY: 0,
       suspVy: 0,
       deformPitch: 0,
+      flipRoll: 0,
+      waterSinkProgress: 0,
       headlightBroken: false,
       spawnX: x,
       spawnZ: z,
@@ -2647,7 +2792,7 @@ export function buildLeonidaWorld(
   spawnVehicle('bay_jetski', 'jetski', 162, 22, -Math.PI / 2);
   spawnVehicle('downtown_chopper', 'helicopter', 28, -44, Math.PI);
   spawnVehicle('beach_chopper', 'helicopter', 97, -44, -Math.PI / 2);
-  spawnVehicle('escobar_seaplane', 'seaplane', -132, 48, Math.PI);
+  spawnVehicle('escobar_seaplane', 'seaplane', -108, 14, Math.PI / 2);
   spawnVehicle('bay_seaplane', 'seaplane', 146, -24, Math.PI / 2);
   spawnVehicle('airboat_swamp', 'airboat', -18, 126, Math.PI);
   spawnVehicle('airboat_gator', 'airboat', -50, 174, Math.PI / 2);
@@ -2672,7 +2817,7 @@ export function buildLeonidaWorld(
   spawnVehicle('keys_jetski', 'jetski', 140, 198, -Math.PI / 2);
 
   // 6 New Special Vehicles: Tejas Jet, Submarine, Monster Truck, Mafia Scorpio SUV, Desi Highway Truck, Superbike
-  spawnVehicle('escobar_fighter_jet', 'fighter_jet', -132, 0, Math.PI);
+  spawnVehicle('escobar_fighter_jet', 'fighter_jet', -108, -12, Math.PI / 2);
   spawnVehicle('marina_submarine', 'submarine', 124, 66, Math.PI / 2);
   spawnVehicle('north_monster_truck', 'monster_truck', -54, -72, 0);
   spawnVehicle('starfish_mafia_suv', 'mafia_suv', 212, -26, -Math.PI / 2);
@@ -2719,9 +2864,43 @@ export function buildLeonidaWorld(
   spawnVehicle('india_tractor_2', 'tractor', 84, 98, 0);
   // Real 3D Indian Village (Swades Kisan Gaon) Farm & Desi Fleet
   spawnVehicle('village_tractor', 'tractor', -144, -117, Math.PI / 2);
+  spawnVehicle('village_harvester', 'harvester', -154, -130, 0);
   spawnVehicle('village_desi_truck', 'desi_truck', -108, -106, Math.PI);
   spawnVehicle('village_bullet', 'bullet_350', -132, -101, 0);
   spawnVehicle('village_rickshaw', 'rickshaw', -126, -115, -Math.PI / 2);
+
+  // Articulated Tractor Trolleys & Freight Trailers (Hitchable with [H])
+  const trailers: WorldTrailer[] = [];
+  const spawnTrailer = (
+    id: string,
+    kind: 'kisan_trolley' | 'cargo_trailer',
+    name: string,
+    x: number,
+    z: number,
+    heading: number,
+  ) => {
+    const rig = createTrailerRig(kind, textures);
+    const ty = getSurfaceHeight(x, z);
+    rig.group.position.set(x, ty, z);
+    rig.group.rotation.y = heading;
+    scene.add(rig.group);
+    trailers.push({ id, kind, name, rig, x, y: ty, z, heading, attachedToVehicleId: null });
+  };
+  spawnTrailer('trailer_gaon_trolley', 'kisan_trolley', 'Gaon Kisan Trolley', -149.2, -117, Math.PI / 2);
+  spawnTrailer('trailer_dhaba_trolley', 'kisan_trolley', 'Highway Kisan Trolley', -97.5, -34, Math.PI / 2);
+  spawnTrailer('trailer_highway_cargo', 'cargo_trailer', 'Bharat Freight Trailer', 82, -39.5, 0);
+  spawnTrailer('trailer_port_cargo', 'cargo_trailer', 'Vice Port Container Trailer', 84, 136, 0);
+
+  // San Andreas Expansion Fleet (Grove Street, Mount Chiliad, Area 69 & Freight Rail)
+  spawnVehicle('grove_lowrider', 'lowrider', -158, 102, Math.PI / 2);
+  spawnVehicle('grove_bmx', 'bmx', -150, 110, 0);
+  spawnVehicle('grove_jetpack', 'jetpack', -164, 106, Math.PI / 2);
+  spawnVehicle('chiliad_quad', 'quad_bike', -174, -148, -2.35);
+  spawnVehicle('chiliad_bmx', 'bmx', -222, -171, Math.PI);
+  spawnVehicle('area69_jetpack', 'jetpack', -218, 22, Math.PI / 2);
+  spawnVehicle('area69_rhino', 'rhino', -202, 34, Math.PI / 2);
+  spawnVehicle('area69_jet', 'fighter_jet', -206, 2, Math.PI / 2);
+  spawnVehicle('port_freight_train', 'freight_train', 82, 74, 0);
 
   // Part 10: 3 AI Street Race Rivals (hidden until Vice Midnight Sprint race starts)
   const rivalConfigs: Array<{ id: string; name: string; kind: 'pegassi' | 'convertible'; color: number; maxSpeed: number }> = [
@@ -2959,6 +3138,9 @@ export function buildLeonidaWorld(
     { role: 'civilian', archetype: 'walker', shirt: 0xf8fafc, pants: 0xf8fafc, skin: 0xb47b56, kurta: true, speed: 1.75, weapon: 'fists', waypoints: [{ x: -154, z: -112 }, { x: -114, z: -112 }] },
     { role: 'civilian', archetype: 'walker', shirt: 0xfacc15, pants: 0x334155, skin: 0xc68b65, kurta: true, speed: 1.8, weapon: 'fists', waypoints: [{ x: -136, z: -134 }, { x: -136, z: -90 }] },
     { role: 'civilian', archetype: 'shopper', shirt: 0xf97316, pants: 0xfef3c7, skin: 0xa66e4c, kurta: true, speed: 1.7, weapon: 'fists', waypoints: [{ x: -124, z: -102 }, { x: -148, z: -102 }] },
+    // Area 69 Armed Military Patrol Guards
+    { role: 'police', archetype: 'police', shirt: 0x365314, pants: 0x1e293b, skin: 0xb47b56, kurta: false, speed: 2.5, weapon: 'rifle', waypoints: [{ x: -195, z: 10 }, { x: -195, z: 32 }] },
+    { role: 'police', archetype: 'police', shirt: 0x365314, pants: 0x1e293b, skin: 0xc68b65, kurta: false, speed: 2.4, weapon: 'rifle', waypoints: [{ x: -222, z: -4 }, { x: -222, z: 36 }] },
   ];
 
   npcConfigs.forEach((cfg, idx) => {
@@ -3135,11 +3317,12 @@ export function buildLeonidaWorld(
     return g;
   };
 
-  // 11B. Capturable Gang Turf Zones (Little Cuba Docks, Marina Keys & Starfish Malibu)
+  // 11B. Capturable Gang Turf Zones (Little Cuba Docks, Marina Keys, Starfish Malibu & Grove Street)
   const turfDefs = [
     { id: 'turf_little_cuba', name: 'Little Cuba Docks', x: -39, z: 54, radius: 14 },
     { id: 'turf_marina', name: 'Marina Keys Turf', x: 86, z: 56, radius: 14 },
     { id: 'turf_starfish', name: 'Malibu Club Turf', x: 214, z: 42, radius: 14 },
+    { id: 'turf_grove_street', name: 'Grove Street Mohalla', x: -156, z: 112, radius: 15 },
   ];
   for (const td of turfDefs) {
     const ringMat = new THREE.MeshBasicMaterial({
@@ -3159,6 +3342,8 @@ export function buildLeonidaWorld(
       z: td.z,
       radius: td.radius,
       captured: false,
+      wave: 1,
+      maxWaves: 3,
       ringMesh,
       ringMat,
     });
@@ -3224,6 +3409,39 @@ export function buildLeonidaWorld(
     cost: 30,
     rewardRespect: 35,
     staminaBoost: 100,
+  });
+  spots.push({
+    id: 'spot_dhaba_shift',
+    kind: 'dhaba_shift',
+    name: 'Dhaba Owner Serve Counter',
+    actionLabel: 'Run Dhaba Chef Shift ($1,200+ Tips)',
+    x: -97.5,
+    z: -49.5,
+    cost: 0,
+    rewardRespect: 80,
+    staminaBoost: 0,
+  });
+  spots.push({
+    id: 'spot_chiliad_rally',
+    kind: 'chiliad_rally',
+    name: 'Mount Chiliad Off-Road Trailhead',
+    actionLabel: 'Start Chiliad Summit Rally ($2,800)',
+    x: -158,
+    z: -126,
+    cost: 0,
+    rewardRespect: 150,
+    staminaBoost: 0,
+  });
+  spots.push({
+    id: 'spot_beach_triathlon',
+    kind: 'triathlon',
+    name: 'Vice Beach Ironman Triathlon',
+    actionLabel: 'Start Swim + Sprint Triathlon ($3,200)',
+    x: 103.5,
+    z: 20,
+    cost: 0,
+    rewardRespect: 180,
+    staminaBoost: 0,
   });
 
   const gullyCricketPitch = createGullyCricketPitch(textures);
@@ -4056,6 +4274,231 @@ export function buildLeonidaWorld(
     staminaBoost: 0,
   });
 
+  // 7Z. San Andreas Map Expansion: Mount Chiliad, Area 69 Military Base, Grove Street Mohalla, Spray Tags, Burglary & Driving/Flight School
+  const chiliadMesh = createMountChiliadPeak(textures);
+  chiliadMesh.position.set(-220, 0, -176);
+  scene.add(chiliadMesh);
+  // Dirt connector road between Gaon (-154, -126) and Mount Chiliad Trailhead (-182, -148)
+  const chiliadLink = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.5, 42),
+    new THREE.MeshStandardMaterial({ color: 0x926842, roughness: 0.94 }),
+  );
+  chiliadLink.rotation.x = -Math.PI / 2;
+  chiliadLink.rotation.z = 0.72;
+  chiliadLink.position.set(-168, 0.025, -138);
+  chiliadLink.receiveShadow = true;
+  scene.add(chiliadLink);
+
+  const area69 = createArea69Complex(textures);
+  area69.group.position.set(-222, 0, 20);
+  scene.add(area69.group);
+  // Asphalt connector between Escobar West (-168, 20) and Area 69 East Gate (-182, 20)
+  const a69Road = new THREE.Mesh(
+    new THREE.BoxGeometry(28, 0.12, 12),
+    new THREE.MeshStandardMaterial({ map: textures.asphalt, roughness: 0.88 }),
+  );
+  a69Road.position.set(-174, -0.02, 20);
+  a69Road.receiveShadow = true;
+  scene.add(a69Road);
+  colliders.push(
+    { minX: -263.5, maxX: -180.5, minZ: -28.6, maxZ: -27.4, label: 'Area 69 North Fence' },
+    { minX: -263.5, maxX: -180.5, minZ: 67.4, maxZ: 68.6, label: 'Area 69 South Fence' },
+    { minX: -263.6, maxX: -262.4, minZ: -28.5, maxZ: 68.5, label: 'Area 69 West Fence' },
+    { minX: -181.6, maxX: -180.4, minZ: -28.5, maxZ: 12.0, label: 'Area 69 East Fence N' },
+    { minX: -181.6, maxX: -180.4, minZ: 28.0, maxZ: 68.5, label: 'Area 69 East Fence S' },
+    { minX: -247, maxX: -225, minZ: -5, maxZ: 21, label: 'Area 69 Black Project Hangar' },
+    { minX: -242.5, maxX: -233.5, minZ: 37.5, maxZ: 46.5, label: 'Area 69 Control Tower' },
+  );
+
+  const groveHood = createGroveStreetCulDeSac(textures);
+  groveHood.position.set(-156, 0, 112);
+  scene.add(groveHood);
+  // Asphalt connector road linking city south avenue (-96, 76) -> Grove Street stem (-156, 76)
+  const groveConnector = new THREE.Mesh(
+    new THREE.BoxGeometry(66, 0.14, 10.5),
+    new THREE.MeshStandardMaterial({ map: textures.asphalt, roughness: 0.88 }),
+  );
+  groveConnector.position.set(-126, -0.02, 76);
+  groveConnector.receiveShadow = true;
+  scene.add(groveConnector);
+  colliders.push(
+    { minX: -177.5, maxX: -168.5, minZ: 121.5, maxZ: 130.5, label: 'CJ Home' },
+    { minX: -160.5, maxX: -151.5, minZ: 130.0, maxZ: 138.0, label: 'Grove HQ' },
+    { minX: -143.5, maxX: -134.5, minZ: 121.5, maxZ: 130.5, label: 'Sweet House' },
+    { minX: -178.5, maxX: -169.5, minZ: 101.5, maxZ: 110.5, label: 'Ryder Yard' },
+    { minX: -138.5, maxX: -129.5, minZ: 82.2, maxZ: 89.8, label: "Cluckin' Bell" },
+  );
+
+  // Interactive Grove Street, Tattoo, Burglary & Driving/Flight School Spots
+  spots.push(
+    {
+      id: 'spot_basketball',
+      kind: 'basketball',
+      name: 'Grove Street Basketball Court',
+      actionLabel: 'Shoot Hoops ($600 Prize)',
+      x: -140,
+      z: 100,
+      cost: 0,
+      rewardRespect: 65,
+      staminaBoost: 15,
+    },
+    {
+      id: 'spot_eat_cluckin',
+      kind: 'eat_cluckin',
+      name: "Cluckin' Bell Desi Burger",
+      actionLabel: 'Eat Cluckin Combo ($25 · +HP & +Fat)',
+      x: -134,
+      z: 91.5,
+      cost: 25,
+      rewardRespect: 15,
+      staminaBoost: 45,
+    },
+    {
+      id: 'spot_lowrider_meet',
+      kind: 'lowrider_meet',
+      name: 'Grove Lowrider Hydraulics Contest',
+      actionLabel: 'Lowrider Bounce Contest ($1,200)',
+      x: -147,
+      z: 108,
+      cost: 0,
+      rewardRespect: 95,
+      staminaBoost: 0,
+    },
+    {
+      id: 'spot_burglary',
+      kind: 'burglary',
+      name: 'Night House Burglary Van Spot',
+      actionLabel: 'Start Stealth Burglary Loot ($1,800+)',
+      x: -174,
+      z: 119,
+      cost: 0,
+      rewardRespect: 110,
+      staminaBoost: 0,
+    },
+    {
+      id: 'spot_tattoo',
+      kind: 'tattoo',
+      name: 'Grove Ink & Beard Parlor',
+      actionLabel: '3D Tattoos & Beard Styles',
+      x: -146,
+      z: 118,
+      cost: 0,
+      rewardRespect: 25,
+      staminaBoost: 0,
+    },
+    {
+      id: 'spot_recruit_homie',
+      kind: 'recruit_homie',
+      name: 'Grove Street Homies Bench',
+      actionLabel: 'Recruit Grove Street Homie (Free)',
+      x: -162,
+      z: 114,
+      cost: 0,
+      rewardRespect: 40,
+      staminaBoost: 0,
+    },
+    {
+      id: 'spot_driving_school',
+      kind: 'school',
+      name: 'San Andreas Driving & Flight School',
+      actionLabel: 'Start Driving / Flight School Test',
+      x: -118,
+      z: 44,
+      cost: 0,
+      rewardRespect: 140,
+      staminaBoost: 0,
+    },
+  );
+
+  // 12 Spray Graffiti Tags (Ballas purple -> Grove green)
+  const sprayTags: WorldSprayTag[] = SPRAY_TAG_SPOTS.map((st) => {
+    const tagProp = createSprayTagProp(textures, st.name);
+    tagProp.group.position.set(st.x, 0, st.z);
+    tagProp.group.rotation.y = st.rotY;
+    scene.add(tagProp.group);
+    spots.push({
+      id: `spot_${st.id}`,
+      kind: 'spray_tag',
+      name: `Spray Tag: ${st.name}`,
+      actionLabel: 'Spray Grove Green Tag (+$350)',
+      x: st.x + Math.sin(st.rotY) * 1.5,
+      z: st.z + Math.cos(st.rotY) * 1.5,
+      cost: 0,
+      rewardRespect: 45,
+      staminaBoost: 0,
+    });
+    return {
+      id: st.id,
+      name: st.name,
+      x: st.x,
+      z: st.z,
+      painted: false,
+      rivalMesh: tagProp.rivalMesh,
+      groveMesh: tagProp.groveMesh,
+    };
+  });
+
+  // 5 Stealth Burglary Loot Crates (visible during active Burglary)
+  const burglaryCrates: WorldBurglaryCrate[] = [
+    [-178, 134],
+    [-166, 136],
+    [-144, 136],
+    [-133, 116],
+    [-181, 116],
+  ].map(([bx, bz], i) => {
+    const crateMesh = createLootPickupMesh('cash');
+    crateMesh.position.set(bx, 0.65, bz);
+    crateMesh.visible = false;
+    scene.add(crateMesh);
+    return { id: `burglary_crate_${i}`, x: bx, z: bz, collected: false, mesh: crateMesh };
+  });
+
+  const schoolGateRing = createSchoolGateRing();
+  scene.add(schoolGateRing);
+
+  const basketballProp = createBasketballProp();
+  scene.add(basketballProp);
+
+  // 2 Friendly Grove Street Green Bandana Homies patrolling Grove Hood
+  for (const [hi, hx, hz] of [
+    [0, -160, 115],
+    [1, -152, 117],
+  ] as Array<[number, number, number]>) {
+    const homieRig = createNpcCharacter(0x166534, 0x1e293b, 0xb47b56, false, textures, 'smg', 'gang', 0x16a34a);
+    homieRig.group.position.set(hx, 0, hz);
+    scene.add(homieRig.group);
+    npcs.push({
+      id: `grove_homie_${hi}`,
+      role: 'gang',
+      archetype: 'gang',
+      rig: homieRig,
+      x: hx,
+      z: hz,
+      homeX: hx,
+      homeZ: hz,
+      heading: 0,
+      lookYaw: 0,
+      walkCycle: hi,
+      speed: 2.8,
+      hp: 160,
+      maxHp: 160,
+      state: 'walking',
+      reactionState: 'none',
+      reactionTimer: 0,
+      chatterCooldown: 2,
+      weapon: 'smg',
+      downedTimer: 0,
+      attackCooldown: 0.35,
+      isAlly: true,
+      waypoints: [
+        { x: hx, z: hz },
+        { x: -156, z: 106 },
+      ],
+      wpIndex: 1,
+      pauseTimer: 0,
+    });
+  }
+
   const shipwreck = createSunkenShipwreckWithChest();
   shipwreck.wreckGroup.position.set(142, 0, 92);
   shipwreck.chestMesh.position.set(142, -3.9, 92);
@@ -4323,9 +4766,16 @@ export function buildLeonidaWorld(
     { name: 'Akhaada Iron Gym', x: -19, z: 57 },
     { name: 'Bhai Arms & Armor', x: 0, z: 57 },
     { name: 'Safehouse Villa', x: -57, z: 57 },
+    { name: 'Grove Street Mohalla', x: -156, z: 112 },
+    { name: 'Mount Chiliad Peak', x: -220, z: -176 },
+    { name: 'Area 69 Military Base', x: -222, z: 20 },
+    { name: 'Driving & Flight School', x: -118, z: 44 },
   ];
 
   function getDistrictAt(x: number, z: number): string {
+    if (Math.hypot(x - -220, z - -176) <= 56) return 'Mount Chiliad Peak';
+    if (x >= -266 && x <= -180 && z >= -30 && z <= 70) return 'Area 69 Restricted Base';
+    if (x >= -190 && x <= -127 && z >= 74 && z <= 146) return 'Grove Street (Desi Mohalla)';
     if (x <= -96 && z <= -80) return 'Swades Kisan Gaon (3D Village)';
     if (x >= 142 && x <= 206 && z >= -146 && z <= -88) return 'Chandigarh (UT)';
     if (x >= 122 && x < 144 && z >= -120 && z <= -108) return 'Assam (Guwahati)';
@@ -4409,6 +4859,12 @@ export function buildLeonidaWorld(
     // Chor Bazaar Fight Ring Canvas (y = 0.8) & Vice Bay Superyacht Main/Helipad Deck (y = 2.05)
     if (x >= -62.5 && x <= -53.5 && z >= 19.5 && z <= 28.5) return 0.8;
     if (x >= 235.5 && x <= 261.5 && z >= 111.5 && z <= 120.5) return 2.05;
+    // Mount Chiliad Peak Cone (-220, -176): flat plateau radius 8 at y=26, sloping to y=0 at radius 52
+    const cdist = Math.hypot(x - -220, z - -176);
+    if (cdist < 52) {
+      if (cdist <= 8) return 26;
+      return 26 * (1 - (cdist - 8) / 44);
+    }
     // Neon Stunt Ramps
     for (const r of stuntRamps) {
       const dx = x - r.x;
@@ -4426,6 +4882,16 @@ export function buildLeonidaWorld(
       }
     }
     return 0;
+  }
+
+  for (const v of vehicles) {
+    if (!['boat', 'jetski', 'airboat', 'submarine'].includes(v.spec.kind)) {
+      const sy = getSurfaceHeight(v.x, v.z);
+      if (sy > 0) {
+        v.y = sy;
+        v.rig.group.position.y = sy;
+      }
+    }
   }
 
   const nightLightSpots: Array<{
@@ -4741,10 +5207,13 @@ export function buildLeonidaWorld(
       }
     }
   }
-  const queryScratch: ColliderBox[] = [];
+  const queryScratchPool: ColliderBox[][] = [[], [], [], []];
+  let queryScratchCursor = 0;
   const querySeen = new Set<ColliderBox>();
   function queryColliders(x: number, z: number, radius: number): ColliderBox[] {
-    queryScratch.length = 0;
+    const out = queryScratchPool[queryScratchCursor];
+    queryScratchCursor = (queryScratchCursor + 1) & 3;
+    out.length = 0;
     querySeen.clear();
     const minCx = Math.floor((x - radius) / CELL_SIZE);
     const maxCx = Math.floor((x + radius) / CELL_SIZE);
@@ -4758,12 +5227,12 @@ export function buildLeonidaWorld(
           const col = bucket[i];
           if (!querySeen.has(col)) {
             querySeen.add(col);
-            queryScratch.push(col);
+            out.push(col);
           }
         }
       }
     }
-    return queryScratch;
+    return out;
   }
 
   // Freeze static world matrices so Three.js skips thousands of redundant transform updates per frame
@@ -4792,11 +5261,20 @@ export function buildLeonidaWorld(
     airportTerminalInterior,
     viceMallInterior,
     indiaGateFlame,
+    area69.radarDish,
+    schoolGateRing,
+    basketballProp,
   ]);
+  for (const st of sprayTags) {
+    dynamicRoots.add(st.rivalMesh);
+    dynamicRoots.add(st.groveMesh);
+  }
+  for (const bc of burglaryCrates) dynamicRoots.add(bc.mesh);
   for (const f of wavingFlags) dynamicRoots.add(f.cloth);
   for (const b of soaringBirds) dynamicRoots.add(b.group);
   for (const d of diyaMeshes) dynamicRoots.add(d.mesh);
   for (const v of vehicles) dynamicRoots.add(v.rig.group);
+  for (const tr of trailers) dynamicRoots.add(tr.rig.group);
   for (const r of raceRivals) dynamicRoots.add(r.rig.group);
   for (const n of npcs) dynamicRoots.add(n.rig.group);
   for (const s of shopkeepers) dynamicRoots.add(s.rig.group);
@@ -4814,6 +5292,7 @@ export function buildLeonidaWorld(
   for (const gs of gasStations) {
     for (const p of gs.pumps) dynamicRoots.add(p.mesh);
   }
+  dynamicRoots.add(carWashGroup);
   const freezeStaticBranch = (obj: THREE.Object3D) => {
     if (dynamicRoots.has(obj)) {
       obj.updateMatrixWorld(true);
@@ -4833,6 +5312,7 @@ export function buildLeonidaWorld(
   return {
     colliders,
     vehicles,
+    trailers,
     stashes,
     rampages,
     lootDrops,
@@ -4904,6 +5384,13 @@ export function buildLeonidaWorld(
     wavingFlags,
     soaringBirds,
     diyaMeshes,
+    area69RadarDish: area69.radarDish,
+    sprayTags,
+    burglaryCrates,
+    schoolGateRing,
+    basketballProp,
+    benches,
+    carWashRollers,
     getDistrictAt,
     getSurfaceHeight,
     queryColliders,
