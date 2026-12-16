@@ -67,6 +67,8 @@ interface PhoneModalProps {
   onStartDhabaShift?: () => void;
   onStartRallyTriathlon?: (kind: 'chiliad_rally' | 'triathlon') => void;
   onStartSniperContract?: () => void;
+  onBookCabRide?: (preferAuto: boolean) => void;
+  onToggleDrone?: () => void;
 }
 
 type PhoneTab = 'contacts' | 'jobs' | 'reels' | 'cheats' | 'character';
@@ -89,6 +91,7 @@ const QUICK_CHEATS: Array<{ code: string; title: string; desc: string }> = [
   { code: 'BMXBIKE', title: 'BMXBIKE', desc: 'Spawn Grove Freestyle BMX' },
   { code: 'CJPHONEHOME', title: 'CJPHONEHOME', desc: 'Toggle Mega BMX Bunny-Hop' },
   { code: 'AGBDLCID', title: 'AGBDLCID', desc: 'Spawn Swades Combine Harvester' },
+  { code: 'DRONE', title: 'DRONE', desc: 'Launch Flyable RC Recon Drone' },
 ];
 
 const OUTFITS: Array<{ id: OutfitId; label: string; swatch: string }> = [
@@ -132,6 +135,8 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   onStartDhabaShift,
   onStartRallyTriathlon,
   onStartSniperContract,
+  onBookCabRide,
+  onToggleDrone,
 }) => {
   const [tab, setTab] = useState<PhoneTab>('contacts');
   const [cheatInput, setCheatInput] = useState('');
@@ -217,6 +222,64 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
         <div className="flex-1 overflow-y-auto p-3.5">
           {tab === 'contacts' && (
             <div className="flex flex-col gap-2.5">
+              {onBookCabRide && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onBookCabRide(false);
+                      onClose();
+                    }}
+                    className="flex min-h-[54px] cursor-pointer items-center justify-between rounded-xl border border-[#fbbf24]/55 bg-[#141c2b] px-3 py-2 text-left hover:border-[#fbbf24]"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-[#fef08a]">Kaali-Peeli Cab</div>
+                      <div className="truncate text-[10px] text-[#94a3b8]">Passenger ride</div>
+                    </div>
+                    <span className="font-mono-num ml-1 shrink-0 text-[11px] font-bold text-[#fbbf24]">$40</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onBookCabRide(true);
+                      onClose();
+                    }}
+                    className="flex min-h-[54px] cursor-pointer items-center justify-between rounded-xl border border-[#34d399]/55 bg-[#141c2b] px-3 py-2 text-left hover:border-[#34d399]"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-[#6ee7b7]">Desi Auto Ride</div>
+                      <div className="truncate text-[10px] text-[#94a3b8]">Real-time drop</div>
+                    </div>
+                    <span className="font-mono-num ml-1 shrink-0 text-[11px] font-bold text-[#34d399]">$40</span>
+                  </button>
+                </div>
+              )}
+
+              {onToggleDrone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleDrone();
+                    onClose();
+                  }}
+                  className="flex min-h-[54px] w-full cursor-pointer items-center justify-between rounded-xl border border-[#38bdf8]/55 bg-[#141c2b] px-3.5 py-2 text-left hover:border-[#38bdf8]"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#38bdf8]/15 text-[#38bdf8]">
+                      <Camera className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-[#f8fafc]">
+                        {hud.droneState?.active ? 'Recall RC Recon Drone' : 'Fly RC Recon Drone'}
+                      </div>
+                      <div className="text-[11px] text-[#94a3b8]">Live camera, 160m range, photo & EMP pulse [;]</div>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#38bdf8]">
+                    {hud.droneState?.active ? 'RECALL' : 'FREE'}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

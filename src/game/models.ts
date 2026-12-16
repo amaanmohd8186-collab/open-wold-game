@@ -92,6 +92,10 @@ export interface VehicleRig {
   headlightBeamMat?: THREE.MeshBasicMaterial;
   driverDoorPivot?: THREE.Group;
   hoodPivot?: THREE.Group;
+  trunkPivot?: THREE.Group;
+  indicatorLeftMat?: THREE.MeshStandardMaterial;
+  indicatorRightMat?: THREE.MeshStandardMaterial;
+  reverseLightMat?: THREE.MeshStandardMaterial;
   steeringWheel?: THREE.Object3D;
   shadow: THREE.Mesh;
 }
@@ -3666,6 +3670,80 @@ export function createVehicleMesh(
     bodyTilt.add(hoodPivot);
   }
 
+  // Hinged Car Trunk (Diggi) with interior stash props + amber turn indicators & white reverse lights
+  let trunkPivot: THREE.Group | undefined;
+  let indicatorLeftMat: THREE.MeshStandardMaterial | undefined;
+  let indicatorRightMat: THREE.MeshStandardMaterial | undefined;
+  let reverseLightMat: THREE.MeshStandardMaterial | undefined;
+  if (spec.kind !== 'rhino' && spec.kind !== 'freight_train') {
+    const lightY = isTruck ? 0.8 : 0.56;
+    indicatorLeftMat = new THREE.MeshStandardMaterial({
+      color: 0x78350f,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.05,
+      roughness: 0.25,
+    });
+    indicatorRightMat = new THREE.MeshStandardMaterial({
+      color: 0x78350f,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.05,
+      roughness: 0.25,
+    });
+    reverseLightMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      emissive: 0xf8fafc,
+      emissiveIntensity: 0.04,
+      roughness: 0.2,
+    });
+    const indGeo = new THREE.BoxGeometry(0.24, 0.1, 0.06);
+    const flInd = new THREE.Mesh(indGeo, indicatorLeftMat);
+    flInd.position.set(-w * 0.41, lightY, halfL + 0.02);
+    const frInd = new THREE.Mesh(indGeo, indicatorRightMat);
+    frInd.position.set(w * 0.41, lightY, halfL + 0.02);
+    const rlInd = new THREE.Mesh(indGeo, indicatorLeftMat);
+    rlInd.position.set(-w * 0.41, lightY, -halfL - 0.02);
+    const rrInd = new THREE.Mesh(indGeo, indicatorRightMat);
+    rrInd.position.set(w * 0.41, lightY, -halfL - 0.02);
+    const revGeo = new THREE.BoxGeometry(0.2, 0.09, 0.055);
+    const rlRev = new THREE.Mesh(revGeo, reverseLightMat);
+    rlRev.position.set(-w * 0.22, lightY - 0.04, -halfL - 0.025);
+    const rrRev = new THREE.Mesh(revGeo, reverseLightMat);
+    rrRev.position.set(w * 0.22, lightY - 0.04, -halfL - 0.025);
+    bodyTilt.add(flInd, frInd, rlInd, rrInd, rlRev, rrRev);
+
+    if (!isRickshaw && spec.kind !== 'tractor' && spec.kind !== 'harvester') {
+      const trunkLen = Math.max(0.56, halfL * 0.48);
+      const trunkY = isTruck ? 1.12 : 0.86;
+      const hingeZ = -halfL * 0.42;
+      const trunkWell = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.76, 0.22, trunkLen * 0.84),
+        chassisMat,
+      );
+      trunkWell.position.set(0, trunkY - 0.14, hingeZ - trunkLen * 0.48);
+      const duffel = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.34, 0.16, trunkLen * 0.46),
+        new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.78 }),
+      );
+      duffel.position.set(-w * 0.16, trunkY - 0.04, hingeZ - trunkLen * 0.48);
+      const medBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.13, 0.22),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 }),
+      );
+      medBox.position.set(w * 0.18, trunkY - 0.05, hingeZ - trunkLen * 0.44);
+      bodyTilt.add(trunkWell, duffel, medBox);
+
+      trunkPivot = new THREE.Group();
+      trunkPivot.position.set(0, trunkY, hingeZ);
+      const trunkLid = new THREE.Mesh(new THREE.BoxGeometry(w * 0.82, 0.055, trunkLen), paintMat);
+      trunkLid.position.set(0, 0.025, -trunkLen * 0.5);
+      trunkLid.castShadow = true;
+      const trunkTrim = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.03, 0.045), chromeMat);
+      trunkTrim.position.set(0, 0.045, -trunkLen + 0.05);
+      trunkPivot.add(trunkLid, trunkTrim);
+      bodyTilt.add(trunkPivot);
+    }
+  }
+
   return {
     group,
     bodyTilt,
@@ -3691,6 +3769,10 @@ export function createVehicleMesh(
     headlightBeamMat,
     driverDoorPivot,
     hoodPivot,
+    trunkPivot,
+    indicatorLeftMat,
+    indicatorRightMat,
+    reverseLightMat,
     steeringWheel,
     shadow,
   };

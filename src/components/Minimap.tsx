@@ -9,6 +9,7 @@ interface MinimapProps {
   blips: MinimapBlip[];
   landmarks: LandmarkInfo[];
   customWaypoint: { x: number; z: number } | null;
+  gpsRoute?: Array<{ x: number; z: number }>;
   onOpenWorldMap?: () => void;
 }
 
@@ -20,6 +21,7 @@ export const Minimap: React.FC<MinimapProps> = ({
   blips,
   landmarks,
   customWaypoint,
+  gpsRoute,
   onOpenWorldMap,
 }) => {
   const size = 148;
@@ -260,8 +262,17 @@ export const Minimap: React.FC<MinimapProps> = ({
               <rect x={toMapX(58) - 2} y={toMapY(0) - 2} width={4} height={4} rx={0.8} fill="#38bdf8" />
               <rect x={toMapX(-58) - 2} y={toMapY(0) - 2} width={4} height={4} rx={0.8} fill="#38bdf8" />
 
-              {/* Custom GPS Line */}
-              {customWaypoint && (
+              {/* Road-Graph GPS Route Polyline */}
+              {gpsRoute && gpsRoute.length >= 2 ? (
+                <polyline
+                  points={gpsRoute.map((pt) => `${toMapX(pt.x)},${toMapY(pt.z)}`).join(' ')}
+                  fill="none"
+                  stroke="#22d3ee"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              ) : customWaypoint ? (
                 <line
                   x1={px}
                   y1={py}
@@ -271,7 +282,7 @@ export const Minimap: React.FC<MinimapProps> = ({
                   strokeWidth={1.2}
                   strokeDasharray="2.5 2"
                 />
-              )}
+              ) : null}
 
               {/* Landmark markers */}
               {landmarks.map((lm) => (

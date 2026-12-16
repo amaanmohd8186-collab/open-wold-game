@@ -6,7 +6,7 @@ export type TimeOfDay = 'dawn' | 'day' | 'golden' | 'night';
 
 export type WeatherType = 'clear' | 'rain' | 'storm';
 
-export type CameraMode = 'chase' | 'wide' | 'hood' | 'cockpit';
+export type CameraMode = 'chase' | 'wide' | 'hood' | 'cockpit' | 'cinematic';
 
 export type VehicleKind =
   | 'pegassi'
@@ -269,7 +269,45 @@ export interface AchievementDef {
 
 export type IndiaRegionId = 'North' | 'West' | 'Central' | 'East' | 'South' | 'North-East' | 'Islands';
 
-export type StateBiomeId = 'main' | 'kashmir' | 'ladakh' | 'rajasthan' | 'goa' | 'kerala' | 'northeast';
+export type StateBiomeId = 'main' | 'kashmir' | 'ladakh' | 'rajasthan' | 'goa' | 'kerala' | 'northeast' | 'varanasi';
+
+export type TurnSignalMode = 'off' | 'left' | 'right' | 'hazard';
+
+export interface TrunkStashState {
+  open: boolean;
+  vehicleName: string;
+  ammoMags: number;
+  medkits: number;
+  vests: number;
+  chai: number;
+}
+
+export interface CabRideHudState {
+  phase: 'arriving' | 'riding';
+  vehicleLabel: string;
+  destLabel: string;
+  distanceM: number;
+  hurry: boolean;
+  fare: number;
+}
+
+export interface FishingHudState {
+  phase: 'casting' | 'waiting' | 'bite' | 'reel' | 'caught';
+  progressPct: number;
+  timerPct: number;
+  fishName: string;
+  rewardCash: number;
+  prompt: string;
+}
+
+export interface DroneHudState {
+  active: boolean;
+  altitudeM: number;
+  distanceM: number;
+  maxRangeM: number;
+  batteryPct: number;
+  empCooldownSec: number;
+}
 
 export type AirportFlightPhase =
   | 'going_to_airport'
@@ -823,4 +861,21 @@ export interface HudSnapshot {
   crashFlashAlpha: number;
   meleeComboStep: number;
   nearbyContextPrompt: string | null;
+  turnSignal: TurnSignalMode;
+  seatbeltOn: boolean;
+  isReversing: boolean;
+  isBurnout: boolean;
+  isWheelie: boolean;
+  isStoppie: boolean;
+  lookBehind: boolean;
+  killCamActive: boolean;
+  trunkStash: TrunkStashState | null;
+  gpsRoute: Array<{ x: number; z: number }>;
+  gpsTurnHint: string | null;
+  cabRide: CabRideHudState | null;
+  fishingState: FishingHudState | null;
+  droneState: DroneHudState | null;
+  baraatNearby: boolean;
+  isBaraatDancing: boolean;
+  echallanFlashAlpha: number;
 }

@@ -207,6 +207,23 @@ const INITIAL_HUD: HudSnapshot = {
   crashFlashAlpha: 0,
   meleeComboStep: 0,
   nearbyContextPrompt: null,
+  turnSignal: 'off',
+  seatbeltOn: false,
+  isReversing: false,
+  isBurnout: false,
+  isWheelie: false,
+  isStoppie: false,
+  lookBehind: false,
+  killCamActive: false,
+  trunkStash: null,
+  gpsRoute: [],
+  gpsTurnHint: null,
+  cabRide: null,
+  fishingState: null,
+  droneState: null,
+  baraatNearby: false,
+  isBaraatDancing: false,
+  echallanFlashAlpha: 0,
 };
 
 const checkPortraitMobile = () => {
@@ -441,6 +458,22 @@ export default function App() {
           onShootBasketball={() => engineRef.current?.shootBasketball()}
           onStartSchoolChallenge={(kind) => engineRef.current?.startSchoolChallenge(kind)}
           onCancelSchool={() => engineRef.current?.cancelSchool()}
+          onSetTurnSignal={(mode) => engineRef.current?.setTurnSignal(mode)}
+          onToggleSeatbelt={() => engineRef.current?.toggleSeatbelt()}
+          onLookBehind={(active) => engineRef.current?.setLookBehind(active)}
+          onWheelieControl={(pressed) => engineRef.current?.setWheelieControl(pressed)}
+          onClaimTrunkItem={(item) => engineRef.current?.claimTrunkItem(item)}
+          onCloseTrunk={() => engineRef.current?.closeTrunk()}
+          onRefillTrunkStash={() => engineRef.current?.refillTrunkStash()}
+          onBookCabRide={(preferAuto) => engineRef.current?.bookCabRide(preferAuto)}
+          onToggleCabHurry={() => engineRef.current?.toggleCabHurry()}
+          onSkipCabRide={() => engineRef.current?.skipCabRide()}
+          onCancelCabRide={() => engineRef.current?.cancelCabRide()}
+          onFishingAction={() => engineRef.current?.fishingAction()}
+          onCancelFishing={() => engineRef.current?.cancelFishing()}
+          onToggleDrone={() => engineRef.current?.toggleDrone()}
+          onDroneEmp={() => engineRef.current?.triggerDroneEmp()}
+          onSnapDronePhoto={() => engineRef.current?.snapDronePhoto()}
         />
       )}
 

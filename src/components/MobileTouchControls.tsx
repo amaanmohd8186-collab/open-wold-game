@@ -72,6 +72,15 @@ interface MobileTouchControlsProps {
   onUseItem: (id: InventoryItemId) => void;
   onOpenPhone: () => void;
   onDetonateC4: () => void;
+  seatbeltOn?: boolean;
+  lookBehind?: boolean;
+  droneActive?: boolean;
+  onToggleSeatbelt?: () => void;
+  onLookBehind?: (active: boolean) => void;
+  onWheelieControl?: (pressed: boolean) => void;
+  onDroneEmp?: () => void;
+  onRecallDrone?: () => void;
+  onSnapDronePhoto?: () => void;
 }
 
 export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
@@ -116,6 +125,15 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   onUseItem,
   onOpenPhone,
   onDetonateC4,
+  seatbeltOn = false,
+  lookBehind = false,
+  droneActive = false,
+  onToggleSeatbelt,
+  onLookBehind,
+  onWheelieControl,
+  onDroneEmp,
+  onRecallDrone,
+  onSnapDronePhoto,
 }) => {
   const padRef = useRef<HTMLDivElement | null>(null);
   const stickPointerId = useRef<number | null>(null);
@@ -401,9 +419,125 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
             </button>
           )}
 
-          {mode === 'driving' ? (
+          {droneActive ? (
+            <div className="flex flex-col items-end gap-2">
+              <div className="flex items-center gap-1.5">
+                {onSnapDronePhoto && (
+                  <button
+                    type="button"
+                    onClick={onSnapDronePhoto}
+                    className="flex h-11 items-center justify-center rounded-full border border-[#38bdf8] bg-[#0b101a]/90 px-3 text-[11px] font-bold text-[#7dd3fc] active:scale-95"
+                  >
+                    PHOTO
+                  </button>
+                )}
+                {onDroneEmp && (
+                  <button
+                    type="button"
+                    onClick={onDroneEmp}
+                    className="flex h-11 items-center justify-center rounded-full border border-[#22d3ee] bg-[#0891b2] px-3.5 text-[11px] font-bold text-white active:scale-95"
+                  >
+                    EMP
+                  </button>
+                )}
+                {onRecallDrone && (
+                  <button
+                    type="button"
+                    onClick={onRecallDrone}
+                    className="flex h-11 items-center justify-center rounded-full border border-[#f43f5e] bg-[#0b101a]/90 px-3 text-[11px] font-bold text-[#fda4af] active:scale-95"
+                  >
+                    RECALL
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  {...bindFlight('descend')}
+                  className="flex h-14 w-14 items-center justify-center rounded-full border border-rose-400/60 bg-[#0b101a]/90 text-[11px] font-bold text-rose-300 active:scale-95"
+                >
+                  DOWN
+                </button>
+                <button
+                  type="button"
+                  {...bindFlight('ascend')}
+                  className="flex h-14 w-14 items-center justify-center rounded-full border border-[#22d3ee] bg-[#0b101a]/90 text-[11px] font-bold text-[#22d3ee] active:scale-95"
+                >
+                  UP
+                </button>
+              </div>
+            </div>
+          ) : mode === 'driving' ? (
             <>
               <div className="flex items-center gap-1.5">
+                {onWheelieControl &&
+                  (vehicleKind === 'bike' ||
+                    vehicleKind === 'superbike' ||
+                    vehicleKind === 'bullet_350' ||
+                    vehicleKind === 'bmx' ||
+                    vehicleKind === 'pizza_boy') && (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        onWheelieControl(true);
+                      }}
+                      onPointerUp={(e) => {
+                        e.preventDefault();
+                        onWheelieControl(false);
+                      }}
+                      onPointerCancel={() => onWheelieControl(false)}
+                      onLostPointerCapture={() => onWheelieControl(false)}
+                      className="flex h-11 items-center rounded-full border border-[#f59e0b]/70 bg-[#0b101a]/88 px-2.5 text-[10px] font-bold text-[#fde68a] active:bg-[#f59e0b] active:text-[#0b101a]"
+                    >
+                      WHEELIE
+                    </button>
+                  )}
+                {onToggleSeatbelt &&
+                  vehicleKind !== 'bike' &&
+                  vehicleKind !== 'superbike' &&
+                  vehicleKind !== 'bullet_350' &&
+                  vehicleKind !== 'bmx' &&
+                  vehicleKind !== 'pizza_boy' &&
+                  vehicleKind !== 'quad_bike' && (
+                    <button
+                      type="button"
+                      onClick={onToggleSeatbelt}
+                      className={`flex h-11 items-center rounded-full border px-2.5 text-[10px] font-bold active:scale-95 ${
+                        seatbeltOn
+                          ? 'border-[#34d399] bg-[#064e3b] text-[#6ee7b7]'
+                          : 'border-[#f59e0b]/70 bg-[#0b101a]/88 text-[#fde68a]'
+                      }`}
+                    >
+                      BELT
+                    </button>
+                  )}
+                {onLookBehind && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      onLookBehind(true);
+                    }}
+                    onPointerUp={(e) => {
+                      e.preventDefault();
+                      onLookBehind(false);
+                    }}
+                    onPointerCancel={() => onLookBehind(false)}
+                    onLostPointerCapture={() => onLookBehind(false)}
+                    className={`flex h-11 items-center rounded-full border px-2.5 text-[10px] font-bold active:scale-95 ${
+                      lookBehind
+                        ? 'border-[#22d3ee] bg-[#0891b2] text-white'
+                        : 'border-white/25 bg-[#0b101a]/88 text-[#e2e8f0]'
+                    }`}
+                  >
+                    REAR
+                  </button>
+                )}
                 <button
                   type="button"
                   onPointerDown={(e) => {

@@ -189,6 +189,8 @@ export interface WorldVehicle {
   baseColor: number;
   dirtLevel?: number;
   hoodPopped?: number;
+  trunkOpen?: boolean;
+  trunkAngle?: number;
 }
 
 export interface WorldTurf {
@@ -1588,6 +1590,8 @@ export function buildLeonidaWorld(
     [38, 38],
     [76, -38],
     [76, 38],
+    [-76, -38],
+    [-76, 38],
     [0, -38],
     [0, 38],
   ]) {

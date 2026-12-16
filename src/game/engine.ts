@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { AirportFlightSystem } from './airportSystem';
 import { gameAudio } from './audio';
+import { CityLifeExtrasController } from './cityLifeExtras';
 import { CricketShotKind, RealCricketMatchController } from './cricket';
 import { LoadedGlbCharacter, loadCustomGlbCharacter } from './glbLoader';
 import { RealismAnimationController } from './realismAnimations';
@@ -60,6 +61,7 @@ import {
   TimeOfDay,
   TintLevel,
   TurfZoneState,
+  TurnSignalMode,
   VehicleKind,
   WeaponAttachmentFlags,
   WeaponId,
@@ -1148,6 +1150,43 @@ export class LeonidaEngine {
   private ferrisRideTimer = 0;
   private vehicleAirTime = 0;
   private payNSprayCooldown = 0;
+
+  // Lights, stunts, seatbelt, cameras, trunk, road GPS, street life & RC drone
+  private cityExtras!: CityLifeExtrasController;
+  private turnSignal: TurnSignalMode = 'off';
+  private blinkerTimer = 0;
+  private blinkerOn = false;
+  private reverseBeepTimer = 0;
+  private lastGearIndex = 0;
+  private backfireTimer = 0;
+  private isBurnout = false;
+  private isWheelie = false;
+  private wheelieDuration = 0;
+  private wheelieRewarded = false;
+  private isStoppie = false;
+  private seatbeltOn = false;
+  private lookBehind = false;
+  private killCam: { timer: number; duration: number; x: number; y: number; z: number; yaw: number } | null = null;
+  private cinematicCamTimer = 0;
+  private cinematicCamIdx = 0;
+  private openTrunkVehicle: WorldVehicle | null = null;
+  private trunkStashCounts = { ammoMags: 2, medkits: 1, vests: 1, chai: 1 };
+  private gpsRoute: Array<{ x: number; z: number }> = [];
+  private gpsTurnHint: string | null = null;
+  private gpsCacheX = 99999;
+  private gpsCacheZ = 99999;
+  private gpsCacheTx = 99999;
+  private gpsCacheTz = 99999;
+  private gpsCacheBiome = '__init__';
+  private echallanFlashAlpha = 0;
+  private echallanCooldown = 0;
+  private templeBellTimer = 10;
+  private petDogTimer = 0;
+  private baraatNearby = false;
+  private wasVehicleAirborne = false;
+  private rearWheelSpin = 0;
+  private virtualWheelie = false;
+  private droneYawInput = 0;
   private activeRace: {
     title: string;
     checkpoint: number;
@@ -1363,6 +1402,7 @@ export class LeonidaEngine {
       },
     });
     this.realismAnim = new RealismAnimationController(this.scene);
+    this.cityExtras = new CityLifeExtrasController(this.scene, this.mainWorldGroup, this.textures);
 
     // Build both ultra-sculpted protagonists (Jason Duval & Lucia Caminos)
     const jasonRig = createProtagonistCharacter('jason', this.textures);
@@ -1883,6 +1923,20 @@ export class LeonidaEngine {
         this.togglePhotoMode(false);
         return;
       }
+      if (this.cityExtras?.isDroneActive()) {
+        this.cityExtras.recallDrone();
+        this.emitHud();
+        return;
+      }
+      if (this.cityExtras?.isFishing()) {
+        this.cityExtras.cancelFishing();
+        this.emitHud();
+        return;
+      }
+      if (this.openTrunkVehicle) {
+        this.closeTrunk();
+        return;
+      }
       if (this.phase === 'playing') this.setPhase('paused');
       else if (this.phase === 'paused') this.setPhase('playing');
       return;
@@ -1994,6 +2048,26 @@ export class LeonidaEngine {
           return;
         }
       }
+      if (this.cityExtras?.isDroneActive()) {
+        if (code === 'KeyF') {
+          this.triggerDroneEmp();
+          return;
+        }
+        if (code === 'Tab' || code === 'Semicolon') {
+          this.toggleDrone(false);
+          return;
+        }
+      }
+      if (this.cityExtras?.isFishing()) {
+        if (code === 'Space' || code === 'KeyE') {
+          this.fishingAction();
+          return;
+        }
+        if (code === 'KeyF') {
+          this.cancelFishing();
+          return;
+        }
+      }
       if (code === 'KeyF') this.toggleEnterExitVehicle();
       else if (code === 'KeyE') this.interactWithNearbySpot();
       else if (code === 'Tab') this.switchProtagonist();
@@ -2006,6 +2080,12 @@ export class LeonidaEngine {
       else if (code === 'KeyB' && e.shiftKey) this.toggleK9Companion();
       else if (code === 'KeyB') this.cycleRadioStation();
       else if (code === 'KeyL') this.triggerHydraulics();
+      else if (code === 'BracketLeft') this.setTurnSignal(this.turnSignal === 'left' ? 'off' : 'left');
+      else if (code === 'BracketRight') this.setTurnSignal(this.turnSignal === 'right' ? 'off' : 'right');
+      else if (code === 'Backslash') this.setTurnSignal(this.turnSignal === 'hazard' ? 'off' : 'hazard');
+      else if (code === 'Period') this.toggleSeatbelt();
+      else if (code === 'Backquote' || code === 'Comma') this.setLookBehind(true);
+      else if (code === 'Semicolon') this.toggleDrone();
       else if (code === 'KeyZ') {
         if (!e.shiftKey && !this.currentVehicle && (this.isInCover || this.findNearestCover(1.85))) {
           this.toggleCover();
@@ -2065,6 +2145,9 @@ export class LeonidaEngine {
 
   private handleKeyUp = (e: KeyboardEvent) => {
     this.heldKeys.delete(e.code);
+    if (e.code === 'Backquote' || e.code === 'Comma') {
+      this.setLookBehind(false);
+    }
     if (e.code === 'KeyJ') {
       this.firingHeld = false;
     } else if (e.code === 'KeyQ' && this.phase === 'playing' && !this.outcomeState) {
@@ -2380,6 +2463,9 @@ export class LeonidaEngine {
         gameAudio.playCheatUnlock();
         this.showBanner('CHEAT: DESI RIDE!', `Turbo + Neon ${ride.spec.name} delivered with 100% NOS!`, 'neon');
       }
+    } else if (code === 'DRONE') {
+      this.toggleDrone(true);
+      gameAudio.playCheatUnlock();
     } else if (code === 'LEAVEMEALONE') {
       this.wantedStars = 0;
       this.wantedCooldown = 0;
@@ -3017,7 +3103,10 @@ export class LeonidaEngine {
       this.activeZipline ||
       this.isRidingMetro ||
       this.isRidingGondola ||
-      this.isRidingFerris
+      this.isRidingFerris ||
+      this.cityExtras?.isDroneActive() ||
+      this.cityExtras?.isFishing() ||
+      this.cityExtras?.isRidingCab()
     ) {
       this.nearbyContextPrompt = null;
       return;
@@ -3027,6 +3116,11 @@ export class LeonidaEngine {
       this.nearbyContextPrompt = `Refuel ${refuel.vehicle.spec.name}`;
       return;
     }
+    const trunkVeh = this.findNearbyTrunkVehicle();
+    if (trunkVeh) {
+      this.nearbyContextPrompt = trunkVeh.trunkOpen ? 'Close Trunk' : 'Open Trunk (Stash)';
+      return;
+    }
     if (!this.activeInterior && !this.stateWorlds?.active) {
       for (const b of this.world.benches) {
         if (!this.isBenchIntact(b.propId)) continue;
@@ -3034,6 +3128,14 @@ export class LeonidaEngine {
           this.nearbyContextPrompt = 'Sit on Bench';
           return;
         }
+      }
+      if (this.cityExtras?.isPlayerNearBaraat(this.playerX, this.playerZ)) {
+        this.nearbyContextPrompt = 'Join Baraat Dance';
+        return;
+      }
+      if ((this.cityExtras?.findNearbyDog(this.playerX, this.playerZ) ?? -1) >= 0) {
+        this.nearbyContextPrompt = 'Pet Street Dog';
+        return;
       }
     }
     for (const npc of this.world.npcs) {
@@ -3049,6 +3151,13 @@ export class LeonidaEngine {
     ) {
       const partnerName = this.protagonist === 'jason' ? 'Lucia' : 'Jason';
       this.nearbyContextPrompt = `Fist-Bump ${partnerName}`;
+      return;
+    }
+    if (
+      !this.activeInterior &&
+      this.cityExtras?.canFishAt(this.playerX, this.playerZ, this.playerHeading, (x, z) => this.isWaterAt(x, z))
+    ) {
+      this.nearbyContextPrompt = 'Go Fishing';
       return;
     }
     this.nearbyContextPrompt = null;
@@ -4077,6 +4186,10 @@ export class LeonidaEngine {
     if (this.rigs.lucia.winterCoatGroup) this.rigs.lucia.winterCoatGroup.visible = isCold;
     this.realismAnim?.clearPools();
     this.realismAnim?.cancelDoorAnim();
+    this.cityExtras?.cancelAllActivities();
+    this.openTrunkVehicle = null;
+    this.killCam = null;
+    this.gpsCacheBiome = '__dirty__';
     this.isInCover = false;
     this.isSitting = false;
     this.refuelState = null;
@@ -4759,7 +4872,18 @@ export class LeonidaEngine {
     gameAudio.updateDrivingAudio(false, 0, false);
     this.syncEquippedWeaponMesh();
     this.damagePlayer(Math.min(28, Math.round(impactSpd * 0.65)));
-    this.showBanner('BIKE CRASH EJECTION!', 'Thrown clear off the bike — tuck & roll!', 'alert');
+    const isTwoWheeler =
+      v.spec.kind === 'bike' ||
+      v.spec.kind === 'superbike' ||
+      v.spec.kind === 'bullet_350' ||
+      v.spec.kind === 'bmx' ||
+      v.spec.kind === 'quad_bike' ||
+      v.spec.kind === 'pizza_boy';
+    this.showBanner(
+      isTwoWheeler ? 'BIKE CRASH EJECTION!' : 'WINDSHIELD EJECTION!',
+      isTwoWheeler ? 'Thrown clear off the bike — tuck & roll!' : 'No seatbelt! Press [.] to buckle up next time!',
+      'alert',
+    );
     this.emitHud();
   }
 
@@ -4852,21 +4976,17 @@ export class LeonidaEngine {
   }
 
   public cycleCameraMode(): void {
-    const order: CameraMode[] = ['chase', 'wide', 'hood', 'cockpit'];
+    const order: CameraMode[] = ['chase', 'wide', 'hood', 'cockpit', 'cinematic'];
     const idx = order.indexOf(this.cameraMode);
     this.cameraMode = order[(idx + 1) % order.length];
-    if (this.currentVehicle && this.cameraMode !== 'cockpit') {
+    this.cinematicCamTimer = 0;
+    if (this.currentVehicle) {
       const k = this.currentVehicle.spec.kind;
       this.activeRig.group.visible =
-        k === 'bike' ||
-        k === 'superbike' ||
-        k === 'pizza_boy' ||
-        k === 'golf_caddy' ||
-        k === 'boat' ||
-        k === 'jetski' ||
-        k === 'airboat' ||
-        k === 'convertible' ||
-        k === 'helicopter';
+        this.cameraMode !== 'cockpit' &&
+        k !== 'submarine' &&
+        k !== 'rhino' &&
+        k !== 'fighter_jet';
     }
     this.emitHud();
   }
@@ -5014,6 +5134,10 @@ export class LeonidaEngine {
   }
 
   public addCameraOrbit(deltaYaw: number, deltaPitch: number): void {
+    if (this.cityExtras?.isDroneActive()) {
+      this.droneYawInput += deltaYaw * 12;
+      return;
+    }
     this.cameraYawOffset += deltaYaw;
     this.cameraPitchOffset = THREE.MathUtils.clamp(this.cameraPitchOffset + deltaPitch, -0.22, 0.45);
   }
@@ -5157,6 +5281,7 @@ export class LeonidaEngine {
     if (!this.currentVehicle) return;
     const v = this.currentVehicle;
     gameAudio.playHorn(v.spec.kind, v.hornStyle);
+    this.cityExtras?.scarePigeonsNear(v.x, v.z, 22);
     const hornLines = [
       'Arre bhai side toh dekh ke chala!',
       'Oye! Horn baja diya toh kya road kharid li?',
@@ -6100,6 +6225,7 @@ export class LeonidaEngine {
       const skillMul = 1 + (this.skills.shooting / 100) * 0.25;
       const deadeyeMul = this.specialActiveTimer > 0 && this.protagonist === 'lucia' ? 1.65 : 1.0;
       this.careerStats.shotsFired += 1;
+      this.cityExtras?.scarePigeonsNear(originX, originZ, 32);
 
       for (let p = 0; p < pellets; p++) {
         const yaw = aimYaw + (Math.random() - 0.5) * spread * 2;
@@ -6306,7 +6432,9 @@ export class LeonidaEngine {
           this.vigilanteNpcId = null;
           this.completeSideJobSuccess();
         }
+        let triggerDramaticKill = false;
         if (this.sniperContractState && npc.id === this.sniperContractState.targetNpcId) {
+          triggerDramaticKill = true;
           const sc = this.sniperContractState;
           this.sniperContractState = null;
           const distShot = Math.hypot((this.currentVehicle ? this.currentVehicle.x : this.playerX) - npc.x, (this.currentVehicle ? this.currentVehicle.z : this.playerZ) - npc.z);
@@ -6324,6 +6452,7 @@ export class LeonidaEngine {
           this.saveCareer();
         }
         if (this.bossAmbushState && npc.id === this.bossAmbushState.bossNpcId) {
+          triggerDramaticKill = true;
           this.bossAmbushState = null;
           this.cash += 1500;
           this.respect += 140;
@@ -6331,6 +6460,33 @@ export class LeonidaEngine {
           this.spawnBurst(npc.x, 1.5, npc.z, 22, 0xfacc15, 6.4);
           this.showBanner('RIVAL GANG BOSS DEFEATED!', 'Ambush crushed! +$1,500 Bounty & +140 Respect!', 'sunset');
           this.saveCareer();
+        }
+        if (!triggerDramaticKill && npc.missionEnemy) {
+          let remaining = 0;
+          for (let mi = 0; mi < this.world.npcs.length; mi++) {
+            if (this.world.npcs[mi].missionEnemy && this.world.npcs[mi].state !== 'downed') remaining += 1;
+          }
+          if (remaining === 0) triggerDramaticKill = true;
+        }
+        if (
+          !triggerDramaticKill &&
+          !hitByVehicle &&
+          !this.currentVehicle &&
+          (this.equippedWeapon === 'sniper' ||
+            (this.getWeaponSpec(this.equippedWeapon).isMelee && this.meleeComboStep >= 2))
+        ) {
+          triggerDramaticKill = true;
+        }
+        if (triggerDramaticKill && !this.outcomeState && !this.cityExtras?.isDroneActive()) {
+          this.killCam = {
+            timer: 1.05,
+            duration: 1.05,
+            x: npc.x,
+            y: this.world.getSurfaceHeight(npc.x, npc.z) + 1.15,
+            z: npc.z,
+            yaw: hitHeading + 0.9,
+          };
+          this.slowMoTimer = Math.max(this.slowMoTimer, 1.05);
         }
         if (this.activeRampage) {
           this.activeRampage.kills += 1;
@@ -6385,6 +6541,9 @@ export class LeonidaEngine {
     this.firingHeld = false;
     this.isAiming = false;
     this.robberyActive = null;
+    this.cityExtras?.cancelAllActivities();
+    this.openTrunkVehicle = null;
+    this.killCam = null;
     if (this.isRidingMetro) {
       this.isRidingMetro = false;
       this.metroRideTimer = 0;
@@ -6697,7 +6856,11 @@ export class LeonidaEngine {
   public interactWithNearbySpot(): void {
     gameAudio.init();
     if (this.phase !== 'playing' || this.outcomeState || this.spotCooldown > 0 || this.workoutTimer > 0) return;
-    if (this.refuelState || this.realismAnim?.doorAnim) return;
+    if (this.refuelState || this.realismAnim?.doorAnim || this.cityExtras?.isDroneActive()) return;
+    if (this.cityExtras?.isFishing()) {
+      this.fishingAction();
+      return;
+    }
     if (this.isSitting) {
       this.isSitting = false;
       this.spotCooldown = 0.35;
@@ -6822,6 +6985,79 @@ export class LeonidaEngine {
           this.emitHud();
           return;
         }
+        // (e) Open / Close Animated Car Trunk (Diggi Stash)
+        const trunkVeh = this.findNearbyTrunkVehicle();
+        if (trunkVeh) {
+          const nextOpen = !trunkVeh.trunkOpen;
+          if (this.openTrunkVehicle && this.openTrunkVehicle !== trunkVeh) {
+            this.openTrunkVehicle.trunkOpen = false;
+          }
+          trunkVeh.trunkOpen = nextOpen;
+          this.openTrunkVehicle = nextOpen ? trunkVeh : null;
+          gameAudio.playDoorClunk();
+          this.spotCooldown = 0.4;
+          this.emitHud();
+          return;
+        }
+        // (f) Join Shaadi Baraat Dance
+        if (!this.activeInterior && !this.stateWorlds?.active && this.cityExtras?.isPlayerNearBaraat(this.playerX, this.playerZ)) {
+          const danceRes = this.cityExtras.triggerBaraatDance();
+          if (danceRes.started) {
+            this.isInCover = false;
+            this.respect += 15;
+            this.cash += 100;
+            gameAudio.playDholBeat(true, 0.8);
+            const gy = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+            this.spawnBurst(this.playerX, gy + 1.5, this.playerZ, 14, 0xf97316, 4.5);
+            this.spawnBurst(this.playerX, gy + 1.7, this.playerZ, 12, 0xfacc15, 4.2);
+            this.pushPopup('Baraat Dance! +$100 · +15 Respect', 'gold');
+          } else if (danceRes.cooldownLeft) {
+            this.pushPopup(`Catch breath · ${danceRes.cooldownLeft}s`, 'cyan');
+          }
+          this.spotCooldown = 0.5;
+          this.emitHud();
+          return;
+        }
+        // (g) Pet Friendly Street Dog
+        if (!this.activeInterior && !this.stateWorlds?.active) {
+          const dogIdx = this.cityExtras?.findNearbyDog(this.playerX, this.playerZ) ?? -1;
+          if (dogIdx >= 0) {
+            const dogPos = this.cityExtras.petDog(dogIdx);
+            if (dogPos) {
+              this.isInCover = false;
+              this.petDogTimer = 1.45;
+              this.playerVx = 0;
+              this.playerVz = 0;
+              this.playerHeading = Math.atan2(dogPos.x - this.playerX, dogPos.z - this.playerZ);
+              this.respect += 10;
+              this.health = Math.min(this.maxHealth, this.health + 5);
+              gameAudio.playDogBark();
+              const gy = this.world.getSurfaceHeight(dogPos.x, dogPos.z);
+              this.spawnBurst(dogPos.x, gy + 0.85, dogPos.z, 10, 0xfde047, 3.2);
+              this.pushPopup('Good Boy! +10 Respect · +5 HP', 'respect');
+              this.spotCooldown = 0.6;
+              this.emitHud();
+              return;
+            }
+          }
+        }
+        // (h) Go Fishing near water edge
+        if (!this.activeInterior) {
+          const fishPt = this.cityExtras?.canFishAt(this.playerX, this.playerZ, this.playerHeading, (x, z) => this.isWaterAt(x, z));
+          if (fishPt) {
+            this.isInCover = false;
+            this.isCrouching = false;
+            this.playerVx = 0;
+            this.playerVz = 0;
+            this.playerHeading = Math.atan2(fishPt.x - this.playerX, fishPt.z - this.playerZ);
+            const biome = this.stateWorlds?.active ? this.stateWorlds.active.biome : 'main';
+            this.cityExtras.startFishing(fishPt.x, fishPt.z, biome);
+            gameAudio.playWaterSplash(0.45);
+            this.spotCooldown = 0.45;
+            this.emitHud();
+            return;
+          }
+        }
       }
       return;
     }
@@ -6833,6 +7069,7 @@ export class LeonidaEngine {
     }
 
     if (spot.kind === 'safehouse') {
+      this.refillTrunkStash(true);
       this.activeModal = 'safehouse';
       this.emitHud();
       return;
@@ -6983,6 +7220,7 @@ export class LeonidaEngine {
         this.emitHud();
         return;
       }
+      this.refillTrunkStash(true);
       this.triggerPayNSpray(targetVeh);
       return;
     }
@@ -7000,6 +7238,7 @@ export class LeonidaEngine {
       return;
     }
     if (spot.kind === 'arms') {
+      this.refillTrunkStash(true);
       this.activeModal = 'arms';
       this.emitHud();
       return;
@@ -7578,6 +7817,24 @@ export class LeonidaEngine {
     this.isSitting = false;
     this.isInCover = false;
     if (this.refuelState) this.refuelState = null;
+    if (this.cityExtras?.isDroneActive()) {
+      this.cityExtras.recallDrone();
+      this.emitHud();
+      return;
+    }
+    if (this.cityExtras?.isFishing()) {
+      this.cityExtras.cancelFishing();
+      this.emitHud();
+      return;
+    }
+    if (this.cityExtras?.isCabActive()) {
+      this.cancelCabRide();
+      return;
+    }
+    if (this.openTrunkVehicle) {
+      this.openTrunkVehicle.trunkOpen = false;
+      this.openTrunkVehicle = null;
+    }
     if (this.carriedNpc) {
       this.dropCarriedNpc(true);
       this.emitHud();
@@ -7605,6 +7862,16 @@ export class LeonidaEngine {
       const preSpeed = Math.abs(v.speed);
       v.speed *= 0.4;
       this.vehicleAirTime = 0;
+      this.isBurnout = false;
+      this.isWheelie = false;
+      this.wheelieDuration = 0;
+      this.wheelieRewarded = false;
+      this.isStoppie = false;
+      this.turnSignal = 'off';
+      this.lookBehind = false;
+      if (v.rig.indicatorLeftMat) v.rig.indicatorLeftMat.emissiveIntensity = 0.05;
+      if (v.rig.indicatorRightMat) v.rig.indicatorRightMat.emissiveIntensity = 0.05;
+      if (v.rig.reverseLightMat) v.rig.reverseLightMat.emissiveIntensity = 0.05;
       if (v.rig.exhaustFlames) v.rig.exhaustFlames.visible = false;
       if (
         v.spec.kind === 'boat' ||
@@ -7787,6 +8054,17 @@ export class LeonidaEngine {
       this.currentVehicle = nearest;
       this.vehicleAirTime = 0;
       this.vehiclePuncturedTimer = 0;
+      this.seatbeltOn = false;
+      this.turnSignal = 'off';
+      this.isBurnout = false;
+      this.isWheelie = false;
+      this.wheelieDuration = 0;
+      this.wheelieRewarded = false;
+      this.isStoppie = false;
+      this.wasVehicleAirborne = false;
+      this.rearWheelSpin = nearest.wheelSpin;
+      nearest.trunkOpen = false;
+      if (this.openTrunkVehicle === nearest) this.openTrunkVehicle = null;
       this.isSwimming = false;
       this.activeRig.shadow.visible = true;
       this.activeRig.bodyPivot.rotation.set(0, 0, 0);
@@ -7905,6 +8183,11 @@ export class LeonidaEngine {
       gameAudio.updateDrivingAudio(false, 0, false);
     }
     this.activeInterior = id;
+    this.cityExtras?.cancelAllActivities();
+    if (this.openTrunkVehicle) {
+      this.openTrunkVehicle.trunkOpen = false;
+      this.openTrunkVehicle = null;
+    }
     this.world.malibuInterior.group.visible = id === 'malibu';
     this.world.bankInterior.group.visible = id === 'bank';
     this.world.mansionInterior.group.visible = id === 'mansion';
@@ -9168,6 +9451,38 @@ export class LeonidaEngine {
         this.refuelState = null;
         this.emitHud();
       }
+    } else if (this.cityExtras?.isDroneActive()) {
+      const dFwd = (this.heldKeys.has('KeyW') || this.heldKeys.has('ArrowUp') ? 1 : 0) - (this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown') ? 1 : 0) || this.virtualInput.stickY;
+      const dRight = (this.heldKeys.has('KeyD') ? 1 : 0) - (this.heldKeys.has('KeyA') ? 1 : 0) || this.virtualInput.stickX;
+      const dUp =
+        (this.heldKeys.has('Space') || this.virtualInput.ascend ? 1 : 0) -
+        (this.heldKeys.has('ShiftLeft') || this.heldKeys.has('ShiftRight') || this.virtualInput.descend ? 1 : 0);
+      const dYawKey =
+        (this.heldKeys.has('ArrowLeft') || this.heldKeys.has('KeyQ') ? 1 : 0) -
+        (this.heldKeys.has('ArrowRight') || this.heldKeys.has('KeyE') ? 1 : 0);
+      const dYaw = dYawKey + this.droneYawInput * 3.5;
+      this.droneYawInput = 0;
+      const dRes = this.cityExtras.updateDrone(
+        Math.max(dt, 0.008),
+        dFwd,
+        dRight,
+        dUp,
+        dYaw,
+        this.playerX,
+        this.playerZ,
+        (x, z) => this.world.getSurfaceHeight(x, z),
+        this.camera,
+      );
+      if (dRes.autoRecalled) {
+        this.showBanner('RC Drone Recalled', 'Battery depleted — recharged in backpack.', 'neon');
+        this.emitHud();
+      }
+    } else if (this.cityExtras?.isRidingCab()) {
+      this.playerVx = 0;
+      this.playerVz = 0;
+    } else if (this.cityExtras?.isFishing()) {
+      this.playerVx = 0;
+      this.playerVz = 0;
     } else if (this.currentVehicle) {
       this.stamina = Math.min(100, this.stamina + 24 * dt);
       const accelInput =
@@ -9254,6 +9569,9 @@ export class LeonidaEngine {
       !this.isRidingMetro &&
       !this.isRidingGondola &&
       !this.isRidingFerris &&
+      !this.cityExtras?.isDroneActive() &&
+      !this.cityExtras?.isFishing() &&
+      !this.cityExtras?.isRidingCab() &&
       this.playerRagdollTimer <= 0 &&
       this.bikeEjectTimer <= 0;
 
@@ -9330,6 +9648,134 @@ export class LeonidaEngine {
               this.realismAnim.spawnBreath(bn.x, this.world.getSurfaceHeight(bn.x, bn.z), bn.z, bn.heading);
             }
           }
+        }
+      }
+    }
+
+    if (this.echallanFlashAlpha > 0) this.echallanFlashAlpha = Math.max(0, this.echallanFlashAlpha - dt * 1.9);
+    if (this.echallanCooldown > 0) this.echallanCooldown = Math.max(0, this.echallanCooldown - dt);
+    if (this.backfireTimer > 0) this.backfireTimer = Math.max(0, this.backfireTimer - dt);
+    if (this.petDogTimer > 0) this.petDogTimer = Math.max(0, this.petDogTimer - dt);
+
+    // Smoothly animate hinged car trunks (positive X opens -Z lid upward)
+    for (let i = 0; i < this.world.vehicles.length; i++) {
+      const v = this.world.vehicles[i];
+      const tp = v.rig.trunkPivot;
+      if (!tp) continue;
+      const target = v.trunkOpen ? 1.05 : 0;
+      const cur = v.trunkAngle ?? 0;
+      if (Math.abs(target - cur) > 0.004) {
+        const next = cur + (target - cur) * (1 - Math.exp(-9.5 * dt));
+        v.trunkAngle = next;
+        tp.rotation.x = next;
+      }
+    }
+    if (this.openTrunkVehicle && !this.currentVehicle) {
+      const tv = this.openTrunkVehicle;
+      if (Math.hypot(this.playerX - tv.x, this.playerZ - tv.z) > 6.5 || tv.wrecked) {
+        tv.trunkOpen = false;
+        this.openTrunkVehicle = null;
+      }
+    }
+
+    // Street life (Shaadi Baraat, flocking pigeons, friendly street dogs)
+    if (this.cityExtras) {
+      const sl = this.cityExtras.updateStreetLife(
+        dt,
+        px,
+        pz,
+        inBiome,
+        this.activeInterior !== null,
+        (x, z) => this.world.getSurfaceHeight(x, z),
+      );
+      this.baraatNearby = sl.baraatNearby;
+      if (sl.dholBeat) {
+        gameAudio.playDholBeat(sl.dholBeat.accent, sl.dholBeat.volume);
+      }
+      if (!this.currentVehicle && !this.activeInterior && (sl.baraatPushX !== 0 || sl.baraatPushZ !== 0)) {
+        this.playerX += sl.baraatPushX;
+        this.playerZ += sl.baraatPushZ;
+      }
+      if (onFootFree && this.activeRig) {
+        if (sl.isBaraatDancing) {
+          const b = this.elapsed * 9.5;
+          this.activeRig.leftShoulder.rotation.set(Math.cos(b) * 0.3, 0, 2.35 + Math.sin(b) * 0.45);
+          this.activeRig.rightShoulder.rotation.set(-Math.cos(b) * 0.3, 0, -2.35 - Math.sin(b) * 0.45);
+          this.activeRig.bodyPivot.rotation.z = Math.sin(b * 0.5) * 0.14;
+        } else if (this.petDogTimer > 0) {
+          this.activeRig.bodyPivot.rotation.x = 0.52;
+          this.activeRig.rightShoulder.rotation.set(-0.95 + Math.sin(this.elapsed * 11) * 0.16, 0.1, -0.15);
+          this.activeRig.rightForearm.rotation.x = -0.35;
+        }
+      }
+
+      // Fishing mini-game update
+      if (this.cityExtras.isFishing() && this.activeRig) {
+        const gy = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+        const wl = this.stateWorlds?.active ? this.stateWorlds.active.waterLevel : 0;
+        const holdReel = this.heldKeys.has('Space') || this.heldKeys.has('KeyE') || this.virtualInput.action;
+        const fRes = this.cityExtras.updateFishing(dt, this.activeRig, this.playerX, gy, this.playerZ, holdReel, wl);
+        if (fRes.splashIntensity > 0) gameAudio.playWaterSplash(fRes.splashIntensity);
+        if (fRes.caught) {
+          this.cash += fRes.caught.rewardCash;
+          this.careerStats.cashEarned += fRes.caught.rewardCash;
+          this.respect += 20;
+          this.hunger = Math.min(100, this.hunger + 25);
+          gameAudio.playStashPickup();
+          this.showBanner(
+            `CAUGHT: ${fRes.caught.fishName.toUpperCase()}!`,
+            `+$${fRes.caught.rewardCash} · +20 Respect · +25 Hunger restored!`,
+            'neon',
+          );
+          this.emitHud();
+        } else if (fRes.escaped) {
+          this.pushPopup('The fish slipped off the hook!', 'alert');
+          this.emitHud();
+        }
+      }
+
+      // Passenger Cab / Auto ride update
+      if (this.cityExtras.isCabActive() && this.activeRig) {
+        const cRes = this.cityExtras.updateCabRide(
+          dt,
+          this.playerX,
+          this.playerZ,
+          this.activeRig,
+          (x, z) => (this.isWaterAt(x, z) ? 0.1 : this.world.getSurfaceHeight(x, z)),
+          this.activeInterior !== null,
+        );
+        if (cRes.honked) {
+          gameAudio.playHorn('rickshaw', 'stock');
+          this.pushPopup('Your cab has arrived — hopping in!', 'cyan');
+        }
+        if (cRes.boarded) {
+          gameAudio.playDoorClunk();
+          this.syncEquippedWeaponMesh();
+        }
+        if (cRes.ridingPos) {
+          this.playerX = cRes.ridingPos.x;
+          this.playerZ = cRes.ridingPos.z;
+          this.playerY = 0;
+          this.playerHeading = cRes.ridingPos.heading;
+        }
+        if (cRes.arrived) {
+          this.playerX = cRes.arrived.x;
+          this.playerZ = cRes.arrived.z;
+          this.playerY = 0;
+          this.playerGrounded = true;
+          this.cash = Math.max(0, this.cash - cRes.arrived.fare);
+          gameAudio.playDoorClunk();
+          this.showBanner('Arrived Safely!', `Dropped at ${cRes.arrived.destLabel} (-$${cRes.arrived.fare} fare)`, 'neon');
+          this.emitHud();
+        }
+      }
+
+      // Ambient Kashi temple bell in Agra-Varanasi biome
+      if (this.stateWorlds?.active?.biome === 'varanasi' && !this.activeInterior) {
+        this.templeBellTimer -= dt;
+        if (this.templeBellTimer <= 0) {
+          this.templeBellTimer = 11 + Math.random() * 7;
+          gameAudio.playTempleBell(0.32);
         }
       }
     }
@@ -11514,7 +11960,46 @@ export class LeonidaEngine {
     const accelMul = (v.turbo ? 1.28 : 1.0) * (this.nitroActive ? 1.55 : 1.0) * (punctured ? 0.65 : 1.0) * (jasonWheelmanActive ? 1.22 : 1.0) * drivingSkillMul * fuelMul;
     const maxSpd = spec.maxSpeed * (v.turbo ? 1.25 : 1.0) * (this.nitroActive ? 1.28 : 1.0) * (punctured ? 0.56 : 1.0) * (jasonWheelmanActive ? 1.15 : 1.0) * fuelMul;
 
-    if (accelInput > 0.05) {
+    const isWheelieBike = isBike || spec.kind === 'pizza_boy';
+    const shiftHeld = this.heldKeys.has('ShiftLeft') || this.heldKeys.has('ShiftRight') || this.virtualWheelie;
+    const rawGas = this.heldKeys.has('KeyW') || this.heldKeys.has('ArrowUp') || this.virtualInput.gas;
+    const rawBrake = this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown') || this.virtualInput.brake;
+    const rawSpace = this.heldKeys.has('Space');
+    const isCarLike =
+      !isWaterCraft &&
+      !isAirCraft &&
+      !isBike &&
+      !isQuad &&
+      spec.kind !== 'pizza_boy' &&
+      spec.kind !== 'rickshaw' &&
+      spec.kind !== 'rhino' &&
+      !isFreight;
+    this.isBurnout = isCarLike && rawGas && (rawBrake || rawSpace) && Math.abs(v.speed) < 7.5 && v.fuel > 0;
+
+    if (this.isBurnout) {
+      v.speed *= Math.exp(-10 * dt);
+      this.rearWheelSpin += 46 * dt;
+      const sinH = Math.sin(v.heading);
+      const cosH = Math.cos(v.heading);
+      const rearDist = spec.length * 0.32;
+      const rx = v.x - sinH * rearDist;
+      const rz = v.z - cosH * rearDist;
+      const track = spec.width * 0.42;
+      if (Math.random() < 0.72) {
+        this.spawnBurst(rx - cosH * track, v.y + 0.22, rz + sinH * track, 1, 0xe2e8f0, 1.8);
+        this.spawnBurst(rx + cosH * track, v.y + 0.22, rz - sinH * track, 1, 0xcbd5e1, 1.8);
+      }
+      this.skidSpawnTimer -= dt;
+      if (this.skidSpawnTimer <= 0) {
+        this.skidSpawnTimer = 0.055;
+        this.spawnSkidMark(rx - cosH * track, v.y + 0.032, rz + sinH * track, v.heading);
+        this.spawnSkidMark(rx + cosH * track, v.y + 0.032, rz - sinH * track, v.heading);
+      }
+      if (this.backfireTimer <= 0 && Math.random() < 0.08) {
+        this.backfireTimer = 0.22;
+        gameAudio.playBackfirePop();
+      }
+    } else if (accelInput > 0.05) {
       v.speed += spec.acceleration * accelMul * accelInput * dt;
     } else if (accelInput < -0.05) {
       v.speed += (v.speed > 0 ? spec.acceleration * 1.45 : spec.acceleration * 0.7) * accelInput * dt;
@@ -11522,9 +12007,19 @@ export class LeonidaEngine {
       v.speed *= Math.exp((isAirCraft ? -1.1 : isWaterCraft ? -1.2 : -2.2) * dt);
     }
 
-    if (handbrake && !isWaterCraft && !isAirCraft) v.speed *= Math.exp(-1.5 * dt);
+    const effectiveHandbrake = handbrake && !(isWheelieBike && shiftHeld && accelInput > 0.2);
+    if (effectiveHandbrake && !isWaterCraft && !isAirCraft && !this.isBurnout) v.speed *= Math.exp(-1.5 * dt);
     v.speed = THREE.MathUtils.clamp(v.speed, -maxSpd * 0.42, maxSpd);
     const liveKmh = Math.round(Math.abs(v.speed) * 4.4);
+    const gearIdx =
+      v.speed < -0.6 ? -1 : liveKmh < 4 ? 0 : liveKmh < 35 ? 1 : liveKmh < 72 ? 2 : liveKmh < 115 ? 3 : liveKmh < 160 ? 4 : liveKmh < 205 ? 5 : 6;
+    if (gearIdx !== this.lastGearIndex) {
+      if (!isElectric && !isWaterCraft && !isAirCraft && Math.abs(v.speed) > 10 && (gearIdx >= 2 || gearIdx < this.lastGearIndex)) {
+        this.backfireTimer = 0.2;
+        gameAudio.playBackfirePop();
+      }
+      this.lastGearIndex = gearIdx;
+    }
     if (liveKmh > this.careerStats.maxSpeedKmh) {
       this.careerStats.maxSpeedKmh = liveKmh;
       if (liveKmh >= 220) this.unlockAchievement('speed_demon');
@@ -11862,9 +12357,23 @@ export class LeonidaEngine {
             );
           }
           this.spawnBurst(res.x, curGroundY + 0.8, res.z, 8, 0xfbbf24, 5.5);
-          this.damageVehicle(v, impactSpd * 1.15);
+          this.damageVehicle(v, impactSpd * (this.seatbeltOn ? 0.63 : 1.15));
           if ((isBike || isQuad || spec.kind === 'pizza_boy') && impactSpd > 20) {
             this.triggerBikeEjection(v, impactSpd);
+            return;
+          }
+          if (
+            !isBike &&
+            !isQuad &&
+            spec.kind !== 'pizza_boy' &&
+            spec.kind !== 'rhino' &&
+            !isFreight &&
+            !isJet &&
+            !isSubmarine &&
+            !this.seatbeltOn &&
+            impactSpd > 25
+          ) {
+            this.triggerBikeEjection(v, impactSpd * 0.9);
             return;
           }
         }
@@ -11971,10 +12480,24 @@ export class LeonidaEngine {
               v.speed *= THREE.MathUtils.clamp(0.88 - shareA * 0.55, 0.32, 0.92);
               this.raiseWanted(1);
               this.damageVehicle(other, Math.round(impactSpd * shareB * 1.9), true);
-              this.damageVehicle(v, Math.round(impactSpd * shareA * 1.4));
+              this.damageVehicle(v, Math.round(impactSpd * shareA * 1.4 * (this.seatbeltOn ? 0.55 : 1.0)));
             }
             if ((isBike || isQuad || spec.kind === 'pizza_boy') && impactSpd > 19) {
               this.triggerBikeEjection(v, impactSpd);
+              return;
+            }
+            if (
+              !isBike &&
+              !isQuad &&
+              spec.kind !== 'pizza_boy' &&
+              spec.kind !== 'rhino' &&
+              !isFreight &&
+              !isJet &&
+              !isSubmarine &&
+              !this.seatbeltOn &&
+              impactSpd > 25
+            ) {
+              this.triggerBikeEjection(v, impactSpd * 0.9);
               return;
             }
           } else {
@@ -12166,6 +12689,10 @@ export class LeonidaEngine {
     v.rig.group.position.set(v.x, vehicleBaseY, v.z);
     v.rig.group.rotation.y = v.heading;
     const isAirborne = !isAirCraft && !isWaterCraft && v.y > this.world.getSurfaceHeight(v.x, v.z) + 0.35;
+    if (isAirborne && !this.wasVehicleAirborne && Math.abs(v.speed) > 28 && !isAirCraft) {
+      this.slowMoTimer = Math.max(this.slowMoTimer, 0.85);
+    }
+    this.wasVehicleAirborne = isAirborne;
 
     if (!isAirCraft && !isWaterCraft && !isAirborne && v.waterSinkProgress <= 0.05) {
       const wheelBaseHalf = Math.max(1.0, spec.length * 0.42);
@@ -12222,13 +12749,36 @@ export class LeonidaEngine {
       waveRoll +
       slopeRoll +
       v.flipRoll;
-    const wheeliePitch =
-      (spec.kind === 'superbike' || spec.kind === 'bullet_350' || spec.kind === 'bike' || spec.kind === 'pizza_boy') &&
-      (accelInput > 0.45 || this.nitroActive) &&
-      (this.nitroActive || handbrake) &&
-      Math.abs(v.speed) > 10
-        ? -0.24
-        : 0;
+    this.isWheelie = isWheelieBike && !isAirborne && shiftHeld && (accelInput > 0.25 || this.nitroActive) && v.speed > 5.5;
+    this.isStoppie = isWheelieBike && !isAirborne && !this.isWheelie && rawBrake && rawSpace && v.speed > 10;
+    if (this.isWheelie) {
+      this.wheelieDuration += dt;
+      v.rig.bodyTilt.position.y += 0.14;
+      if (this.wheelieDuration > 1.1 && Math.random() < 0.28) {
+        this.spawnBurst(v.x - sinH * 1.05, v.y + 0.14, v.z - cosH * 1.05, 1, 0xfacc15, 2.8);
+      }
+      if (this.wheelieDuration >= 2.5 && !this.wheelieRewarded) {
+        this.wheelieRewarded = true;
+        this.cash += 150;
+        this.respect += 40;
+        this.careerStats.stuntsCleared += 1;
+        gameAudio.playStashPickup();
+        this.showBanner('STUNT: WHEELIE MASTER!', 'Balanced for 2.5s+ · +$150 · +40 Respect!', 'sunset');
+      }
+    } else {
+      this.wheelieDuration = 0;
+      this.wheelieRewarded = false;
+    }
+    if (this.isStoppie) {
+      v.rig.bodyTilt.position.y += 0.1;
+    }
+    const wheeliePitch = this.isWheelie
+      ? -0.52
+      : this.isStoppie
+        ? 0.38
+        : isWheelieBike && this.nitroActive && Math.abs(v.speed) > 10
+          ? -0.24
+          : 0;
     const brakeDive = !isAirCraft && !isWaterCraft && accelInput < -0.05 && v.speed > 2.5 ? 0.052 : 0;
     const sinkPitch = v.waterSinkProgress > 0 ? v.waterSinkProgress * 0.28 : 0;
     const targetPitch =
@@ -12252,14 +12802,19 @@ export class LeonidaEngine {
     v.rig.bodyTilt.rotation.x += (targetPitch - v.rig.bodyTilt.rotation.x) * (1 - Math.exp(-10 * dt));
 
     // Part 12: Active NOS / Turbo Nitro Exhaust Flames, Off-Road Dust Trails, Rain Tyre Spray & Boat Wake
-    const flameHot = this.nitroActive || Math.abs(v.speed) > maxSpd * 0.72 || (v.turbo && Math.abs(v.speed) > 16);
+    const flameHot =
+      this.nitroActive ||
+      this.isBurnout ||
+      this.backfireTimer > 0 ||
+      Math.abs(v.speed) > maxSpd * 0.72 ||
+      (v.turbo && Math.abs(v.speed) > 16);
     if (v.rig.exhaustOuterMat) {
       v.rig.exhaustOuterMat.color.setHex(this.nitroActive ? 0x22d3ee : 0xf97316);
     }
     if (v.rig.exhaustFlames) {
       v.rig.exhaustFlames.visible = flameHot;
       if (flameHot) {
-        const baseScale = this.nitroActive ? 1.65 : 0.85;
+        const baseScale = this.nitroActive ? 1.65 : this.backfireTimer > 0 ? 1.45 : this.isBurnout ? 1.2 : 0.85;
         const pulse = baseScale + Math.sin(this.elapsed * 42) * 0.26;
         v.rig.exhaustFlames.scale.set(this.nitroActive ? 1.25 : 1, this.nitroActive ? 1.25 : 1, pulse);
       }
@@ -12345,6 +12900,8 @@ export class LeonidaEngine {
           10,
           dt,
         );
+        const riderLeanX = this.isWheelie ? -0.32 : this.isStoppie ? 0.28 : 0;
+        rig.bodyPivot.rotation.x = THREE.MathUtils.damp(rig.bodyPivot.rotation.x, riderLeanX, 10, dt);
       }
       if (v.rig.steeringWheel) {
         v.rig.steeringWheel.rotation.z = -v.steerAngle * 2.6;
@@ -12392,18 +12949,73 @@ export class LeonidaEngine {
 
     v.steerAngle += (steerInput * 0.42 - v.steerAngle) * (1 - Math.exp(-12 * dt));
     v.wheelSpin += (v.speed / 0.38) * dt;
+    if (!this.isBurnout) this.rearWheelSpin = v.wheelSpin;
     v.rig.frontLeftWheel.rotation.y = v.steerAngle;
     v.rig.frontRightWheel.rotation.y = v.steerAngle;
     if (v.rig.frontLeftWheel.children[0]) v.rig.frontLeftWheel.children[0].rotation.x = v.wheelSpin;
     if (v.rig.frontRightWheel.children[0]) v.rig.frontRightWheel.children[0].rotation.x = v.wheelSpin;
-    if (v.rig.rearLeftWheel.children[0]) v.rig.rearLeftWheel.children[0].rotation.x = v.wheelSpin;
-    if (v.rig.rearRightWheel.children[0]) v.rig.rearRightWheel.children[0].rotation.x = v.wheelSpin;
+    if (v.rig.rearLeftWheel.children[0]) v.rig.rearLeftWheel.children[0].rotation.x = this.rearWheelSpin;
+    if (v.rig.rearRightWheel.children[0]) v.rig.rearRightWheel.children[0].rotation.x = this.rearWheelSpin;
 
     v.rig.taillightMat.emissiveIntensity = accelInput < -0.05 || handbrake ? 2.6 : 0.75;
+
+    // Amber turn indicators, hazard flashers & white reverse lights
+    const autoLeft = this.turnSignal === 'off' && steerInput > 0.62 && v.speed > 4.5;
+    const autoRight = this.turnSignal === 'off' && steerInput < -0.62 && v.speed > 4.5;
+    const anyBlink = this.turnSignal !== 'off' || autoLeft || autoRight;
+    if (anyBlink) {
+      this.blinkerTimer += dt;
+      if (this.blinkerTimer >= 0.38) {
+        this.blinkerTimer -= 0.38;
+        this.blinkerOn = !this.blinkerOn;
+        if (this.turnSignal !== 'off') gameAudio.playBlinkerTick(this.blinkerOn);
+      }
+    } else {
+      this.blinkerTimer = 0;
+      this.blinkerOn = false;
+    }
+    const leftLit = this.blinkerOn && (this.turnSignal === 'left' || this.turnSignal === 'hazard' || autoLeft);
+    const rightLit = this.blinkerOn && (this.turnSignal === 'right' || this.turnSignal === 'hazard' || autoRight);
+    if (v.rig.indicatorLeftMat) v.rig.indicatorLeftMat.emissiveIntensity = leftLit ? 2.9 : 0.05;
+    if (v.rig.indicatorRightMat) v.rig.indicatorRightMat.emissiveIntensity = rightLit ? 2.9 : 0.05;
+    const reversing = v.speed < -0.6 && !isAirCraft && !isWaterCraft;
+    if (v.rig.reverseLightMat) v.rig.reverseLightMat.emissiveIntensity = reversing ? 2.7 : 0.05;
+    if (reversing) {
+      this.reverseBeepTimer -= dt;
+      if (this.reverseBeepTimer <= 0) {
+        this.reverseBeepTimer = 0.62;
+        gameAudio.playReverseBeep();
+      }
+    } else {
+      this.reverseBeepTimer = 0;
+    }
+
+    // Red-light e-challan camera check on main city intersections
+    if (!this.stateWorlds?.active && !isAirCraft && !isWaterCraft && !v.isPatrol && Math.abs(v.speed) > 18 && this.echallanCooldown <= 0) {
+      const sigT = this.elapsed % 14;
+      const absCos = Math.abs(cosH);
+      const absSin = Math.abs(sinH);
+      for (let i = 0; i < this.world.trafficSignals.length; i++) {
+        const sig = this.world.trafficSignals[i];
+        const dx = v.x - sig.x;
+        const dz = v.z - sig.z;
+        if (dx * dx + dz * dz < 5.2 * 5.2) {
+          const ranRed = (absCos > 0.72 && sigT >= 7.2) || (absSin > 0.72 && sigT > 0.4 && sigT < 6.8);
+          if (ranRed) {
+            this.echallanCooldown = 25;
+            this.echallanFlashAlpha = 0.85;
+            this.cash = Math.max(0, this.cash - 100);
+            this.pushPopup('E-CHALLAN: -$100 (Red Light!)', 'alert');
+            break;
+          }
+        }
+      }
+    }
+
     gameAudio.updateDrivingAudio(
       true,
-      isAirCraft ? Math.max(0.45, Math.abs(v.speed) / maxSpd) : Math.abs(v.speed) / maxSpd,
-      this.isDrifting,
+      this.isBurnout ? 0.92 : isAirCraft ? Math.max(0.45, Math.abs(v.speed) / maxSpd) : Math.abs(v.speed) / maxSpd,
+      this.isDrifting || this.isBurnout,
     );
   }
 
@@ -15164,29 +15776,39 @@ export class LeonidaEngine {
 
     if (!target) {
       dots.count = 0;
+      this.gpsRoute = [];
+      this.gpsTurnHint = null;
       return;
     }
 
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
-    const pathPts: Array<{ x: number; z: number }> = [{ x: px, z: pz }];
-
-    // Smart causeway bridge routing when crossing Vice Bay to Starfish or South Keys
-    const playerMainland = px < 110 && pz < 100;
-    const targetStarfishOrKeys = target.x > 160 && target.z > -80;
-    if (playerMainland && targetStarfishOrKeys) {
-      const bridgeZ = target.z < -8 ? -54 : 36;
-      pathPts.push({ x: 84, z: bridgeZ }, { x: 188, z: bridgeZ });
-      if (target.z > 140) {
-        pathPts.push({ x: 188, z: 62 }, { x: 188, z: 166 });
+    const biomeKey = this.stateWorlds?.active ? this.stateWorlds.active.biome : 'main';
+    const needRecompute =
+      this.gpsRoute.length < 2 ||
+      biomeKey !== this.gpsCacheBiome ||
+      Math.hypot(target.x - this.gpsCacheTx, target.z - this.gpsCacheTz) > 2.2 ||
+      Math.hypot(px - this.gpsCacheX, pz - this.gpsCacheZ) > 18;
+    if (needRecompute && this.cityExtras) {
+      const routeRes = this.cityExtras.computeRoadRoute(px, pz, target.x, target.z, biomeKey !== 'main');
+      this.gpsRoute = routeRes.points;
+      this.gpsCacheX = px;
+      this.gpsCacheZ = pz;
+      this.gpsCacheTx = target.x;
+      this.gpsCacheTz = target.z;
+      this.gpsCacheBiome = biomeKey;
+    } else if (this.gpsRoute.length >= 2) {
+      this.gpsRoute[0].x = px;
+      this.gpsRoute[0].z = pz;
+      while (
+        this.gpsRoute.length > 2 &&
+        Math.hypot(this.gpsRoute[1].x - px, this.gpsRoute[1].z - pz) < 7.5
+      ) {
+        this.gpsRoute.splice(1, 1);
       }
-    } else if (px > 165 && pz < 85 && target.z > 140 && target.x > 135) {
-      pathPts.push({ x: 188, z: 62 }, { x: 188, z: 166 });
-    } else if (px < 100 && target.z > 98 && target.x < 45 && pz < 95) {
-      // Route toward Grassrivers wooden boardwalk entry
-      pathPts.push({ x: 0, z: 93 }, { x: 0, z: 152 });
     }
-    pathPts.push(target);
+    this.gpsTurnHint = this.cityExtras ? this.cityExtras.computeTurnHint(this.gpsRoute, px, pz) : null;
+    const pathPts = this.gpsRoute.length >= 2 ? this.gpsRoute : [{ x: px, z: pz }, target];
 
     let dotIdx = 0;
     const maxDots = 56;
@@ -15422,6 +16044,25 @@ export class LeonidaEngine {
       return;
     }
 
+    if (this.cityExtras?.isDroneActive()) {
+      return;
+    }
+
+    if (this.killCam) {
+      const kc = this.killCam;
+      const p = 1 - kc.timer / kc.duration;
+      const orb = kc.yaw + p * 0.85;
+      _camDesired.set(kc.x + Math.sin(orb) * 3.1, kc.y + 0.75 + p * 0.35, kc.z + Math.cos(orb) * 3.1);
+      this.camera.position.lerp(_camDesired, 1 - Math.exp(-10 * Math.max(dt, 0.016)));
+      _camTarget.set(kc.x, kc.y, kc.z);
+      if (Math.abs(this.camera.fov - 40) > 0.2) {
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 40, 0.25);
+        this.camera.updateProjectionMatrix();
+      }
+      this.camera.lookAt(_camTarget);
+      return;
+    }
+
     if (this.isRidingGondola && this.stateWorlds.getGondolaPassengerPos(this._biomeScratchVec)) {
       _camDesired.set(
         this._biomeScratchVec.x - 10.5,
@@ -15499,9 +16140,35 @@ export class LeonidaEngine {
         pz + Math.cos(lookYaw) * 24,
       );
     } else if (this.currentVehicle && this.cameraMode === 'hood') {
-      _camDesired.set(px + Math.sin(heading) * 0.4, py + 0.85, pz + Math.cos(heading) * 0.4);
-      _camTarget.set(px + Math.sin(heading) * 18, py + 0.4, pz + Math.cos(heading) * 18);
+      const rearFlip = this.lookBehind ? Math.PI : 0;
+      const hAng = heading + rearFlip;
+      _camDesired.set(px + Math.sin(heading) * (this.lookBehind ? -1.4 : 0.4), py + 0.85, pz + Math.cos(heading) * (this.lookBehind ? -1.4 : 0.4));
+      _camTarget.set(px + Math.sin(hAng) * 18, py + 0.4, pz + Math.cos(hAng) * 18);
       this.camera.position.lerp(_camDesired, 1 - Math.exp(-18 * dt));
+    } else if (this.cameraMode === 'cinematic' && !this.activeInterior) {
+      this.cinematicCamTimer += Math.max(dt, 0.016);
+      if (this.cinematicCamTimer >= 4.5) {
+        this.cinematicCamTimer = 0;
+        this.cinematicCamIdx = (this.cinematicCamIdx + 1) % 4;
+      }
+      const sinH = Math.sin(heading);
+      const cosH = Math.cos(heading);
+      if (this.cinematicCamIdx === 0) {
+        // Low front wheel angle
+        _camDesired.set(px + sinH * 4.8 + cosH * 2.3, Math.max(baseFloor + 0.75, py - 0.15), pz + cosH * 4.8 - sinH * 2.3);
+      } else if (this.cinematicCamIdx === 1) {
+        // High helicopter orbit
+        const orb = this.elapsed * 0.45 + heading;
+        _camDesired.set(px + Math.sin(orb) * 16.5, py + 11.5, pz + Math.cos(orb) * 16.5);
+      } else if (this.cinematicCamIdx === 2) {
+        // Side road fly-by
+        _camDesired.set(px + cosH * 8.5 + sinH * (2 - this.cinematicCamTimer * 1.4), py + 2.1, pz - sinH * 8.5 + cosH * (2 - this.cinematicCamTimer * 1.4));
+      } else {
+        // Low dramatic rear 3/4
+        _camDesired.set(px - sinH * 6.2 - cosH * 2.6, Math.max(baseFloor + 0.9, py + 0.35), pz - cosH * 6.2 + sinH * 2.6);
+      }
+      this.camera.position.lerp(_camDesired, 1 - Math.exp(-5.5 * dt));
+      _camTarget.set(px, py + 0.45, pz);
     } else {
       const isScoped = this.isAiming && this.equippedWeapon === 'sniper' && !this.currentVehicle;
       const dist = this.activeInterior
@@ -15545,9 +16212,10 @@ export class LeonidaEngine {
                 ? 1.15
                 : 3.4;
 
-      const angle = this.currentVehicle
+      const baseAngle = this.currentVehicle
         ? heading + this.cameraYawOffset * 0.25
         : this.cameraYawOffset;
+      const angle = baseAngle + (this.lookBehind ? Math.PI : 0);
       const pitchLift = this.currentVehicle ? 0 : this.cameraPitchOffset * (this.activeInterior ? 2.6 : 5.2);
       const shoulderOffset = !this.currentVehicle && this.isAiming && !isScoped ? 0.65 : 0;
       _camDesired.set(
@@ -16828,6 +17496,29 @@ export class LeonidaEngine {
       crashFlashAlpha: this.crashFlashAlpha,
       meleeComboStep: this.meleeComboStep,
       nearbyContextPrompt: this.nearbyContextPrompt,
+      turnSignal: this.turnSignal,
+      seatbeltOn: this.seatbeltOn,
+      isReversing: Boolean(this.currentVehicle && this.currentVehicle.speed < -0.6),
+      isBurnout: this.isBurnout,
+      isWheelie: this.isWheelie,
+      isStoppie: this.isStoppie,
+      lookBehind: this.lookBehind,
+      killCamActive: Boolean(this.killCam),
+      trunkStash: this.openTrunkVehicle
+        ? {
+            open: true,
+            vehicleName: this.openTrunkVehicle.spec.name,
+            ...this.trunkStashCounts,
+          }
+        : null,
+      gpsRoute: this.gpsRoute.length >= 2 ? this.gpsRoute.map((p) => ({ x: p.x, z: p.z })) : [],
+      gpsTurnHint: this.gpsTurnHint,
+      cabRide: this.cityExtras?.getCabHud() ?? null,
+      fishingState: this.cityExtras?.getFishingHud() ?? null,
+      droneState: this.cityExtras?.getDroneHud() ?? null,
+      baraatNearby: this.baraatNearby,
+      isBaraatDancing: Boolean(this.cityExtras && this.baraatNearby && this.activeRig && this.activeRig.leftShoulder.rotation.z > 1.8),
+      echallanFlashAlpha: this.echallanFlashAlpha,
       activeMission: this.activeMission
         ? {
             id: this.activeMission.def.id,
@@ -17045,17 +17736,23 @@ export class LeonidaEngine {
       this.keyQHandledAsWheel = true;
       this.setWeaponWheelOpen(true);
     }
+    if (this.killCam) {
+      this.killCam.timer = Math.max(0, this.killCam.timer - rawClampedDt);
+      if (this.killCam.timer <= 0) this.killCam = null;
+    }
     if (this.slowMoTimer > 0) {
       this.slowMoTimer = Math.max(0, this.slowMoTimer - rawClampedDt);
     }
     const specialSlowMo = this.specialActiveTimer > 0 && this.protagonist === 'lucia' ? 0.56 : 1.0;
     const timeScale = this.weaponWheelOpen
       ? 0.22
-      : this.outcomeState
-        ? 0.28
-        : this.slowMoTimer > 0
-          ? 0.45
-          : specialSlowMo;
+      : this.killCam
+        ? 0.26
+        : this.outcomeState
+          ? 0.28
+          : this.slowMoTimer > 0
+            ? 0.45
+            : specialSlowMo;
     const dt = rawClampedDt * timeScale;
 
     if (this.photoMode.active) {
@@ -17109,6 +17806,7 @@ export class LeonidaEngine {
     this.stateWorlds?.dispose();
     this.airportSystem?.dispose();
     this.realismAnim?.dispose();
+    this.cityExtras?.dispose();
     this.textures.dispose();
     this.composer?.dispose();
     this.scene.traverse((obj) => {
@@ -17122,5 +17820,278 @@ export class LeonidaEngine {
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }
+  }
+
+  private findNearbyTrunkVehicle(): WorldVehicle | null {
+    if (this.currentVehicle || this.activeInterior) return null;
+    let best: WorldVehicle | null = null;
+    let bestD = 2.4;
+    for (let i = 0; i < this.world.vehicles.length; i++) {
+      const v = this.world.vehicles[i];
+      if (v.wrecked || !v.rig.trunkPivot || Math.abs(v.speed) > 1.2) continue;
+      const rearX = v.x - Math.sin(v.heading) * (v.spec.length * 0.52);
+      const rearZ = v.z - Math.cos(v.heading) * (v.spec.length * 0.52);
+      const d = Math.hypot(this.playerX - rearX, this.playerZ - rearZ);
+      if (d < bestD) {
+        bestD = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  public setTurnSignal(mode: TurnSignalMode): void {
+    gameAudio.init();
+    if (!this.currentVehicle) return;
+    this.turnSignal = mode;
+    this.blinkerTimer = 0.38;
+    this.blinkerOn = false;
+    this.emitHud();
+  }
+
+  public toggleSeatbelt(): void {
+    gameAudio.init();
+    if (!this.currentVehicle) return;
+    const k = this.currentVehicle.spec.kind;
+    if (k === 'bike' || k === 'superbike' || k === 'bullet_350' || k === 'bmx' || k === 'pizza_boy' || k === 'quad_bike') return;
+    this.seatbeltOn = !this.seatbeltOn;
+    gameAudio.playBlinkerTick(this.seatbeltOn);
+    this.pushPopup(this.seatbeltOn ? 'Seatbelt Buckled (-45% Crash DMG)' : 'Seatbelt Unbuckled', this.seatbeltOn ? 'respect' : 'alert');
+    this.emitHud();
+  }
+
+  public setLookBehind(active: boolean): void {
+    if (this.lookBehind === active) return;
+    this.lookBehind = active;
+    this.emitHud();
+  }
+
+  public setWheelieControl(pressed: boolean): void {
+    this.virtualWheelie = pressed;
+  }
+
+  public claimTrunkItem(item: 'ammoMags' | 'medkits' | 'vests' | 'chai'): void {
+    gameAudio.init();
+    if (this.trunkStashCounts[item] <= 0) return;
+    this.trunkStashCounts[item] -= 1;
+    if (item === 'ammoMags') {
+      for (const w of this.weapons) {
+        if (w.unlocked && !w.isMelee) w.reserveAmmo += w.maxMag * 2;
+      }
+      this.pushPopup('Grabbed +2 Spare Ammo Mags', 'gold');
+    } else if (item === 'medkits') {
+      const it = this.inventory.find((x) => x.id === 'medkit');
+      if (it) it.count += 1;
+      this.pushPopup('Grabbed +1 Medkit', 'respect');
+    } else if (item === 'vests') {
+      const it = this.inventory.find((x) => x.id === 'vest');
+      if (it) it.count += 1;
+      this.pushPopup('Grabbed +1 Armor Vest', 'cyan');
+    } else if (item === 'chai') {
+      const it = this.inventory.find((x) => x.id === 'chai');
+      if (it) it.count += 1;
+      this.pushPopup('Grabbed +1 Masala Chai', 'gold');
+    }
+    gameAudio.playStashPickup();
+    this.emitHud();
+  }
+
+  public closeTrunk(): void {
+    if (this.openTrunkVehicle) {
+      this.openTrunkVehicle.trunkOpen = false;
+      this.openTrunkVehicle = null;
+      gameAudio.playDoorClunk();
+      this.emitHud();
+    }
+  }
+
+  public refillTrunkStash(silent = false): void {
+    const wasFull =
+      this.trunkStashCounts.ammoMags >= 2 &&
+      this.trunkStashCounts.medkits >= 1 &&
+      this.trunkStashCounts.vests >= 1 &&
+      this.trunkStashCounts.chai >= 1;
+    this.trunkStashCounts = { ammoMags: 2, medkits: 1, vests: 1, chai: 1 };
+    if (!silent && !wasFull) {
+      gameAudio.playStashPickup();
+      this.pushPopup('Car Trunk Stash Restocked!', 'cyan');
+      this.emitHud();
+    }
+  }
+
+  public bookCabRide(preferAuto = false): void {
+    gameAudio.init();
+    if (this.phase !== 'playing' || this.activeInterior || this.outcomeState) return;
+    if (this.currentVehicle) {
+      this.showBanner('Exit Vehicle First', 'Step out of your vehicle before calling a cab.', 'alert');
+      this.emitHud();
+      return;
+    }
+    if (this.cash < 40) {
+      this.showBanner('Insufficient Cash', 'You need $40 for a passenger cab or auto ride.', 'alert');
+      this.emitHud();
+      return;
+    }
+    let destX = 0;
+    let destZ = 0;
+    let destLabel = 'City Landmark';
+    if (this.customWaypoint) {
+      destX = this.customWaypoint.x;
+      destZ = this.customWaypoint.z;
+      destLabel = 'Map Waypoint';
+    } else if (this.activeMission) {
+      const wp = this.activeMission.def.waypoints[this.activeMission.step];
+      if (wp) {
+        destX = wp.x;
+        destZ = wp.z;
+        destLabel = wp.label;
+      }
+    } else {
+      const lms = this.world.landmarks;
+      let picked = lms[0];
+      let bestScore = Infinity;
+      for (let i = 0; i < lms.length; i++) {
+        const d = Math.hypot(lms[i].x - this.playerX, lms[i].z - this.playerZ);
+        if (d > 42 && d < bestScore) {
+          bestScore = d;
+          picked = lms[i];
+        }
+      }
+      if (picked) {
+        destX = picked.x;
+        destZ = picked.z;
+        destLabel = picked.name;
+      }
+    }
+    const inBiome = Boolean(this.stateWorlds?.active);
+    this.cityExtras?.cancelFishing();
+    this.cityExtras?.recallDrone();
+    this.cityExtras?.startCabRide(
+      this.playerX,
+      this.playerZ,
+      destX,
+      destZ,
+      destLabel,
+      preferAuto,
+      inBiome,
+      (x, z) => (this.isWaterAt(x, z) ? 0.1 : this.world.getSurfaceHeight(x, z)),
+      40,
+    );
+    this.pushPopup(`${preferAuto ? 'Desi Auto' : 'Kaali-Peeli Cab'} dispatched to you!`, 'cyan');
+    this.emitHud();
+  }
+
+  public toggleCabHurry(): void {
+    const hurry = this.cityExtras?.toggleCabHurry() ?? false;
+    this.pushPopup(hurry ? 'Driver speeding up (2x)!' : 'Normal cab cruise speed', 'cyan');
+    this.emitHud();
+  }
+
+  public skipCabRide(): void {
+    const drop = this.cityExtras?.skipCabToDest();
+    if (!drop) return;
+    this.playerX = drop.x;
+    this.playerZ = drop.z;
+    this.playerY = 0;
+    this.playerGrounded = true;
+    this.cash = Math.max(0, this.cash - drop.fare);
+    gameAudio.playDoorClunk();
+    this.showBanner('Arrived Safely!', `Skipped straight to ${drop.destLabel} (-$${drop.fare})`, 'neon');
+    this.emitHud();
+  }
+
+  public cancelCabRide(): void {
+    if (!this.cityExtras?.isCabActive()) return;
+    this.cityExtras.cancelCabRide();
+    this.playerY = 0;
+    this.playerGrounded = true;
+    this.activeRig.group.visible = true;
+    gameAudio.playDoorClunk();
+    this.pushPopup('Cab ride cancelled', 'cyan');
+    this.emitHud();
+  }
+
+  public fishingAction(): void {
+    if (this.cityExtras?.handleFishingAction()) {
+      gameAudio.playWaterSplash(0.6);
+      this.emitHud();
+    }
+  }
+
+  public cancelFishing(): void {
+    if (!this.cityExtras?.isFishing()) return;
+    this.cityExtras.cancelFishing();
+    this.emitHud();
+  }
+
+  public toggleDrone(forceState?: boolean): void {
+    gameAudio.init();
+    if (this.phase !== 'playing' || this.outcomeState) return;
+    const isActive = this.cityExtras?.isDroneActive() ?? false;
+    const want = forceState !== undefined ? forceState : !isActive;
+    if (!want) {
+      this.cityExtras?.recallDrone();
+      this.emitHud();
+      return;
+    }
+    if (this.activeInterior) {
+      this.pushPopup('Step outside to launch RC Drone', 'alert');
+      this.emitHud();
+      return;
+    }
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const py = this.currentVehicle ? this.currentVehicle.y : this.world.getSurfaceHeight(px, pz) + this.playerY;
+    const heading = this.currentVehicle ? this.currentVehicle.heading : this.playerHeading;
+    this.cityExtras?.cancelFishing();
+    this.cityExtras?.launchDrone(px, py, pz, heading);
+    this.pushPopup('RC Recon Drone launched!', 'cyan');
+    this.emitHud();
+  }
+
+  public triggerDroneEmp(): void {
+    gameAudio.init();
+    const pos = this.cityExtras?.triggerEmp();
+    if (!pos) return;
+    gameAudio.playDroneEmp();
+    this.spawnBurst(pos.x, pos.y, pos.z, 22, 0x22d3ee, 8.5);
+    this.cameraShake = 0.25;
+    let stunned = 0;
+    for (let i = 0; i < this.world.npcs.length; i++) {
+      const n = this.world.npcs[i];
+      if (n.state === 'downed' || n.isAlly) continue;
+      if (Math.hypot(n.x - pos.x, n.z - pos.z) <= 14) {
+        if (n.role === 'gang' || n.role === 'police') {
+          this.damageNpc(n, 45, 0, true, false);
+          stunned += 1;
+        }
+        n.pauseTimer = Math.max(n.pauseTimer, 4.5);
+      }
+    }
+    let stalled = 0;
+    for (let i = 0; i < this.world.vehicles.length; i++) {
+      const v = this.world.vehicles[i];
+      if (v === this.currentVehicle) continue;
+      if (Math.hypot(v.x - pos.x, v.z - pos.z) <= 14) {
+        v.speed = 0;
+        v.vx = 0;
+        v.vz = 0;
+        stalled += 1;
+      }
+    }
+    this.pushPopup(`EMP Pulse! ${stunned} stunned · ${stalled} stalled`, 'cyan');
+    this.emitHud();
+  }
+
+  public snapDronePhoto(): void {
+    gameAudio.init();
+    const dataUrl = this.capturePhotoScreenshot();
+    if (dataUrl) {
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `leonida-drone-${Date.now()}.png`;
+      a.click();
+    }
+    this.postPlayerSocialReel();
   }
 }

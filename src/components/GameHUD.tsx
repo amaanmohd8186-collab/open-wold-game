@@ -66,6 +66,7 @@ import {
   SideJobKind,
   TattooId,
   TimeOfDay,
+  TurnSignalMode,
   VehicleKind,
   WeaponAttachmentFlags,
   WeaponId,
@@ -179,6 +180,22 @@ interface GameHUDProps {
   onCancelSchool: () => void;
   onToggleCover?: () => void;
   onPhoneOpenChange?: (open: boolean) => void;
+  onSetTurnSignal?: (mode: TurnSignalMode) => void;
+  onToggleSeatbelt?: () => void;
+  onLookBehind?: (active: boolean) => void;
+  onWheelieControl?: (pressed: boolean) => void;
+  onClaimTrunkItem?: (item: 'ammoMags' | 'medkits' | 'vests' | 'chai') => void;
+  onCloseTrunk?: () => void;
+  onRefillTrunkStash?: () => void;
+  onBookCabRide?: (preferAuto: boolean) => void;
+  onToggleCabHurry?: () => void;
+  onSkipCabRide?: () => void;
+  onCancelCabRide?: () => void;
+  onFishingAction?: () => void;
+  onCancelFishing?: () => void;
+  onToggleDrone?: () => void;
+  onDroneEmp?: () => void;
+  onSnapDronePhoto?: () => void;
 }
 
 const WantedStar: React.FC<{ active: boolean }> = ({ active }) => (
@@ -365,6 +382,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCancelSchool,
   onToggleCover,
   onPhoneOpenChange,
+  onSetTurnSignal,
+  onToggleSeatbelt,
+  onLookBehind,
+  onWheelieControl,
+  onClaimTrunkItem,
+  onCloseTrunk,
+  onRefillTrunkStash,
+  onBookCabRide,
+  onToggleCabHurry,
+  onSkipCabRide,
+  onCancelCabRide,
+  onFishingAction,
+  onCancelFishing,
+  onToggleDrone,
+  onDroneEmp,
+  onSnapDronePhoto,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -998,16 +1031,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         }`}
       >
         {touchMode ? (
-          <Minimap
-            playerX={hud.playerX}
-            playerZ={hud.playerZ}
-            playerHeading={hud.playerHeading}
-            district={hud.district}
-            blips={hud.blips}
-            landmarks={hud.landmarks}
-            customWaypoint={hud.customWaypoint}
-            onOpenWorldMap={() => setMapOpen(true)}
-          />
+          <div className="flex flex-col items-start gap-1">
+            <Minimap
+              playerX={hud.playerX}
+              playerZ={hud.playerZ}
+              playerHeading={hud.playerHeading}
+              district={hud.district}
+              blips={hud.blips}
+              landmarks={hud.landmarks}
+              customWaypoint={hud.customWaypoint}
+              gpsRoute={hud.gpsRoute}
+              onOpenWorldMap={() => setMapOpen(true)}
+            />
+            {hud.gpsTurnHint && (
+              <div className="flex max-w-[140px] items-center gap-1 rounded border border-[#22d3ee]/45 bg-[#0b101a]/95 px-1.5 py-0.5 text-[10px] font-bold text-[#67e8f9]">
+                <Compass className="h-3 w-3 shrink-0" />
+                <span className="truncate">{hud.gpsTurnHint}</span>
+              </div>
+            )}
+          </div>
         ) : (
           <div className="w-[140px] shrink-0" />
         )}
@@ -2023,12 +2065,27 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onUseItem={onUseItem}
             onOpenPhone={() => setPhoneOpen(true)}
             onDetonateC4={onDetonateC4}
+            seatbeltOn={hud.seatbeltOn}
+            lookBehind={hud.lookBehind}
+            droneActive={Boolean(hud.droneState?.active)}
+            onToggleSeatbelt={onToggleSeatbelt}
+            onLookBehind={onLookBehind}
+            onWheelieControl={onWheelieControl}
+            onDroneEmp={onDroneEmp}
+            onRecallDrone={onToggleDrone}
+            onSnapDronePhoto={onSnapDronePhoto}
           />
         ) : (
           /* Desktop GTA San Andreas Bottom Layout: Bottom-Left Radar + Compact Bag, Collapsed Controls, Compact Bottom-Right */
           <div className="flex items-end justify-between gap-3">
             {/* Desktop Bottom-Left: Compact SA Minimap + Slim Bag Strip */}
             <div className="flex flex-col items-start gap-1.5">
+              {hud.gpsTurnHint && (
+                <div className="flex items-center gap-1.5 rounded border border-[#22d3ee]/45 bg-[#0b101a]/95 px-2 py-0.5 text-[11px] font-bold text-[#67e8f9] shadow">
+                  <Compass className="h-3.5 w-3.5 shrink-0" />
+                  <span>{hud.gpsTurnHint}</span>
+                </div>
+              )}
               <Minimap
                 playerX={hud.playerX}
                 playerZ={hud.playerZ}
@@ -2037,6 +2094,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 blips={hud.blips}
                 landmarks={hud.landmarks}
                 customWaypoint={hud.customWaypoint}
+                gpsRoute={hud.gpsRoute}
                 onOpenWorldMap={() => setMapOpen(true)}
               />
               <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-lg border border-white/12 bg-[#0b101a]/86 px-1.5 py-1 shadow-md">
@@ -2127,6 +2185,82 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     >
                       [V] Lal Batti {hud.vipSirenOn ? 'ON' : ''}
                     </button>
+                    {onSetTurnSignal && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onSetTurnSignal(hud.turnSignal === 'left' ? 'off' : 'left')}
+                          title="Left Indicator ([)"
+                          className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                            hud.turnSignal === 'left' || hud.turnSignal === 'hazard'
+                              ? 'border-[#f59e0b] bg-[#f59e0b] text-[#0b101a]'
+                              : 'border-white/15 bg-[#141c2b] text-[#fbbf24]'
+                          }`}
+                        >
+                          ◀
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSetTurnSignal(hud.turnSignal === 'hazard' ? 'off' : 'hazard')}
+                          title="Hazard Lights (\)"
+                          className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                            hud.turnSignal === 'hazard'
+                              ? 'border-[#ef4444] bg-[#ef4444] text-white'
+                              : 'border-white/15 bg-[#141c2b] text-[#fca5a5]'
+                          }`}
+                        >
+                          !
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSetTurnSignal(hud.turnSignal === 'right' ? 'off' : 'right')}
+                          title="Right Indicator (])"
+                          className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                            hud.turnSignal === 'right' || hud.turnSignal === 'hazard'
+                              ? 'border-[#f59e0b] bg-[#f59e0b] text-[#0b101a]'
+                              : 'border-white/15 bg-[#141c2b] text-[#fbbf24]'
+                          }`}
+                        >
+                          ▶
+                        </button>
+                      </>
+                    )}
+                    {onToggleSeatbelt &&
+                      hud.vehicleKind !== 'bike' &&
+                      hud.vehicleKind !== 'superbike' &&
+                      hud.vehicleKind !== 'bullet_350' &&
+                      hud.vehicleKind !== 'bmx' &&
+                      hud.vehicleKind !== 'pizza_boy' &&
+                      hud.vehicleKind !== 'quad_bike' && (
+                        <button
+                          type="button"
+                          onClick={onToggleSeatbelt}
+                          title="Toggle Seatbelt (.)"
+                          className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                            hud.seatbeltOn
+                              ? 'border-[#34d399] bg-[#064e3b] text-[#6ee7b7]'
+                              : 'border-[#f59e0b]/60 bg-[#141c2b] text-[#fde68a]'
+                          }`}
+                        >
+                          [.] {hud.seatbeltOn ? 'Belt ON' : 'Belt'}
+                        </button>
+                      )}
+                    {onLookBehind && (
+                      <button
+                        type="button"
+                        onPointerDown={() => onLookBehind(true)}
+                        onPointerUp={() => onLookBehind(false)}
+                        onPointerLeave={() => onLookBehind(false)}
+                        title="Hold to Look Behind (` or ,)"
+                        className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                          hud.lookBehind
+                            ? 'border-[#22d3ee] bg-[#0891b2] text-white'
+                            : 'border-white/15 bg-[#141c2b] text-[#cbd5e1]'
+                        }`}
+                      >
+                        [`] Rear
+                      </button>
+                    )}
                   </>
                 )}
                 {hud.sharpshooterActive && (
@@ -2810,6 +2944,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           onStartDhabaShift={onStartDhabaShift}
           onStartRallyTriathlon={onStartRallyTriathlon}
           onStartSniperContract={onStartSniperContract}
+          onBookCabRide={onBookCabRide}
+          onToggleDrone={onToggleDrone}
         />
       )}
 
@@ -3013,7 +3149,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={onInteractSpot}
-                  className="flex items-center gap-2 rounded-lg border border-[#facc15]/45 bg-[#0b101a]/95 px-3.5 py-1.5 text-xs font-semibold text-[#fef9c3] shadow-lg"
+                  className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-lg border border-[#facc15]/45 bg-[#0b101a]/95 px-3.5 py-1.5 text-xs font-semibold text-[#fef9c3] shadow-lg"
                 >
                   <span className="rounded bg-[#facc15] px-1.5 py-0.5 text-[10px] font-extrabold text-[#0b101a]">
                     E
@@ -3051,6 +3187,327 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <rect width="1200" height="675" fill="#dc2626" fillOpacity="0.12" />
           </svg>
         </div>
+      )}
+
+      {/* Cinematic Camera / Slow-Mo Kill Cam Letterbox Bars */}
+      {(hud.cameraMode === 'cinematic' || hud.killCamActive) && (
+        <>
+          <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-10 bg-black sm:h-14" aria-hidden="true" />
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-10 bg-black sm:h-14" aria-hidden="true" />
+        </>
+      )}
+
+      {/* Driving Status / Stunt / Seatbelt Warning Strip */}
+      {hud.mode === 'driving' &&
+        !hud.droneState?.active &&
+        (hud.isBurnout ||
+          hud.isWheelie ||
+          hud.isStoppie ||
+          hud.isReversing ||
+          hud.turnSignal !== 'off' ||
+          (!hud.seatbeltOn &&
+            hud.speedKmh > 85 &&
+            hud.vehicleKind !== 'bike' &&
+            hud.vehicleKind !== 'superbike' &&
+            hud.vehicleKind !== 'bullet_350' &&
+            hud.vehicleKind !== 'bmx' &&
+            hud.vehicleKind !== 'pizza_boy' &&
+            hud.vehicleKind !== 'quad_bike' &&
+            hud.vehicleKind !== 'boat' &&
+            hud.vehicleKind !== 'jetski' &&
+            hud.vehicleKind !== 'airboat' &&
+            hud.vehicleKind !== 'helicopter' &&
+            hud.vehicleKind !== 'seaplane' &&
+            hud.vehicleKind !== 'fighter_jet' &&
+            hud.vehicleKind !== 'submarine' &&
+            hud.vehicleKind !== 'jetpack')) && (
+          <div className="pointer-events-none fixed left-1/2 top-16 z-30 flex -translate-x-1/2 items-center gap-1.5">
+            {(hud.turnSignal === 'left' || hud.turnSignal === 'hazard') && (
+              <span className="rounded border border-[#f59e0b] bg-[#0b101a]/95 px-2 py-0.5 text-[11px] font-extrabold text-[#fbbf24]">
+                ◀ LEFT
+              </span>
+            )}
+            {hud.turnSignal === 'hazard' && (
+              <span className="rounded border border-[#ef4444] bg-[#7f1d1d] px-2 py-0.5 text-[11px] font-extrabold text-white">
+                HAZARD
+              </span>
+            )}
+            {(hud.turnSignal === 'right' || hud.turnSignal === 'hazard') && (
+              <span className="rounded border border-[#f59e0b] bg-[#0b101a]/95 px-2 py-0.5 text-[11px] font-extrabold text-[#fbbf24]">
+                RIGHT ▶
+              </span>
+            )}
+            {hud.isReversing && (
+              <span className="rounded border border-white/40 bg-[#0b101a]/95 px-2 py-0.5 text-[11px] font-extrabold text-white">
+                REV
+              </span>
+            )}
+            {hud.isBurnout && (
+              <span className="rounded border border-[#f97316] bg-[#7c2d12] px-2.5 py-0.5 text-[11px] font-extrabold text-[#fed7aa]">
+                BURNOUT
+              </span>
+            )}
+            {hud.isWheelie && (
+              <span className="rounded border border-[#facc15] bg-[#713f12] px-2.5 py-0.5 text-[11px] font-extrabold text-[#fef08a]">
+                WHEELIE
+              </span>
+            )}
+            {hud.isStoppie && (
+              <span className="rounded border border-[#38bdf8] bg-[#0c4a6e] px-2.5 py-0.5 text-[11px] font-extrabold text-[#bae6fd]">
+                STOPPIE
+              </span>
+            )}
+            {!hud.seatbeltOn &&
+              hud.speedKmh > 85 &&
+              hud.vehicleKind !== 'bike' &&
+              hud.vehicleKind !== 'superbike' &&
+              hud.vehicleKind !== 'bullet_350' &&
+              hud.vehicleKind !== 'bmx' &&
+              hud.vehicleKind !== 'pizza_boy' &&
+              hud.vehicleKind !== 'quad_bike' &&
+              hud.vehicleKind !== 'boat' &&
+              hud.vehicleKind !== 'jetski' &&
+              hud.vehicleKind !== 'airboat' &&
+              hud.vehicleKind !== 'helicopter' &&
+              hud.vehicleKind !== 'seaplane' &&
+              hud.vehicleKind !== 'fighter_jet' &&
+              hud.vehicleKind !== 'submarine' &&
+              hud.vehicleKind !== 'jetpack' && (
+                <span className="rounded border border-[#f59e0b] bg-[#0b101a]/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#fbbf24]">
+                  SEATBELT OFF [.]
+                </span>
+              )}
+          </div>
+        )}
+
+      {/* Animated Car Trunk (Diggi) Stash Panel */}
+      {hud.trunkStash?.open && (
+        <div className="pointer-events-auto fixed bottom-28 left-1/2 z-40 w-[min(92vw,380px)] -translate-x-1/2 rounded-xl border border-[#fbbf24]/50 bg-[#0b101a]/98 p-3 text-[#f8fafc] shadow-2xl">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+            <div className="text-xs font-extrabold tracking-wide text-[#fde68a]">
+              TRUNK STASH · {hud.trunkStash.vehicleName}
+            </div>
+            <div className="flex items-center gap-1.5">
+              {onRefillTrunkStash && (
+                <button
+                  type="button"
+                  onClick={onRefillTrunkStash}
+                  className="cursor-pointer rounded border border-[#22d3ee]/45 bg-[#141c2b] px-2 py-0.5 text-[10px] font-bold text-[#67e8f9] hover:border-[#22d3ee]"
+                >
+                  Restock
+                </button>
+              )}
+              {onCloseTrunk && (
+                <button
+                  type="button"
+                  onClick={onCloseTrunk}
+                  aria-label="Close trunk"
+                  className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-white/15 bg-[#1e293b] text-[#e2e8f0]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+            {(
+              [
+                { id: 'ammoMags', label: '+2 Ammo Mags', count: hud.trunkStash.ammoMags, color: 'text-[#fde68a]' },
+                { id: 'medkits', label: '+1 Medkit', count: hud.trunkStash.medkits, color: 'text-[#6ee7b7]' },
+                { id: 'vests', label: '+1 Armor Vest', count: hud.trunkStash.vests, color: 'text-[#67e8f9]' },
+                { id: 'chai', label: '+1 Masala Chai', count: hud.trunkStash.chai, color: 'text-[#fdba74]' },
+              ] as const
+            ).map((slot) => (
+              <button
+                key={slot.id}
+                type="button"
+                disabled={slot.count <= 0}
+                onClick={() => onClaimTrunkItem?.(slot.id)}
+                className={`flex min-h-[38px] items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
+                  slot.count > 0
+                    ? 'cursor-pointer border-white/15 bg-[#141c2b] text-[#f8fafc] hover:border-[#fbbf24]'
+                    : 'cursor-not-allowed border-white/5 bg-[#141c2b]/40 text-[#64748b]'
+                }`}
+              >
+                <span className={slot.count > 0 ? slot.color : ''}>{slot.label}</span>
+                <span className="font-mono text-[11px] font-bold">×{slot.count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Passenger Cab / Auto Ride Bar */}
+      {hud.cabRide && (
+        <div className="pointer-events-auto fixed bottom-24 left-1/2 z-40 flex w-[min(92vw,420px)] -translate-x-1/2 items-center justify-between gap-2 rounded-xl border border-[#fbbf24]/50 bg-[#0b101a]/95 px-3.5 py-2.5 text-[#f8fafc] shadow-2xl">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#fbbf24]">
+              <Car className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {hud.cabRide.phase === 'arriving'
+                  ? `${hud.cabRide.vehicleLabel} arriving...`
+                  : `Riding to ${hud.cabRide.destLabel}`}
+              </span>
+            </div>
+            <div className="font-mono text-[10px] text-[#94a3b8]">
+              {hud.cabRide.distanceM}m left · Fare ${hud.cabRide.fare}
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {hud.cabRide.phase === 'riding' && onToggleCabHurry && (
+              <button
+                type="button"
+                onClick={onToggleCabHurry}
+                className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-bold ${
+                  hud.cabRide.hurry
+                    ? 'border-[#f59e0b] bg-[#f59e0b] text-[#0b101a]'
+                    : 'border-white/15 bg-[#141c2b] text-[#fde68a]'
+                }`}
+              >
+                Hurry 2x
+              </button>
+            )}
+            {onSkipCabRide && (
+              <button
+                type="button"
+                onClick={onSkipCabRide}
+                className="flex cursor-pointer items-center gap-1 rounded-md bg-[#38bdf8] px-2 py-1 text-[11px] font-extrabold text-[#0b101a]"
+              >
+                <FastForward className="h-3 w-3" />
+                <span>Skip</span>
+              </button>
+            )}
+            {onCancelCabRide && (
+              <button
+                type="button"
+                onClick={onCancelCabRide}
+                className="cursor-pointer rounded-md border border-white/15 bg-[#1e293b] px-2 py-1 text-[11px] font-bold text-[#e2e8f0]"
+              >
+                Exit [F]
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Fishing Mini-Game Bar */}
+      {hud.fishingState && (
+        <div className="pointer-events-auto fixed bottom-28 left-1/2 z-40 w-[min(92vw,340px)] -translate-x-1/2 rounded-xl border border-[#38bdf8]/55 bg-[#0b101a]/95 px-3.5 py-2.5 text-[#f8fafc] shadow-2xl">
+          <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
+            <span className="flex items-center gap-1.5 text-[#7dd3fc]">
+              <Anchor className="h-3.5 w-3.5" />
+              <span>{hud.fishingState.prompt}</span>
+            </span>
+            {hud.fishingState.phase === 'reel' && (
+              <span className="font-mono text-[#fbbf24]">{hud.fishingState.progressPct}%</span>
+            )}
+          </div>
+          {(hud.fishingState.phase === 'bite' || hud.fishingState.phase === 'reel') && (
+            <div className="mt-2 h-2 w-full overflow-hidden rounded bg-white/10">
+              <div
+                className={`h-full transition-[width] duration-75 ${
+                  hud.fishingState.phase === 'bite' ? 'bg-[#f43f5e]' : 'bg-[#22d3ee]'
+                }`}
+                style={{
+                  width: `${
+                    hud.fishingState.phase === 'bite' ? hud.fishingState.timerPct : hud.fishingState.progressPct
+                  }%`,
+                }}
+              />
+            </div>
+          )}
+          <div className="mt-2.5 flex items-center justify-end gap-2">
+            {(hud.fishingState.phase === 'bite' || hud.fishingState.phase === 'reel') && onFishingAction && (
+              <button
+                type="button"
+                onClick={onFishingAction}
+                className="cursor-pointer rounded-md bg-[#22d3ee] px-3 py-1.5 text-xs font-extrabold text-[#0b101a]"
+              >
+                {hud.fishingState.phase === 'bite' ? 'HOOK! [SPACE]' : 'REEL! [SPACE]'}
+              </button>
+            )}
+            {onCancelFishing && (
+              <button
+                type="button"
+                onClick={onCancelFishing}
+                className="cursor-pointer rounded-md border border-white/15 bg-[#1e293b] px-2.5 py-1.5 text-xs font-bold text-[#e2e8f0]"
+              >
+                Stop [F]
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Flyable RC Recon Drone Viewfinder Overlay */}
+      {hud.droneState?.active && (
+        <div className="pointer-events-none fixed inset-0 z-30">
+          <div className="absolute left-5 top-5 h-7 w-7 border-l-2 border-t-2 border-[#22d3ee]" />
+          <div className="absolute right-5 top-5 h-7 w-7 border-r-2 border-t-2 border-[#22d3ee]" />
+          <div className="absolute bottom-5 left-5 h-7 w-7 border-b-2 border-l-2 border-[#22d3ee]" />
+          <div className="absolute bottom-5 right-5 h-7 w-7 border-b-2 border-r-2 border-[#22d3ee]" />
+          <div className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2">
+            <div className="absolute left-0 top-1/2 h-px w-full bg-[#22d3ee]/70" />
+            <div className="absolute left-1/2 top-0 h-full w-px bg-[#22d3ee]/70" />
+          </div>
+          <div className="absolute left-1/2 top-5 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-[#22d3ee]/50 bg-[#0b101a]/92 px-3.5 py-1.5 font-mono text-[11px] font-bold text-[#67e8f9]">
+            <span>RC DRONE</span>
+            <span>ALT {hud.droneState.altitudeM}m</span>
+            <span>
+              RNG {hud.droneState.distanceM}/{hud.droneState.maxRangeM}m
+            </span>
+            <span className={hud.droneState.batteryPct < 20 ? 'text-[#f87171]' : 'text-[#4ade80]'}>
+              BAT {hud.droneState.batteryPct}%
+            </span>
+          </div>
+          <div className="pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-[#22d3ee]/45 bg-[#0b101a]/92 px-3 py-1.5 text-xs font-bold">
+            {onDroneEmp && (
+              <button
+                type="button"
+                disabled={hud.droneState.empCooldownSec > 0}
+                onClick={onDroneEmp}
+                className={`flex items-center gap-1 rounded px-2.5 py-1 ${
+                  hud.droneState.empCooldownSec > 0
+                    ? 'cursor-not-allowed bg-[#1e293b] text-[#64748b]'
+                    : 'cursor-pointer bg-[#22d3ee] text-[#0b101a]'
+                }`}
+              >
+                <Zap className="h-3.5 w-3.5" />
+                <span>
+                  {hud.droneState.empCooldownSec > 0 ? `EMP ${hud.droneState.empCooldownSec}s` : 'EMP Pulse [F]'}
+                </span>
+              </button>
+            )}
+            {onSnapDronePhoto && (
+              <button
+                type="button"
+                onClick={onSnapDronePhoto}
+                className="flex cursor-pointer items-center gap-1 rounded border border-[#38bdf8]/50 bg-[#141c2b] px-2.5 py-1 text-[#7dd3fc]"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                <span>Snap Photo</span>
+              </button>
+            )}
+            {onToggleDrone && (
+              <button
+                type="button"
+                onClick={onToggleDrone}
+                className="cursor-pointer rounded border border-[#f43f5e]/55 bg-[#1e293b] px-2.5 py-1 text-[#fda4af]"
+              >
+                Recall [ESC]
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Red-Light E-Challan Camera Flash */}
+      {hud.echallanFlashAlpha > 0.02 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-40 border-8 border-[#facc15] bg-white/75"
+          style={{ opacity: Math.min(0.85, hud.echallanFlashAlpha) }}
+          aria-hidden="true"
+        />
       )}
 
       {mapOpen && (
