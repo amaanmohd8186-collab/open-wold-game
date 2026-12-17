@@ -17,6 +17,7 @@ export const LOBBY_STARTER_KINDS: VehicleKind[] = [
   'thar_4x4',
   'superbike',
   'bullet_350',
+  'bmx',
   'rickshaw',
   'truck',
 ];

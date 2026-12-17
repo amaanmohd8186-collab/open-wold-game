@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { TurnSignalMode, VehicleKind } from './types';
 
-export type CockpitArchetype = 'car' | 'bike' | 'rickshaw' | 'aircraft';
+export type CockpitArchetype = 'car' | 'bike' | 'cycle' | 'rickshaw' | 'aircraft';
 
 export interface CockpitUpdateInput {
   dt: number;
   elapsed: number;
   visible: boolean;
   camera: THREE.PerspectiveCamera;
+  vehicleHeading: number;
   kind: VehicleKind;
   paintHex: number;
   steerAngle: number;
@@ -29,10 +30,11 @@ export interface CockpitUpdateInput {
   isNightOrDusk: boolean;
 }
 
-const BIKE_KINDS = new Set<VehicleKind>(['bike', 'superbike', 'bullet_350', 'pizza_boy', 'bmx', 'quad_bike', 'jetski']);
+const BIKE_KINDS = new Set<VehicleKind>(['bike', 'superbike', 'bullet_350', 'pizza_boy', 'quad_bike', 'jetski']);
 const AIR_KINDS = new Set<VehicleKind>(['helicopter', 'seaplane', 'fighter_jet', 'submarine']);
 
 function pickArchetype(kind: VehicleKind): CockpitArchetype {
+  if (kind === 'bmx') return 'cycle';
   if (kind === 'rickshaw') return 'rickshaw';
   if (BIKE_KINDS.has(kind)) return 'bike';
   if (AIR_KINDS.has(kind)) return 'aircraft';
@@ -57,11 +59,13 @@ export class VehicleCockpitRig {
 
   private readonly carGroup = new THREE.Group();
   private readonly bikeGroup = new THREE.Group();
+  private readonly cycleGroup = new THREE.Group();
   private readonly rickshawGroup = new THREE.Group();
   private readonly aircraftGroup = new THREE.Group();
 
   private readonly carWheelPivot = new THREE.Group();
   private readonly bikeBarPivot = new THREE.Group();
+  private readonly cycleBarPivot = new THREE.Group();
   private readonly rickBarPivot = new THREE.Group();
   private readonly charmPivot = new THREE.Group();
   private readonly leftWiperPivot = new THREE.Group();
@@ -340,6 +344,75 @@ export class VehicleCockpitRig {
       this.carGroup.add(wm, wmGlass);
     }
 
+    // Full 360° Car Cabin Enclosure so dragging head-look left/right/back shows doors, seats & outside windows!
+    const tanSeatMat = track(
+      new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.72, metalness: 0.08 }),
+    );
+    const headlinerMat = track(
+      new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.88 }),
+    );
+    // Side door cards, armrests, slim window sills, B-pillars, C-pillars & transparent side glass
+    for (const side of [-1, 1] as const) {
+      const dx = side * 0.80;
+      const doorCard = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, 0.44, 1.92)), leatherMat);
+      doorCard.position.set(dx, -0.44, 0.24);
+      const sill = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 0.05, 1.94)), carbonMat);
+      sill.position.set(dx, -0.21, 0.24);
+      const armRest = new THREE.Mesh(track(new THREE.BoxGeometry(0.09, 0.06, 0.68)), tanSeatMat);
+      armRest.position.set(dx - side * 0.04, -0.34, -0.08);
+      const doorLed = new THREE.Mesh(track(new THREE.BoxGeometry(0.012, 0.012, 1.65)), this.ambientStripMat);
+      doorLed.position.set(dx - side * 0.048, -0.25, 0.22);
+      const bPillar = new THREE.Mesh(track(new THREE.BoxGeometry(0.065, 0.72, 0.09)), darkTrimMat);
+      bPillar.position.set(dx, 0.10, 0.34);
+      bPillar.rotation.z = side * 0.11;
+      const cPillar = new THREE.Mesh(track(new THREE.BoxGeometry(0.075, 0.72, 0.14)), darkTrimMat);
+      cPillar.position.set(dx, 0.10, 1.12);
+      cPillar.rotation.set(-0.28, 0, side * 0.12);
+      const roofRail = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, 0.07, 1.88)), darkTrimMat);
+      roofRail.position.set(side * 0.73, 0.44, 0.28);
+      const sideGlass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.76, 0.62)), this.glassMat);
+      sideGlass.position.set(dx - side * 0.02, 0.10, 0.20);
+      sideGlass.rotation.y = -side * (Math.PI / 2);
+      sideGlass.renderOrder = 4;
+      this.carGroup.add(doorCard, sill, armRest, doorLed, bPillar, cPillar, roofRail, sideGlass);
+    }
+    // Roof headliner & rear header + wide clear rear window
+    const roofPanel = new THREE.Mesh(track(new THREE.BoxGeometry(1.54, 0.06, 1.72)), headlinerMat);
+    roofPanel.position.set(0, 0.46, 0.36);
+    const rearHeader = new THREE.Mesh(track(new THREE.BoxGeometry(1.56, 0.10, 0.18)), darkTrimMat);
+    rearHeader.position.set(0, 0.42, 1.18);
+    const rearDeck = new THREE.Mesh(track(new THREE.BoxGeometry(1.56, 0.12, 0.48)), leatherMat);
+    rearDeck.position.set(0, -0.18, 1.12);
+    const rearGlass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.44, 0.64)), this.glassMat);
+    rearGlass.position.set(0, 0.12, 1.24);
+    rearGlass.rotation.x = -0.34;
+    rearGlass.renderOrder = 4;
+    this.carGroup.add(roofPanel, rearHeader, rearDeck, rearGlass);
+    // Front passenger seat (to the right of driver) + driver seat cushion/lower back
+    const passCush = new THREE.Mesh(track(new THREE.BoxGeometry(0.46, 0.14, 0.48)), tanSeatMat);
+    passCush.position.set(0.48, -0.48, -0.02);
+    const passBack = new THREE.Mesh(track(new THREE.BoxGeometry(0.46, 0.56, 0.11)), tanSeatMat);
+    passBack.position.set(0.48, -0.18, 0.22);
+    passBack.rotation.x = -0.16;
+    const passHead = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.18, 0.11)), leatherMat);
+    passHead.position.set(0.48, 0.17, 0.26);
+    const shifter = new THREE.Mesh(track(new THREE.CylinderGeometry(0.016, 0.012, 0.16, 8)), chromeMat);
+    shifter.position.set(0.32, -0.34, -0.46);
+    const knob = new THREE.Mesh(track(new THREE.SphereGeometry(0.028, 10, 10)), accentRedMat);
+    knob.position.set(0.32, -0.26, -0.46);
+    // Rear bench seat & twin headrests
+    const rearCush = new THREE.Mesh(track(new THREE.BoxGeometry(1.38, 0.16, 0.48)), tanSeatMat);
+    rearCush.position.set(0, -0.46, 0.78);
+    const rearBack = new THREE.Mesh(track(new THREE.BoxGeometry(1.38, 0.48, 0.12)), tanSeatMat);
+    rearBack.position.set(0, -0.20, 1.02);
+    rearBack.rotation.x = -0.18;
+    for (const rx of [-0.42, 0.42]) {
+      const rh = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.16, 0.11)), leatherMat);
+      rh.position.set(rx, 0.08, 1.06);
+      this.carGroup.add(rh);
+    }
+    this.carGroup.add(passCush, passBack, passHead, shifter, knob, rearCush, rearBack);
+
     // =========================================================================
     // 2. MOTORBIKE / SUPERBIKE / SCOOTER COCKPIT
     // =========================================================================
@@ -464,7 +537,48 @@ export class VehicleCockpitRig {
     }
     this.aircraftGroup.add(glare, avScr);
 
-    this.shakePivot.add(this.carGroup, this.bikeGroup, this.rickshawGroup, this.aircraftGroup);
+    // =========================================================================
+    // 5. INDIAN HERO MTB GEAR CYCLE HANDLEBAR (no fairing, no fuel tank!)
+    // =========================================================================
+    this.cycleBarPivot.position.set(0, -0.34, -0.52);
+    const stem = new THREE.Mesh(track(new THREE.CylinderGeometry(0.018, 0.018, 0.18, 10)), darkTrimMat);
+    stem.position.set(0, -0.09, -0.02);
+    stem.rotation.x = 0.22;
+    this.cycleBarPivot.add(stem);
+    const cBar = new THREE.Mesh(track(new THREE.CylinderGeometry(0.013, 0.013, 0.72, 10)), chromeMat);
+    cBar.rotation.z = Math.PI / 2;
+    this.cycleBarPivot.add(cBar);
+    for (const side of [-1, 1] as const) {
+      const grip = new THREE.Mesh(track(new THREE.CylinderGeometry(0.020, 0.020, 0.14, 10)), rubberMat);
+      grip.rotation.z = Math.PI / 2;
+      grip.position.x = side * 0.30;
+      const bLever = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 0.012, 0.014)), darkTrimMat);
+      bLever.position.set(side * 0.22, -0.012, -0.04);
+      bLever.rotation.y = side * -0.22;
+      this.cycleBarPivot.add(grip, bLever);
+    }
+    // Classic shiny brass cycle bell on right side
+    const bellBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.022, 0.022, 0.014, 10)), darkTrimMat);
+    bellBase.position.set(0.12, 0.018, 0);
+    const bellDome = new THREE.Mesh(track(new THREE.SphereGeometry(0.028, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55)), goldMat);
+    bellDome.position.set(0.12, 0.024, 0);
+    this.cycleBarPivot.add(bellBase, bellDome);
+    // Tiny sleek LED headlamp & painted top-tube tip visible looking down
+    const cLamp = new THREE.Mesh(track(new THREE.CylinderGeometry(0.028, 0.024, 0.055, 10)), darkTrimMat);
+    cLamp.rotation.x = Math.PI / 2;
+    cLamp.position.set(0, -0.03, -0.075);
+    const frontTireTop = new THREE.Mesh(track(new THREE.TorusGeometry(0.32, 0.024, 8, 18, Math.PI * 0.6)), rubberMat);
+    frontTireTop.rotation.y = Math.PI / 2;
+    frontTireTop.rotation.z = Math.PI * 0.2;
+    frontTireTop.position.set(0, -0.68, -0.26);
+    const fender = new THREE.Mesh(track(new THREE.TorusGeometry(0.35, 0.016, 6, 14, Math.PI * 0.5)), this.paintMat);
+    fender.rotation.y = Math.PI / 2;
+    fender.rotation.z = Math.PI * 0.25;
+    fender.position.set(0, -0.68, -0.26);
+    this.cycleBarPivot.add(cLamp, frontTireTop, fender);
+    this.cycleGroup.add(this.cycleBarPivot);
+
+    this.shakePivot.add(this.carGroup, this.bikeGroup, this.cycleGroup, this.rickshawGroup, this.aircraftGroup);
     scene.add(this.root);
   }
 
@@ -621,6 +735,7 @@ export class VehicleCockpitRig {
     this.activeArchetype = pickArchetype(input.kind);
     this.carGroup.visible = this.activeArchetype === 'car';
     this.bikeGroup.visible = this.activeArchetype === 'bike';
+    this.cycleGroup.visible = this.activeArchetype === 'cycle';
     this.rickshawGroup.visible = this.activeArchetype === 'rickshaw';
     this.aircraftGroup.visible = this.activeArchetype === 'aircraft';
 
@@ -629,15 +744,16 @@ export class VehicleCockpitRig {
     this.ambientStripMat.opacity = input.isNightOrDusk ? 0.92 : 0.28;
     this.glassMat.opacity = input.isRaining ? 0.095 : 0.045;
 
-    // Anchor cleanly to active camera position & orientation
+    // Anchor cleanly to active camera position, aligned to vehicle heading so player can look around inside & out windows!
     this.root.position.copy(input.camera.position);
-    this.root.quaternion.copy(input.camera.quaternion);
+    this.root.rotation.set(0, input.vehicleHeading + Math.PI, 0);
 
     // Smooth steering wheel / handlebar rotation & bike banking feel
     const steerBlend = 1 - Math.exp(-14 * dt);
     this.smoothSteer += (input.steerAngle - this.smoothSteer) * steerBlend;
     this.carWheelPivot.rotation.z = this.smoothSteer * 2.85;
     this.bikeBarPivot.rotation.y = this.smoothSteer * 0.72;
+    this.cycleBarPivot.rotation.y = this.smoothSteer * 0.78;
     this.rickBarPivot.rotation.y = this.smoothSteer * 0.78;
 
     // Subtle suspension road vibration, accel pitch & turning lean
@@ -645,7 +761,7 @@ export class VehicleCockpitRig {
     const roadBob = Math.sin(input.elapsed * (11 + speedNorm * 14)) * 0.0038 * speedNorm;
     const targetPitch = THREE.MathUtils.clamp(-input.accelG * 0.022, -0.032, 0.032);
     const targetRoll =
-      this.activeArchetype === 'bike'
+      this.activeArchetype === 'bike' || this.activeArchetype === 'cycle'
         ? -this.smoothSteer * 0.16 * speedNorm
         : -this.smoothSteer * 0.028 * speedNorm;
     const feelBlend = 1 - Math.exp(-8 * dt);

@@ -507,6 +507,14 @@ class GameAudioEngine {
       this.playTone(233, 0.35, 'sawtooth', 0.09, 0);
       return;
     }
+    if (kind === 'bmx') {
+      // Crisp metallic double "tring-tring!" Indian brass cycle bell
+      this.playTone(2420, 0.22, 'sine', 0.11, 0);
+      this.playTone(3180, 0.18, 'triangle', 0.06, 0);
+      this.playTone(2460, 0.26, 'sine', 0.12, 0.13);
+      this.playTone(3240, 0.2, 'triangle', 0.065, 0.13);
+      return;
+    }
     if (kind === 'bike' || kind === 'pizza_boy' || kind === 'superbike' || kind === 'bullet_350') {
       this.playTone(kind === 'bullet_350' ? 520 : 760, 0.11, 'triangle', 0.1, 0);
       this.playTone(kind === 'bullet_350' ? 520 : 760, 0.11, 'triangle', 0.09, 0.14);

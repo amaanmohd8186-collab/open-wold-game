@@ -786,7 +786,7 @@ export function renderUltra3dItemIcons(
     if (options?.textures && options?.vehicleSpecs && !options.isSoftwareGl) {
       const heroVehicles: VehicleKind[] = [
         'convertible', 'pegassi', 'cheetah', 'thar_4x4',
-        'superbike', 'bullet_350', 'bike', 'rickshaw',
+        'superbike', 'bullet_350', 'bike', 'bmx', 'rickshaw',
         'truck', 'pizza_boy', 'rhino', 'fighter_jet',
         'submarine', 'helicopter',
       ];

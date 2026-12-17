@@ -2432,6 +2432,14 @@ export class LeonidaEngine {
     }
 
     if (code === 'Escape') {
+      if (this.airportSystem?.isInspectingParked()) {
+        this.exitParkedPlane();
+        return;
+      }
+      if (this.railwaySystem?.isInspectingParked()) {
+        this.exitParkedTrain();
+        return;
+      }
       if (this.photoMode.active) {
         this.togglePhotoMode(false);
         return;
@@ -3160,7 +3168,7 @@ export class LeonidaEngine {
       gameAudio.playCheatUnlock();
       this.spawnBurst(px, 1.2, pz, 14, 0xfacc15, 4.4);
       this.showBanner('CHEAT: BTCDBCB!', 'Max Fat Stat activated — hit Iron Gym or BMX to burn it!', 'sunset');
-    } else if (code === 'BMXBIKE') {
+    } else if (code === 'BMXBIKE' || code === 'CYCLE') {
       const bmx = this.world.vehicles.find((v) => v.spec.kind === 'bmx');
       if (bmx) {
         bmx.wrecked = false;
@@ -3172,7 +3180,7 @@ export class LeonidaEngine {
         bmx.rig.group.position.set(bmx.x, bmx.y, bmx.z);
         this.spawnBurst(bmx.x, bmx.y + 0.8, bmx.z, 12, 0x22c55e, 4.5);
         gameAudio.playCheatUnlock();
-        this.showBanner('CHEAT: BMXBIKE!', 'Grove Street Freestyle BMX dropped beside you!', 'neon');
+        this.showBanner(`CHEAT: ${code}!`, 'Hero Ranger Gear Cycle dropped beside you!', 'neon');
       }
     } else if (code === 'CJPHONEHOME') {
       this.superBmxCheat = !this.superBmxCheat;
@@ -4743,8 +4751,10 @@ export class LeonidaEngine {
       const tints: TintLevel[] = ['clear', 'smoke', 'limo'];
       v.windowTint = tints[(tints.indexOf(v.windowTint) + 1) % tints.length];
       if (v.rig.glassMat) {
-        v.rig.glassMat.opacity = v.windowTint === 'limo' ? 0.92 : v.windowTint === 'smoke' ? 0.68 : 0.42;
-        v.rig.glassMat.color.setHex(v.windowTint === 'limo' ? 0x030712 : 0x0f1f33);
+        v.rig.glassMat.opacity = v.windowTint === 'limo' ? 0.92 : v.windowTint === 'smoke' ? 0.48 : 0.24;
+        v.rig.glassMat.color.setHex(
+          v.windowTint === 'limo' ? 0x030712 : v.windowTint === 'smoke' ? 0x0f1f33 : 0x93c5fd,
+        );
       }
       this.showBanner('Window Tint', `${v.windowTint.toUpperCase()} glass applied (-$180)`, 'neon');
     } else if (action === 'horn') {
@@ -5143,6 +5153,40 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
+  public cycleAirportViewMode(): void {
+    gameAudio.init();
+    if (!this.airportSystem?.isCinematicActive()) return;
+    const mode = this.airportSystem.cycleViewMode();
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
+    const label = mode === 'cabin' ? 'Window Seat' : mode === 'cockpit' ? 'Pilot Cockpit' : 'Outside View';
+    this.pushPopup(`Plane View: ${label}`, 'cyan');
+    this.emitHud();
+  }
+
+  public exitParkedPlane(): void {
+    if (!this.airportSystem?.isInspectingParked()) return;
+    const exit = this.airportSystem.exitParkedPlane();
+    this.playerX = exit.x;
+    this.playerZ = exit.z;
+    this.playerY = 0;
+    this.playerVx = 0;
+    this.playerVz = 0;
+    this.playerVy = 0;
+    this.playerHeading = exit.heading;
+    this.playerGrounded = true;
+    const groundY = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+    this.activeRig.group.position.set(this.playerX, groundY, this.playerZ);
+    this.activeRig.group.visible = true;
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
+    if (this.camera && this.camera.near !== 0.5) {
+      this.camera.near = 0.5;
+      this.camera.updateProjectionMatrix();
+    }
+    this.emitHud();
+  }
+
   public cancelAirportFlight(): void {
     gameAudio.init();
     this.airportSystem.cancelTicket();
@@ -5269,6 +5313,40 @@ export class LeonidaEngine {
   public skipRailwayJourney(): void {
     gameAudio.init();
     this.railwaySystem?.skipToArrival();
+    this.emitHud();
+  }
+
+  public cycleRailwayViewMode(): void {
+    gameAudio.init();
+    if (!this.railwaySystem?.isCinematicActive()) return;
+    const mode = this.railwaySystem.cycleViewMode();
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
+    const label = mode === 'cabin' ? 'Window Seat' : mode === 'cab' ? 'Driver Cab' : 'Outside View';
+    this.pushPopup(`Train View: ${label}`, 'gold');
+    this.emitHud();
+  }
+
+  public exitParkedTrain(): void {
+    if (!this.railwaySystem?.isInspectingParked()) return;
+    const exit = this.railwaySystem.exitParkedTrain();
+    this.playerX = exit.x;
+    this.playerZ = exit.z;
+    this.playerY = 0;
+    this.playerVx = 0;
+    this.playerVz = 0;
+    this.playerVy = 0;
+    this.playerHeading = exit.heading;
+    this.playerGrounded = true;
+    const groundY = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+    this.activeRig.group.position.set(this.playerX, groundY, this.playerZ);
+    this.activeRig.group.visible = true;
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
+    if (this.camera && this.camera.near !== 0.5) {
+      this.camera.near = 0.5;
+      this.camera.updateProjectionMatrix();
+    }
     this.emitHud();
   }
 
@@ -6014,10 +6092,46 @@ export class LeonidaEngine {
   }
 
   public cycleCameraMode(): void {
-    const order: CameraMode[] = ['chase', 'wide', 'hood', 'cockpit', 'cinematic'];
+    if (this.airportSystem?.isCinematicActive()) {
+      this.cycleAirportViewMode();
+      return;
+    }
+    if (this.railwaySystem?.isCinematicActive()) {
+      this.cycleRailwayViewMode();
+      return;
+    }
+    const order: CameraMode[] = ['chase', 'cockpit', 'hood', 'wide', 'cinematic'];
     const idx = order.indexOf(this.cameraMode);
     this.cameraMode = order[(idx + 1) % order.length];
     this.cinematicCamTimer = 0;
+    if (this.cameraMode === 'cockpit') {
+      this.cameraYawOffset = 0;
+      this.cameraPitchOffset = 0;
+    }
+    if (this.currentVehicle) {
+      const k = this.currentVehicle.spec.kind;
+      this.activeRig.group.visible =
+        this.cameraMode !== 'cockpit' &&
+        k !== 'submarine' &&
+        k !== 'rhino' &&
+        k !== 'fighter_jet';
+    }
+    this.emitHud();
+  }
+
+  public toggleInteriorCamera(): void {
+    if (this.airportSystem?.isCinematicActive()) {
+      this.cycleAirportViewMode();
+      return;
+    }
+    if (this.railwaySystem?.isCinematicActive()) {
+      this.cycleRailwayViewMode();
+      return;
+    }
+    this.cameraMode = this.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
+    this.cinematicCamTimer = 0;
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
     if (this.currentVehicle) {
       const k = this.currentVehicle.spec.kind;
       this.activeRig.group.visible =
@@ -6177,8 +6291,19 @@ export class LeonidaEngine {
       this.droneYawInput += deltaYaw * 12;
       return;
     }
+    const isCockpit = Boolean(this.currentVehicle && this.cameraMode === 'cockpit');
+    const isInsideTransit = Boolean(
+      this.airportSystem?.isInsideCamera() || this.railwaySystem?.isInsideCamera(),
+    );
     this.cameraYawOffset += deltaYaw;
-    this.cameraPitchOffset = THREE.MathUtils.clamp(this.cameraPitchOffset + deltaPitch, -0.22, 0.45);
+    if (isCockpit) {
+      this.cameraYawOffset = THREE.MathUtils.clamp(this.cameraYawOffset, -2.55, 2.55);
+    }
+    if (isCockpit || isInsideTransit) {
+      this.cameraPitchOffset = THREE.MathUtils.clamp(this.cameraPitchOffset + deltaPitch, -0.5, 0.55);
+    } else {
+      this.cameraPitchOffset = THREE.MathUtils.clamp(this.cameraPitchOffset + deltaPitch, -0.22, 0.45);
+    }
   }
 
   public setVirtualControl(key: 'gas' | 'brake' | 'action', pressed: boolean): void {
@@ -7923,10 +8048,48 @@ export class LeonidaEngine {
   public interactWithNearbySpot(): void {
     gameAudio.init();
     if (this.phase !== 'playing' || this.outcomeState || this.spotCooldown > 0 || this.workoutTimer > 0) return;
+    if (this.airportSystem?.isInspectingParked()) {
+      this.exitParkedPlane();
+      this.spotCooldown = 0.45;
+      return;
+    }
+    if (this.railwaySystem?.isInspectingParked()) {
+      this.exitParkedTrain();
+      this.spotCooldown = 0.45;
+      return;
+    }
     if (this.refuelState || this.realismAnim?.doorAnim || this.cityExtras?.isDroneActive()) return;
     if (this.cityExtras?.isFishing()) {
       this.fishingAction();
       return;
+    }
+    if (
+      !this.currentVehicle &&
+      !this.isRidingMetro &&
+      !this.isRidingFerris &&
+      !this.isRidingGondola &&
+      !this.isSitting &&
+      !this.carriedNpc &&
+      !this.activeGta6Interior
+    ) {
+      if (this.airportSystem?.isNearParkedPlane(this.playerX, this.playerZ) && this.airportSystem.enterParkedPlane()) {
+        this.activeRig.group.visible = false;
+        this.cameraYawOffset = 0;
+        this.cameraPitchOffset = 0;
+        this.spotCooldown = 0.45;
+        this.pushPopup('Inside Air Bharat A320 · Drag to look around', 'cyan');
+        this.emitHud();
+        return;
+      }
+      if (this.railwaySystem?.isNearParkedTrain(this.playerX, this.playerZ) && this.railwaySystem.enterParkedTrain()) {
+        this.activeRig.group.visible = false;
+        this.cameraYawOffset = 0;
+        this.cameraPitchOffset = 0;
+        this.spotCooldown = 0.45;
+        this.pushPopup('Inside Vande Bharat · Drag to look around', 'gold');
+        this.emitHud();
+        return;
+      }
     }
     if (this.activeGta6Interior) {
       const r = this.gta6Interiors.getRoomSpec(this.activeGta6Interior);
@@ -14590,11 +14753,15 @@ export class LeonidaEngine {
       }
     }
 
-    gameAudio.updateDrivingAudio(
-      true,
-      this.isBurnout ? 0.92 : isAirCraft ? Math.max(0.45, Math.abs(v.speed) / maxSpd) : Math.abs(v.speed) / maxSpd,
-      this.isDrifting || this.isBurnout,
-    );
+    if (v.spec.kind === 'bmx') {
+      gameAudio.updateDrivingAudio(false, 0, this.isDrifting);
+    } else {
+      gameAudio.updateDrivingAudio(
+        true,
+        this.isBurnout ? 0.92 : isAirCraft ? Math.max(0.45, Math.abs(v.speed) / maxSpd) : Math.abs(v.speed) / maxSpd,
+        this.isDrifting || this.isBurnout,
+      );
+    }
   }
 
   private raiseWanted(amount: number): void {
@@ -17602,7 +17769,10 @@ export class LeonidaEngine {
     if (this.vehicleCockpit) {
       this.vehicleCockpit.root.visible = false;
     }
-    if (this.camera && this.camera.near !== 0.5) {
+    const insideTransit = Boolean(
+      this.airportSystem?.isInsideCamera() || this.railwaySystem?.isInsideCamera(),
+    );
+    if (this.camera && !insideTransit && this.camera.near !== 0.5) {
       this.camera.near = 0.5;
       this.camera.updateProjectionMatrix();
     }
@@ -17613,7 +17783,6 @@ export class LeonidaEngine {
       this.phase === 'playing' &&
         this.currentVehicle &&
         this.cameraMode === 'cockpit' &&
-        !this.lookBehind &&
         !this.photoMode.active &&
         !this.activeInterior &&
         !this.activeGta6Interior &&
@@ -17657,11 +17826,25 @@ export class LeonidaEngine {
       return;
     }
 
-    if (this.airportSystem?.applyCamera(this.camera, Math.max(dt, 0.016))) {
+    if (
+      this.airportSystem?.applyCamera(
+        this.camera,
+        Math.max(dt, 0.016),
+        this.cameraYawOffset,
+        this.cameraPitchOffset,
+      )
+    ) {
       return;
     }
 
-    if (this.railwaySystem?.applyCamera(this.camera, Math.max(dt, 0.016))) {
+    if (
+      this.railwaySystem?.applyCamera(
+        this.camera,
+        Math.max(dt, 0.016),
+        this.cameraYawOffset,
+        this.cameraPitchOffset,
+      )
+    ) {
       return;
     }
 
@@ -17792,23 +17975,25 @@ export class LeonidaEngine {
       this.camera.position.lerp(_camDesired, 1 - Math.exp(-5.5 * dt));
       _camTarget.set(gx - 3.5, gy + 0.6, gz - 1.5);
     } else if (this.currentVehicle && this.cameraMode === 'cockpit') {
-      const rearFlip = this.lookBehind ? Math.PI : 0;
-      const lookYaw = heading + rearFlip + (this.lookBehind ? 0 : this.cameraYawOffset * 0.45);
+      const lookYaw =
+        heading + (this.lookBehind ? Math.PI : THREE.MathUtils.clamp(this.cameraYawOffset, -2.55, 2.55));
       const vk = this.currentVehicle.spec.kind;
       const eyeHeight = isAirCraft
         ? 2.15
-        : vk === 'bike' || vk === 'superbike' || vk === 'bullet_350' || vk === 'pizza_boy' || vk === 'jetski'
-          ? 1.52
-          : vk === 'rickshaw'
-            ? 1.56
-            : 1.38;
+        : vk === 'bmx'
+          ? 1.42
+          : vk === 'bike' || vk === 'superbike' || vk === 'bullet_350' || vk === 'pizza_boy' || vk === 'jetski'
+            ? 1.52
+            : vk === 'rickshaw'
+              ? 1.56
+              : 1.38;
       const eyeY = this.currentVehicle.y + eyeHeight;
-      const fwdOff = this.lookBehind ? -1.4 : 0.18;
+      const fwdOff = 0.18;
       _camDesired.set(px + Math.sin(heading) * fwdOff, eyeY, pz + Math.cos(heading) * fwdOff);
-      this.camera.position.lerp(_camDesired, 1 - Math.exp(-32 * Math.max(dt, 0.016)));
+      this.camera.position.lerp(_camDesired, 1 - Math.exp(-36 * Math.max(dt, 0.016)));
       _camTarget.set(
         px + Math.sin(lookYaw) * 26,
-        eyeY - 0.12 + this.cameraPitchOffset * 6.5,
+        eyeY - 0.12 + this.cameraPitchOffset * 10.5,
         pz + Math.cos(lookYaw) * 26,
       );
     } else if (this.currentVehicle && this.cameraMode === 'hood') {
@@ -18050,6 +18235,7 @@ export class LeonidaEngine {
         elapsed: this.elapsed,
         visible: true,
         camera: this.camera,
+        vehicleHeading: heading,
         kind: cv.spec.kind,
         paintHex,
         steerAngle: cv.steerAngle,
@@ -18899,7 +19085,31 @@ export class LeonidaEngine {
             rewardRespect: 0,
             staminaBoost: 0,
           }
-        : this.findNearestInteractiveSpot(6.2);
+        : !this.currentVehicle && !this.activeGta6Interior && this.airportSystem?.isNearParkedPlane(px, pz)
+          ? {
+              id: 'spot_inspect_plane',
+              kind: 'airport_terminal',
+              name: 'Air Bharat A320',
+              actionLabel: 'Look Inside Plane',
+              x: px,
+              z: pz,
+              cost: 0,
+              rewardRespect: 0,
+              staminaBoost: 0,
+            }
+          : !this.currentVehicle && !this.activeGta6Interior && this.railwaySystem?.isNearParkedTrain(px, pz)
+            ? {
+                id: 'spot_inspect_train',
+                kind: 'metro_station',
+                name: 'Vande Bharat Express',
+                actionLabel: 'Look Inside Train',
+                x: px,
+                z: pz,
+                cost: 0,
+                rewardRespect: 0,
+                staminaBoost: 0,
+              }
+            : this.findNearestInteractiveSpot(6.2);
     const nextDef = this.world.chapters[this.nextChapterIndex % this.world.chapters.length];
     const eqSpec = this.getWeaponSpec(this.equippedWeapon);
     const aimTarget = this.findAimTargetNpc(eqSpec.range, 0.72);

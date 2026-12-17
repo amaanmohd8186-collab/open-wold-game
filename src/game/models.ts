@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ProceduralTextureSet } from './textures';
 import { BeardStyleId, LootPickupKind, ProtagonistId, TattooId, VehicleSpec, WeaponId } from './types';
+import { buildModernIndianPlazaShell } from './indianModernBuildings';
 
 export interface CharacterRig {
   group: THREE.Group;
@@ -2409,11 +2410,13 @@ export function createVehicleMesh(
     roughness: 0.74,
   });
   const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x0f1f33,
-    metalness: 0.25,
-    roughness: 0.08,
+    color: 0x93c5fd,
+    metalness: 0.28,
+    roughness: 0.06,
     transparent: true,
-    opacity: 0.45,
+    opacity: 0.24,
+    depthWrite: false,
+    side: THREE.DoubleSide,
     envMapIntensity: 1.4,
   });
   const interiorMat = new THREE.MeshStandardMaterial({
@@ -2725,10 +2728,179 @@ export function createVehicleMesh(
     };
   }
 
+  if (isBike && spec.kind === 'bmx') {
+    // Authentic Ultra-3D Modern Indian Hero Ranger MTB Gear Cycle (no fairing, visor, or exhaust pipes!)
+    const goldBellMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.88 });
+    const saddleMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.72 });
+    const reflectorMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+    // Helper: tubular metal frame member between two points
+    const addTube = (
+      ax: number, ay: number, az: number,
+      bx: number, by: number, bz: number,
+      r: number,
+      mat: THREE.Material,
+    ) => {
+      const dx = bx - ax, dy = by - ay, dz = bz - az;
+      const dist = Math.hypot(dx, dy, dz);
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dist, 8), mat);
+      t.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
+      t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, dz).normalize());
+      t.castShadow = true;
+      bodyTilt.add(t);
+    };
+
+    // Tubular diamond frame: head tube, top tube, down tube, seat tube, seatpost
+    addTube(0, 0.74, 0.46, 0, 0.90, 0.41, 0.026, paintMat); // head tube
+    addTube(0, 0.86, 0.42, 0, 0.78, -0.22, 0.022, paintMat); // top tube (sloped MTB)
+    addTube(0, 0.76, 0.44, 0, 0.36, -0.10, 0.026, paintMat); // down tube
+    addTube(0, 0.36, -0.10, 0, 0.82, -0.23, 0.022, paintMat); // seat tube
+    addTube(0, 0.80, -0.23, 0, 0.96, -0.27, 0.014, chromeMat); // seatpost
+    // Twin seatstays & chainstays to rear axle (z = -0.68, y = 0.36)
+    for (const sx of [-0.07, 0.07]) {
+      addTube(sx * 0.3, 0.76, -0.22, sx, 0.36, -0.68, 0.012, paintMat); // seatstay
+      addTube(sx * 0.5, 0.36, -0.10, sx, 0.36, -0.68, 0.013, paintMat); // chainstay
+      // Front telescopic suspension fork to front axle (z = 0.68, y = 0.36)
+      addTube(sx, 0.78, 0.44, sx, 0.36, 0.68, 0.016, chassisMat);
+      addTube(sx, 0.78, 0.44, sx, 0.60, 0.54, 0.022, paintMat);
+    }
+    // Contoured sports MTB saddle
+    const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.30), saddleMat);
+    saddle.position.set(0, 0.98, -0.28);
+    saddle.rotation.x = 0.06;
+    bodyTilt.add(saddle);
+
+    // Stem + MTB riser handlebar + rubber grips + brake levers + shiny brass bell + LED lamp
+    addTube(0, 0.90, 0.41, 0, 1.02, 0.43, 0.016, chassisMat);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.66, 8), chassisMat);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(0, 1.03, 0.43);
+    bodyTilt.add(bar);
+    for (const sx of [-1, 1]) {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.13, 8), saddleMat);
+      grip.rotation.z = Math.PI / 2;
+      grip.position.set(sx * 0.28, 1.03, 0.43);
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.012, 0.015), chromeMat);
+      lever.position.set(sx * 0.20, 1.01, 0.47);
+      bodyTilt.add(grip, lever);
+    }
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), goldBellMat);
+    bell.position.set(-0.11, 1.055, 0.43);
+    bodyTilt.add(bell);
+
+    // Crankset chainring + twin crank arms + pedals + chain line
+    const chainRing = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.018, 14), chromeMat);
+    chainRing.rotation.z = Math.PI / 2;
+    chainRing.position.set(-0.075, 0.36, -0.10);
+    bodyTilt.add(chainRing);
+    for (const [sx, dy] of [[-1, 0.14], [1, -0.14]] as const) {
+      addTube(sx * 0.08, 0.36, -0.10, sx * 0.09, 0.36 + dy, -0.10, 0.010, chromeMat);
+      const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.025, 0.075), saddleMat);
+      pedal.position.set(sx * 0.13, 0.36 + dy, -0.10);
+      bodyTilt.add(pedal);
+    }
+    addTube(-0.075, 0.42, -0.10, -0.07, 0.39, -0.68, 0.006, chassisMat);
+
+    // Rear steel Indian carrier rack + curved front & rear mudguards + kickstand
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.38), chassisMat);
+    rack.position.set(0, 0.78, -0.62);
+    bodyTilt.add(rack);
+    addTube(-0.07, 0.77, -0.78, -0.07, 0.38, -0.68, 0.008, chassisMat);
+    addTube(0.07, 0.77, -0.78, 0.07, 0.38, -0.68, 0.008, chassisMat);
+    addTube(0.07, 0.36, -0.42, 0.18, 0.03, -0.52, 0.009, chassisMat); // kickstand
+    for (const wz of [-0.68, 0.68]) {
+      const mud = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.022, 6, 16, Math.PI * 0.65), chassisMat);
+      mud.rotation.y = Math.PI / 2;
+      mud.rotation.z = Math.PI * 0.18;
+      mud.position.set(0, 0.36, wz);
+      bodyTilt.add(mud);
+    }
+    // Compact front LED headlamp & rear red reflector
+    const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.07, 10), headlightMat);
+    hl.rotation.x = Math.PI / 2;
+    hl.position.set(0, 0.94, 0.50);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.03), reflectorMat);
+    tl.position.set(0, 0.78, -0.82);
+    bodyTilt.add(hl, tl);
+
+    neonStrip = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 1.35), neonMat);
+    neonStrip.rotation.x = -Math.PI / 2;
+    neonStrip.position.set(0, 0.03, 0);
+    neonStrip.visible = false;
+    group.add(neonStrip);
+
+    // Slim 26-inch spoked bicycle wheels with hubs & disc rotors
+    const spokeGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.64, 4);
+    const makeCycleWheel = (z: number) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(0, 0.36, z);
+      const tire = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.032, 10, 24), tireMat);
+      tire.rotation.y = Math.PI / 2;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.295, 0.012, 8, 24), rimMat);
+      rim.rotation.y = Math.PI / 2;
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.10, 10), chromeMat);
+      hub.rotation.z = Math.PI / 2;
+      pivot.add(tire, rim, hub);
+      for (let s = 0; s < 6; s++) {
+        const sp = new THREE.Mesh(spokeGeo, chromeMat);
+        sp.rotation.x = (s / 6) * Math.PI;
+        pivot.add(sp);
+      }
+      group.add(pivot);
+      return pivot;
+    };
+    const frontLeftWheel = makeCycleWheel(0.68);
+    const frontRightWheel = makeCycleWheel(0.68);
+    frontRightWheel.visible = false;
+    const rearLeftWheel = makeCycleWheel(-0.68);
+    const rearRightWheel = makeCycleWheel(-0.68);
+    rearRightWheel.visible = false;
+
+    const headlightBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xfff5d6,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const headlightBeamGroup = new THREE.Group();
+    headlightBeamGroup.visible = false;
+    const beamCone = new THREE.Mesh(new THREE.ConeGeometry(0.75, 5.2, 12, 1, true), headlightBeamMat);
+    beamCone.rotation.x = -Math.PI / 2 + 0.1;
+    beamCone.position.set(0, 0.56, 3.1);
+    headlightBeamGroup.add(beamCone);
+    bodyTilt.add(headlightBeamGroup);
+
+    const exhaustFlames = makeExhaustFlames([[0, -10, 0]], 0.001);
+    exhaustFlames.visible = false;
+    const shadow = createContactShadow(textures.contactShadow, 0.52, 1.85, 0.42);
+    group.add(shadow);
+
+    return {
+      group,
+      bodyTilt,
+      frontLeftWheel,
+      frontRightWheel,
+      rearLeftWheel,
+      rearRightWheel,
+      exhaustFlames,
+      paintMat,
+      rimMat,
+      taillightMat,
+      headlightMat,
+      neonStrip,
+      neonMat,
+      headlightBeamGroup,
+      headlightBeamMat,
+      shadow,
+    };
+  }
+
   if (isBike) {
-    // Sculpted Motorcycle, Pizza Boy Scooter, or Grove BMX Stunt Cycle
+    // Sculpted Motorcycle or Pizza Boy Scooter
     const isPizza = spec.kind === 'pizza_boy';
-    const isBmx = spec.kind === 'bmx';
+    const isBmx = false;
     const frame = new THREE.Mesh(
       new THREE.BoxGeometry(isBmx ? 0.08 : 0.28, isBmx ? 0.08 : 0.34, len * 0.65),
       isBmx ? paintMat : chassisMat,
@@ -3508,27 +3680,65 @@ export function createVehicleMesh(
     grilleTrim.position.set(0, isTruck ? 0.94 : 0.62, halfL + 0.055);
     bodyTilt.add(grilleTrim);
 
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(w * 0.74, 0.22, 0.36), interiorMat);
-    dash.position.set(0, isTruck ? 1.05 : 0.82, 0.48);
-    bodyTilt.add(dash);
+    // Detailed see-through 3D car cabin interior (two-tone seats, headrests, console, glowing dash, A/B/C pillars)
+    const cabinY = isTruck ? 0.96 : 0.72;
+    const seatTanMat = new THREE.MeshStandardMaterial({ color: 0x4b382a, roughness: 0.74, metalness: 0.08 });
+    const screenGlowMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
 
-    steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 8, 16), interiorMat);
-    steeringWheel.position.set(-w * 0.22, isTruck ? 1.15 : 0.91, 0.32);
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.22, 0.40), interiorMat);
+    dash.position.set(0, cabinY + 0.11, 0.46);
+    const gaugeScreen = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.03), screenGlowMat);
+    gaugeScreen.position.set(-w * 0.22, cabinY + 0.16, 0.26);
+    const infoScreen = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.03), screenGlowMat);
+    infoScreen.position.set(0, cabinY + 0.17, 0.28);
+    const centerConsole = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.18, 0.78), interiorMat);
+    centerConsole.position.set(0, cabinY + 0.02, -0.05);
+    const shifter = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.015, 0.16, 6), chromeMat);
+    shifter.position.set(0, cabinY + 0.14, 0.12);
+    bodyTilt.add(dash, gaugeScreen, infoScreen, centerConsole, shifter);
+
+    steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.022, 8, 16), interiorMat);
+    steeringWheel.position.set(-w * 0.22, cabinY + 0.20, 0.30);
     steeringWheel.rotation.x = 0.45;
+    const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 10), chromeMat);
+    wheelHub.rotation.x = Math.PI / 2;
+    steeringWheel.add(wheelHub);
     bodyTilt.add(steeringWheel);
 
     for (const sx of [-w * 0.22, w * 0.22]) {
-      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.14), interiorMat);
-      seatBack.position.set(sx, isTruck ? 1.18 : 0.9, -0.35);
+      const seatCush = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.44), seatTanMat);
+      seatCush.position.set(sx, cabinY - 0.02, -0.08);
+      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.54, 0.12), seatTanMat);
+      seatBack.position.set(sx, cabinY + 0.20, -0.32);
       seatBack.rotation.x = -0.18;
-      bodyTilt.add(seatBack);
+      const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.10), interiorMat);
+      headrest.position.set(sx, cabinY + 0.50, -0.37);
+      bodyTilt.add(seatCush, seatBack, headrest);
+    }
+
+    // Rear bench seat & headrests
+    if (!isTruck) {
+      const rearBench = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.36, 0.24), seatTanMat);
+      rearBench.position.set(0, cabinY + 0.12, -0.74);
+      rearBench.rotation.x = -0.16;
+      bodyTilt.add(rearBench);
+      for (const rx of [-w * 0.2, w * 0.2]) {
+        const rh = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.12, 0.09), interiorMat);
+        rh.position.set(rx, cabinY + 0.34, -0.78);
+        bodyTilt.add(rh);
+      }
     }
 
     const windH = isTruck ? 0.58 : 0.44;
     const windshield = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, windH, 0.05), glassMat);
     windshield.position.set(0, isTruck ? 1.32 : 1.02, 0.42);
     windshield.rotation.x = -0.68;
+    windshield.renderOrder = 3;
     bodyTilt.add(windshield);
+
+    const rvMirror = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.055, 0.03), interiorMat);
+    rvMirror.position.set(0, isTruck ? 1.50 : 1.15, 0.24);
+    bodyTilt.add(rvMirror);
 
     if (!isConvertible) {
       const roof = new THREE.Mesh(
@@ -3542,12 +3752,24 @@ export function createVehicleMesh(
       const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(w * 0.74, windH * 0.86, 0.05), glassMat);
       rearGlass.position.set(0, isTruck ? 1.35 : 1.05, -0.82);
       rearGlass.rotation.x = 0.72;
+      rearGlass.renderOrder = 3;
       bodyTilt.add(rearGlass);
 
       for (const sx of [-w * 0.37, w * 0.37]) {
         const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.04, windH * 0.76, len * 0.28), glassMat);
         sideWin.position.set(sx, isTruck ? 1.35 : 1.05, -0.2);
+        sideWin.renderOrder = 3;
         bodyTilt.add(sideWin);
+        // Slim A, B, and C pillars framing the see-through cabin
+        const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.055, windH + 0.08, 0.06), chassisMat);
+        aPillar.position.set(sx, isTruck ? 1.32 : 1.03, 0.38);
+        aPillar.rotation.x = -0.66;
+        const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.055, windH * 0.82, 0.075), chassisMat);
+        bPillar.position.set(sx, isTruck ? 1.35 : 1.05, -0.26);
+        const cPillar = new THREE.Mesh(new THREE.BoxGeometry(0.065, windH * 0.92, 0.09), paintMat);
+        cPillar.position.set(sx, isTruck ? 1.35 : 1.05, -0.78);
+        cPillar.rotation.x = 0.68;
+        bodyTilt.add(aPillar, bPillar, cPillar);
       }
     }
 
@@ -4283,160 +4505,39 @@ export function createIndianStoreBuilding(
 ): THREE.Group {
   const group = new THREE.Group();
 
-  const wallMat = new THREE.MeshStandardMaterial({
-    color: wallHex,
-    normalMap: textures.facadeNormal,
-    normalScale: new THREE.Vector2(0.32, 0.32),
-    roughness: 0.78,
-    metalness: 0.06,
-  });
-  const plinthMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75, metalness: 0.18 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.55 });
-  const awningMat = new THREE.MeshStandardMaterial({ color: awningHex, roughness: 0.68 });
-  const shutterMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.65 });
-  const glassMat = new THREE.MeshStandardMaterial({
-    map: textures.glassTower,
-    emissiveMap: textures.glassTowerEmissive,
-    emissive: 0xffe6b3,
-    emissiveIntensity: 0.45,
-    roughness: 0.14,
-    metalness: 0.65,
-  });
-  const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.78 });
-
-  // Granite Base Step Plinth + Main 2-Story Structure
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.48, 12.2), plinthMat);
-  plinth.position.y = 0.24;
-  plinth.receiveShadow = true;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(13.4, 7.6, 11.4), wallMat);
-  body.position.y = 3.8;
-  body.castShadow = true;
-  body.receiveShadow = true;
-  group.add(plinth, body);
-
-  // 4 Rounded Fluted Corner Concrete Pillars & Mid-Floor Stringcourse Cornice
-  for (const px of [-6.65, 6.65]) {
-    for (const pz of [-5.65, 5.65]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 7.8, 12), trimMat);
-      col.position.set(px, 3.9, pz);
-      col.castShadow = true;
-      group.add(col);
-    }
-  }
-  const midLedge = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.34, 12.0), trimMat);
-  midLedge.position.y = 4.05;
-  const roofCornice = new THREE.Mesh(new THREE.BoxGeometry(14.3, 0.38, 12.3), trimMat);
-  roofCornice.position.y = 7.75;
-  // Rooftop Parapet Wall (4 sides)
-  const parapetN = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.72, 0.36), wallMat);
-  parapetN.position.set(0, 8.26, -5.65);
-  const parapetS = parapetN.clone();
-  parapetS.position.z = 5.65;
-  const parapetW = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.72, 11.6), wallMat);
-  parapetW.position.set(-6.72, 8.26, 0);
-  const parapetE = parapetW.clone();
-  parapetE.position.x = 6.72;
-  group.add(midLedge, roofCornice, parapetN, parapetS, parapetW, parapetE);
-
-  // Recessed Ground-Floor Glazed Shopfront + Rolling Shutter Drum Box
-  const shopWindow = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.9, 0.28), glassMat);
-  shopWindow.position.set(0, 1.7, 5.64);
-  const shutterBox = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.56, 0.48), shutterMat);
-  shutterBox.position.set(0, 3.38, 5.76);
-  group.add(shopWindow, shutterBox);
-
-  // Protruding 2nd-Story Indian Balcony / Terrace above Shopfront with Grille Railing & Windows
-  const balconySlab = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.28, 1.85), trimMat);
-  balconySlab.position.set(0, 4.18, 6.45);
-  balconySlab.castShadow = true;
-  const railTop = new THREE.Mesh(new THREE.BoxGeometry(11.1, 0.1, 0.1), ironMat);
-  railTop.position.set(0, 5.1, 7.28);
-  for (let rx = -5.4; rx <= 5.4; rx += 1.35) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), ironMat);
-    post.position.set(rx, 4.65, 7.28);
-    group.add(post);
-  }
-  // Upper-Floor Windows behind the balcony
-  for (const wx of [-3.6, 0, 3.6]) {
-    const upWin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.75, 0.25), glassMat);
-    upWin.position.set(wx, 5.9, 5.66);
-    const chajja = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.62), trimMat);
-    chajja.position.set(wx, 6.85, 5.88);
-    group.add(upWin, chajja);
-  }
-  group.add(balconySlab, railTop);
-
-  // Side Wall Windows with Sunshade Chajjas & Outdoor AC Condenser Units
-  for (const sx of [-6.74, 6.74]) {
-    for (const sz of [-2.6, 2.2]) {
-      const sWin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.65, 2.1), glassMat);
-      sWin.position.set(sx, 5.7, sz);
-      const sChajja = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 2.45), trimMat);
-      sChajja.position.set(sx + (sx > 0 ? 0.2 : -0.2), 6.58, sz);
-      group.add(sWin, sChajja);
-    }
-    const acUnit = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.72, 1.05), trimMat);
-    acUnit.position.set(sx + (sx > 0 ? 0.22 : -0.22), 4.6, -2.6);
-    const acFan = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 10), ironMat);
-    acFan.rotation.z = Math.PI / 2;
-    acFan.position.set(sx + (sx > 0 ? 0.46 : -0.46), 4.6, -2.6);
-    group.add(acUnit, acFan);
-  }
-
-  // Authentic Rooftop Features: Overhead Ribbed Water Tank + Brick Stand + Stairhead Barsati + Dish Antenna
-  const tankStand = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.6, 1.9), plinthMat);
-  tankStand.position.set(-3.8, 8.2, -2.8);
-  const waterTank = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.88, 0.92, 1.75, 14),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.1 }),
+  // Sleek 2025 modern Indian G+2 commercial plaza & builder-floor shell (exact 13.4 × 11.4 footprint)
+  buildModernIndianPlazaShell(
+    group,
+    title,
+    subtitle,
+    wallHex,
+    signBgHex,
+    signAccentHex,
+    awningHex,
+    textures,
+    bulbMat,
   );
-  waterTank.position.set(-3.8, 9.35, -2.8);
-  waterTank.castShadow = true;
-  const tankLid = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 0.16, 12), awningMat);
-  tankLid.position.set(-3.8, 10.28, -2.8);
-  const barsati = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.1, 3.4), wallMat);
-  barsati.position.set(3.4, 8.95, -2.6);
-  barsati.castShadow = true;
-  const dishMast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.1, 6), ironMat);
-  dishMast.position.set(4.5, 10.5, -2.6);
-  const dishPlate = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.22, 12, 1, true), trimMat);
-  dishPlate.position.set(4.5, 11.0, -2.6);
-  dishPlate.rotation.x = Math.PI * 0.72;
-  group.add(tankStand, waterTank, tankLid, barsati, dishMast, dishPlate);
 
-  // Front Shop Counter & Real Store Merchandise
-  const counter = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.05, 1.15), shutterMat);
-  counter.position.set(0, 0.525, 7.15);
-  group.add(counter);
+  // Front Shop Counter & Real Ultra-3D Store Merchandise (exact z = 7.15 alignment for shopkeepers)
+  const counterMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.48 });
+  const counterTopMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.62 });
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.02, 1.15), counterMat);
+  counter.position.set(0, 0.51, 7.15);
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(9.65, 0.08, 1.25), counterTopMat);
+  counterTop.position.set(0, 1.04, 7.15);
+  group.add(counter, counterTop);
 
   for (let i = 0; i < 6; i++) {
     const cluster = createUltra3dMerchandiseCluster(i + title.length);
     cluster.scale.setScalar(1.18);
-    cluster.position.set(-3.4 + i * 1.35, 1.05, 7.15);
+    cluster.position.set(-3.4 + i * 1.35, 1.08, 7.15);
     group.add(cluster);
   }
 
-  // Corrugated Canopy Awning + Framed Backlit Signboard
-  const awning = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.16, 2.9), awningMat);
-  awning.position.set(0, 3.15, 7.05);
-  awning.rotation.x = 0.22;
-  awning.castShadow = true;
-  group.add(awning);
-
-  const signTex = textures.createShopSignTexture(title, subtitle, signBgHex, signAccentHex);
-  const signHousing = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.4, 0.32), ironMat);
-  signHousing.position.set(0, 7.2, 6.02);
-  const sign = new THREE.Mesh(
-    new THREE.BoxGeometry(11.2, 2.1, 0.38),
-    new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.62 }),
-  );
-  sign.position.set(0, 7.2, 6.06);
-  group.add(signHousing, sign);
-
-  // Hanging warm store bulbs under awning
+  // Hanging warm LED globes under cantilevered showroom canopy
   for (const bx of [-4.2, 0, 4.2]) {
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), bulbMat);
-    bulb.position.set(bx, 2.75, 7.85);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), bulbMat);
+    bulb.position.set(bx, 3.06, 7.95);
     group.add(bulb);
   }
 

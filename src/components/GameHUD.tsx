@@ -100,6 +100,7 @@ interface GameHUDProps {
   onSetDayCycleAuto: (auto: boolean) => void;
   onCycleWeather: () => void;
   onCycleCamera: () => void;
+  onToggleInteriorCamera?: () => void;
   onCycleRadio: () => void;
   onToggleMute: () => void;
   onSelectChapter: (id: string) => void;
@@ -188,6 +189,8 @@ interface GameHUDProps {
   onCabToAirportGate: () => void;
   onSkipAirportFlight: () => void;
   onCancelAirportFlight: () => void;
+  onCycleAirportView?: () => void;
+  onExitParkedPlane?: () => void;
   onToggleVipSiren: () => void;
   onSetBeardStyle: (id: BeardStyleId) => void;
   onSetTattooStyle: (id: TattooId) => void;
@@ -218,6 +221,8 @@ interface GameHUDProps {
   onAutoToRailwayStation?: () => void;
   onSkipRailwayJourney?: () => void;
   onCancelRailwayJourney?: () => void;
+  onCycleRailwayView?: () => void;
+  onExitParkedTrain?: () => void;
   onSetCustomGlbScale?: (scale: number) => void;
   onSetCustomGlbArmRelax?: (offset: number) => void;
   onUploadCustomVehicle?: (files: File | File[]) => void;
@@ -399,6 +404,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onSetDayCycleAuto,
   onCycleWeather,
   onCycleCamera,
+  onToggleInteriorCamera,
   onCycleRadio,
   onToggleMute,
   onSelectChapter,
@@ -480,6 +486,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCabToAirportGate,
   onSkipAirportFlight,
   onCancelAirportFlight,
+  onCycleAirportView,
+  onExitParkedPlane,
   onToggleVipSiren,
   onSetBeardStyle,
   onSetTattooStyle,
@@ -510,6 +518,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onAutoToRailwayStation,
   onSkipRailwayJourney,
   onCancelRailwayJourney,
+  onCycleRailwayView,
+  onExitParkedTrain,
   onSetCustomGlbScale,
   onSetCustomGlbArmRelax,
   onUploadCustomVehicle,
@@ -568,6 +578,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [touchMode, setTouchMode] = useState<boolean>(isCompactTouchDevice);
   const lastOpenMapSignalRef = useRef(hud.openMapSignal);
   const lastHeistSignalRef = useRef(hud.gta6.openHeistPlannerSignal);
+  const transitLookPointerId = useRef<number | null>(null);
+  const transitLastLookPos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const isTransitCinematic = Boolean(
+    (hud.airportFlight &&
+      (hud.airportFlight.isInspectingParked || hud.airportFlight.phase !== 'going_to_airport')) ||
+      (hud.railwayJourney &&
+        (hud.railwayJourney.isInspectingParked || hud.railwayJourney.phase !== 'going_to_station')),
+  );
+  const canDragTransitLook = Boolean(
+    (hud.airportFlight && hud.airportFlight.canToggleView && hud.airportFlight.isInsideView) ||
+      (hud.railwayJourney &&
+        !hud.airportFlight &&
+        hud.railwayJourney.canToggleView &&
+        hud.railwayJourney.isInsideView),
+  );
 
   useEffect(() => {
     onPhoneOpenChange?.(phoneOpen);
@@ -1319,6 +1344,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <Camera className="h-3.5 w-3.5 text-[#22d3ee]" />
                   <span className="capitalize">{hud.cameraMode}</span>
                 </button>
+                {hud.mode === 'driving' && onToggleInteriorCamera && (
+                  <button
+                    type="button"
+                    onClick={onToggleInteriorCamera}
+                    className={`flex min-h-[38px] items-center justify-center gap-1 rounded-lg border px-1 text-xs font-semibold ${
+                      hud.cameraMode === 'cockpit'
+                        ? 'border-[#22d3ee] bg-[#0891b2] text-white'
+                        : 'border-[#22d3ee]/40 bg-[#141c2b] text-[#e2e8f0]'
+                    }`}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>{hud.cameraMode === 'cockpit' ? 'Outside' : 'Inside'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onToggleMute}
@@ -2148,6 +2187,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {/* BOTTOM AREA */}
       <div className="flex flex-col gap-2">
         {touchMode ? (
+          isTransitCinematic ? null : (
           <MobileTouchControls
             mode={hud.mode}
             vehicleKind={hud.vehicleKind}
@@ -2206,7 +2246,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onLaunchFirework={onLaunchFirework}
             onThrowGulal={onThrowGulal}
             onExitFunRide={onExitFunRide}
+            cameraMode={hud.cameraMode}
+            onToggleInteriorCamera={onToggleInteriorCamera}
           />
+          )
         ) : (
           /* Desktop GTA San Andreas Bottom Layout: Bottom-Left Radar + Compact Bag, Collapsed Controls, Compact Bottom-Right */
           <div className="flex items-end justify-between gap-3">
@@ -2656,6 +2699,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       <Camera className="h-3.5 w-3.5 text-[#22d3ee]" />
                       <span className="capitalize">{hud.cameraMode}</span>
                     </button>
+
+                    {hud.mode === 'driving' && onToggleInteriorCamera && (
+                      <button
+                        type="button"
+                        onClick={onToggleInteriorCamera}
+                        title="Toggle Inside / Outside View (C)"
+                        className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                          hud.cameraMode === 'cockpit'
+                            ? 'border-[#22d3ee] bg-[#0891b2] text-white'
+                            : 'border-[#22d3ee]/40 bg-[#141c2b] text-[#e2e8f0] hover:border-[#22d3ee]'
+                        }`}
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>{hud.cameraMode === 'cockpit' ? 'OUT' : 'INSIDE'}</span>
+                      </button>
+                    )}
 
                     <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#141c2b] px-2 py-1">
                       <Compass className="h-3.5 w-3.5 text-[#f43f5e]" />
@@ -3145,6 +3204,35 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         />
       )}
 
+      {/* Full-screen drag-to-look layer while seated inside plane or train */}
+      {canDragTransitLook && (
+        <div
+          onPointerDown={(e) => {
+            if (transitLookPointerId.current !== null) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            transitLookPointerId.current = e.pointerId;
+            transitLastLookPos.current = { x: e.clientX, y: e.clientY };
+          }}
+          onPointerMove={(e) => {
+            if (transitLookPointerId.current !== e.pointerId) return;
+            const dx = e.clientX - transitLastLookPos.current.x;
+            const dy = e.clientY - transitLastLookPos.current.y;
+            transitLastLookPos.current = { x: e.clientX, y: e.clientY };
+            onCameraLook(-dx * 0.0085, dy * 0.0045);
+          }}
+          onPointerUp={(e) => {
+            if (transitLookPointerId.current !== e.pointerId) return;
+            transitLookPointerId.current = null;
+          }}
+          onPointerCancel={(e) => {
+            if (transitLookPointerId.current !== e.pointerId) return;
+            transitLookPointerId.current = null;
+          }}
+          className="pointer-events-auto fixed inset-0 z-20 cursor-grab touch-none active:cursor-grabbing"
+          aria-label="Drag to look around inside"
+        />
+      )}
+
       {/* Air Bharat Live Boarding Pass & Flight Status Strip */}
       {hud.airportFlight && (
         <div className="pointer-events-auto fixed left-1/2 top-16 z-40 w-[min(92vw,440px)] -translate-x-1/2 rounded-xl border border-white/15 bg-[#0b101a]/95 px-4 py-2.5 text-[#f8fafc] shadow-2xl">
@@ -3181,20 +3269,53 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             />
           </div>
 
-          {hud.airportFlight.announcement && (
+          {hud.airportFlight.announcement ? (
             <p className="mt-1 truncate text-[10px] text-[#94a3b8]">
               {hud.airportFlight.announcement}
             </p>
-          )}
+          ) : hud.airportFlight.canToggleView && hud.airportFlight.isInsideView ? (
+            <p className="mt-1 truncate text-[10px] text-[#7dd3fc]">
+              Drag screen to look inside &amp; out the window
+            </p>
+          ) : null}
 
-          {(hud.airportFlight.canCabToAirport || hud.airportFlight.canSkip) && (
-            <div className="mt-2 flex items-center justify-end gap-2">
+          {(hud.airportFlight.canCabToAirport ||
+            hud.airportFlight.canSkip ||
+            hud.airportFlight.canToggleView ||
+            hud.airportFlight.isInspectingParked) && (
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+              {hud.airportFlight.canToggleView && onCycleAirportView && (
+                <button
+                  type="button"
+                  onClick={onCycleAirportView}
+                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#38bdf8]/60 bg-[#141c2b] px-3 text-[11px] font-bold whitespace-nowrap text-[#e0f2fe] hover:bg-[#1e293b]"
+                >
+                  <Eye className="h-3.5 w-3.5 text-[#38bdf8]" />
+                  <span>
+                    {hud.airportFlight.viewMode === 'cabin'
+                      ? 'View: Window Seat'
+                      : hud.airportFlight.viewMode === 'cockpit'
+                        ? 'View: Cockpit'
+                        : 'View: Outside'}
+                  </span>
+                </button>
+              )}
+              {hud.airportFlight.isInspectingParked && onExitParkedPlane && (
+                <button
+                  type="button"
+                  onClick={onExitParkedPlane}
+                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#f97316] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#fb923c]"
+                >
+                  <DoorOpen className="h-3.5 w-3.5" />
+                  <span>Exit Plane</span>
+                </button>
+              )}
               {hud.airportFlight.canCabToAirport && (
                 <>
                   <button
                     type="button"
                     onClick={onCancelAirportFlight}
-                    className="flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-white/15 bg-[#141c2b] px-2.5 text-[11px] font-semibold text-[#cbd5e1] hover:bg-white/10"
+                    className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-[#141c2b] px-2.5 text-[11px] font-semibold text-[#cbd5e1] hover:bg-white/10"
                   >
                     <X className="h-3 w-3" />
                     <span>Cancel</span>
@@ -3202,7 +3323,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <button
                     type="button"
                     onClick={onCabToAirportGate}
-                    className="flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-md bg-[#38bdf8] px-3 text-[11px] font-extrabold text-[#0b101a] hover:bg-[#7dd3fc]"
+                    className="flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#38bdf8] px-3 text-[11px] font-extrabold text-[#0b101a] hover:bg-[#7dd3fc]"
                   >
                     <Car className="h-3.5 w-3.5" />
                     <span>Cab to Airport Gate</span>
@@ -3213,7 +3334,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={onSkipAirportFlight}
-                  className="flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-md bg-[#f97316] px-3 text-[11px] font-extrabold text-[#0b101a] hover:bg-[#fb923c]"
+                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#f97316] px-3 text-[11px] font-extrabold text-[#0b101a] hover:bg-[#fb923c]"
                 >
                   <FastForward className="h-3.5 w-3.5" />
                   <span>Skip to Landing</span>
@@ -3269,21 +3390,53 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             />
           </div>
 
-          {hud.railwayJourney.announcement && (
+          {hud.railwayJourney.announcement ? (
             <p className="mt-1 truncate text-[10px] text-[#94a3b8]">
               {hud.railwayJourney.announcement}
             </p>
-          )}
+          ) : hud.railwayJourney.canToggleView && hud.railwayJourney.isInsideView ? (
+            <p className="mt-1 truncate text-[10px] text-[#fde047]">
+              Drag screen to look inside coach &amp; out the window
+            </p>
+          ) : null}
 
           {(hud.railwayJourney.canAutoToStation ||
             hud.railwayJourney.canCancel ||
-            hud.railwayJourney.canSkip) && (
-            <div className="mt-2 flex items-center justify-end gap-2">
+            hud.railwayJourney.canSkip ||
+            hud.railwayJourney.canToggleView ||
+            hud.railwayJourney.isInspectingParked) && (
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+              {hud.railwayJourney.canToggleView && onCycleRailwayView && (
+                <button
+                  type="button"
+                  onClick={onCycleRailwayView}
+                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#facc15]/60 bg-[#141c2b] px-3 text-[11px] font-bold whitespace-nowrap text-[#fef9c3] hover:bg-[#1e293b]"
+                >
+                  <Eye className="h-3.5 w-3.5 text-[#facc15]" />
+                  <span>
+                    {hud.railwayJourney.viewMode === 'cabin'
+                      ? 'View: Window Seat'
+                      : hud.railwayJourney.viewMode === 'cab'
+                        ? 'View: Driver Cab'
+                        : 'View: Outside'}
+                  </span>
+                </button>
+              )}
+              {hud.railwayJourney.isInspectingParked && onExitParkedTrain && (
+                <button
+                  type="button"
+                  onClick={onExitParkedTrain}
+                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#facc15] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#fde047]"
+                >
+                  <DoorOpen className="h-3.5 w-3.5" />
+                  <span>Exit Train</span>
+                </button>
+              )}
               {hud.railwayJourney.canCancel && (
                 <button
                   type="button"
                   onClick={onCancelRailwayJourney}
-                  className="flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-white/15 bg-[#141c2b] px-2.5 text-[11px] font-semibold whitespace-nowrap text-[#cbd5e1] hover:bg-white/10"
+                  className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-[#141c2b] px-2.5 text-[11px] font-semibold whitespace-nowrap text-[#cbd5e1] hover:bg-white/10"
                 >
                   <X className="h-3 w-3" />
                   <span>Cancel</span>
@@ -3293,7 +3446,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={onAutoToRailwayStation}
-                  className="flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-md bg-[#38bdf8] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#7dd3fc]"
+                  className="flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#38bdf8] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#7dd3fc]"
                 >
                   <Car className="h-3.5 w-3.5" />
                   <span>Auto to Station</span>
@@ -3303,7 +3456,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={onSkipRailwayJourney}
-                  className="flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-md bg-[#facc15] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#fde047]"
+                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#facc15] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#fde047]"
                 >
                   <FastForward className="h-3.5 w-3.5" />
                   <span>Skip to Arrival</span>

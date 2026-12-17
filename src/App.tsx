@@ -447,6 +447,7 @@ export default function App() {
           onSetDayCycleAuto={(auto) => engineRef.current?.setDayCycleAuto(auto)}
           onCycleWeather={() => engineRef.current?.cycleWeather()}
           onCycleCamera={() => engineRef.current?.cycleCameraMode()}
+          onToggleInteriorCamera={() => engineRef.current?.toggleInteriorCamera()}
           onCycleRadio={() => engineRef.current?.cycleRadioStation()}
           onToggleMute={() => engineRef.current?.toggleMute()}
           onSelectChapter={(id) => engineRef.current?.selectChapterById(id)}
@@ -542,6 +543,8 @@ export default function App() {
           onCabToAirportGate={() => engineRef.current?.cabToAirportGate()}
           onSkipAirportFlight={() => engineRef.current?.skipAirportFlight()}
           onCancelAirportFlight={() => engineRef.current?.cancelAirportFlight()}
+          onCycleAirportView={() => engineRef.current?.cycleAirportViewMode()}
+          onExitParkedPlane={() => engineRef.current?.exitParkedPlane()}
           onToggleVipSiren={() => engineRef.current?.toggleVipSiren()}
           onSetBeardStyle={(id: BeardStyleId) => engineRef.current?.setBeardStyle(id)}
           onSetTattooStyle={(id: TattooId) => engineRef.current?.setTattooStyle(id)}
@@ -572,6 +575,8 @@ export default function App() {
           onAutoToRailwayStation={() => engineRef.current?.autoToRailwayStation()}
           onSkipRailwayJourney={() => engineRef.current?.skipRailwayJourney()}
           onCancelRailwayJourney={() => engineRef.current?.cancelRailwayJourney()}
+          onCycleRailwayView={() => engineRef.current?.cycleRailwayViewMode()}
+          onExitParkedTrain={() => engineRef.current?.exitParkedTrain()}
           onSetCustomGlbScale={(scale) => engineRef.current?.setCustomGlbScale(scale)}
           onSetCustomGlbArmRelax={(offset) => engineRef.current?.setCustomGlbArmRelax(offset)}
           onUploadCustomVehicle={(files) => {

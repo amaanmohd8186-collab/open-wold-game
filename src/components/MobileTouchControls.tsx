@@ -26,6 +26,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import {
+  CameraMode,
   FunExtrasHudState,
   InteractiveSpot,
   InventoryItemId,
@@ -94,6 +95,8 @@ interface MobileTouchControlsProps {
   onLaunchFirework?: () => void;
   onThrowGulal?: () => void;
   onExitFunRide?: () => void;
+  cameraMode?: CameraMode;
+  onToggleInteriorCamera?: () => void;
 }
 
 export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
@@ -154,6 +157,8 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   onLaunchFirework,
   onThrowGulal,
   onExitFunRide,
+  cameraMode,
+  onToggleInteriorCamera,
 }) => {
   const padRef = useRef<HTMLDivElement | null>(null);
   const stickPointerId = useRef<number | null>(null);
@@ -684,6 +689,19 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                       BELT
                     </button>
                   )}
+                {onToggleInteriorCamera && (
+                  <button
+                    type="button"
+                    onClick={onToggleInteriorCamera}
+                    className={`flex h-11 items-center rounded-lg border px-2.5 text-[10px] font-bold tracking-wide active:scale-95 ${
+                      cameraMode === 'cockpit'
+                        ? 'border-[#22d3ee] bg-[#0891b2] text-white'
+                        : 'border-white/25 bg-[#0b101a]/88 text-[#e2e8f0]'
+                    }`}
+                  >
+                    {cameraMode === 'cockpit' ? 'OUT' : 'INSIDE'}
+                  </button>
+                )}
                 {onLookBehind && (
                   <button
                     type="button"

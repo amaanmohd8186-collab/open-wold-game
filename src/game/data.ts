@@ -418,8 +418,8 @@ export const VEHICLE_SPECS: Record<string, VehicleSpec> = {
   },
   bmx: {
     kind: 'bmx',
-    name: 'Grove Stunt BMX Cycle',
-    primaryColor: 0x16a34a,
+    name: 'Hero Ranger Gear Cycle',
+    primaryColor: 0x10b981,
     accentColor: 0xe2e8f0,
     maxSpeed: 28,
     acceleration: 24,

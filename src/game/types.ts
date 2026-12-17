@@ -332,6 +332,8 @@ export type AirportFlightPhase =
   | 'landing'
   | 'deboarding';
 
+export type PlaneViewMode = 'cabin' | 'cockpit' | 'outside';
+
 export interface AirportFlightHudState {
   flightNumber: string;
   fromStateId: string;
@@ -355,6 +357,10 @@ export interface AirportFlightHudState {
   canCabToAirport: boolean;
   canCancel: boolean;
   fadeAlpha: number;
+  viewMode: PlaneViewMode;
+  isInsideView: boolean;
+  isInspectingParked: boolean;
+  canToggleView: boolean;
 }
 
 export type RailwayJourneyPhase =
@@ -365,6 +371,8 @@ export type RailwayJourneyPhase =
   | 'cruising_tracks'
   | 'arriving'
   | 'deboarding';
+
+export type TrainViewMode = 'cabin' | 'cab' | 'outside';
 
 export interface RailwayJourneyHudState {
   trainNumber: string;
@@ -390,6 +398,10 @@ export interface RailwayJourneyHudState {
   canAutoToStation: boolean;
   canCancel: boolean;
   fadeAlpha: number;
+  viewMode: TrainViewMode;
+  isInsideView: boolean;
+  isInspectingParked: boolean;
+  canToggleView: boolean;
 }
 
 export type TransitMode = 'bus' | 'cruise';

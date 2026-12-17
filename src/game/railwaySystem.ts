@@ -9,7 +9,7 @@ import {
   RailwayAnchor,
 } from './stateWorlds';
 import { ProceduralTextureSet } from './textures';
-import { RailwayJourneyHudState, RailwayJourneyPhase } from './types';
+import { RailwayJourneyHudState, RailwayJourneyPhase, TrainViewMode } from './types';
 import type { ColliderBox } from './world';
 
 const STATION_CODE_MAP: Record<string, { code: string; name: string }> = {
@@ -61,7 +61,7 @@ export function getStationMeta(stateId: string): { code: string; name: string } 
 
 interface TrainRig {
   group: THREE.Group;
-  doors: Array<{ left: THREE.Mesh; right: THREE.Mesh; baseZ: number }>;
+  doors: Array<{ left: THREE.Object3D; right: THREE.Object3D; baseZ: number }>;
   headlightMat: THREE.MeshBasicMaterial;
   tailMat: THREE.MeshBasicMaterial;
 }
@@ -147,7 +147,7 @@ function createLuggage(colorHex: number): THREE.Group {
   return g;
 }
 
-function createVandeBharatRig(): TrainRig {
+function createVandeBharatRig(ownedTextures: THREE.Texture[]): TrainRig {
   const group = new THREE.Group();
   const doors: TrainRig['doors'] = [];
 
@@ -156,19 +156,102 @@ function createVandeBharatRig(): TrainRig {
   const navyMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.35, metalness: 0.35 });
   const greySkirtMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.55 });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.42, metalness: 0.45 });
-  const winBandMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
-    emissive: 0xfef3c7,
-    emissiveIntensity: 0.38,
-    roughness: 0.12,
-    metalness: 0.78,
+  const clearGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x93c5fd,
+    roughness: 0.06,
+    metalness: 0.26,
+    transparent: true,
+    opacity: 0.20,
+    depthWrite: false,
+    side: THREE.DoubleSide,
   });
+  const darkMullionMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.65 });
   const doorMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28, metalness: 0.45 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.88 });
+  const innerWallMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    emissive: 0x334155,
+    emissiveIntensity: 0.28,
+    roughness: 0.65,
+  });
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.68, metalness: 0.08 });
+  const headrestMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.58 });
+  const trayMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.42 });
+  const rackMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35, metalness: 0.68 });
+  const ledTubeMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+  const aisleMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.6, metalness: 0.7 });
 
-  // 4 sleek coaches along Z (total ~35m, width 3.0m, centered at z = 0)
+  const infoTex = createSignTexture('VANDE BHARAT · 160 KM/H', 'EXECUTIVE CHAIR CAR · AC', '#090d16', '#f97316', '#38bdf8');
+  ownedTextures.push(infoTex);
+  const infoBoardMat = new THREE.MeshBasicMaterial({ map: infoTex });
+
+  // Helper to place a side wall/stripe/glass segment split around an optional sliding doorway
+  const addWallSpan = (
+    z0: number,
+    z1: number,
+    gapZ: number | null,
+    gapHalf: number,
+    xPos: number,
+    yPos: number,
+    height: number,
+    thick: number,
+    mat: THREE.Material,
+    renderOrder = 0,
+  ) => {
+    const pieces: Array<[number, number]> =
+      gapZ !== null
+        ? [
+            [z0, gapZ - gapHalf],
+            [gapZ + gapHalf, z1],
+          ]
+        : [[z0, z1]];
+    for (const [a, b] of pieces) {
+      const len = b - a;
+      if (len <= 0.04) continue;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(thick, height, len), mat);
+      m.position.set(xPos, yPos, (a + b) * 0.5);
+      if (renderOrder > 0) m.renderOrder = renderOrder;
+      group.add(m);
+    }
+  };
+
+  // Shared seat & interior geometries for crisp mobile performance
+  const seatPairCushGeo = new THREE.BoxGeometry(0.96, 0.14, 0.48);
+  const seatPairBackGeo = new THREE.BoxGeometry(0.96, 0.68, 0.11);
+  const seatHeadGeo = new THREE.BoxGeometry(0.34, 0.18, 0.13);
+  const trayGeo = new THREE.BoxGeometry(0.34, 0.22, 0.025);
+  const bagColors = [0xe11d48, 0x0284c7, 0xf59e0b, 0x16a34a, 0x7c3aed];
+  const bagGeo = new THREE.BoxGeometry(0.38, 0.24, 0.52);
+  const paxTorsoGeo = new THREE.BoxGeometry(0.34, 0.42, 0.22);
+  const paxHeadGeo = new THREE.SphereGeometry(0.13, 8, 8);
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xc68642, roughness: 0.72 });
+
+  // Half-glass sliding door builder
+  const makeSlidingDoor = (xPos: number, zPos: number): THREE.Group => {
+    const dg = new THREE.Group();
+    dg.position.set(xPos, 1.92, zPos);
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.88, 0.66), doorMat);
+    lower.position.y = -0.52;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.66), saffronMat);
+    stripe.position.y = -0.34;
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.66), doorMat);
+    upper.position.y = 0.86;
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.82, 0.52), clearGlassMat);
+    glass.position.y = 0.33;
+    glass.renderOrder = 3;
+    for (const sz of [-0.29, 0.29]) {
+      const stile = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.82, 0.08), darkMullionMat);
+      stile.position.set(0, 0.33, sz);
+      dg.add(stile);
+    }
+    dg.add(lower, stripe, upper, glass);
+    return dg;
+  };
+
+  // 4 sleek hollow coaches along Z (total ~35m, width 3.0m, centered at z = 0)
   const coachCenters = [-13.2, -4.4, 4.4, 13.2];
   const coachLen = 8.3;
   const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 2.75, 10);
@@ -176,8 +259,12 @@ function createVandeBharatRig(): TrainRig {
 
   for (let i = 0; i < coachCenters.length; i++) {
     const cz = coachCenters[i];
+    const z0 = cz - coachLen * 0.5;
+    const z1 = cz + coachLen * 0.5;
     const isFront = i === coachCenters.length - 1;
     const isRear = i === 0;
+    const hasDoor = i === 1 || i === 2;
+    const doorZ = hasDoor ? cz + (i === 1 ? 1.8 : -1.8) : null;
 
     // Lower chassis & bogie wheels
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.52, coachLen), greySkirtMat);
@@ -191,57 +278,127 @@ function createVandeBharatRig(): TrainRig {
       group.add(axle);
     }
 
-    // Main aerodynamic body
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.98, 2.45, coachLen), whiteMat);
-    body.position.set(0, 2.04, cz);
-    body.castShadow = true;
-    body.receiveShadow = true;
-    group.add(body);
+    // Hollow floor deck + glowing cyan aisle runner
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.12, coachLen), floorMat);
+    floor.position.set(0, 0.88, cz);
+    group.add(floor);
+    const aisle = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.02, coachLen - 0.15), aisleMat);
+    aisle.position.set(0, 0.95, cz);
+    group.add(aisle);
 
-    // Continuous tinted window band (both sides)
-    for (const sx of [-1.5, 1.5]) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.88, coachLen - 1.5), winBandMat);
-      band.position.set(sx, 2.28, cz);
-      group.add(band);
+    // Side walls (both -X and +X): lower wall, panoramic clear glass, upper header, mullions & iconic stripes
+    for (const side of [-1, 1]) {
+      const gap = side === 1 ? doorZ : null;
+      const sx = side * 1.44;
+      // Lower solid wall (y = 0.94..1.68)
+      addWallSpan(z0, z1, gap, 0.68, sx, 1.31, 0.74, 0.10, whiteMat);
+      // Inner light lining
+      addWallSpan(z0 + 0.05, z1 - 0.05, gap, 0.70, side * 1.38, 1.31, 0.72, 0.03, innerWallMat);
+      // Upper header wall (y = 2.84..3.26)
+      addWallSpan(z0, z1, gap, 0.68, sx, 3.05, 0.42, 0.10, whiteMat);
+      // Clear panoramic glass band (y = 1.68..2.84)
+      addWallSpan(z0 + 0.32, z1 - 0.32, gap, 0.70, side * 1.45, 2.26, 1.16, 0.04, clearGlassMat, 2);
+      // Corner end piers of each coach
+      for (const pz of [z0 + 0.16, z1 - 0.16]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.32, 0.32), whiteMat);
+        pier.position.set(sx, 2.10, pz);
+        group.add(pier);
+      }
+      // Slim dark vertical mullions for window rhythm
+      for (let mz = z0 + 1.1; mz <= z1 - 1.1; mz += 1.45) {
+        if (gap !== null && Math.abs(mz - gap) < 0.85) continue;
+        const mul = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.18, 0.08), darkMullionMat);
+        mul.position.set(side * 1.44, 2.26, mz);
+        group.add(mul);
+      }
+      // Iconic Vande Bharat saffron & navy exterior stripes (below windows, split around door!)
+      addWallSpan(z0, z1, gap, 0.69, side * 1.50, 1.54, 0.22, 0.04, saffronMat);
+      addWallSpan(z0, z1, gap, 0.69, side * 1.50, 1.28, 0.15, 0.04, navyMat);
 
-      // Iconic Vande Bharat saffron & navy stripes
-      const saffron = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, coachLen), saffronMat);
-      saffron.position.set(sx, 1.58, cz);
-      group.add(saffron);
-
-      const navy = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, coachLen), navyMat);
-      navy.position.set(sx, 1.32, cz);
-      group.add(navy);
+      // Overhead translucent luggage rack + occasional suitcases
+      const rackLen = isFront ? coachLen - 2.6 : coachLen - 0.8;
+      const rackZc = isFront ? cz - 1.0 : cz;
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, rackLen), rackMat);
+      rack.position.set(side * 1.06, 2.74, rackZc);
+      group.add(rack);
+      if ((i + (side > 0 ? 1 : 0)) % 2 === 0) {
+        const bag = new THREE.Mesh(
+          bagGeo,
+          new THREE.MeshStandardMaterial({ color: bagColors[(i * 2 + (side > 0 ? 1 : 0)) % bagColors.length], roughness: 0.45 }),
+        );
+        bag.position.set(side * 1.08, 2.89, rackZc - 1.2);
+        group.add(bag);
+      }
     }
 
-    // Sliding boarding doors on the platform (+X) side of middle coaches (index 1 & 2)
-    if (i === 1 || i === 2) {
-      const doorZ = cz + (i === 1 ? 1.8 : -1.8);
-      const recess = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 2.05, 1.38),
-        new THREE.MeshBasicMaterial({ color: 0x090d16 }),
-      );
-      recess.position.set(1.48, 1.86, doorZ);
-      group.add(recess);
-
-      const left = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.98, 0.66), doorMat);
-      left.position.set(1.52, 1.86, doorZ - 0.34);
-      const right = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.98, 0.66), doorMat);
-      right.position.set(1.52, 1.86, doorZ + 0.34);
+    // Sliding half-glass boarding doors on platform (+X) side of coaches 1 & 2 (no opaque black recess!)
+    if (doorZ !== null) {
+      const left = makeSlidingDoor(1.52, doorZ - 0.34);
+      const right = makeSlidingDoor(1.52, doorZ + 0.34);
       group.add(left, right);
       doors.push({ left, right, baseZ: doorZ });
+      // Slim doorway top threshold
+      const dTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 1.42), darkMullionMat);
+      dTop.position.set(1.44, 2.94, doorZ);
+      group.add(dTop);
     }
 
+    // Executive Chair Car 2+2 seating rows (leave doorway & front driver cab clear)
+    for (let r = 0; r < 5; r++) {
+      const rz = z0 + 1.05 + r * 1.48;
+      if (isFront && rz > cz + 1.0) continue;
+      for (const side of [-1, 1]) {
+        if (side === 1 && doorZ !== null && Math.abs(rz - doorZ) < 1.15) continue;
+        const sx = side * 0.88;
+        const cush = new THREE.Mesh(seatPairCushGeo, seatMat);
+        cush.position.set(sx, 1.30, rz);
+        const back = new THREE.Mesh(seatPairBackGeo, seatMat);
+        back.position.set(sx, 1.66, rz - 0.21);
+        group.add(cush, back);
+        for (const ox of [-0.24, 0.24]) {
+          const head = new THREE.Mesh(seatHeadGeo, headrestMat);
+          head.position.set(sx + ox, 2.08, rz - 0.21);
+          const tray = new THREE.Mesh(trayGeo, trayMat);
+          tray.position.set(sx + ox, 1.66, rz - 0.28);
+          group.add(head, tray);
+        }
+        // Seated mini-passengers scattered for realism (keep player seat in Coach 2 side=+1 clear!)
+        if ((i * 5 + r + (side > 0 ? 1 : 0)) % 3 === 0 && !(i === 2 && side === 1 && r >= 1 && r <= 3)) {
+          const pCol = bagColors[(r + i) % bagColors.length];
+          const torso = new THREE.Mesh(paxTorsoGeo, new THREE.MeshStandardMaterial({ color: pCol, roughness: 0.72 }));
+          torso.position.set(sx + side * 0.18, 1.62, rz - 0.02);
+          const pHead = new THREE.Mesh(paxHeadGeo, skinMat);
+          pHead.position.set(sx + side * 0.18, 1.98, rz - 0.02);
+          group.add(torso, pHead);
+        }
+      }
+    }
+
+    // Ceiling liner + twin bright warm LED light strips + digital coach display board
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(2.92, 0.10, coachLen), innerWallMat);
+    ceiling.position.set(0, 3.24, cz);
+    group.add(ceiling);
+    for (const lx of [-0.52, 0.52]) {
+      const tube = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.04, coachLen - 0.4), ledTubeMat);
+      tube.position.set(lx, 3.17, cz);
+      group.add(tube);
+    }
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.28), infoBoardMat);
+    board.position.set(0, 2.94, z1 - 0.18);
+    board.rotation.y = Math.PI;
+    group.add(board);
+
     // Rounded roof fairing + AC pods
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.28, coachLen - 0.2), roofMat);
-    roof.position.set(0, 3.38, cz);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.26, coachLen - 0.2), roofMat);
+    roof.position.set(0, 3.40, cz);
+    roof.castShadow = true;
     group.add(roof);
 
     const acPod = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.26, 2.6), whiteMat);
-    acPod.position.set(0, 3.62, cz);
+    acPod.position.set(0, 3.64, cz);
     group.add(acPod);
 
-    // Pantograph on coach 1 & 2
+    // Pantograph on coach 1
     if (i === 1) {
       const pBase = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.9), greySkirtMat);
       pBase.position.set(0, 3.6, cz - 2.4);
@@ -259,41 +416,102 @@ function createVandeBharatRig(): TrainRig {
       group.add(pan);
     }
 
-    // Flexible gangway bellows between coaches
+    // Hollow gangway bellows archway between coaches so you can see down the entire train
     if (i < coachCenters.length - 1) {
-      const gap = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.15, 0.6), greySkirtMat);
-      gap.position.set(0, 1.98, cz + 4.4);
-      group.add(gap);
+      const gz = cz + 4.4;
+      for (const gx of [-1.18, 1.18]) {
+        const gw = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.18, 0.62), greySkirtMat);
+        gw.position.set(gx, 2.02, gz);
+        group.add(gw);
+      }
+      const gt = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.26, 0.62), greySkirtMat);
+      gt.position.set(0, 3.04, gz);
+      const gb = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.62), floorMat);
+      gb.position.set(0, 0.90, gz);
+      group.add(gt, gb);
     }
 
-    // Bullet aerodynamic nose (+Z) and tail (-Z)
-    if (isFront || isRear) {
-      const dir = isFront ? 1 : -1;
+    // Front hollow bullet driver cab (+Z) with see-through windshield & console; rear tapered tail (-Z)
+    if (isFront) {
+      const nz = cz + coachLen * 0.5;
+      // Sloped lower aerodynamic nose skirt
+      const noseBase = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.95, 2.55), whiteMat);
+      noseBase.position.set(0, 1.24, nz + 1.18);
+      noseBase.castShadow = true;
+      group.add(noseBase);
+      const noseTip = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.72, 1.05), whiteMat);
+      noseTip.position.set(0, 1.12, nz + 2.65);
+      group.add(noseTip);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.28, 2.1), saffronMat);
+      stripe.position.set(0, 1.50, nz + 1.05);
+      group.add(stripe);
+      // Clear sloped bullet windshield
+      const shield = new THREE.Mesh(new THREE.BoxGeometry(2.42, 1.38, 0.06), clearGlassMat);
+      shield.position.set(0, 2.42, nz + 1.02);
+      shield.rotation.x = -0.58;
+      shield.renderOrder = 3;
+      group.add(shield);
+      // Slim dark windshield pillars + side cab windows
+      for (const px of [-1.22, 0, 1.22]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.46, 0.12), darkMullionMat);
+        post.position.set(px, 2.42, nz + 1.04);
+        post.rotation.x = -0.58;
+        group.add(post);
+      }
+      for (const side of [-1, 1]) {
+        const sWin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.12, 1.25), clearGlassMat);
+        sWin.position.set(side * 1.34, 2.28, nz + 0.52);
+        sWin.renderOrder = 3;
+        group.add(sWin);
+      }
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(2.66, 0.34, 0.85), whiteMat);
+      brow.position.set(0, 3.12, nz + 0.35);
+      group.add(brow);
+      // Loco pilot interior control desk, glowing speedometer, throttle & pilot seat
+      const cabDesk = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.42, 0.78), darkMullionMat);
+      cabDesk.position.set(0, 1.82, nz + 0.25);
+      group.add(cabDesk);
+      const cabScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.26), infoBoardMat);
+      cabScreen.position.set(0, 1.98, nz - 0.12);
+      cabScreen.rotation.y = Math.PI;
+      cabScreen.rotation.x = 0.38;
+      group.add(cabScreen);
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.08), saffronMat);
+      lever.position.set(-0.62, 2.12, nz + 0.18);
+      lever.rotation.x = 0.28;
+      const pilotCush = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.52), seatMat);
+      pilotCush.position.set(0, 1.42, nz - 0.92);
+      const pilotBack = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.12), seatMat);
+      pilotBack.position.set(0, 1.82, nz - 1.18);
+      group.add(lever, pilotCush, pilotBack);
+      // Front LED headlights
+      for (const lx of [-0.72, 0.72]) {
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.14), headlightMat);
+        lamp.position.set(lx, 1.16, nz + 3.16);
+        group.add(lamp);
+      }
+      const centerLamp = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.14), headlightMat);
+      centerLamp.position.set(0, 3.12, nz + 0.78);
+      group.add(centerLamp);
+    } else if (isRear) {
+      const dir = -1;
+      const rearEnd = new THREE.Mesh(new THREE.BoxGeometry(2.82, 2.28, 0.14), innerWallMat);
+      rearEnd.position.set(0, 2.08, z0 + 0.08);
+      group.add(rearEnd);
       const nose = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.52, 2.9, 12), whiteMat);
       nose.rotation.x = dir * (Math.PI / 2);
       nose.scale.set(0.98, 1, 0.85);
       nose.position.set(0, 1.92, cz + dir * (coachLen * 0.5 + 1.35));
       nose.castShadow = true;
       group.add(nose);
-
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.28, 1.8), saffronMat);
       stripe.position.set(0, 1.48, cz + dir * (coachLen * 0.5 + 1.1));
       group.add(stripe);
-
-      const shield = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.85, 1.1), winBandMat);
-      shield.position.set(0, 2.48, cz + dir * (coachLen * 0.5 + 0.85));
-      shield.rotation.x = dir * -0.45;
-      group.add(shield);
-
-      const lampMat = isFront ? headlightMat : tailMat;
       for (const lx of [-0.68, 0.68]) {
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.14), lampMat);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.14), tailMat);
         lamp.position.set(lx, 1.15, cz + dir * (coachLen * 0.5 + 2.65));
         group.add(lamp);
       }
-      const centerLamp = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.14), lampMat);
-      centerLamp.position.set(0, 3.02, cz + dir * (coachLen * 0.5 + 0.35));
-      group.add(centerLamp);
     }
   }
 
@@ -328,8 +546,11 @@ export class RailwayTrainSystem {
   private cruiseTreeOffsets: Array<{ x: number; z: number; s: number }> = [];
   private cruiseScrollZ = 0;
 
+  private currentStateId = 'delhi';
   private ticket: TrainTicket | null = null;
   private phase: RailwayJourneyPhase | null = null;
+  private viewMode: TrainViewMode = 'cabin';
+  private inspectingParked = false;
   private phaseTimer = 0;
   private elapsed = 0;
   private worldSwapped = false;
@@ -627,7 +848,7 @@ export class RailwayTrainSystem {
     this.stationRoot.add(this.guard.group);
 
     // 4. Vande Bharat Express Train
-    this.train = createVandeBharatRig();
+    this.train = createVandeBharatRig(this.ownedTextures);
     this.train.group.position.set(0, 0.2, 0);
     this.stationRoot.add(this.train.group);
 
@@ -737,6 +958,7 @@ export class RailwayTrainSystem {
 
   public setAnchor(anchor: RailwayAnchor, stateId: string): void {
     this.anchor = anchor;
+    this.currentStateId = stateId;
     this.stationRoot.position.set(anchor.trackX, 0, anchor.trackZ);
     this.stationRoot.rotation.y = anchor.heading;
     this.refreshStationBoard(stateId, this.ticket && this.phase === 'going_to_station' ? this.ticket.toStateId : null);
@@ -751,7 +973,57 @@ export class RailwayTrainSystem {
   }
 
   public isCinematicActive(): boolean {
-    return this.phase !== null && this.phase !== 'going_to_station';
+    return this.inspectingParked || (this.phase !== null && this.phase !== 'going_to_station');
+  }
+
+  public isInspectingParked(): boolean {
+    return this.inspectingParked;
+  }
+
+  public isInsideCamera(): boolean {
+    return this.canUseInteriorView() && this.viewMode !== 'outside';
+  }
+
+  private canUseInteriorView(): boolean {
+    if (this.inspectingParked) return true;
+    if (!this.phase) return false;
+    if (this.phase === 'departing' || this.phase === 'cruising_tracks' || this.phase === 'arriving') return true;
+    return this.phase === 'boarding_platform' && this.playerBoarded;
+  }
+
+  public isNearParkedTrain(playerX: number, playerZ: number): boolean {
+    if (this.phase !== null || this.inspectingParked) return false;
+    for (const lz of [-2.6, 0, 2.6]) {
+      this.localToWorld(3.0, 0, lz, _worldOut);
+      if (Math.hypot(playerX - _worldOut.x, playerZ - _worldOut.z) < 5.6) return true;
+    }
+    return false;
+  }
+
+  public enterParkedTrain(): boolean {
+    if (this.phase !== null || this.inspectingParked) return false;
+    this.inspectingParked = true;
+    this.viewMode = 'cabin';
+    this.setDoorsOpen(0.95);
+    this.cb.onChime();
+    return true;
+  }
+
+  public exitParkedTrain(): { x: number; z: number; heading: number } {
+    this.inspectingParked = false;
+    this.localToWorld(4.4, 0, 0, _worldOut);
+    return {
+      x: _worldOut.x,
+      z: _worldOut.z,
+      heading: this.anchor.heading + Math.PI / 2,
+    };
+  }
+
+  public cycleViewMode(): TrainViewMode {
+    const order: TrainViewMode[] = ['cabin', 'cab', 'outside'];
+    const idx = order.indexOf(this.viewMode);
+    this.viewMode = order[(idx + 1) % order.length];
+    return this.viewMode;
   }
 
   public bookTicket(fromStateId: string, toStateId: string, startAtStation = false): void {
@@ -766,6 +1038,8 @@ export class RailwayTrainSystem {
     };
     this.worldSwapped = false;
     this.playerBoarded = false;
+    this.inspectingParked = false;
+    this.viewMode = 'cabin';
     this.departHorned = false;
     this.arriveHorned = false;
     this.fadeAlpha = 0;
@@ -941,9 +1215,16 @@ export class RailwayTrainSystem {
       this.guardFlag.visible = this.phase === 'boarding_platform';
     }
 
+    if (this.inspectingParked) {
+      this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * 2.0);
+      this.setDoorsOpen(0.95);
+      if (playerRig) playerRig.group.visible = false;
+      return;
+    }
+
     if (!this.phase || !this.ticket) {
       this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * 2.0);
-      this.setDoorsOpen(0);
+      this.setDoorsOpen(0.95);
       return;
     }
 
@@ -1050,7 +1331,7 @@ export class RailwayTrainSystem {
     }
 
     if (this.phase === 'departing') {
-      const dur = 3.8;
+      const dur = 5.0;
       const t = clamp(this.phaseTimer / dur, 0, 1);
       this.setDoorsOpen(1 - clamp(t * 4.0, 0, 1));
       if (t > 0.22 && !this.departHorned) {
@@ -1079,7 +1360,7 @@ export class RailwayTrainSystem {
     }
 
     if (this.phase === 'cruising_tracks') {
-      const dur = 6.2;
+      const dur = 8.2;
       const t = clamp(this.phaseTimer / dur, 0, 1);
       this.setDoorsOpen(0);
       this.cruiseScrollZ = (this.cruiseScrollZ + dt * 52) % 300;
@@ -1162,7 +1443,7 @@ export class RailwayTrainSystem {
     }
 
     if (this.phase === 'arriving') {
-      const dur = 3.6;
+      const dur = 4.6;
       const t = clamp(this.phaseTimer / dur, 0, 1);
       this.setDoorsOpen(0);
       this.fadeAlpha = t < 0.2 ? lerp(0.75, 0, t / 0.2) : 0;
@@ -1247,17 +1528,53 @@ export class RailwayTrainSystem {
         this.ticket = null;
         this.phase = null;
         this.fadeAlpha = 0;
-        this.setDoorsOpen(0);
+        this.setDoorsOpen(0.95);
         this.cb.onArriveComplete(destId, this.anchor.arrivalSpawnX, this.anchor.arrivalSpawnZ, this.anchor.arrivalHeading);
       }
     }
   }
 
-  public applyCamera(camera: THREE.PerspectiveCamera, dt: number): boolean {
+  public applyCamera(camera: THREE.PerspectiveCamera, dt: number, lookYaw = 0, lookPitch = 0): boolean {
     if (!this.isCinematicActive()) return false;
     const alpha = 1 - Math.exp(-5.8 * dt);
 
-    if (this.phase === 'ticket_queue') {
+    const interiorAllowed = this.canUseInteriorView();
+    if (interiorAllowed && (this.viewMode === 'cabin' || this.viewMode === 'cab')) {
+      this.stationRoot.updateMatrixWorld();
+      this.cruiseRoot.updateMatrixWorld();
+      this.train.group.updateMatrixWorld();
+      const yaw =
+        this.viewMode === 'cabin'
+          ? Math.PI * 0.34 + clamp(lookYaw, -2.9, 2.9)
+          : clamp(lookYaw, -2.5, 2.5);
+      const pitch = clamp(lookPitch, -0.55, 0.55);
+      const ex = this.viewMode === 'cabin' ? 0.86 : 0.0;
+      const ey = this.viewMode === 'cabin' ? 2.18 : 2.26;
+      const ez = this.viewMode === 'cabin' ? 5.15 : 16.05;
+      const cosP = Math.cos(pitch);
+      _camGoal.set(ex, ey, ez);
+      this.train.group.localToWorld(_camGoal);
+      _lookGoal.set(ex + Math.sin(yaw) * cosP * 14, ey + Math.sin(pitch) * 14, ez + Math.cos(yaw) * cosP * 14);
+      this.train.group.localToWorld(_lookGoal);
+      if (Math.abs(camera.near - 0.08) > 0.005) {
+        camera.near = 0.08;
+        camera.updateProjectionMatrix();
+      }
+      camera.position.copy(_camGoal);
+      camera.lookAt(_lookGoal);
+      return true;
+    }
+
+    if (Math.abs(camera.near - 0.5) > 0.01) {
+      camera.near = 0.5;
+      camera.updateProjectionMatrix();
+    }
+
+    if (this.inspectingParked) {
+      const sway = Math.sin(this.elapsed * 0.38) * 2.0;
+      this.localToWorld(7.8, 3.0, sway, _camGoal);
+      this.localToWorld(0.6, 2.1, 1.5, _lookGoal);
+    } else if (this.phase === 'ticket_queue') {
       this.localToWorld(19.5, 4.4, 8.5, _camGoal);
       this.localToWorld(10.5, 1.6, -0.5, _lookGoal);
     } else if (this.phase === 'boarding_platform') {
@@ -1291,6 +1608,45 @@ export class RailwayTrainSystem {
   }
 
   public getHudState(playerX: number, playerZ: number): RailwayJourneyHudState | null {
+    if (this.inspectingParked) {
+      const meta = getStateTravelMeta(this.currentStateId);
+      const info = getStateInfo(this.currentStateId);
+      const st = getStationMeta(this.currentStateId);
+      return {
+        trainNumber: '22436',
+        trainName: 'Vande Bharat Express',
+        fromStateId: this.currentStateId,
+        fromCode: st.code,
+        fromCity: meta.cityLabel,
+        toStateId: this.currentStateId,
+        toCode: 'PF 1',
+        toCity: 'Parked Coach Tour',
+        toLandmark: info.landmark,
+        toBiomeLabel: BIOME_LABELS[meta.biome],
+        platform: 'PF 1',
+        coachSeat: this.viewMode === 'cab' ? 'CAB' : 'C4-22',
+        phase: 'boarding_platform',
+        statusText:
+          this.viewMode === 'cab'
+            ? 'Inside Loco Pilot Cab (Parked)'
+            : this.viewMode === 'outside'
+              ? 'Vande Bharat Express (Exterior)'
+              : 'Inside Coach C4 · Window Seat',
+        announcement: 'Drag screen to look inside the coach or out the window. Tap View to switch!',
+        distanceToStationM: 0,
+        boardedCount: 1,
+        totalPassengers: 1,
+        progressPct: 100,
+        canSkip: false,
+        canAutoToStation: false,
+        canCancel: false,
+        fadeAlpha: 0,
+        viewMode: this.viewMode,
+        isInsideView: this.viewMode !== 'outside',
+        isInspectingParked: true,
+        canToggleView: true,
+      };
+    }
     if (!this.phase || !this.ticket) return null;
     const fromMeta = getStateTravelMeta(this.ticket.fromStateId);
     const toMeta = getStateTravelMeta(this.ticket.toStateId);
@@ -1300,6 +1656,7 @@ export class RailwayTrainSystem {
     const dist = Math.round(Math.hypot(playerX - this.anchor.ticketX, playerZ - this.anchor.ticketZ));
     const boardedCount =
       this.passengers.reduce((acc, p) => acc + (p.boarded ? 1 : 0), 0) + (this.playerBoarded ? 1 : 0);
+    const canToggleView = this.canUseInteriorView();
 
     const map: Record<RailwayJourneyPhase, { label: string; pct: number }> = {
       going_to_station: { label: 'Head to Railway Station PF 1', pct: 8 },
@@ -1336,6 +1693,10 @@ export class RailwayTrainSystem {
       canAutoToStation: this.phase === 'going_to_station',
       canCancel: this.phase === 'going_to_station',
       fadeAlpha: this.fadeAlpha,
+      viewMode: this.viewMode,
+      isInsideView: canToggleView && this.viewMode !== 'outside',
+      isInspectingParked: false,
+      canToggleView,
     };
   }
 

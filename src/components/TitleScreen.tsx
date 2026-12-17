@@ -108,6 +108,7 @@ const RIDE_LABELS: Partial<Record<VehicleKind, string>> = {
   thar_4x4: 'Thar 4x4',
   superbike: 'Superbike',
   bullet_350: 'Bullet 350',
+  bmx: 'Hero Cycle',
   rickshaw: 'Desi Auto',
   truck: 'Rancher 4x4',
 };

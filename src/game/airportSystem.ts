@@ -9,7 +9,7 @@ import {
   MAIN_AIRPORT_ANCHOR,
 } from './stateWorlds';
 import { ProceduralTextureSet } from './textures';
-import { AirportFlightHudState, AirportFlightPhase } from './types';
+import { AirportFlightHudState, AirportFlightPhase, PlaneViewMode } from './types';
 import type { ColliderBox } from './world';
 
 interface AirlinerRig {
@@ -114,46 +114,261 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
   const saffronMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35, metalness: 0.2 });
   const greenMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.35, metalness: 0.2 });
   const navyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.45 });
-  const cockpitMat = new THREE.MeshStandardMaterial({
-    color: 0x0c4a6e,
-    emissive: 0x0369a1,
+  const creamLinerMat = new THREE.MeshStandardMaterial({
+    color: 0xf8f3e8,
+    emissive: 0x3b2f1e,
     emissiveIntensity: 0.35,
-    roughness: 0.08,
-    metalness: 0.85,
+    roughness: 0.82,
+    side: THREE.BackSide,
   });
-  const winMat = new THREE.MeshStandardMaterial({
-    color: 0xfef3c7,
-    emissive: 0xfde68a,
-    emissiveIntensity: 0.75,
-    roughness: 0.15,
+  const carpetMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.92 });
+  const seatBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.72, metalness: 0.08 });
+  const headrestMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.62 });
+  const binMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    emissive: 0x1e293b,
+    emissiveIntensity: 0.18,
+    roughness: 0.45,
+  });
+  const cabinLedMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+  const aisleLedMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const clearGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    roughness: 0.06,
+    metalness: 0.25,
+    transparent: true,
+    opacity: 0.18,
+    depthWrite: false,
+    side: THREE.DoubleSide,
   });
   const metalMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.78 });
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.92 });
 
-  // Main cylindrical fuselage (nose along +Z, center y = 3.15)
-  const fuse = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.85, 15.8, 20), whiteMat);
-  fuse.rotation.x = Math.PI / 2;
-  fuse.position.set(0, 3.15, 0);
-  fuse.castShadow = true;
-  body.add(fuse);
+  // Helper: cylindrical fuselage arc band (after rotation.x = PI/2: x = R*sin(t), y = 3.15 - R*cos(t))
+  const fuseY = 3.15;
+  const fuseR = 1.85;
+  const addArcBand = (
+    radius: number,
+    tStart: number,
+    tEnd: number,
+    z0: number,
+    z1: number,
+    mat: THREE.Material,
+    segs = 14,
+    castShadow = false,
+  ) => {
+    const len = z1 - z0;
+    if (len <= 0.01) return;
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, len, segs, 1, true, tStart, tEnd - tStart),
+      mat,
+    );
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.set(0, fuseY, (z0 + z1) * 0.5);
+    mesh.castShadow = castShadow;
+    body.add(mesh);
+  };
+
+  // True hollow fuselage shell (z = -7.9..+7.9): open panoramic windows (t=1.52..2.09) + real open L1 door (+X, z=4.8..6.0)
+  // 1. Lower hull from -X window sill (-1.52) around belly to +X door sill (+1.24)
+  addArcBand(fuseR, -1.52, 1.24, -7.9, 7.9, whiteMat, 22, true);
+  addArcBand(fuseR - 0.06, -1.52, 1.24, -7.8, 7.8, creamLinerMat, 18);
+  // 2. +X lower skirt between door sill (1.24) and window sill (1.52), split around L1 door z=4.8..6.0
+  addArcBand(fuseR, 1.24, 1.52, -7.9, 4.8, whiteMat, 6, true);
+  addArcBand(fuseR - 0.06, 1.24, 1.52, -7.8, 4.8, creamLinerMat, 6);
+  addArcBand(fuseR, 1.24, 1.52, 6.0, 7.9, whiteMat, 4, true);
+  addArcBand(fuseR - 0.06, 1.24, 1.52, 6.0, 7.8, creamLinerMat, 4);
+  // 3. Upper crown arc above both window bands & door header
+  addArcBand(fuseR, 2.25, Math.PI * 2 - 2.25, -7.9, 7.9, whiteMat, 16, true);
+  addArcBand(fuseR - 0.06, 2.25, Math.PI * 2 - 2.25, -7.8, 7.8, creamLinerMat, 14);
+  // 4. -X upper brow (window top 2.09 to 2.25)
+  addArcBand(fuseR, Math.PI * 2 - 2.25, Math.PI * 2 - 2.09, -7.9, 7.9, whiteMat, 4);
+  addArcBand(fuseR - 0.06, Math.PI * 2 - 2.25, Math.PI * 2 - 2.09, -7.8, 7.8, creamLinerMat, 4);
+  // 5. +X upper brow split around L1 door z=4.8..6.0
+  addArcBand(fuseR, 2.09, 2.25, -7.9, 4.8, whiteMat, 4);
+  addArcBand(fuseR - 0.06, 2.09, 2.25, -7.8, 4.8, creamLinerMat, 4);
+  addArcBand(fuseR, 2.09, 2.25, 6.0, 7.9, whiteMat, 4);
+  addArcBand(fuseR - 0.06, 2.09, 2.25, 6.0, 7.8, creamLinerMat, 4);
+  // 6. Crystal-clear curved panoramic cabin windows
+  addArcBand(fuseR - 0.02, 1.52, 2.09, -7.6, 4.8, clearGlassMat, 8);
+  addArcBand(fuseR - 0.02, 1.52, 2.09, 6.0, 7.3, clearGlassMat, 6);
+  addArcBand(fuseR - 0.02, Math.PI * 2 - 2.09, Math.PI * 2 - 1.52, -7.6, 7.3, clearGlassMat, 8);
+  // Slim window mullions for authentic A320 airliner rhythm without blocking visibility
+  const mullionGeo = new THREE.BoxGeometry(0.08, 1.06, 0.14);
+  for (const side of [-1, 1]) {
+    for (let mz = -7.2; mz <= 7.0; mz += 1.05) {
+      if (side === 1 && mz > 4.6 && mz < 6.2) continue;
+      const m = new THREE.Mesh(mullionGeo, whiteMat);
+      m.position.set(side * 1.72, 3.56, mz);
+      m.rotation.z = side * 0.24;
+      body.add(m);
+    }
+  }
 
   // Belly fairing
   const belly = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.9, 6.2), bellyMat);
   belly.position.set(0, 1.85, -0.4);
   body.add(belly);
 
-  // Tapered rounded nose cone (+Z)
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(1.85, 18, 12), whiteMat);
-  nose.scale.set(1, 0.96, 2.1);
-  nose.position.set(0, 3.05, 7.85);
-  nose.castShadow = true;
-  body.add(nose);
-
-  // Cockpit windshield visor
-  const visor = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.62, 0.72, 14, 1, false, -0.95, 1.9), cockpitMat);
-  visor.position.set(0, 3.55, 8.85);
-  visor.rotation.x = 0.25;
+  // Hollow tapered cockpit nose (+Z: z = 7.9..10.4) with see-through wrap-around windshield
+  // Lower tapered nose chin
+  const noseChin = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.05, 1.85, 2.1, 18, 1, false, -1.62, 3.24),
+    whiteMat,
+  );
+  noseChin.rotation.x = Math.PI / 2;
+  noseChin.position.set(0, 3.12, 8.92);
+  noseChin.castShadow = true;
+  body.add(noseChin);
+  // Upper cockpit crown roof sloping into brow
+  const noseRoof = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.92, 1.85, 1.45, 16, 1, true, 2.18, Math.PI * 2 - 4.36),
+    whiteMat,
+  );
+  noseRoof.rotation.x = Math.PI / 2;
+  noseRoof.position.set(0, 3.16, 8.58);
+  body.add(noseRoof);
+  // Solid aerodynamic radome tip beyond cockpit windshield
+  const radome = new THREE.Mesh(new THREE.SphereGeometry(1.12, 16, 12), whiteMat);
+  radome.scale.set(0.98, 0.86, 1.38);
+  radome.position.set(0, 2.95, 9.95);
+  radome.castShadow = true;
+  body.add(radome);
+  // Clear wrap-around cockpit windshield
+  const visor = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.06, 1.68, 1.25, 16, 1, true, -1.38, 2.76),
+    clearGlassMat,
+  );
+  visor.position.set(0, 3.68, 8.95);
+  visor.rotation.x = 0.56;
+  visor.renderOrder = 3;
   body.add(visor);
+  // Slim dark cockpit windshield pillars
+  const pillarGeo = new THREE.BoxGeometry(0.08, 1.24, 0.08);
+  for (const ang of [0, -0.62, 0.62, -1.24, 1.24]) {
+    const p = new THREE.Mesh(pillarGeo, navyMat);
+    p.position.set(Math.sin(ang) * 1.38, 3.68, 8.95 + Math.cos(ang) * 0.62);
+    p.rotation.x = 0.56 * Math.cos(ang);
+    p.rotation.z = -0.34 * Math.sin(ang);
+    body.add(p);
+  }
+  // Cockpit flight deck interior (dual avionics screens, glare shield, pedestal, yokes, 2 pilot seats)
+  const cockpitDeck = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 2.1), carpetMat);
+  cockpitDeck.position.set(0, 2.52, 8.15);
+  body.add(cockpitDeck);
+  const glareShield = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.36, 0.72), navyMat);
+  glareShield.position.set(0, 3.16, 8.65);
+  glareShield.rotation.x = 0.18;
+  body.add(glareShield);
+  const avTex = createSignTexture('PFD 340KT · FL340', 'ND HDG 360 · AIR BHARAT', '#031326', '#22d3ee', '#38bdf8');
+  ownedTextures.push(avTex);
+  const avMat = new THREE.MeshBasicMaterial({ map: avTex });
+  for (const ax of [-0.55, 0.55]) {
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.28), avMat);
+    scr.position.set(ax, 3.18, 8.27);
+    scr.rotation.y = Math.PI;
+    scr.rotation.x = 0.22;
+    body.add(scr);
+  }
+  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.85), navyMat);
+  pedestal.position.set(0, 2.86, 8.25);
+  body.add(pedestal);
+  const throttleL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.08), metalMat);
+  throttleL.position.set(0, 3.18, 8.22);
+  body.add(throttleL);
+  for (const px of [-0.46, 0.46]) {
+    const pCush = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.52), seatBlueMat);
+    pCush.position.set(px, 2.86, 7.55);
+    const pBack = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.72, 0.12), seatBlueMat);
+    pBack.position.set(px, 3.24, 7.28);
+    const pHead = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.14), headrestMat);
+    pHead.position.set(px, 3.68, 7.28);
+    body.add(pCush, pBack, pHead);
+  }
+
+  // Full Lit 3D Passenger Cabin Interior (z = -7.4..+6.8)
+  const cabinFloor = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.14, 14.9), carpetMat);
+  cabinFloor.position.set(0, 2.52, -0.35);
+  body.add(cabinFloor);
+  const aisleStrip = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.02, 14.4), aisleLedMat);
+  aisleStrip.position.set(0, 2.60, -0.35);
+  body.add(aisleStrip);
+  // Overhead luggage bins + warm-amber LED mood strips on both sides
+  const binGeo = new THREE.BoxGeometry(0.86, 0.42, 13.6);
+  const ledGeo = new THREE.BoxGeometry(0.06, 0.05, 13.6);
+  for (const side of [-1, 1]) {
+    const bin = new THREE.Mesh(binGeo, binMat);
+    bin.position.set(side * 1.05, 4.42, -0.45);
+    bin.rotation.z = side * 0.28;
+    body.add(bin);
+    const led = new THREE.Mesh(ledGeo, cabinLedMat);
+    led.position.set(side * 0.62, 4.24, -0.45);
+    body.add(led);
+  }
+  // Center ceiling warm glow strip
+  const ceilLed = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 13.8), cabinLedMat);
+  ceilLed.position.set(0, 4.86, -0.45);
+  body.add(ceilLed);
+  // Rear bulkhead + cockpit divider archway
+  const rearWall = new THREE.Mesh(new THREE.CylinderGeometry(1.78, 1.78, 0.16, 18), binMat);
+  rearWall.rotation.x = Math.PI / 2;
+  rearWall.position.set(0, fuseY, -7.58);
+  body.add(rearWall);
+  const exitTex = createSignTexture('EXIT · AIR BHARAT', 'FASTEN SEATBELT', '#064e3b', '#34d399', '#ecfdf5');
+  ownedTextures.push(exitTex);
+  const exitBoard = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.28), new THREE.MeshBasicMaterial({ map: exitTex }));
+  exitBoard.position.set(0, 4.28, -7.48);
+  body.add(exitBoard);
+  for (const side of [-1, 1]) {
+    const archPost = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.15, 0.14), binMat);
+    archPost.position.set(side * 1.18, 3.65, 6.72);
+    body.add(archPost);
+  }
+  const frontBoard = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.24), new THREE.MeshBasicMaterial({ map: exitTex }));
+  frontBoard.position.set(0, 4.45, 6.64);
+  frontBoard.rotation.y = Math.PI;
+  body.add(frontBoard);
+
+  // 10 rows of 2+2 royal-blue passenger seats with saffron headrests & tiny seatback screens
+  const seatPairCushGeo = new THREE.BoxGeometry(1.02, 0.14, 0.48);
+  const seatPairBackGeo = new THREE.BoxGeometry(1.02, 0.68, 0.11);
+  const seatHeadGeo = new THREE.BoxGeometry(0.36, 0.19, 0.13);
+  const ifeGeo = new THREE.PlaneGeometry(0.24, 0.15);
+  const ifeMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9 });
+  const paxShirtColors = [0xe11d48, 0x059669, 0xf59e0b, 0x7c3aed, 0x0284c7];
+  const paxTorsoGeo = new THREE.BoxGeometry(0.36, 0.44, 0.22);
+  const paxHeadGeo = new THREE.SphereGeometry(0.14, 8, 8);
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd4a07a, roughness: 0.72 });
+  for (let r = 0; r < 10; r++) {
+    const rz = -6.4 + r * 1.18;
+    for (const side of [-1, 1]) {
+      // Leave doorway area clear on +X (front row)
+      if (side === 1 && rz > 4.0) continue;
+      const sx = side * 1.06;
+      const cush = new THREE.Mesh(seatPairCushGeo, seatBlueMat);
+      cush.position.set(sx, 2.86, rz);
+      const back = new THREE.Mesh(seatPairBackGeo, seatBlueMat);
+      back.position.set(sx, 3.22, rz - 0.2);
+      body.add(cush, back);
+      for (const ox of [-0.24, 0.24]) {
+        const head = new THREE.Mesh(seatHeadGeo, headrestMat);
+        head.position.set(sx + ox, 3.64, rz - 0.2);
+        const ife = new THREE.Mesh(ifeGeo, ifeMat);
+        ife.position.set(sx + ox, 3.30, rz - 0.265);
+        ife.rotation.y = Math.PI;
+        body.add(head, ife);
+      }
+      // Scatter a few seated mini-passengers so the cabin feels alive (keep player Seat 14A at side=1, r=6 clear)
+      if ((r + (side > 0 ? 1 : 0)) % 3 === 0 && !(side === 1 && (r === 5 || r === 6 || r === 7))) {
+        const pCol = paxShirtColors[r % paxShirtColors.length];
+        const torso = new THREE.Mesh(paxTorsoGeo, new THREE.MeshStandardMaterial({ color: pCol, roughness: 0.75 }));
+        torso.position.set(sx + side * 0.2, 3.16, rz - 0.02);
+        const pHead = new THREE.Mesh(paxHeadGeo, skinMat);
+        pHead.position.set(sx + side * 0.2, 3.54, rz - 0.02);
+        body.add(torso, pHead);
+      }
+    }
+  }
 
   // Upswept tapered tail cone (-Z)
   const tailCone = new THREE.Mesh(new THREE.ConeGeometry(1.85, 6.2, 18), whiteMat);
@@ -162,44 +377,47 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
   tailCone.castShadow = true;
   body.add(tailCone);
 
-  // Tricolor livery cheatline stripes & AIR BHARAT signage
+  // Tricolor livery cheatline stripes positioned cleanly below the panoramic window band & AIR BHARAT badge above
   const liveryTex = createSignTexture('AIR BHARAT', 'A320 NEO · EXPRESS', '#ffffff', '#f97316', '#0f172a');
   ownedTextures.push(liveryTex);
   const liveryMat = new THREE.MeshBasicMaterial({ map: liveryTex });
   for (const side of [-1, 1]) {
-    const safStripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 15.2), saffronMat);
-    safStripe.position.set(side * 1.84, 3.08, 0.1);
-    body.add(safStripe);
-    const grnStripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 15.2), greenMat);
-    grnStripe.position.set(side * 1.84, 2.86, 0.1);
-    body.add(grnStripe);
-
-    const badge = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.92), liveryMat);
-    badge.position.set(side * 1.87, 3.85, 2.2);
-    badge.rotation.y = side * (Math.PI / 2);
-    body.add(badge);
-
-    // Warm lit cabin windows
-    const winGeo = new THREE.BoxGeometry(0.05, 0.34, 0.26);
-    for (let i = 0; i < 16; i++) {
-      const wz = 4.4 - i * 0.74;
-      const w = new THREE.Mesh(winGeo, winMat);
-      w.position.set(side * 1.84, 3.44, wz);
-      body.add(w);
+    const segs: Array<[number, number]> = side === 1 ? [[-7.6, 4.75], [6.05, 7.7]] : [[-7.6, 7.7]];
+    for (const [z0, z1] of segs) {
+      const len = z1 - z0;
+      const zc = (z0 + z1) * 0.5;
+      const safStripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, len), saffronMat);
+      safStripe.position.set(side * 1.84, 2.94, zc);
+      body.add(safStripe);
+      const grnStripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.15, len), greenMat);
+      grnStripe.position.set(side * 1.81, 2.76, zc);
+      body.add(grnStripe);
     }
+
+    const badge = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.62), liveryMat);
+    badge.position.set(side * 1.48, 4.40, 1.4);
+    badge.rotation.y = side * (Math.PI / 2);
+    badge.rotation.z = side * 0.44;
+    body.add(badge);
   }
 
-  // Openable port boarding door L1 (local +X faces -X terminal when heading = Math.PI)
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.95, 1.08), navyMat);
-  doorFrame.position.set(1.81, 3.4, 5.4);
-  body.add(doorFrame);
+  // Openable port boarding door L1 (local +X faces -X terminal when heading = Math.PI) — slim open perimeter frame!
+  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 1.24), navyMat);
+  frameTop.position.set(1.68, 4.30, 5.4);
+  const frameBot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 1.24), navyMat);
+  frameBot.position.set(1.74, 2.56, 5.4);
+  const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.78, 0.10), navyMat);
+  frameL.position.set(1.74, 3.43, 4.82);
+  const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.78, 0.10), navyMat);
+  frameR.position.set(1.74, 3.43, 5.98);
+  body.add(frameTop, frameBot, frameL, frameR);
   const doorPivot = new THREE.Group();
-  doorPivot.position.set(1.86, 3.4, 5.95);
-  const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.82, 0.96), whiteMat);
-  doorLeaf.position.set(0.02, 0, -0.48);
+  doorPivot.position.set(1.86, 3.42, 5.98);
+  const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.72, 1.08), whiteMat);
+  doorLeaf.position.set(0.02, 0, -0.54);
   doorPivot.add(doorLeaf);
-  const doorWin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.36, 0.22), winMat);
-  doorWin.position.set(0.03, 0.42, -0.48);
+  const doorWin = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.34), clearGlassMat);
+  doorWin.position.set(0.03, 0.38, -0.54);
   doorPivot.add(doorWin);
   body.add(doorPivot);
 
@@ -392,8 +610,11 @@ export class AirportFlightSystem {
   private readonly ownedTextures: THREE.Texture[] = [];
 
   private anchor: AirportAnchor = MAIN_AIRPORT_ANCHOR;
+  private currentStateId = 'delhi';
   private ticket: FlightTicket | null = null;
   private phase: AirportFlightPhase | null = null;
+  private viewMode: PlaneViewMode = 'cabin';
+  private inspectingParked = false;
   private phaseTimer = 0;
   private worldSwapped = false;
   private touchdownSmoked = false;
@@ -591,6 +812,7 @@ export class AirportFlightSystem {
 
   public setAnchor(anchor: AirportAnchor, currentStateId: string): void {
     this.anchor = anchor;
+    this.currentStateId = currentStateId;
     this.gateGroup.position.set(anchor.planeX, 0, anchor.planeZ);
     this.gateBeacon.position.set(anchor.checkInX, 0.08, anchor.checkInZ);
     this.attendant.group.position.set(-8.6, 0, -4.1);
@@ -648,11 +870,65 @@ export class AirportFlightSystem {
   }
 
   public isActive(): boolean {
-    return this.phase !== null;
+    return this.inspectingParked || this.phase !== null;
   }
 
   public isCinematicActive(): boolean {
-    return this.phase !== null && this.phase !== 'going_to_airport';
+    return this.inspectingParked || (this.phase !== null && this.phase !== 'going_to_airport');
+  }
+
+  public isInspectingParked(): boolean {
+    return this.inspectingParked;
+  }
+
+  public isInsideCamera(): boolean {
+    return this.canUseInteriorView() && this.viewMode !== 'outside';
+  }
+
+  private canUseInteriorView(): boolean {
+    if (this.inspectingParked) return true;
+    if (!this.phase) return false;
+    if (this.phase === 'taxi_takeoff' || this.phase === 'cruising_clouds' || this.phase === 'landing') return true;
+    return this.phase === 'boarding_tarmac' && this.playerBoarded;
+  }
+
+  public isNearParkedPlane(playerX: number, playerZ: number): boolean {
+    if (this.phase !== null || this.inspectingParked) return false;
+    const px = this.anchor.planeX;
+    const pz = this.anchor.planeZ;
+    const dFoot = Math.hypot(playerX - (px - 7.45), playerZ - (pz - 5.4));
+    const dMid = Math.hypot(playerX - (px - 3.6), playerZ - (pz - 5.4));
+    return dFoot < 6.0 || dMid < 5.6;
+  }
+
+  public enterParkedPlane(): boolean {
+    if (this.phase !== null || this.inspectingParked) return false;
+    this.inspectingParked = true;
+    this.viewMode = 'cabin';
+    this.airliner.doorPivot.rotation.y = -1.65;
+    this.cb.onChime();
+    return true;
+  }
+
+  public exitParkedPlane(): { x: number; z: number; heading: number } {
+    this.inspectingParked = false;
+    this.airliner.doorPivot.rotation.y = -1.65;
+    return {
+      x: this.anchor.planeX - 8.4,
+      z: this.anchor.planeZ - 5.4,
+      heading: -Math.PI / 2,
+    };
+  }
+
+  public cycleViewMode(): PlaneViewMode {
+    const order: PlaneViewMode[] = ['cabin', 'cockpit', 'outside'];
+    const idx = order.indexOf(this.viewMode);
+    this.viewMode = order[(idx + 1) % order.length];
+    return this.viewMode;
+  }
+
+  public getViewMode(): PlaneViewMode {
+    return this.viewMode;
   }
 
   public getPhase(): AirportFlightPhase | null {
@@ -689,6 +965,8 @@ export class AirportFlightSystem {
     this.touchdownSmoked = false;
     this.takeoffRoared = false;
     this.playerBoarded = false;
+    this.inspectingParked = false;
+    this.viewMode = 'cabin';
     this.fadeAlpha = 0;
     this.refreshGateSign(fromStateId, toStateId);
     this.cb.onChime();
@@ -826,6 +1104,13 @@ export class AirportFlightSystem {
       this.attendant.rightShoulder.rotation.z = -0.15;
     }
 
+    if (this.inspectingParked) {
+      this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * 2.0);
+      this.airliner.doorPivot.rotation.y = -1.65;
+      if (playerRig) playerRig.group.visible = false;
+      return;
+    }
+
     if (!this.phase || !this.ticket) {
       this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * 2.0);
       return;
@@ -926,7 +1211,7 @@ export class AirportFlightSystem {
     }
 
     if (this.phase === 'taxi_takeoff') {
-      const dur = 5.8;
+      const dur = 7.0;
       const t = clamp(this.phaseTimer / dur, 0, 1);
       // 0..0.22: door closes & airstairs pull back
       const retractT = easeInOut(t / 0.22);
@@ -963,7 +1248,7 @@ export class AirportFlightSystem {
     }
 
     if (this.phase === 'cruising_clouds') {
-      const dur = 4.6;
+      const dur = 7.5;
       const t = clamp(this.phaseTimer / dur, 0, 1);
       // Place plane high in the sky streaming through clouds
       const bank = Math.sin(t * Math.PI * 2) * 0.06;
@@ -1118,13 +1403,47 @@ export class AirportFlightSystem {
     }
   }
 
-  public applyCamera(camera: THREE.PerspectiveCamera, dt: number): boolean {
-    if (!this.isCinematicActive() || !this.phase) return false;
+  public applyCamera(camera: THREE.PerspectiveCamera, dt: number, lookYaw = 0, lookPitch = 0): boolean {
+    if (!this.isCinematicActive()) return false;
     const px = this.anchor.planeX;
     const pz = this.anchor.planeZ;
     const lerpAlpha = 1 - Math.exp(-dt * 4.5);
 
-    if (this.phase === 'checkin_queue') {
+    const interiorAllowed = this.canUseInteriorView();
+    if (interiorAllowed && (this.viewMode === 'cabin' || this.viewMode === 'cockpit')) {
+      this.airliner.group.updateMatrixWorld();
+      const yaw =
+        this.viewMode === 'cabin'
+          ? Math.PI * 0.30 + clamp(lookYaw, -2.9, 2.9)
+          : clamp(lookYaw, -2.5, 2.5);
+      const pitch = clamp(lookPitch, -0.55, 0.55);
+      const ex = this.viewMode === 'cabin' ? 1.18 : -0.42;
+      const ey = this.viewMode === 'cabin' ? 3.58 : 3.68;
+      const ez = this.viewMode === 'cabin' ? 0.85 : 7.52;
+      const cosP = Math.cos(pitch);
+      _camGoal.set(ex, ey, ez);
+      this.airliner.group.localToWorld(_camGoal);
+      _lookGoal.set(ex + Math.sin(yaw) * cosP * 14, ey + Math.sin(pitch) * 14, ez + Math.cos(yaw) * cosP * 14);
+      this.airliner.group.localToWorld(_lookGoal);
+      if (Math.abs(camera.near - 0.08) > 0.005) {
+        camera.near = 0.08;
+        camera.updateProjectionMatrix();
+      }
+      camera.position.copy(_camGoal);
+      camera.lookAt(_lookGoal);
+      return true;
+    }
+
+    if (Math.abs(camera.near - 0.5) > 0.01) {
+      camera.near = 0.5;
+      camera.updateProjectionMatrix();
+    }
+
+    if (this.inspectingParked) {
+      const sway = Math.sin(this.elapsed * 0.35) * 2.2;
+      _camGoal.set(px - 10.5, 4.8, pz - 1.5 + sway);
+      _lookGoal.set(px, 3.3, pz - 2.0);
+    } else if (this.phase === 'checkin_queue') {
       _camGoal.set(px - 9.8, 3.4, pz - 15.8);
       _lookGoal.set(px - 13.2, 1.5, pz - 7.8);
     } else if (this.phase === 'boarding_tarmac') {
@@ -1160,6 +1479,43 @@ export class AirportFlightSystem {
   }
 
   public getHudState(playerX: number, playerZ: number): AirportFlightHudState | null {
+    if (this.inspectingParked) {
+      const meta = getStateTravelMeta(this.currentStateId);
+      const info = getStateInfo(this.currentStateId);
+      return {
+        flightNumber: 'AB-320',
+        fromStateId: this.currentStateId,
+        fromCode: meta.iata,
+        fromCity: meta.cityLabel,
+        toStateId: this.currentStateId,
+        toCode: 'GATE 1',
+        toCity: 'Parked Cabin Tour',
+        toLandmark: info.landmark,
+        toBiomeLabel: BIOME_LABELS[meta.biome],
+        gate: 'G1',
+        seat: this.viewMode === 'cockpit' ? 'CPT' : '14A',
+        phase: 'boarding_tarmac',
+        statusText:
+          this.viewMode === 'cockpit'
+            ? 'Inside A320 Cockpit (Parked)'
+            : this.viewMode === 'outside'
+              ? 'Air Bharat A320 (Exterior)'
+              : 'Inside A320 Cabin · Seat 14A',
+        announcement: 'Drag screen to look inside the cabin or out the windows. Tap View to switch!',
+        distanceToAirportM: 0,
+        boardedCount: 1,
+        totalPassengers: 1,
+        progressPct: 100,
+        canSkip: false,
+        canCabToAirport: false,
+        canCancel: false,
+        fadeAlpha: 0,
+        viewMode: this.viewMode,
+        isInsideView: this.viewMode !== 'outside',
+        isInspectingParked: true,
+        canToggleView: true,
+      };
+    }
     if (!this.phase || !this.ticket) return null;
     const fromMeta = getStateTravelMeta(this.ticket.fromStateId);
     const toMeta = getStateTravelMeta(this.ticket.toStateId);
@@ -1168,6 +1524,7 @@ export class AirportFlightSystem {
     const boardedNpcCount = this.passengers.reduce((acc, p) => acc + (p.boarded ? 1 : 0), 0);
     const boardedCount = boardedNpcCount + (this.playerBoarded ? 1 : 0);
     const totalPassengers = this.passengers.length + 1;
+    const canToggleView = this.canUseInteriorView();
 
     const phaseMeta: Record<AirportFlightPhase, { label: string; pct: number }> = {
       going_to_airport: { label: 'Head to Airport Gate 1', pct: 8 },
@@ -1202,6 +1559,10 @@ export class AirportFlightSystem {
       canCabToAirport: this.phase === 'going_to_airport',
       canCancel: this.phase === 'going_to_airport',
       fadeAlpha: this.fadeAlpha,
+      viewMode: this.viewMode,
+      isInsideView: canToggleView && this.viewMode !== 'outside',
+      isInspectingParked: false,
+      canToggleView,
     };
   }
 

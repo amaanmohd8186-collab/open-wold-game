@@ -1,12 +1,17 @@
 import * as THREE from 'three';
 import {
+  addModernIndianSkylineRing,
+  createModernIndianGlassTower,
+  createModernIndianLuxuryResidency,
+  enhancePegassiTowerIndian,
+} from './indianModernBuildings';
+import {
   AlligatorRig,
   BankInteriorRig,
   CharacterRig,
   createAirportTerminalInterior,
   createAlligatorMesh,
   createArea69Complex,
-  createArtDecoHotel,
   createAtmMachineMesh,
   createBankVaultInterior,
   createBasketballProp,
@@ -21,7 +26,6 @@ import {
   createCoralCluster,
   createCypressTree,
   createDolphinMesh,
-  createDowntownSkyscraper,
   createEscobarTowerAndHangar,
   createExplosiveBarrelMesh,
   createFerrisWheelPier,
@@ -1987,20 +1991,21 @@ export function buildLeonidaWorld(
   scene.add(fountainBase, fountainWater, fountainSpire, upperWater, finial);
   colliders.push({ minX: -6, maxX: 6, minZ: -6, maxZ: 6, label: 'Vice Plaza Fountain' });
 
-  // 4. Downtown & Pegassi Tower (North Center: 0, 0, -57)
+  // 4. Downtown & Bharat Icon / Pegassi Tower (North Center: 0, 0, -57)
   const pegassiTower = createPegassiTower(textures, glassTowerMat);
+  enhancePegassiTowerIndian(pegassiTower, textures);
   pegassiTower.position.set(0, 0, -57);
   scene.add(pegassiTower);
   colliders.push({ minX: -12, maxX: 12, minZ: -69, maxZ: -45, label: 'Pegassi Tower' });
 
-  // Surrounding Downtown Architectural Glass Skyscrapers (Multi-Tier Setbacks, Exoskeleton Ribs & Spires)
+  // Surrounding Modern Contemporary Indian Glass Skyscrapers (Cyber City / BKC / Bengaluru Style)
   const towerSpots: Array<[number, number, number, number, number, number, number]> = [
     [-22, -57, 14, 14, 38, 0x22d3ee, 0],
-    [22, -57, 14, 14, 42, 0xf43f5e, 1],
+    [22, -57, 14, 14, 42, 0xf97316, 1],
     [57, -57, 15, 15, 36, 0xfbbf24, 2],
   ];
   for (const [tx, tz, tw, td, th, neonHex, styleIdx] of towerSpots) {
-    const tGroup = createDowntownSkyscraper(tw, td, th, neonHex, styleIdx, textures, glassTowerMat);
+    const tGroup = createModernIndianGlassTower(tw, td, th, neonHex, styleIdx, textures, glassTowerMat);
     tGroup.position.set(tx, 0, tz);
     scene.add(tGroup);
     colliders.push({
@@ -2012,14 +2017,14 @@ export function buildLeonidaWorld(
     });
   }
 
-  // 5. Ocean Drive Art Deco Hotels (East Strip)
+  // 5. Modern Indian Luxury Residencies (East Strip — staggered glass balconies & teakwood louvers)
   const hotelSpecs = [
-    { x: 57, z: -19, w: 14, d: 16, h: 16, neon: 0x22d3ee },
-    { x: 57, z: 19, w: 14, d: 16, h: 14, neon: 0xf43f5e },
-    { x: 57, z: 57, w: 14, d: 14, h: 12, neon: 0xfbbf24 },
+    { x: 57, z: -19, w: 14, d: 16, h: 18, neon: 0x38bdf8, style: 0 },
+    { x: 57, z: 19, w: 14, d: 16, h: 15, neon: 0xf97316, style: 1 },
+    { x: 57, z: 57, w: 14, d: 14, h: 14, neon: 0xfbbf24, style: 2 },
   ];
   for (const h of hotelSpecs) {
-    const hotel = createArtDecoHotel(h.w, h.d, h.h, h.neon, textures, hotelEmissiveMat);
+    const hotel = createModernIndianLuxuryResidency(h.w, h.d, h.h, h.neon, h.style, textures, hotelEmissiveMat);
     hotel.position.set(h.x, 0, h.z);
     scene.add(hotel);
     colliders.push({
@@ -2381,8 +2386,8 @@ export function buildLeonidaWorld(
   chowkBunting.position.set(0, 4.8, 46);
   scene.add(chowkBunting);
 
-  // South-West Leonida Safehouse Block + Interactive Entrance
-  const safehouseBlock = createArtDecoHotel(14, 14, 8, 0x10b981, textures, hotelEmissiveMat);
+  // South-West Modern Indian Safehouse Builder Floor + Interactive Entrance
+  const safehouseBlock = createModernIndianLuxuryResidency(14, 14, 10.5, 0x10b981, 3, textures, hotelEmissiveMat);
   safehouseBlock.position.set(-57, 0, 57);
   scene.add(safehouseBlock);
   colliders.push({
@@ -3095,6 +3100,12 @@ export function buildLeonidaWorld(
   spawnVehicle('village_desi_truck', 'desi_truck', -108, -106, Math.PI);
   spawnVehicle('village_bullet', 'bullet_350', -132, -101, 0);
   spawnVehicle('village_rickshaw', 'rickshaw', -126, -115, -Math.PI / 2);
+
+  // Rideable Modern Indian Hero Ranger Gear Cycles across the city & village
+  spawnVehicle('hero_cycle_park', 'bmx', 5.5, 28.5, 0);
+  spawnVehicle('hero_cycle_ocean', 'bmx', 79.5, 5.0, 0);
+  spawnVehicle('hero_cycle_chowk', 'bmx', 13.0, 46.0, Math.PI);
+  spawnVehicle('hero_cycle_village', 'bmx', -128, -108, 0);
 
   // Articulated Tractor Trolleys & Freight Trailers (Hitchable with [H])
   const trailers: WorldTrailer[] = [];
@@ -5431,6 +5442,8 @@ export function buildLeonidaWorld(
       },
     ],
   };
+
+  addModernIndianSkylineRing(scene, textures, glassTowerMat, hotelEmissiveMat, colliders);
 
   const CELL_SIZE = 32;
   const colliderGrid = new Map<number, ColliderBox[]>();

@@ -72,7 +72,8 @@ const CHEAT_ICON_IDS: Record<string, string> = {
   CAMEL: 'ride_camel',
   SKATE: 'ride_skateboard',
   HOVER: 'ride_hoverboard',
-  BMXBIKE: 'veh_bike',
+  BMXBIKE: 'veh_bmx',
+  CYCLE: 'veh_bmx',
   HESOYAM: 'cash',
   NUTTERTOOLS: 'ammo',
   FULLNOS: 'repair_nitro',
@@ -169,7 +170,8 @@ const QUICK_CHEATS: Array<{ code: string; title: string; desc: string }> = [
   { code: 'ROCKETMAN', title: 'ROCKETMAN', desc: 'Spawn Area 69 Thruster Jetpack' },
   { code: 'BUFFMEUP', title: 'BUFFMEUP', desc: 'Max 100% Muscle & 0% Fat' },
   { code: 'BTCDBCB', title: 'BTCDBCB', desc: 'Max 100% Fat Heavyweight' },
-  { code: 'BMXBIKE', title: 'BMXBIKE', desc: 'Spawn Grove Freestyle BMX' },
+  { code: 'CYCLE', title: 'CYCLE', desc: 'Spawn Hero Ranger Gear Cycle' },
+  { code: 'BMXBIKE', title: 'BMXBIKE', desc: 'Spawn Hero Ranger Gear Cycle' },
   { code: 'CJPHONEHOME', title: 'CJPHONEHOME', desc: 'Toggle Mega BMX Bunny-Hop' },
   { code: 'AGBDLCID', title: 'AGBDLCID', desc: 'Spawn Swades Combine Harvester' },
   { code: 'DRONE', title: 'DRONE', desc: 'Launch Flyable RC Recon Drone' },
@@ -1275,6 +1277,25 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                       </div>
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onExecuteCheat('CYCLE');
+                      onClose();
+                    }}
+                    className="col-span-2 flex min-h-[48px] cursor-pointer items-center gap-2 rounded-lg border border-white/15 bg-[#0b101a] px-2.5 py-1.5 text-left hover:border-[#34d399]"
+                  >
+                    <Item3dThumb
+                      id="veh_bmx"
+                      icons={itemIcons}
+                      label="Hero Cycle"
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold whitespace-nowrap text-[#f8fafc]">Hero Gear Cycle</div>
+                      <div className="text-[10px] text-[#94a3b8]">No fuel · brass bell · stunt hop</div>
+                    </div>
+                  </button>
                 </div>
               </div>
 
