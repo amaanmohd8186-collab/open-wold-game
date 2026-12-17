@@ -2094,7 +2094,7 @@ export function buildLeonidaWorld(
     id: 'spot_gym',
     kind: 'gym',
     name: 'Iron Gym · Akhaada',
-    actionLabel: 'Workout (+Fitness & Stamina)',
+    actionLabel: 'Enter Iron Gym (All Machines)',
     x: -21.8,
     z: 48.7,
     cost: 0,

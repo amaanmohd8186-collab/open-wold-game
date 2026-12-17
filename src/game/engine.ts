@@ -38,19 +38,44 @@ import {
 import { Gta6Atmosphere } from './gta6Atmosphere';
 import { CurvedHighwaySystem } from './curvedHighwaySystem';
 import {
+  FIGHT_CLUB_DOOR,
   GTA6_INTERIOR_Y,
+  GYM_DOOR,
   Gta6Interiors,
   HOSPITAL_DOOR,
+  MEGA_GARAGE_DOOR,
   PENTHOUSE_DOOR,
   POLICE_HQ_DOOR,
+  SALON_DOOR,
   SHOWROOM_CARS,
   SHOWROOM_DOOR,
+  STADIUM_DOOR,
   SUPERMART_DOOR,
 } from './gta6Interiors';
+import {
+  FIGHT_CX,
+  FIGHT_CZ,
+  FIGHT_OPPONENTS,
+  FIGHT_RING_Y,
+  SALON_CX,
+  SALON_CZ,
+  STADIUM_CX,
+  STADIUM_CZ,
+} from './extraVenues';
+import {
+  GYM_ROOM_CX,
+  GYM_ROOM_CZ,
+  GYM_STATION_MAP,
+  resetCharacterGymPose,
+  toGymMachineHud,
+  YOGA_POSE_NAMES,
+} from './gymInterior';
 import { Gta6PoliceAndWorld } from './gta6PoliceAndWorld';
 import { renderUltra3dItemIcons } from './itemIconRenderer';
 import {
+  DEFAULT_LOBBY_PAINT_HEX,
   LOBBY_STAGE_CENTER,
+  LOBBY_STAGE_Y,
   LOBBY_STARTER_KINDS,
   LobbyCameraPreset,
   LobbyShowcaseStage,
@@ -110,6 +135,9 @@ import {
   GamePhase,
   GraphicsQuality,
   Gta6InteriorId,
+  GymMiniGameHudState,
+  PhysiqueTier,
+  GymExerciseId,
   HairStyleId,
   HeistApproach,
   HeistCrewSelection,
@@ -430,16 +458,18 @@ const OUTFIT_PALETTES: Record<
   Record<OutfitId, { top: number; inner: number; pants: number }>
 > = {
   jason: {
-    vice: { top: 0x2f5d50, inner: 0xf3efe6, pants: 0x3b4252 },
+    vice: { top: 0x15181e, inner: 0xf1f5f9, pants: 0x283d5a },
     kurta: { top: 0xfef3c7, inner: 0xd97706, pants: 0xf8fafc },
     tactical: { top: 0x18181b, inner: 0x334155, pants: 0x0f172a },
     neon: { top: 0x0284c7, inner: 0xfde047, pants: 0x1e293b },
+    warrior: { top: 0xd29c76, inner: 0xd29c76, pants: 0x15181e },
   },
   lucia: {
-    vice: { top: 0xe11d48, inner: 0x18181b, pants: 0x1e3a5f },
+    vice: { top: 0x2c332d, inner: 0x18181b, pants: 0x434b35 },
     kurta: { top: 0xf59e0b, inner: 0x7c2d12, pants: 0xf8fafc },
     tactical: { top: 0x18181b, inner: 0x475569, pants: 0x0f172a },
     neon: { top: 0x9333ea, inner: 0x22d3ee, pants: 0x1e1b4b },
+    warrior: { top: 0x15171c, inner: 0x15171c, pants: 0x262d2c },
   },
 };
 
@@ -780,8 +810,8 @@ export class LeonidaEngine {
 
   // Game state
   private phase: GamePhase = 'title';
-  private protagonist: ProtagonistId = 'lucia';
-  private gameTimeHours = 17.25;
+  private protagonist: ProtagonistId = 'jason';
+  private gameTimeHours = 18.75;
   private dayCycleAuto = true;
   private weather: WeatherType = 'clear';
   private weatherAuto = true;
@@ -807,6 +837,76 @@ export class LeonidaEngine {
   private spotCooldown = 0;
   private workoutTimer = 0;
   private readonly workoutDuration = 3.2;
+  private activeGymStation: GymExerciseId | null = null;
+  private gymLastRep = 0;
+  private gymSetsCompleted = 0;
+  private gymStationGraceTimer = 0;
+  private workoutPump = 0;
+  private gymHudEmitAccum = 0;
+  private gymMiniGame: {
+    mode: 'yoga' | 'hiit';
+    cursorPct: number;
+    dir: 1 | -1;
+    zoneStartPct: number;
+    zoneEndPct: number;
+    combo: number;
+    hits: number;
+    score: number;
+    energyPct: number;
+    speedKmh: number;
+    inclinePct: number;
+    intensity: number;
+    feedback: string | null;
+    feedbackTone: 'gold' | 'emerald' | 'rose' | null;
+    feedbackTimer: number;
+  } | null = null;
+  private salonChair: 'barber' | 'tattoo' | null = null;
+  private salonChairGrace = 0;
+  private garageSelectedSlot = 0;
+  private fightState = {
+    active: false,
+    surface: 'boxing' as 'boxing' | 'akhaada',
+    round: 1,
+    playerHp: 100,
+    enemyHp: 90,
+    stamina: 100,
+    combo: 0,
+    wins: 0,
+    blocking: false,
+    blockTimer: 0,
+    playerAnim: 'idle' as 'idle' | 'jab' | 'heavy' | 'block' | 'dodge' | 'hurt' | 'ko' | 'win',
+    playerAnimT: 0,
+    playerAnimDur: 0.3,
+    dodgeDir: 1,
+    dodgeIframes: 0,
+    enemyAnim: 'idle' as 'idle' | 'windup' | 'strike' | 'hurt' | 'ko' | 'win',
+    enemyAnimT: 0,
+    enemyAnimDur: 0.35,
+    enemyCooldown: 1.5,
+    windupTimer: 0,
+    result: null as 'win' | 'loss' | 'champion' | null,
+    hudAccum: 0,
+  };
+  private footballState = {
+    active: false,
+    kicksTaken: 0,
+    maxKicks: 5,
+    playerGoals: 0,
+    aiGoals: 0,
+    powerPct: 55,
+    powerDir: 1 as 1 | -1,
+    phase: 'aim' as 'aim' | 'flight' | 'result' | 'done',
+    flightT: 0,
+    targetDir: 0 as -1 | 0 | 1,
+    shotPower: 0.72,
+    keeperDive: 0 as -1 | 0 | 1,
+    resultTimer: 0,
+    isGoal: false,
+    lastCall: null as string | null,
+    lastTone: null as 'gold' | 'emerald' | 'rose' | null,
+    kickT: 0,
+    hudAccum: 0,
+  };
   private receiveTimer = 0;
   private receiveHeading = 0;
   private cameraYawOffset = 0;
@@ -903,7 +1003,7 @@ export class LeonidaEngine {
   private dynamicLootCounter = 0;
   private gameMode: GameMode = 'story';
   private graphicsQuality: GraphicsQuality = 'ultra_8k';
-  private lobbyStarterVehicle: VehicleKind = 'convertible';
+  private lobbyStarterVehicle: VehicleKind = 'pegassi';
   private partnerMode: 'follow' | 'hold' = 'follow';
   private partnerX = 2.4;
   private partnerZ = 26.8;
@@ -968,7 +1068,7 @@ export class LeonidaEngine {
   private mapRealismColliders: ColliderBox[] = [];
   private customMapSystem!: CustomMapSystem;
   private lobbyStage!: LobbyShowcaseStage;
-  private lobbyPaintHex: number | null = null;
+  private lobbyPaintHex: number | null = DEFAULT_LOBBY_PAINT_HEX;
   private lobbyNeonOn = true;
   private lobbySpoilerOn = false;
   private lobbyHiddenVehicles = new Set<WorldVehicle>();
@@ -1102,7 +1202,7 @@ export class LeonidaEngine {
   private spikeDeployCooldown = 14;
   private muscle = 35;
   private fat = 20;
-  private beardStyle: Record<ProtagonistId, BeardStyleId> = { jason: 'none', lucia: 'none' };
+  private beardStyle: Record<ProtagonistId, BeardStyleId> = { jason: 'stubble', lucia: 'none' };
   private tattooStyle: Record<ProtagonistId, TattooId> = { jason: 'none', lucia: 'none' };
   private superBmxCheat = false;
   private area69AlertCooldown = 0;
@@ -2210,6 +2310,10 @@ export class LeonidaEngine {
     this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
 
     this.lastTimestamp = performance.now();
+    this.syncAppearanceExtras();
+    this.applyOutfitVisuals('jason');
+    this.applyOutfitVisuals('lucia');
+    this.applyBodyMorph();
     this.positionLobbyShowcase();
     this.emitHud();
     this.scheduleNextFrame();
@@ -2440,6 +2544,14 @@ export class LeonidaEngine {
         this.exitParkedTrain();
         return;
       }
+      if (this.activeGta6Interior === 'iron_gym' && this.activeGymStation) {
+        this.exitGymStation();
+        return;
+      }
+      if (this.salonChair || this.fightState.active || this.footballState.active) {
+        this.resetVenueActivities(false);
+        return;
+      }
       if (this.photoMode.active) {
         this.togglePhotoMode(false);
         return;
@@ -2591,7 +2703,15 @@ export class LeonidaEngine {
           return;
         }
       }
-      if (code === 'KeyF') this.toggleEnterExitVehicle();
+      if (code === 'KeyF') {
+        if (this.activeGta6Interior === 'iron_gym' && this.activeGymStation) {
+          this.exitGymStation();
+        } else if (this.salonChair || this.fightState.active || this.footballState.active) {
+          this.resetVenueActivities(false);
+        } else {
+          this.toggleEnterExitVehicle();
+        }
+      }
       else if (code === 'KeyE') this.interactWithNearbySpot();
       else if (code === 'Tab') this.switchProtagonist();
       else if (code === 'KeyH' && e.shiftKey) this.toggleHudMinimal();
@@ -2741,14 +2861,22 @@ export class LeonidaEngine {
       n.rig.group.visible = true;
     }
     this.lobbyHiddenNpcs.clear();
+    if (this.mainWorldGroup) {
+      this.mainWorldGroup.visible =
+        !this.stateWorlds?.active &&
+        !this.activeGta6Interior &&
+        !(Boolean(this.customMapSystem?.isActive()) && Boolean(this.customMapSystem?.isReplacingCity()));
+    }
   }
 
   private positionLobbyShowcase(snap = true): void {
     this.rigs.lucia.group.visible = true;
     this.rigs.jason.group.visible = true;
     this.hideLobbyWeapons();
+    if (this.mainWorldGroup) this.mainWorldGroup.visible = false;
+    if (this.rainInstanced) this.rainInstanced.visible = false;
     if (!LOBBY_STARTER_KINDS.includes(this.lobbyStarterVehicle)) {
-      this.lobbyStarterVehicle = 'convertible';
+      this.lobbyStarterVehicle = 'pegassi';
     }
     this.lobbyStage?.setVisible(true);
     this.lobbyStage?.setVehicle(
@@ -2763,6 +2891,7 @@ export class LeonidaEngine {
       this.lobbyStage?.snapProtagonists(this.protagonist, this.rigs);
     }
     this.hideTrafficNearLobby();
+    this.updateDayNightLighting();
   }
 
   public hasSavedCareer(): boolean {
@@ -3231,6 +3360,16 @@ export class LeonidaEngine {
       this.enterGta6Interior('supermart');
     } else if (code === 'PENTHOUSE') {
       this.enterGta6Interior('penthouse');
+    } else if (code === 'GYM' || code === 'IRONGYM') {
+      this.enterGta6Interior('iron_gym');
+    } else if (code === 'SALON' || code === 'BARBER' || code === 'INK') {
+      this.enterGta6Interior('salon');
+    } else if (code === 'FIGHT' || code === 'DANGAL' || code === 'AKHAADA') {
+      this.enterGta6Interior('fight_club');
+    } else if (code === 'GARAGE' || code === 'MEGAGARAGE') {
+      this.enterGta6Interior('mega_garage');
+    } else if (code === 'STADIUM' || code === 'FOOTBALL') {
+      this.enterGta6Interior('stadium');
     } else if (code === 'EVENT') {
       this.triggerRandomStreetEvent();
     } else if (code === 'HEIST') {
@@ -3500,8 +3639,11 @@ export class LeonidaEngine {
 
     this.updateWorldLodAndCulling(true);
     this.syncEquippedWeaponMesh();
+    this.applyOutfitVisuals('jason');
+    this.applyOutfitVisuals('lucia');
     this.applyBodyMorph();
     this.syncAppearanceExtras();
+    this.updateDayNightLighting();
     this.saveCareer();
     const locLabel = spawnLabels[useCustomMapSpawn ? 'custom_map' : spawnId];
     this.showBanner(
@@ -3525,7 +3667,7 @@ export class LeonidaEngine {
     }
     if (phase === 'title') {
       this.restoreCockpitHidden();
-      this.lobbyPaintHex = null;
+      this.lobbyPaintHex = DEFAULT_LOBBY_PAINT_HEX;
       this.lobbyNeonOn = true;
       this.lobbySpoilerOn = false;
       this.lobbyStage?.resetRigPoses(this.rigs);
@@ -3536,6 +3678,7 @@ export class LeonidaEngine {
       this.lobbyStage?.resetRigPoses(this.rigs);
       this.restoreTrafficNearLobby();
       this.syncEquippedWeaponMesh();
+      this.updateDayNightLighting();
     }
     this.emitHud();
   }
@@ -4312,18 +4455,90 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
-  public setOutfit(outfit: OutfitId): void {
-    const pid = this.protagonist;
-    this.activeOutfit[pid] = outfit;
-    const pal = OUTFIT_PALETTES[pid][outfit];
+  private applyOutfitVisuals(pid: ProtagonistId): void {
+    const outfit = this.activeOutfit[pid];
+    const pal = OUTFIT_PALETTES[pid][outfit] ?? OUTFIT_PALETTES[pid].vice;
     const rig = this.rigs[pid];
+    if (!rig) return;
     rig.topMat?.color.setHex(pal.top);
     rig.innerShirtMat?.color.setHex(pal.inner);
     rig.pantsMat?.color.setHex(pal.pants);
     rig.baseTopColor = pal.top;
     rig.basePantsColor = pal.pants;
+
+    const mm = rig.muscleMorph;
+    if (pid === 'jason') {
+      const isWarrior = outfit === 'warrior';
+      const isLeather = outfit === 'vice';
+      const torsoMat = isWarrior ? rig.skinMat : rig.topMat;
+      if (torsoMat) {
+        if (rig.torsoMesh) rig.torsoMesh.material = torsoMat;
+        if (mm) {
+          mm.leftDeltoid.material = torsoMat;
+          mm.rightDeltoid.material = torsoMat;
+          if (mm.pecMeshes) for (const m of mm.pecMeshes) m.material = torsoMat;
+          if (mm.trapMeshes) for (const m of mm.trapMeshes) m.material = torsoMat;
+          if (mm.latMeshes) for (const m of mm.latMeshes) m.material = torsoMat;
+        }
+      }
+      if (rig.topMat) {
+        rig.topMat.roughness = isLeather ? 0.36 : 0.72;
+        rig.topMat.metalness = isLeather ? 0.16 : 0.05;
+      }
+      if (rig.chestDetail) rig.chestDetail.visible = !isWarrior;
+      if (rig.clothHemPivot) rig.clothHemPivot.visible = !isWarrior;
+      if (mm) {
+        if (mm.leftSleeve) mm.leftSleeve.visible = !isWarrior;
+        if (mm.rightSleeve) mm.rightSleeve.visible = !isWarrior;
+        if (mm.jacketLapelsGroup) mm.jacketLapelsGroup.visible = isLeather;
+        if (mm.warriorStrapMeshes) {
+          for (const strap of mm.warriorStrapMeshes) strap.visible = isWarrior;
+        }
+        if (mm.abMeshes) {
+          for (const ab of mm.abMeshes) ab.material = mm.definitionShadeMat;
+        }
+        mm.definitionShadeMat.color.setHex(isWarrior ? 0x6b3e26 : 0x241d19);
+      }
+      if (rig.sunglassesGroup) {
+        rig.sunglassesGroup.visible = this.sunglassesOn.jason;
+      }
+    } else if (pid === 'lucia') {
+      const isWarrior = outfit === 'warrior';
+      const isVice = outfit === 'vice';
+      if (rig.shoeUpperMat) {
+        const shoeHex = isWarrior ? 0xf1f5f9 : 0x1b1d1e;
+        rig.shoeUpperMat.color.setHex(shoeHex);
+        rig.baseShoeColor = shoeHex;
+      }
+      if (mm?.shoeSoleMat) {
+        mm.shoeSoleMat.color.setHex(isWarrior ? 0xdc2626 : 0x111315);
+      }
+      if (mm?.luciaChestEmblem) {
+        mm.luciaChestEmblem.visible = isWarrior || isVice;
+      }
+    }
+  }
+
+  public setOutfit(outfit: OutfitId): void {
+    const pid = this.protagonist;
+    this.activeOutfit[pid] = outfit;
+    if (pid === 'jason' && outfit === 'warrior') {
+      this.sunglassesOn.jason = false;
+      if (this.beardStyle.jason === 'none' || this.beardStyle.jason === 'stubble') {
+        this.beardStyle.jason = 'full_beard';
+      }
+    }
+    this.applyOutfitVisuals(pid);
+    this.syncAppearanceExtras();
+    this.applyBodyMorph();
+    const rig = this.rigs[pid];
+    const burstColor =
+      outfit === 'warrior' ? (pid === 'lucia' ? 0xa855f7 : 0xf59e0b) : OUTFIT_PALETTES[pid][outfit].top;
+    const bx = this.phase === 'title' ? rig.group.position.x : this.playerX;
+    const by = this.phase === 'title' ? rig.group.position.y + 1.15 : 1.3;
+    const bz = this.phase === 'title' ? rig.group.position.z : this.playerZ;
     gameAudio.playDoorClunk();
-    this.spawnBurst(this.playerX, 1.3, this.playerZ, 10, pal.top, 4.0);
+    this.spawnBurst(bx, by, bz, outfit === 'warrior' ? 16 : 10, burstColor, 4.0);
     this.emitHud();
   }
 
@@ -4359,23 +4574,157 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
+  private getPhysiqueDefinition(): number {
+    const m = THREE.MathUtils.clamp(this.muscle / 100, 0, 1);
+    const f = THREE.MathUtils.clamp(this.fat / 100, 0, 1);
+    const p = this.workoutPump * 0.25;
+    return THREE.MathUtils.clamp(m * 1.15 * (1 - f * 0.8) - 0.1 + p, 0, 1);
+  }
+
+  private getPhysiqueTier(): PhysiqueTier {
+    const m = this.muscle;
+    const def = this.getPhysiqueDefinition() * 100;
+    if (m >= 90 && def >= 72) return 'Beast';
+    if (m >= 76 && def >= 58) return 'Shredded';
+    if (m >= 62) return 'Muscular';
+    if (m >= 46) return 'Athletic';
+    if (m >= 28) return 'Fit';
+    return 'Lean';
+  }
+
   private applyBodyMorph(): void {
     const m = THREE.MathUtils.clamp(this.muscle / 100, 0, 1);
     const f = THREE.MathUtils.clamp(this.fat / 100, 0, 1);
+    const pump = this.workoutPump * 0.14;
+    const baseEffM = THREE.MathUtils.clamp(m + pump, 0, 1.14);
+    const baseDef = this.getPhysiqueDefinition();
+
     for (const pid of ['jason', 'lucia'] as ProtagonistId[]) {
       const rig = this.rigs[pid];
       if (!rig) continue;
+      const mm = rig.muscleMorph;
+      const isJ = mm ? mm.isJason : pid === 'jason';
+      const isJasonWarrior = isJ && this.activeOutfit.jason === 'warrior';
+      const effM = isJasonWarrior ? Math.max(baseEffM, 0.96) : baseEffM;
+      const def = isJasonWarrior ? Math.max(baseDef, 0.88) : baseDef;
+
+      // Preserve true base Lathe proportions (1.22, 1, 0.78) so workouts build a dramatic V-taper
       if (rig.torsoMesh) {
-        rig.torsoMesh.scale.set(1 + m * 0.28 + f * 0.34, 1 + m * 0.05, 1 + m * 0.22 + f * 0.38);
+        const tx = 1.22 * (0.9 + effM * (isJ ? 0.44 : 0.3) + f * 0.28);
+        const ty = 1.0 + effM * (isJ ? 0.065 : 0.04);
+        const tz = 0.78 * (0.9 + effM * (isJ ? 0.38 : 0.26) + f * 0.44);
+        rig.torsoMesh.scale.set(tx, ty, tz);
       }
       if (rig.pelvisMesh) {
-        rig.pelvisMesh.scale.set(1 + f * 0.32 + m * 0.1, 1, 1 + f * 0.34 + m * 0.08);
+        const px = 1.16 * (0.94 + effM * 0.14 + f * 0.38);
+        const pz = 0.78 * (0.94 + effM * 0.12 + f * 0.44);
+        rig.pelvisMesh.scale.set(px, 1, pz);
       }
       if (rig.chestDetail) {
-        rig.chestDetail.scale.set(1 + m * 0.32 + f * 0.2, 1 + m * 0.08, 1 + m * 0.24 + f * 0.26);
+        rig.chestDetail.scale.set(
+          0.92 * (0.9 + effM * (isJ ? 0.48 : 0.34) + f * 0.22),
+          1 + effM * 0.1,
+          0.72 * (0.9 + effM * (isJ ? 0.46 : 0.3) + f * 0.28),
+        );
       }
-      if (rig.muscleScaleNodes) {
-        const limbS = 1 + m * 0.28 + f * 0.14;
+
+      if (mm) {
+        if (mm.midriffMesh) {
+          mm.midriffMesh.scale.set(
+            1.16 * (0.96 - effM * 0.05 + f * 0.34),
+            1,
+            0.76 * (0.96 - effM * 0.06 + f * 0.4),
+          );
+        }
+        // Widen shoulder & hip pivots so muscular arms and thighs never clip inside the torso
+        const shoulderX = mm.baseShoulderX + effM * (isJ ? 0.095 : 0.058) + f * 0.032;
+        rig.leftShoulder.position.x = -shoulderX;
+        rig.rightShoulder.position.x = shoulderX;
+        const thighX = mm.baseThighX + effM * 0.022 + f * 0.018;
+        rig.leftThigh.position.x = -thighX;
+        rig.rightThigh.position.x = thighX;
+
+        const deltXZ = 0.88 + effM * (isJ ? 0.62 : 0.44) + f * 0.14;
+        const deltY = 0.9 + effM * (isJ ? 0.46 : 0.32);
+        mm.leftDeltoid.scale.set(deltXZ, deltY, deltXZ * 0.94);
+        mm.rightDeltoid.scale.set(deltXZ, deltY, deltXZ * 0.94);
+
+        const armS = 0.88 + effM * (isJ ? 0.66 : 0.44) + f * 0.24;
+        mm.leftUpperArm.scale.set(armS, 1, armS * 0.95);
+        mm.rightUpperArm.scale.set(armS, 1, armS * 0.95);
+        if (mm.leftSleeve && mm.rightSleeve) {
+          const slvS = 0.92 + effM * 0.58 + f * 0.22;
+          const slvY = isJ && this.activeOutfit.jason === 'vice' ? 1.85 : 1;
+          mm.leftSleeve.scale.set(slvS, slvY, slvS * 0.96);
+          mm.rightSleeve.scale.set(slvS, slvY, slvS * 0.96);
+        }
+
+        const foreS = 0.9 + effM * (isJ ? 0.48 : 0.32) + f * 0.18;
+        mm.leftForearm.scale.set(foreS, 1, foreS * 0.96);
+        mm.rightForearm.scale.set(foreS, 1, foreS * 0.96);
+
+        const thighS = 0.9 + effM * (isJ ? 0.46 : 0.38) + f * 0.26;
+        mm.leftThighMesh.scale.set(0.95 * thighS, 1, 1.05 * thighS);
+        mm.rightThighMesh.scale.set(0.95 * thighS, 1, 1.05 * thighS);
+
+        const calfS = 0.9 + effM * (isJ ? 0.42 : 0.34) + f * 0.2;
+        mm.leftCalfMesh.scale.set(calfS, 1, calfS * 1.04);
+        mm.rightCalfMesh.scale.set(calfS, 1, calfS * 1.04);
+
+        // Emergent sculpted muscle definition caps (pecs, traps, lats, abs, biceps, triceps, quads)
+        const showMass = effM > 0.3;
+        const massAmt = THREE.MathUtils.clamp((effM - 0.3) / 0.8, 0, 1);
+        const defAmt = THREE.MathUtils.clamp(def, 0, 1);
+
+        mm.pecsGroup.visible = showMass;
+        if (showMass) {
+          const ps = 0.65 + massAmt * 0.72 + defAmt * 0.22;
+          mm.pecsGroup.scale.set(ps, 0.75 + massAmt * 0.45, 0.55 + massAmt * 0.92 + defAmt * 0.25);
+        }
+        mm.trapsGroup.visible = effM > 0.36;
+        if (mm.trapsGroup.visible) {
+          const ts = 0.6 + massAmt * 0.85;
+          mm.trapsGroup.scale.set(ts, 0.55 + massAmt * 0.95, 0.75 + massAmt * 0.55);
+        }
+        mm.latsGroup.visible = effM > 0.34;
+        if (mm.latsGroup.visible) {
+          mm.latsGroup.scale.set(0.6 + massAmt * 0.88, 0.82 + massAmt * 0.32, 0.68 + massAmt * 0.55);
+        }
+
+        const showArmsDef = defAmt > 0.22 || effM > 0.46;
+        mm.leftBicepPeak.visible = showArmsDef;
+        mm.rightBicepPeak.visible = showArmsDef;
+        mm.leftTricepPeak.visible = showArmsDef;
+        mm.rightTricepPeak.visible = showArmsDef;
+        if (showArmsDef) {
+          const bp = 0.58 + massAmt * 0.85 + defAmt * 0.42;
+          mm.leftBicepPeak.scale.set(0.92 * bp, 1.38 * (0.9 + massAmt * 0.28), 0.85 * bp * 1.15);
+          mm.rightBicepPeak.scale.set(0.92 * bp, 1.38 * (0.9 + massAmt * 0.28), 0.85 * bp * 1.15);
+          mm.leftTricepPeak.scale.set(0.88 * bp, 1.42 * (0.9 + massAmt * 0.25), 0.78 * bp * 1.1);
+          mm.rightTricepPeak.scale.set(0.88 * bp, 1.42 * (0.9 + massAmt * 0.25), 0.78 * bp * 1.1);
+        }
+
+        const showQuads = effM > 0.42;
+        mm.leftQuadSweep.visible = showQuads;
+        mm.rightQuadSweep.visible = showQuads;
+        if (showQuads) {
+          const qp = 0.68 + massAmt * 0.68 + defAmt * 0.25;
+          mm.leftQuadSweep.scale.set(0.82 * qp, 1.85, 0.72 * qp * 1.15);
+          mm.rightQuadSweep.scale.set(0.82 * qp, 1.85, 0.72 * qp * 1.15);
+        }
+
+        mm.absGroup.visible = defAmt > 0.34;
+        if (mm.absGroup.visible) {
+          const abS = 0.72 + defAmt * 0.52;
+          mm.absGroup.scale.set(abS * (1 + massAmt * 0.16), 0.92 + massAmt * 0.14, 0.5 + defAmt * 0.95);
+        }
+        const baseShadeOp = defAmt > 0.34 ? THREE.MathUtils.clamp((defAmt - 0.34) * 0.72, 0, 0.46) : 0;
+        mm.definitionShadeMat.opacity = isJasonWarrior ? Math.max(baseShadeOp, 0.54) : baseShadeOp;
+        if (rig.skinMat) {
+          rig.skinMat.roughness = THREE.MathUtils.clamp(0.68 - defAmt * 0.16 - this.workoutPump * 0.1, 0.42, 0.72);
+        }
+      } else if (rig.muscleScaleNodes) {
+        const limbS = 1 + effM * 0.32 + f * 0.14;
         for (const node of rig.muscleScaleNodes) {
           node.scale.set(limbS, 1, limbS);
         }
@@ -4387,6 +4736,13 @@ export class LeonidaEngine {
     for (const pid of ['jason', 'lucia'] as ProtagonistId[]) {
       const rig = this.rigs[pid];
       if (!rig) continue;
+      if (rig.hairMat) {
+        const hCol = HAIR_COLORS[pid][this.activeHair[pid]];
+        if (hCol !== undefined) rig.hairMat.color.setHex(hCol);
+      }
+      if (rig.sunglassesGroup) {
+        rig.sunglassesGroup.visible = this.sunglassesOn[pid];
+      }
       const bId = this.beardStyle[pid];
       if (rig.beardGroups) {
         for (const [key, grp] of Object.entries(rig.beardGroups)) {
@@ -4412,7 +4768,8 @@ export class LeonidaEngine {
     gameAudio.init();
     const spec = BEARD_STYLES.find((b) => b.id === id);
     if (!spec) return;
-    const cost = this.gameMode === 'sandbox' ? 0 : spec.cost;
+    const inLobby = this.phase === 'title';
+    const cost = inLobby || this.gameMode === 'sandbox' ? 0 : spec.cost;
     if (this.cash < cost) {
       this.showBanner('Desi Barber & Cuts', `Need $${cost} for ${spec.label}!`, 'alert');
       this.emitHud();
@@ -4422,9 +4779,15 @@ export class LeonidaEngine {
     this.beardStyle[this.protagonist] = id;
     this.syncAppearanceExtras();
     gameAudio.playDoorClunk();
-    this.spawnBurst(this.playerX, 1.65, this.playerZ, 8, 0xfacc15, 3.2);
-    this.showBanner('Fresh Beard Trim!', `${spec.label} styled (-$${cost})`, 'neon');
-    this.saveCareer();
+    const rig = this.rigs[this.protagonist];
+    const bx = inLobby ? rig.group.position.x : this.playerX;
+    const by = inLobby ? rig.group.position.y + 1.55 : 1.65;
+    const bz = inLobby ? rig.group.position.z : this.playerZ;
+    this.spawnBurst(bx, by, bz, 8, 0xfacc15, 3.2);
+    if (!inLobby) {
+      this.showBanner('Fresh Beard Trim!', `${spec.label} styled (-$${cost})`, 'neon');
+      this.saveCareer();
+    }
     this.emitHud();
   }
 
@@ -4432,7 +4795,8 @@ export class LeonidaEngine {
     gameAudio.init();
     const spec = TATTOO_STYLES.find((t) => t.id === id);
     if (!spec) return;
-    const cost = this.gameMode === 'sandbox' ? 0 : spec.cost;
+    const inLobby = this.phase === 'title';
+    const cost = inLobby || this.gameMode === 'sandbox' ? 0 : spec.cost;
     if (this.cash < cost) {
       this.showBanner('Grove Tattoo Ink', `Need $${cost} for ${spec.label}!`, 'alert');
       this.emitHud();
@@ -4440,12 +4804,18 @@ export class LeonidaEngine {
     }
     this.cash -= cost;
     this.tattooStyle[this.protagonist] = id;
-    this.respect += 25;
+    if (!inLobby) this.respect += 25;
     this.syncAppearanceExtras();
     gameAudio.playCheckpoint();
-    this.spawnBurst(this.playerX, 1.35, this.playerZ, 10, 0x22c55e, 3.6);
-    this.showBanner('Fresh Ink Applied!', `${spec.label} inked (+25 Respect)`, 'sunset');
-    this.saveCareer();
+    const rig = this.rigs[this.protagonist];
+    const bx = inLobby ? rig.group.position.x : this.playerX;
+    const by = inLobby ? rig.group.position.y + 1.2 : 1.35;
+    const bz = inLobby ? rig.group.position.z : this.playerZ;
+    this.spawnBurst(bx, by, bz, 10, 0x22c55e, 3.6);
+    if (!inLobby) {
+      this.showBanner('Fresh Ink Applied!', `${spec.label} inked (+25 Respect)`, 'sunset');
+      this.saveCareer();
+    }
     this.emitHud();
   }
 
@@ -4893,7 +5263,13 @@ export class LeonidaEngine {
       celebrate: 'Vice Victory Cheer',
       flex: 'Akhaada Flex',
       dance: 'Ocean Drive Groove',
+      power: this.protagonist === 'lucia' ? 'Shadow Burst' : 'Golden Rage',
     };
+    if (emote === 'power') {
+      const auraColor = this.protagonist === 'lucia' ? 0xa855f7 : 0xf59e0b;
+      const gy = this.activeRig.group.position.y;
+      this.spawnBurst(this.playerX, gy + 1.0, this.playerZ, 24, auraColor, 6.4);
+    }
     this.pushPopup(labels[emote], 'cyan');
     gameAudio.playCheckpoint();
     this.emitHud();
@@ -6053,7 +6429,7 @@ export class LeonidaEngine {
   }
 
   public setTimeOfDay(tod: TimeOfDay): void {
-    this.gameTimeHours = TIME_JUMP_HOURS[tod];
+    this.gameTimeHours = this.phase === 'title' && tod === 'golden' ? 18.75 : TIME_JUMP_HOURS[tod];
     this.updateDayNightLighting();
     this.emitHud();
   }
@@ -6361,6 +6737,18 @@ export class LeonidaEngine {
       this.spawnBurst(this.playerX, 0.12, this.playerZ, 8, 0xe0f2fe, 3.2);
       return;
     }
+    if (this.activeGta6Interior === 'iron_gym' && this.activeGymStation) {
+      if (this.gymMiniGame && this.workoutTimer > 0) {
+        this.triggerGymMiniGamePulse();
+      } else {
+        this.exitGymStation();
+      }
+      return;
+    }
+    if (this.salonChair) {
+      this.exitSalonChair();
+      return;
+    }
     if (this.isSitting) {
       this.isSitting = false;
       this.emitHud();
@@ -6575,6 +6963,50 @@ export class LeonidaEngine {
       outdoorScale;
     this.rimLight.color.copy(_rimColor);
     this.rimLight.intensity = THREE.MathUtils.lerp(kfA.rimIntensity, kfB.rimIntensity, t) * outdoorScale;
+    if (this.phase === 'title') {
+      const isNight = h >= 19.6 || h < 5.2;
+      const isDay = h >= 8.5 && h < 16.2;
+      const isDawn = h >= 5.2 && h < 8.5;
+      if (isNight) {
+        this.keyLight.color.setHex(0x9fb8ff);
+        this.keyLight.intensity = 1.18 * (1 - overcastFactor * 0.25);
+        this.hemiLight.color.setHex(0x4f64a0);
+        this.hemiLight.groundColor.setHex(0x2a1f1b);
+        this.hemiLight.intensity = 0.88;
+        this.rimLight.color.setHex(0xf5b851);
+        this.rimLight.intensity = 0.92;
+      } else if (isDay) {
+        this.keyLight.color.setHex(0xfff5e4);
+        this.keyLight.intensity = 2.05 * (1 - overcastFactor * 0.35);
+        this.hemiLight.color.setHex(0x9ed0ff);
+        this.hemiLight.groundColor.setHex(0x8a7560);
+        this.hemiLight.intensity = 1.08;
+        this.rimLight.color.setHex(0xfff1d6);
+        this.rimLight.intensity = 0.62;
+      } else if (isDawn) {
+        this.keyLight.color.setHex(0xffc99e);
+        this.keyLight.intensity = 1.85 * (1 - overcastFactor * 0.3);
+        this.hemiLight.color.setHex(0xffd6c2);
+        this.hemiLight.groundColor.setHex(0x5e443a);
+        this.hemiLight.intensity = 1.0;
+        this.rimLight.color.setHex(0xffb074);
+        this.rimLight.intensity = 0.8;
+      } else {
+        this.keyLight.color.setHex(0xffd6a0);
+        this.keyLight.intensity = 2.08 * (1 - overcastFactor * 0.28);
+        this.hemiLight.color.setHex(0xffd1a3);
+        this.hemiLight.groundColor.setHex(0x634838);
+        this.hemiLight.intensity = 1.14;
+        this.rimLight.color.setHex(0xffe2a8);
+        this.rimLight.intensity = 0.96;
+      }
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.density = 0.00016;
+      }
+      if (this.scene.environment) {
+        this.scene.environmentIntensity = Math.max(this.scene.environmentIntensity, 0.46);
+      }
+    }
     if (this.activeGta6Interior) {
       this.keyLight.intensity = Math.max(this.keyLight.intensity, 1.15);
       this.hemiLight.intensity = Math.max(this.hemiLight.intensity, 1.1);
@@ -6605,7 +7037,8 @@ export class LeonidaEngine {
       Math.max(18, this.sunOffsetY * 0.92),
       this.sunOffsetZ - 145,
     );
-    this.world.celestialOrb.visible = this.weather !== 'storm' && this.activeInterior === null;
+    this.world.celestialOrb.visible =
+      this.phase !== 'title' && this.weather !== 'storm' && this.activeInterior === null;
     this.world.celestialMat.color.setHex(
       isDayArc ? (h < 8 || h > 16.5 ? 0xfdba74 : 0xfff3c4) : 0xdbeafe,
     );
@@ -8092,6 +8525,47 @@ export class LeonidaEngine {
       }
     }
     if (this.activeGta6Interior) {
+      if (this.activeGta6Interior === 'iron_gym') {
+        if (this.gymMiniGame && this.workoutTimer > 0) {
+          this.triggerGymMiniGamePulse();
+          return;
+        }
+        if (this.activeGymStation) {
+          this.startGymExercise(this.activeGymStation, true);
+          this.spotCooldown = 0.4;
+          return;
+        }
+        const nearSt = this.gta6Interiors.gym.findNearbyStation(this.playerX, this.playerZ);
+        if (nearSt) {
+          this.startGymExercise(nearSt.id, true);
+          this.spotCooldown = 0.4;
+          return;
+        }
+      } else if (this.activeGta6Interior === 'salon') {
+        if (this.salonChair) {
+          this.exitSalonChair();
+          return;
+        }
+        const nearChair = this.gta6Interiors.venues.salon.findNearbyChair(this.playerX, this.playerZ);
+        if (nearChair) {
+          this.salonSitChair(nearChair);
+          return;
+        }
+      } else if (this.activeGta6Interior === 'mega_garage') {
+        const nearSlot = this.gta6Interiors.venues.megaGarage.findNearbySlot(this.playerX, this.playerZ);
+        if (nearSlot) {
+          this.megaGarageDriveOut(nearSlot.slot);
+          return;
+        }
+      } else if (this.activeGta6Interior === 'fight_club' && !this.fightState.active) {
+        if (Math.hypot(this.playerX - FIGHT_CX, this.playerZ - FIGHT_CZ) < 6.8) {
+          this.fightClubStart(false);
+          return;
+        }
+      } else if (this.activeGta6Interior === 'stadium' && !this.footballState.active) {
+        this.stadiumStartFootball();
+        return;
+      }
       const r = this.gta6Interiors.getRoomSpec(this.activeGta6Interior);
       if (Math.abs(this.playerZ - (r.cz + r.halfD)) < 2.6) {
         this.exitGta6Interior();
@@ -8342,13 +8816,16 @@ export class LeonidaEngine {
       return;
     }
     if (spot.kind === 'barber') {
-      this.activeModal = 'barber';
-      this.emitHud();
+      this.enterGta6Interior('salon');
       return;
     }
     if (spot.kind === 'garage') {
-      this.activeModal = 'garage';
-      this.emitHud();
+      if (!this.currentVehicle) {
+        this.enterGta6Interior('mega_garage');
+      } else {
+        this.activeModal = 'garage';
+        this.emitHud();
+      }
       return;
     }
     if (spot.kind === 'sunshine') {
@@ -8736,9 +9213,8 @@ export class LeonidaEngine {
       return;
     }
     if (spot.kind === 'tattoo') {
-      this.spotCooldown = 0.8;
-      this.activeModal = 'barber';
-      this.emitHud();
+      this.spotCooldown = 0.6;
+      this.enterGta6Interior('salon');
       return;
     }
     if (spot.kind === 'recruit_homie') {
@@ -8878,24 +9354,8 @@ export class LeonidaEngine {
     const sk = this.world.shopkeepers.find((s) => s.spotId === spot.id);
 
     if (spot.kind === 'gym') {
-      this.spotCooldown = 1.0;
-      this.playerX = spot.x;
-      this.playerZ = spot.z;
-      this.playerY = 0;
-      this.playerHeading = 0;
-      this.workoutTimer = this.workoutDuration;
-      const rig = this.activeRig;
-      this.syncEquippedWeaponMesh();
-      if (rig.leftDumbbell) rig.leftDumbbell.visible = true;
-      if (rig.rightDumbbell) rig.rightDumbbell.visible = true;
-      if (sk) sk.interactTimer = this.workoutDuration;
-      gameAudio.playMissionStart();
-      this.showBanner(
-        'Iron Gym · Akhaada',
-        'Ustad Vikram: "Chalo! 3 heavy sets — pumping Fitness & Stamina!"',
-        'sunset',
-      );
-      this.emitHud();
+      this.spotCooldown = 0.7;
+      this.enterGta6Interior('iron_gym');
       return;
     }
 
@@ -10300,12 +10760,12 @@ export class LeonidaEngine {
       this.customMapSystem.setHintY(hintYNow);
     }
 
-    if (this.dayCycleAuto && (this.phase === 'playing' || this.phase === 'title')) {
+    if (this.dayCycleAuto && this.phase === 'playing') {
       this.gameTimeHours = (this.gameTimeHours + dt * 0.14) % 24;
     }
 
     // Dynamic Tropical Weather Auto-Cycle + Wetness + Lightning
-    if (this.weatherAuto && (this.phase === 'playing' || this.phase === 'title')) {
+    if (this.weatherAuto && this.phase === 'playing') {
       this.weatherAutoTimer -= dt;
       if (this.weatherAutoTimer <= 0) {
         const order: WeatherType[] = ['clear', 'rain', 'storm', 'clear'];
@@ -10752,13 +11212,15 @@ export class LeonidaEngine {
         this.rigs,
         this.customGlb,
         this.gameTimeHours,
+        this.weather,
       );
       this.keyLight.position.set(
-        LOBBY_STAGE_CENTER.x + this.sunOffsetX,
-        this.sunOffsetY,
-        LOBBY_STAGE_CENTER.z + this.sunOffsetZ,
+        LOBBY_STAGE_CENTER.x + 28,
+        LOBBY_STAGE_Y + 34,
+        LOBBY_STAGE_CENTER.z + 32,
       );
-      this.keyLight.target.position.set(LOBBY_STAGE_CENTER.x, 0, LOBBY_STAGE_CENTER.z);
+      this.keyLight.target.position.set(LOBBY_STAGE_CENTER.x, LOBBY_STAGE_Y + 0.8, LOBBY_STAGE_CENTER.z);
+      this.keyLight.target.updateMatrixWorld();
       this.updateParticles(dt);
       return;
     }
@@ -10868,7 +11330,11 @@ export class LeonidaEngine {
       cameraPos: this.camera.position,
       sunDir: this._sunDirScratch,
       isMainCity: !this.stateWorlds?.active && !this.customMapSystem?.isReplacingCity(),
-      isIndoors: this.activeInterior !== null || (this.activeGta6Interior !== null && this.activeGta6Interior !== 'penthouse'),
+      isIndoors:
+        this.activeInterior !== null ||
+        (this.activeGta6Interior !== null &&
+          this.activeGta6Interior !== 'penthouse' &&
+          this.activeGta6Interior !== 'stadium'),
       isCruising:
         this.airportSystem?.getPhase() === 'cruising_clouds' ||
         this.railwaySystem?.getPhase() === 'cruising_tracks' ||
@@ -10961,8 +11427,25 @@ export class LeonidaEngine {
       this.heldKeys.has('Space') ||
       this.virtualInput.action;
 
-    if (this.workoutTimer > 0) {
+    if (this.workoutPump > 0) {
+      this.workoutPump = Math.max(0, this.workoutPump - dt / 48);
+      if (this.frameCounter % 20 === 0) this.applyBodyMorph();
+    }
+
+    if (this.activeGta6Interior === 'fight_club' && this.gta6Interiors) {
+      this.updateFightClub(dt);
+    } else if (this.activeGta6Interior === 'stadium' && this.gta6Interiors) {
+      this.updateStadiumFootball(dt);
+    }
+
+    if (this.workoutTimer > 0 || (this.activeGta6Interior === 'iron_gym' && this.activeGymStation)) {
       this.updateGymWorkout(dt);
+    } else if (this.activeGta6Interior === 'salon' && this.salonChair && this.gta6Interiors) {
+      this.updateSalonSeated(dt);
+    } else if (this.activeGta6Interior === 'fight_club' && this.fightState.active) {
+      // Fight bout controls player pose directly in ring
+    } else if (this.activeGta6Interior === 'stadium' && this.footballState.active) {
+      // Penalty shootout controls player pose directly at penalty spot
     } else if (this.activeZipline) {
       this.updateZiplining(dt);
     } else if (this.isRidingMetro) {
@@ -11479,17 +11962,15 @@ export class LeonidaEngine {
   }
 
   private updateRain(dt: number): void {
-    if (this.activeInterior !== null || this.stateWorlds?.active || this.weather === 'clear') {
+    if (this.phase === 'title' || this.activeInterior !== null || this.stateWorlds?.active || this.weather === 'clear') {
       this.rainInstanced.visible = false;
       return;
     }
     const activeDrops = this.weather === 'storm' ? this.rainDrops.length : 210;
     this.rainInstanced.visible = true;
     this.rainInstanced.count = activeDrops;
-    const centerX =
-      this.phase === 'title' ? 0 : this.currentVehicle ? this.currentVehicle.x : this.playerX;
-    const centerZ =
-      this.phase === 'title' ? 0 : this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const centerX = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const centerZ = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const baseY = this.currentVehicle ? this.currentVehicle.y : this.playerY;
     const speedMult = this.weather === 'storm' ? 1.32 : 1.0;
     const scaleY = this.weather === 'storm' ? 1.25 : 0.95;
@@ -12343,8 +12824,9 @@ export class LeonidaEngine {
       }
       rig.skinMat.color.copy(_charColorBase);
     }
-    if (rig.topMat && rig.baseTopColor !== undefined) {
-      rig.topMat.roughness = THREE.MathUtils.lerp(0.72, 0.26, this.charWetness);
+    if (rig.topMat && rig.baseTopColor !== undefined && !(this.protagonist === 'jason' && this.activeOutfit.jason === 'warrior')) {
+      const baseTopRough = this.protagonist === 'jason' && this.activeOutfit.jason === 'vice' ? 0.36 : 0.72;
+      rig.topMat.roughness = THREE.MathUtils.lerp(baseTopRough, 0.24, this.charWetness);
       _charColorBase.setHex(rig.baseTopColor);
       if (this.charWetness > 0.02) _charColorBase.multiplyScalar(1 - this.charWetness * 0.26);
       if (this.mudLevel > 0.02 || hpScuff > 0) {
@@ -13096,6 +13578,25 @@ export class LeonidaEngine {
           rig.hipGroup.rotation.y = beat * 0.35;
           rig.leftShoulder.rotation.set(-1.35 + beat * 0.55, 0.25, -0.35);
           rig.rightShoulder.rotation.set(-1.35 - beat * 0.55, -0.25, 0.35);
+        } else if (this.activeEmote === 'power') {
+          const pulse = Math.sin(this.elapsed * 14);
+          if (this.protagonist === 'lucia') {
+            rig.hipGroup.position.y = 0.72;
+            rig.leftThigh.rotation.set(-0.62, 0, 0.34);
+            rig.rightThigh.rotation.set(-0.62, 0, -0.34);
+            rig.leftShin.rotation.x = 0.78;
+            rig.rightShin.rotation.x = 0.78;
+            rig.leftShoulder.rotation.set(-0.55, 0.35, -0.95);
+            rig.rightShoulder.rotation.set(-0.35, -0.35, 1.05);
+            rig.leftForearm.rotation.x = -0.65;
+            rig.rightForearm.rotation.x = -0.45;
+          } else {
+            rig.hipGroup.position.y = 0.88;
+            rig.leftShoulder.rotation.set(-0.85, 0.42, -0.62 - pulse * 0.05);
+            rig.rightShoulder.rotation.set(-0.85, -0.42, 0.62 + pulse * 0.05);
+            rig.leftForearm.rotation.x = -1.45;
+            rig.rightForearm.rotation.x = -1.45;
+          }
         }
       } else if (this.danceMiniGame) {
         const beat = Math.sin(this.elapsed * 7.8);
@@ -13205,6 +13706,148 @@ export class LeonidaEngine {
 
   private updateGymWorkout(dt: number): void {
     const rig = this.activeRig;
+    if (this.activeGta6Interior === 'iron_gym' && this.activeGymStation && this.gta6Interiors) {
+      const st = GYM_STATION_MAP[this.activeGymStation];
+      this.playerX = GYM_ROOM_CX + st.anchorX;
+      this.playerZ = GYM_ROOM_CZ + st.anchorZ;
+      this.playerY = st.anchorY;
+      this.playerVx = 0;
+      this.playerVz = 0;
+      this.playerHeading = st.anchorHeading;
+
+      if (this.gymStationGraceTimer > 0) {
+        this.gymStationGraceTimer = Math.max(0, this.gymStationGraceTimer - dt);
+      }
+
+      if (this.workoutTimer <= 0) {
+        const moveStick = Math.hypot(this.virtualInput.stickX, this.virtualInput.stickY) > 0.52;
+        const moveKeys =
+          this.heldKeys.has('KeyW') ||
+          this.heldKeys.has('KeyS') ||
+          this.heldKeys.has('KeyA') ||
+          this.heldKeys.has('KeyD') ||
+          this.heldKeys.has('ArrowUp') ||
+          this.heldKeys.has('ArrowDown') ||
+          this.heldKeys.has('ArrowLeft') ||
+          this.heldKeys.has('ArrowRight');
+        if (this.gymStationGraceTimer <= 0 && (moveStick || moveKeys)) {
+          this.exitGymStation();
+          return;
+        }
+        this.gta6Interiors.gym.applyWorkoutPose(rig, this.activeGymStation, 0, false, this.elapsed);
+        return;
+      }
+
+      const dur = Math.max(1.0, st.durationSec);
+      this.workoutTimer = Math.max(0, this.workoutTimer - dt);
+      const progress = THREE.MathUtils.clamp(1 - this.workoutTimer / dur, 0, 1);
+      const repNow = Math.min(st.repsTarget, Math.floor(progress * st.repsTarget));
+      if (repNow > this.gymLastRep) {
+        this.gymLastRep = repNow;
+        if (st.id === 'punching_bag') {
+          gameAudio.playPunch();
+          this.spawnBurst(
+            GYM_ROOM_CX + st.localX,
+            GTA6_INTERIOR_Y + 1.35,
+            GYM_ROOM_CZ + st.localZ,
+            8,
+            0xf97316,
+            3.6,
+          );
+        } else if (st.id === 'treadmill' || st.id === 'spin_bike') {
+          gameAudio.playHoofStep();
+        } else {
+          gameAudio.playReloadClick();
+        }
+        this.emitHud();
+      }
+
+      // Advance active stamina mini-game (Yoga Breath / HIIT Sprint)
+      let intensity = 1;
+      const mg = this.gymMiniGame;
+      if (mg) {
+        if (mg.feedbackTimer > 0) {
+          mg.feedbackTimer = Math.max(0, mg.feedbackTimer - dt);
+          if (mg.feedbackTimer <= 0) {
+            mg.feedback = null;
+            mg.feedbackTone = null;
+          }
+        }
+        if (mg.mode === 'yoga') {
+          mg.cursorPct = (Math.sin(this.elapsed * 2.15) * 0.5 + 0.5) * 100;
+          mg.intensity = 1 + Math.min(0.6, mg.combo * 0.12);
+          intensity = mg.intensity;
+        } else {
+          const sweepSpeed = 68 + Math.min(72, mg.combo * 9);
+          mg.cursorPct += mg.dir * sweepSpeed * dt;
+          if (mg.cursorPct >= 98) {
+            mg.cursorPct = 98;
+            mg.dir = -1;
+          } else if (mg.cursorPct <= 2) {
+            mg.cursorPct = 2;
+            mg.dir = 1;
+          }
+          mg.intensity = Math.max(0.85, mg.intensity - dt * 0.16);
+          mg.speedKmh = Number((10.5 + (mg.intensity - 0.85) * 11.5).toFixed(1));
+          mg.inclinePct = Math.round(4 + (mg.intensity - 0.85) * 10.5);
+          intensity = mg.intensity;
+        }
+        this.gymHudEmitAccum += dt;
+        if (this.gymHudEmitAccum >= 0.06) {
+          this.gymHudEmitAccum = 0;
+          this.emitHud();
+        }
+      }
+
+      this.gta6Interiors.gym.applyWorkoutPose(rig, this.activeGymStation, progress, true, this.elapsed, intensity);
+
+      if (this.workoutTimer <= 0) {
+        const prevTier = this.getPhysiqueTier();
+        const mgScore = mg ? mg.score : 0;
+        const mgMult = mg ? 1 + Math.min(0.85, mgScore / 130) : 1;
+        const mgBonusCash = mg && mg.hits >= 3 ? Math.round(80 + mgScore * 1.8) : 0;
+        this.gymMiniGame = null;
+        this.gta6Interiors.gym.resetMachineParts(this.activeGymStation);
+        this.gymStationGraceTimer = 0.5;
+        this.gymSetsCompleted += 1;
+        this.fitnessLevel += 1;
+        this.workoutPump = Math.min(1, this.workoutPump + 0.42);
+        const mGain = Math.round(st.muscleGain * mgMult);
+        const fBurn = Math.round(st.fatBurn * mgMult);
+        const rGain = Math.round(st.respectGain * mgMult);
+        this.muscle = Math.min(100, this.muscle + mGain);
+        this.fat = Math.max(0, this.fat - fBurn);
+        this.skills.strength = Math.min(100, Number((this.skills.strength + st.strengthGain * mgMult).toFixed(1)));
+        this.skills.stamina = Math.min(100, Number((this.skills.stamina + st.staminaSkillGain * mgMult).toFixed(1)));
+        if (mgBonusCash > 0) this.cash += mgBonusCash;
+        this.applyBodyMorph();
+        this.respect += rGain;
+        this.stamina = 100;
+        this.health = Math.min(this.maxHealth, this.health + 24);
+        const nextTier = this.getPhysiqueTier();
+        gameAudio.playCheckpoint();
+        this.spawnBurst(
+          GYM_ROOM_CX + st.anchorX,
+          GTA6_INTERIOR_Y + 1.35,
+          GYM_ROOM_CZ + st.anchorZ,
+          20,
+          nextTier !== prevTier ? 0xfacc15 : 0xf97316,
+          5.6,
+        );
+        this.checkAchievements();
+        const cashTag = mgBonusCash > 0 ? ` · +$${mgBonusCash} Bonus` : '';
+        const tierTag = nextTier !== prevTier ? ` · NEW PHYSIQUE: ${nextTier.toUpperCase()}!` : '';
+        this.showBanner(
+          `${st.name} Complete!`,
+          `+${mGain} Muscle · -${fBurn} Fat · +${rGain} Respect${cashTag}${tierTag}`,
+          nextTier !== prevTier ? 'neon' : 'sunset',
+          'Iron Gym · Akhaada',
+        );
+        this.emitHud();
+      }
+      return;
+    }
+
     this.workoutTimer = Math.max(0, this.workoutTimer - dt);
     const progress = 1 - this.workoutTimer / this.workoutDuration;
     const cycle = progress * Math.PI * 6;
@@ -13226,8 +13869,7 @@ export class LeonidaEngine {
     rig.hipGroup.position.y = 0.92 - squat * 0.14;
 
     if (this.workoutTimer <= 0) {
-      if (rig.leftDumbbell) rig.leftDumbbell.visible = false;
-      if (rig.rightDumbbell) rig.rightDumbbell.visible = false;
+      resetCharacterGymPose(rig);
       this.syncEquippedWeaponMesh();
       this.fitnessLevel += 1;
       this.muscle = Math.min(100, this.muscle + 15);
@@ -13237,15 +13879,9 @@ export class LeonidaEngine {
       this.respect += 45;
       this.stamina = 100;
       this.health = Math.min(this.maxHealth, this.health + 20);
-      rig.bodyPivot.scale.set(1.16, 0.86, 1.16);
       gameAudio.playCheckpoint();
       this.spawnBurst(this.playerX, 1.3, this.playerZ, 18, 0xf97316, 5.8);
       this.checkAchievements();
-      this.showBanner(
-        'Workout Complete!',
-        `Fitness Lv.${this.fitnessLevel} · Muscle ${Math.round(this.muscle)}% · Fat ${Math.round(this.fat)}% · +45 Respect`,
-        'sunset',
-      );
       this.emitHud();
     }
   }
@@ -17854,11 +18490,86 @@ export class LeonidaEngine {
 
     if (this.activeGta6Interior) {
       const r = this.gta6Interiors.getRoomSpec(this.activeGta6Interior);
+      if (this.activeGta6Interior === 'iron_gym' && this.activeGymStation) {
+        const st = GYM_STATION_MAP[this.activeGymStation];
+        const yaw = st.cameraYaw + this.cameraYawOffset;
+        const dist = st.cameraDist;
+        const ax = GYM_ROOM_CX + st.anchorX;
+        const az = GYM_ROOM_CZ + st.anchorZ;
+        const desiredX = THREE.MathUtils.clamp(
+          ax + Math.sin(yaw) * dist,
+          r.cx - r.halfW + 0.45,
+          r.cx + r.halfW - 0.45,
+        );
+        const desiredZ = THREE.MathUtils.clamp(
+          az + Math.cos(yaw) * dist,
+          r.cz - r.halfD + 0.45,
+          r.cz + r.halfD - 0.45,
+        );
+        const desiredY = THREE.MathUtils.clamp(
+          GTA6_INTERIOR_Y + st.cameraHeight + this.cameraPitchOffset * 1.4,
+          GTA6_INTERIOR_Y + 0.9,
+          GTA6_INTERIOR_Y + 4.9,
+        );
+        _camDesired.set(desiredX, desiredY, desiredZ);
+        this.camera.position.lerp(_camDesired, 1 - Math.exp(-8.5 * Math.max(dt, 0.016)));
+        _camTarget.set(ax, GTA6_INTERIOR_Y + st.lookY, az);
+        this.camera.lookAt(_camTarget);
+        return;
+      }
+      if (this.activeGta6Interior === 'salon' && this.salonChair) {
+        const pose = this.gta6Interiors.venues.salon.applySeatedPose(this.activeRig, this.salonChair, this.elapsed);
+        const yaw = Math.PI + this.cameraYawOffset;
+        const dist = 2.05;
+        _camDesired.set(
+          pose.ax + Math.sin(yaw) * dist,
+          THREE.MathUtils.clamp(GTA6_INTERIOR_Y + 1.48 + this.cameraPitchOffset * 0.9, GTA6_INTERIOR_Y + 0.9, GTA6_INTERIOR_Y + 2.6),
+          pose.az + Math.cos(yaw) * dist,
+        );
+        this.camera.position.lerp(_camDesired, 1 - Math.exp(-9 * Math.max(dt, 0.016)));
+        _camTarget.set(pose.ax, GTA6_INTERIOR_Y + pose.lookY, pose.az);
+        this.camera.lookAt(_camTarget);
+        return;
+      }
+      if (this.activeGta6Interior === 'fight_club' && this.fightState.active) {
+        const yaw = this.cameraYawOffset;
+        _camDesired.set(
+          FIGHT_CX + Math.sin(yaw) * 4.9,
+          GTA6_INTERIOR_Y + FIGHT_RING_Y + 2.05,
+          FIGHT_CZ + Math.cos(yaw) * 4.9,
+        );
+        this.camera.position.lerp(_camDesired, 1 - Math.exp(-8 * Math.max(dt, 0.016)));
+        _camTarget.set(FIGHT_CX, GTA6_INTERIOR_Y + FIGHT_RING_Y + 1.15, FIGHT_CZ);
+        this.camera.lookAt(_camTarget);
+        return;
+      }
+      if (this.activeGta6Interior === 'stadium' && this.footballState.active) {
+        _camDesired.set(STADIUM_CX + this.cameraYawOffset * 1.4, GTA6_INTERIOR_Y + 2.35, STADIUM_CZ - 7.6);
+        this.camera.position.lerp(_camDesired, 1 - Math.exp(-8 * Math.max(dt, 0.016)));
+        _camTarget.set(STADIUM_CX, GTA6_INTERIOR_Y + 1.35, STADIUM_CZ - 21.4);
+        this.camera.lookAt(_camTarget);
+        return;
+      }
       const yaw = this.playerHeading + this.cameraYawOffset;
-      const dist = 4.6;
+      const dist =
+        this.activeGta6Interior === 'stadium'
+          ? 7.2
+          : this.activeGta6Interior === 'mega_garage'
+            ? 5.8
+            : this.activeGta6Interior === 'iron_gym'
+              ? 5.2
+              : 4.6;
+      const camH =
+        this.activeGta6Interior === 'stadium'
+          ? 3.35
+          : this.activeGta6Interior === 'mega_garage'
+            ? 2.85
+            : this.activeGta6Interior === 'iron_gym'
+              ? 2.55
+              : 2.35;
       const desiredX = THREE.MathUtils.clamp(this.playerX - Math.sin(yaw) * dist, r.cx - r.halfW + 0.5, r.cx + r.halfW - 0.5);
       const desiredZ = THREE.MathUtils.clamp(this.playerZ - Math.cos(yaw) * dist, r.cz - r.halfD + 0.5, r.cz + r.halfD - 0.5);
-      _camDesired.set(desiredX, GTA6_INTERIOR_Y + 2.35, desiredZ);
+      _camDesired.set(desiredX, GTA6_INTERIOR_Y + camH, desiredZ);
       this.camera.position.lerp(_camDesired, 1 - Math.exp(-10 * Math.max(dt, 0.016)));
       _camTarget.set(this.playerX, GTA6_INTERIOR_Y + 1.45, this.playerZ);
       this.camera.lookAt(_camTarget);
@@ -19109,7 +19820,24 @@ export class LeonidaEngine {
                 rewardRespect: 0,
                 staminaBoost: 0,
               }
-            : this.findNearestInteractiveSpot(6.2);
+            : this.activeGta6Interior === 'iron_gym' && !this.activeGymStation && this.gta6Interiors
+              ? (() => {
+                  const st = this.gta6Interiors.gym.findNearbyStation(px, pz);
+                  if (!st) return null;
+                  const verb = st.posture === 'Seated' || st.posture === 'Lying' ? 'Sit & ' : 'Use ';
+                  return {
+                    id: `spot_gym_${st.id}`,
+                    kind: 'gym' as const,
+                    name: st.name,
+                    actionLabel: `${verb}${st.name}`,
+                    x: GYM_ROOM_CX + st.localX,
+                    z: GYM_ROOM_CZ + st.localZ,
+                    cost: 0,
+                    rewardRespect: st.respectGain,
+                    staminaBoost: 100,
+                  };
+                })()
+              : this.findNearestInteractiveSpot(6.2);
     const nextDef = this.world.chapters[this.nextChapterIndex % this.world.chapters.length];
     const eqSpec = this.getWeaponSpec(this.equippedWeapon);
     const aimTarget = this.findAimTargetNpc(eqSpec.range, 0.72);
@@ -19547,8 +20275,111 @@ export class LeonidaEngine {
           supermartRobPct: this.supermartRobActive ? Math.min(100, Math.round((this.supermartRobTimer / 4.0) * 100)) : 0,
           supermartRobCooldown: Math.ceil(this.supermartRobCooldown),
           penthouseZone: ctx.penthouseZone,
+          penthouseTheme: this.gta6Interiors ? this.gta6Interiors.getPenthouseThemeLabel() : 'Royal Sunset',
           hospitalZone: ctx.hospitalZone,
           policeZone: ctx.policeZone,
+          gym:
+            this.activeGta6Interior === 'iron_gym' && this.gta6Interiors
+              ? (() => {
+                  const activeSt = this.activeGymStation ? GYM_STATION_MAP[this.activeGymStation] : null;
+                  const nearSt = !activeSt ? this.gta6Interiors.gym.findNearbyStation(this.playerX, this.playerZ) : null;
+                  const dur = activeSt ? Math.max(1, activeSt.durationSec) : 1;
+                  const working = Boolean(activeSt && this.workoutTimer > 0);
+                  const prog01 = working ? THREE.MathUtils.clamp(1 - this.workoutTimer / dur, 0, 1) : 0;
+                  const pct = Math.min(100, Math.round(prog01 * 100));
+                  const mg = this.gymMiniGame;
+                  const miniGame: GymMiniGameHudState | null =
+                    working && mg
+                      ? {
+                          mode: mg.mode,
+                          cursorPct: Math.round(mg.cursorPct),
+                          zoneStartPct: Math.round(mg.zoneStartPct),
+                          zoneEndPct: Math.round(mg.zoneEndPct),
+                          combo: mg.combo,
+                          hits: mg.hits,
+                          score: Math.round(mg.score),
+                          energyPct: Math.round(mg.energyPct),
+                          speedKmh: mg.speedKmh,
+                          inclinePct: mg.inclinePct,
+                          poseLabel: YOGA_POSE_NAMES[Math.min(3, Math.floor(prog01 * 4))],
+                          feedback: mg.feedback,
+                          feedbackTone: mg.feedbackTone,
+                        }
+                      : null;
+                  return {
+                    nearbyMachine: nearSt ? toGymMachineHud(nearSt) : null,
+                    activeMachine: activeSt ? toGymMachineHud(activeSt) : null,
+                    isWorkingOut: working,
+                    currentRep: working ? this.gymLastRep : 0,
+                    repsTarget: activeSt ? activeSt.repsTarget : 0,
+                    progressPct: pct,
+                    musclePct: Math.round(this.muscle),
+                    fatPct: Math.round(this.fat),
+                    definitionPct: Math.round(this.getPhysiqueDefinition() * 100),
+                    physiqueTier: this.getPhysiqueTier(),
+                    pumpActive: this.workoutPump > 0.12,
+                    setsCompleted: this.gymSetsCompleted,
+                    miniGame,
+                  };
+                })()
+              : null,
+          salon:
+            this.activeGta6Interior === 'salon' && this.gta6Interiors
+              ? {
+                  chair: this.salonChair,
+                  nearbyChair: this.salonChair
+                    ? null
+                    : this.gta6Interiors.venues.salon.findNearbyChair(this.playerX, this.playerZ),
+                }
+              : null,
+          fightClub:
+            this.activeGta6Interior === 'fight_club'
+              ? (() => {
+                  const opp = FIGHT_OPPONENTS[Math.min(FIGHT_OPPONENTS.length - 1, this.fightState.round - 1)];
+                  return {
+                    active: this.fightState.active,
+                    surface: this.fightState.surface,
+                    round: this.fightState.round,
+                    maxRounds: FIGHT_OPPONENTS.length,
+                    playerHp: Math.max(0, Math.round(this.fightState.playerHp)),
+                    enemyHp: Math.max(0, Math.round(this.fightState.enemyHp)),
+                    enemyName: opp.name,
+                    enemyTelegraph: this.fightState.enemyAnim === 'windup',
+                    blocking: this.fightState.blocking,
+                    staminaPct: Math.round(this.fightState.stamina),
+                    combo: this.fightState.combo,
+                    result: this.fightState.result,
+                    prizeCash: opp.prize,
+                    wins: this.fightState.wins,
+                  };
+                })()
+              : null,
+          megaGarage:
+            this.activeGta6Interior === 'mega_garage' && this.gta6Interiors
+              ? (() => {
+                  const near = this.gta6Interiors.venues.megaGarage.findNearbySlot(this.playerX, this.playerZ);
+                  if (near) this.garageSelectedSlot = near.slot;
+                  return {
+                    nearbySlot: near,
+                    selectedSlot: this.garageSelectedSlot,
+                    slots: this.gta6Interiors.venues.megaGarage.getSlotsHud(),
+                  };
+                })()
+              : null,
+          stadium:
+            this.activeGta6Interior === 'stadium'
+              ? {
+                  footballActive: this.footballState.active,
+                  kicksTaken: this.footballState.kicksTaken,
+                  maxKicks: this.footballState.maxKicks,
+                  playerGoals: this.footballState.playerGoals,
+                  aiGoals: this.footballState.aiGoals,
+                  powerPct: Math.round(this.footballState.powerPct),
+                  phase: this.footballState.phase,
+                  lastCall: this.footballState.lastCall,
+                  lastTone: this.footballState.lastTone,
+                }
+              : null,
           policeTipCooldown: this.policeTipCooldown,
           releaseFlashAlpha: this.releaseFlashAlpha,
           openHeistPlannerSignal: this.openHeistPlannerSignal,
@@ -20846,6 +21677,10 @@ export class LeonidaEngine {
     this.gta6World?.clearRoadblocks();
     this.gta6World?.clearWitness();
     this.currentVehicle = null;
+    if (this.activeGymStation || this.workoutTimer > 0) {
+      this.exitGymStation(true);
+    }
+    this.resetVenueActivities(true);
     this.activeGta6Interior = null;
     this.gta6Interiors?.exit();
     this.mainWorldGroup.visible = !this.stateWorlds?.active;
@@ -20929,10 +21764,33 @@ export class LeonidaEngine {
             ? PENTHOUSE_DOOR
             : id === 'hospital'
               ? HOSPITAL_DOOR
-              : POLICE_HQ_DOOR;
-    this.gta6ReturnPos = { x: door.x, z: door.z + 2.8, heading: 0 };
+              : id === 'iron_gym'
+                ? GYM_DOOR
+                : id === 'salon'
+                  ? SALON_DOOR
+                  : id === 'fight_club'
+                    ? FIGHT_CLUB_DOOR
+                    : id === 'mega_garage'
+                      ? MEGA_GARAGE_DOOR
+                      : id === 'stadium'
+                        ? STADIUM_DOOR
+                        : POLICE_HQ_DOOR;
+    this.gta6ReturnPos =
+      id === 'iron_gym'
+        ? { x: GYM_DOOR.x, z: GYM_DOOR.z - 1.4, heading: Math.PI }
+        : id === 'salon'
+          ? { x: SALON_DOOR.x + 2.6, z: SALON_DOOR.z, heading: Math.PI / 2 }
+          : id === 'mega_garage'
+            ? { x: MEGA_GARAGE_DOOR.x, z: MEGA_GARAGE_DOOR.z - 2.6, heading: Math.PI }
+            : { x: door.x, z: door.z + 2.8, heading: 0 };
+    if (this.activeGymStation || this.workoutTimer > 0) {
+      this.exitGymStation(true);
+    }
+    this.resetVenueActivities(true);
     const spawn = this.gta6Interiors.enter(id);
     this.activeGta6Interior = id;
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
     this.mainWorldGroup.visible = false;
     this.transitSystem?.setWorldContext(true, true);
     this.playerX = spawn.x;
@@ -20947,13 +21805,33 @@ export class LeonidaEngine {
     this.activeModal = null;
     gameAudio.playDoorClunk();
     this.updateDayNightLighting();
-    this.showBanner(spawn.label, 'Walk around to interact · Tap Exit anytime', 'neon');
+    const bannerSub =
+      id === 'iron_gym'
+        ? '16 Pro Stations · Yoga Mats & HIIT Treadmill Stamina Mini-Games!'
+        : id === 'salon'
+          ? 'Sit in the Barber or Tattoo chair for a live 3D makeover!'
+          : id === 'fight_club'
+            ? 'Step into the ring for a 3-round Akhaada Dangal tournament!'
+            : id === 'mega_garage'
+              ? 'Walk up to any of 6 showcase rides to Paint, Swap, or Drive Out!'
+              : id === 'stadium'
+                ? 'Play 3D Football Penalty Shootout or jump straight into Cricket!'
+                : 'Walk around to interact · Tap Exit anytime';
+    this.showBanner(
+      spawn.label,
+      bannerSub,
+      id === 'iron_gym' || id === 'fight_club' || id === 'mega_garage' ? 'sunset' : 'neon',
+    );
     this.emitHud();
   }
 
   public exitGta6Interior(): void {
     if (!this.activeGta6Interior) return;
     gameAudio.init();
+    if (this.activeGymStation || this.workoutTimer > 0) {
+      this.exitGymStation(true);
+    }
+    this.resetVenueActivities(true);
     this.activeGta6Interior = null;
     this.supermartRobActive = false;
     this.supermartRobTimer = 0;
@@ -20970,6 +21848,194 @@ export class LeonidaEngine {
     this.activeRig.group.position.set(this.playerX, this.world.getSurfaceHeight(this.playerX, this.playerZ), this.playerZ);
     gameAudio.playDoorClunk();
     this.updateDayNightLighting();
+    this.emitHud();
+  }
+
+  public startGymExercise(id: GymExerciseId, startSet = true): void {
+    gameAudio.init();
+    if (this.activeGta6Interior !== 'iron_gym' || !this.gta6Interiors) return;
+    const st = GYM_STATION_MAP[id];
+    if (!st) return;
+    if (this.activeGymStation && this.activeGymStation !== id) {
+      this.gta6Interiors.gym.resetMachineParts(this.activeGymStation);
+    }
+    this.activeGymStation = id;
+    this.gymStationGraceTimer = 0.55;
+    this.gymLastRep = 0;
+    this.isSitting = false;
+    this.isCrouching = false;
+    this.isAiming = false;
+    this.firingHeld = false;
+    this.activeEmote = null;
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
+    this.playerX = GYM_ROOM_CX + st.anchorX;
+    this.playerZ = GYM_ROOM_CZ + st.anchorZ;
+    this.playerY = st.anchorY;
+    this.playerVx = 0;
+    this.playerVz = 0;
+    this.playerHeading = st.anchorHeading;
+    const rig = this.activeRig;
+    if (rig.weapons) {
+      for (const w of Object.values(rig.weapons)) {
+        if (w) w.visible = false;
+      }
+    }
+    if (rig.leftDualWeapons) {
+      for (const w of Object.values(rig.leftDualWeapons)) {
+        if (w) w.visible = false;
+      }
+    }
+    this.workoutTimer = startSet ? st.durationSec : 0;
+    this.gymMiniGame =
+      startSet && st.miniGame
+        ? {
+            mode: st.miniGame,
+            cursorPct: 50,
+            dir: 1,
+            zoneStartPct: st.miniGame === 'yoga' ? 36 : 40,
+            zoneEndPct: st.miniGame === 'yoga' ? 64 : 60,
+            combo: 0,
+            hits: 0,
+            score: 0,
+            energyPct: 100,
+            speedKmh: 12.0,
+            inclinePct: 5,
+            intensity: 1.0,
+            feedback: null,
+            feedbackTone: null,
+            feedbackTimer: 0,
+          }
+        : null;
+    this.gymHudEmitAccum = 0;
+    this.gta6Interiors.gym.applyWorkoutPose(rig, id, 0, startSet, this.elapsed, 1);
+    if (startSet) {
+      gameAudio.playMissionStart();
+      this.pushPopup(
+        st.miniGame === 'yoga'
+          ? 'Yoga Flow · Tap BREATHE in the green zone!'
+          : st.miniGame === 'hiit'
+            ? 'HIIT Sprint · Tap SURGE in the sweet spot!'
+            : `${st.name} (${st.posture}) — ${st.repsTarget} reps!`,
+        'gold',
+      );
+    } else {
+      this.pushPopup(`Seated on ${st.name}`, 'cyan');
+    }
+    this.emitHud();
+  }
+
+  public triggerGymMiniGamePulse(): void {
+    const mg = this.gymMiniGame;
+    if (!mg || this.workoutTimer <= 0 || !this.activeGymStation) return;
+    gameAudio.init();
+    const st = GYM_STATION_MAP[this.activeGymStation];
+    const center = (mg.zoneStartPct + mg.zoneEndPct) * 0.5;
+    const halfSpan = (mg.zoneEndPct - mg.zoneStartPct) * 0.5;
+    const dist = Math.abs(mg.cursorPct - center);
+    const inZone = mg.cursorPct >= mg.zoneStartPct && mg.cursorPct <= mg.zoneEndPct;
+    if (inZone && dist <= halfSpan * 0.45) {
+      mg.combo += 1;
+      mg.hits += 1;
+      mg.score += 20 + Math.min(15, mg.combo * 3);
+      mg.energyPct = Math.min(100, mg.energyPct + 14);
+      mg.intensity = Math.min(1.85, mg.intensity + 0.28);
+      mg.feedback = `PERFECT! x${mg.combo}`;
+      mg.feedbackTone = 'gold';
+      mg.feedbackTimer = 0.75;
+      this.workoutPump = Math.min(1, this.workoutPump + 0.14);
+      this.stamina = Math.min(100, this.stamina + 12);
+      this.applyBodyMorph();
+      gameAudio.playDanceBeat(true);
+      this.spawnBurst(
+        GYM_ROOM_CX + st.anchorX,
+        GTA6_INTERIOR_Y + 1.35,
+        GYM_ROOM_CZ + st.anchorZ,
+        10,
+        mg.mode === 'yoga' ? 0x34d399 : 0xfacc15,
+        3.8,
+      );
+    } else if (inZone) {
+      mg.combo += 1;
+      mg.hits += 1;
+      mg.score += 12 + Math.min(8, mg.combo * 2);
+      mg.energyPct = Math.min(100, mg.energyPct + 7);
+      mg.intensity = Math.min(1.8, mg.intensity + 0.16);
+      mg.feedback = `GREAT! x${mg.combo}`;
+      mg.feedbackTone = 'emerald';
+      mg.feedbackTimer = 0.65;
+      gameAudio.playDanceBeat(false);
+    } else {
+      mg.combo = 0;
+      mg.energyPct = Math.max(15, mg.energyPct - 12);
+      mg.intensity = Math.max(0.85, mg.intensity - 0.18);
+      mg.feedback = 'MISS';
+      mg.feedbackTone = 'rose';
+      mg.feedbackTimer = 0.55;
+      gameAudio.playImpact(0.28);
+    }
+    if (mg.mode === 'hiit' && inZone) {
+      const width = Math.max(14, 22 - mg.combo);
+      const nextCenter = 26 + ((mg.hits * 29 + Math.round(this.elapsed * 17)) % 48);
+      mg.zoneStartPct = Math.max(12, nextCenter - width / 2);
+      mg.zoneEndPct = Math.min(88, nextCenter + width / 2);
+    }
+    this.emitHud();
+  }
+
+  public stopGymSet(): void {
+    if (!this.activeGymStation) return;
+    this.workoutTimer = 0;
+    this.gymLastRep = 0;
+    this.gymMiniGame = null;
+    this.gymStationGraceTimer = 0.45;
+    this.gta6Interiors?.gym.resetMachineParts(this.activeGymStation);
+    this.pushPopup('Set paused — resting on machine', 'cyan');
+    this.emitHud();
+  }
+
+  public exitGymStation(silent = false): void {
+    const prev = this.activeGymStation;
+    this.activeGymStation = null;
+    this.workoutTimer = 0;
+    this.gymLastRep = 0;
+    this.gymMiniGame = null;
+    if (prev && this.gta6Interiors) {
+      this.gta6Interiors.gym.resetMachineParts(prev);
+      const st = GYM_STATION_MAP[prev];
+      this.playerX = GYM_ROOM_CX + st.exitX;
+      this.playerZ = GYM_ROOM_CZ + st.exitZ;
+      this.playerY = 0;
+      this.playerHeading = st.anchorHeading;
+    }
+    resetCharacterGymPose(this.activeRig);
+    this.activeRig.group.position.set(
+      this.playerX,
+      this.activeGta6Interior ? GTA6_INTERIOR_Y : this.world.getSurfaceHeight(this.playerX, this.playerZ),
+      this.playerZ,
+    );
+    this.syncEquippedWeaponMesh();
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
+    if (!silent) {
+      this.emitHud();
+    }
+  }
+
+  public buyGymProteinShake(): void {
+    gameAudio.init();
+    const cost = 30;
+    if (this.cash < cost && this.gameMode !== 'sandbox') {
+      this.pushPopup(`Need $${cost} for Protein Shake!`, 'alert');
+      return;
+    }
+    if (this.gameMode !== 'sandbox') this.cash -= cost;
+    this.stamina = 100;
+    this.health = Math.min(this.maxHealth, this.health + 25);
+    this.muscle = Math.min(100, this.muscle + 3);
+    this.applyBodyMorph();
+    gameAudio.playSipDrink();
+    this.pushPopup('Whey Protein Shake! +25 HP · +3 Muscle', 'gold');
     this.emitHud();
   }
 
@@ -21141,8 +22207,19 @@ export class LeonidaEngine {
     }
   }
 
-  public penthouseAction(action: 'sit' | 'tv' | 'wardrobe' | 'sleep' | 'heal'): void {
+  public penthouseAction(action: 'sit' | 'tv' | 'wardrobe' | 'sleep' | 'heal' | 'theme' | 'garage'): void {
     gameAudio.init();
+    if (action === 'garage') {
+      this.enterGta6Interior('mega_garage');
+      return;
+    }
+    if (action === 'theme') {
+      const label = this.gta6Interiors?.cyclePenthouseTheme() ?? 'Royal Sunset';
+      gameAudio.playSprayPaint();
+      this.pushPopup(`Penthouse Theme: ${label}`, 'gold');
+      this.emitHud();
+      return;
+    }
     if (action === 'sit') {
       this.isSitting = !this.isSitting;
       this.stamina = 100;
@@ -21151,7 +22228,7 @@ export class LeonidaEngine {
       this.cycleRadioStation();
       this.pushPopup('TV Channel & Radio switched', 'cyan');
     } else if (action === 'wardrobe') {
-      const order: OutfitId[] = ['vice', 'kurta', 'tactical', 'neon'];
+      const order: OutfitId[] = ['vice', 'warrior', 'kurta', 'tactical', 'neon'];
       const cur = this.activeOutfit[this.protagonist];
       const next = order[(order.indexOf(cur) + 1) % order.length];
       this.setOutfit(next);
@@ -21174,6 +22251,510 @@ export class LeonidaEngine {
       this.pushPopup('Refreshed at Penthouse Bar! Full HP', 'cash');
     }
     this.emitHud();
+  }
+
+  private resetVenueActivities(silent = true): void {
+    const wasActive = Boolean(this.salonChair || this.fightState.active || this.footballState.active);
+    this.salonChair = null;
+    this.fightState.active = false;
+    this.fightState.result = null;
+    this.fightState.blocking = false;
+    this.footballState.active = false;
+    this.gymMiniGame = null;
+    if (wasActive) {
+      resetCharacterGymPose(this.activeRig);
+      if (this.activeGta6Interior === 'salon') {
+        this.playerX = SALON_CX;
+        this.playerZ = SALON_CZ + 2.0;
+      } else if (this.activeGta6Interior === 'fight_club') {
+        this.playerX = FIGHT_CX;
+        this.playerZ = FIGHT_CZ + 7.2;
+      } else if (this.activeGta6Interior === 'stadium') {
+        this.playerX = STADIUM_CX;
+        this.playerZ = STADIUM_CZ + 4.0;
+        this.gta6Interiors?.venues.stadium.resetFootballScene();
+      }
+      this.playerY = 0;
+      this.activeRig.group.position.set(
+        this.playerX,
+        this.activeGta6Interior ? GTA6_INTERIOR_Y : this.world.getSurfaceHeight(this.playerX, this.playerZ),
+        this.playerZ,
+      );
+      this.syncEquippedWeaponMesh();
+      this.cameraYawOffset = 0;
+      this.cameraPitchOffset = 0;
+      if (!silent) this.emitHud();
+    }
+  }
+
+  // --- Royal Cut & Ink Salon ---
+  private updateSalonSeated(dt: number): void {
+    if (!this.salonChair || !this.gta6Interiors) return;
+    if (this.salonChairGrace > 0) this.salonChairGrace = Math.max(0, this.salonChairGrace - dt);
+    const stick = Math.hypot(this.virtualInput.stickX, this.virtualInput.stickY) > 0.55;
+    const keys =
+      this.heldKeys.has('KeyW') ||
+      this.heldKeys.has('KeyS') ||
+      this.heldKeys.has('KeyA') ||
+      this.heldKeys.has('KeyD');
+    if (this.salonChairGrace <= 0 && (stick || keys)) {
+      this.exitSalonChair();
+      return;
+    }
+    this.gta6Interiors.venues.salon.applySeatedPose(this.activeRig, this.salonChair, this.elapsed);
+  }
+
+  public salonSitChair(chair: 'barber' | 'tattoo'): void {
+    gameAudio.init();
+    if (this.activeGta6Interior !== 'salon' || !this.gta6Interiors) return;
+    this.salonChair = chair;
+    this.salonChairGrace = 0.55;
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
+    const rig = this.activeRig;
+    if (rig.weapons) for (const w of Object.values(rig.weapons)) if (w) w.visible = false;
+    this.gta6Interiors.venues.salon.applySeatedPose(rig, chair, this.elapsed);
+    this.pushPopup(chair === 'barber' ? 'Seated at Barber Chair' : 'Seated at Tattoo Chair', 'cyan');
+    this.emitHud();
+  }
+
+  public exitSalonChair(): void {
+    if (!this.salonChair) return;
+    this.resetVenueActivities(false);
+  }
+
+  public salonCycleHair(): void {
+    gameAudio.init();
+    const order: HairStyleId[] = ['default', 'blonde', 'crimson', 'fade'];
+    const cur = this.activeHair[this.protagonist];
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    this.setHairStyle(next);
+    this.pushPopup(`Hair: ${next.toUpperCase()}`, 'gold');
+  }
+
+  public salonCycleBeard(): void {
+    gameAudio.init();
+    const cur = this.beardStyle[this.protagonist];
+    const idx = BEARD_STYLES.findIndex((b) => b.id === cur);
+    const next = BEARD_STYLES[(idx + 1) % BEARD_STYLES.length];
+    this.setBeardStyle(next.id);
+  }
+
+  public salonCycleTattoo(): void {
+    gameAudio.init();
+    const cur = this.tattooStyle[this.protagonist];
+    const idx = TATTOO_STYLES.findIndex((t) => t.id === cur);
+    const next = TATTOO_STYLES[(idx + 1) % TATTOO_STYLES.length];
+    this.setTattooStyle(next.id);
+  }
+
+  public salonOpenStudio(): void {
+    gameAudio.init();
+    this.activeModal = 'barber';
+    this.emitHud();
+  }
+
+  // --- Akhaada Dangal Fight Club ---
+  public fightClubToggleSurface(): void {
+    gameAudio.init();
+    this.fightState.surface = this.fightState.surface === 'boxing' ? 'akhaada' : 'boxing';
+    this.gta6Interiors?.venues.fightClub.setSurface(this.fightState.surface);
+    gameAudio.playDoorClunk();
+    this.pushPopup(
+      this.fightState.surface === 'akhaada' ? 'Mitti Akhaada Ring' : 'Pro Boxing Canvas',
+      'gold',
+    );
+    this.emitHud();
+  }
+
+  public fightClubStart(nextRound = false): void {
+    gameAudio.init();
+    if (this.activeGta6Interior !== 'fight_club' || !this.gta6Interiors) return;
+    const fs = this.fightState;
+    fs.round = nextRound && fs.round < FIGHT_OPPONENTS.length ? fs.round + 1 : 1;
+    const opp = FIGHT_OPPONENTS[fs.round - 1];
+    fs.active = true;
+    fs.playerHp = 100;
+    fs.enemyHp = opp.maxHp;
+    fs.stamina = 100;
+    fs.combo = 0;
+    fs.blocking = false;
+    fs.blockTimer = 0;
+    fs.playerAnim = 'idle';
+    fs.playerAnimT = 0;
+    fs.dodgeIframes = 0;
+    fs.enemyAnim = 'idle';
+    fs.enemyAnimT = 0;
+    fs.enemyCooldown = 1.3;
+    fs.windupTimer = 0;
+    fs.result = null;
+    fs.hudAccum = 0;
+    this.cameraYawOffset = 0;
+    if (this.activeRig.weapons) for (const w of Object.values(this.activeRig.weapons)) if (w) w.visible = false;
+    this.gta6Interiors.venues.fightClub.setOpponent(fs.round - 1);
+    gameAudio.playBoxingBell();
+    this.showBanner(`ROUND ${fs.round}: vs ${opp.name}`, `Prize: $${opp.prize} · Watch for red telegraph & Block/Dodge!`, 'sunset', 'Akhaada Dangal');
+    this.emitHud();
+  }
+
+  public fightClubStop(): void {
+    this.resetVenueActivities(false);
+  }
+
+  public fightClubMove(move: 'jab' | 'heavy' | 'block' | 'dodge'): void {
+    const fs = this.fightState;
+    if (!fs.active || fs.result || this.activeGta6Interior !== 'fight_club') return;
+    gameAudio.init();
+    const strBonus = 1 + this.skills.strength * 0.005 + this.muscle * 0.003;
+    if (move === 'block') {
+      fs.blocking = true;
+      fs.blockTimer = 0.72;
+      fs.playerAnim = 'block';
+      fs.playerAnimT = 0;
+      fs.playerAnimDur = 0.72;
+      fs.stamina = Math.min(100, fs.stamina + 10);
+      this.emitHud();
+      return;
+    }
+    if (move === 'dodge') {
+      if (fs.stamina < 16) return;
+      fs.stamina -= 16;
+      fs.dodgeDir = fs.dodgeDir === 1 ? -1 : 1;
+      fs.dodgeIframes = 0.55;
+      fs.playerAnim = 'dodge';
+      fs.playerAnimT = 0;
+      fs.playerAnimDur = 0.42;
+      gameAudio.playJump();
+      this.emitHud();
+      return;
+    }
+    const cost = move === 'heavy' ? 28 : 12;
+    if (fs.stamina < cost) {
+      this.pushPopup('Low Stamina! Block to recover', 'alert');
+      return;
+    }
+    fs.stamina -= cost;
+    fs.blocking = false;
+    fs.playerAnim = move;
+    fs.playerAnimT = 0;
+    fs.playerAnimDur = move === 'heavy' ? 0.44 : 0.26;
+    const baseDmg = move === 'heavy' ? 22 : 11;
+    const dmg = Math.round(baseDmg * strBonus * (fs.enemyAnim === 'windup' ? 1.35 : 1));
+    fs.enemyHp = Math.max(0, fs.enemyHp - dmg);
+    fs.combo += 1;
+    if (move === 'heavy' || fs.enemyAnim === 'windup') {
+      fs.enemyAnim = 'hurt';
+      fs.enemyAnimT = 0;
+      fs.enemyAnimDur = 0.34;
+      fs.windupTimer = 0;
+    }
+    gameAudio.playPunch();
+    this.spawnBurst(FIGHT_CX + 0.8, GTA6_INTERIOR_Y + FIGHT_RING_Y + 1.35, FIGHT_CZ, move === 'heavy' ? 12 : 6, 0xfacc15, 4.2);
+    if (fs.enemyHp <= 0) {
+      const opp = FIGHT_OPPONENTS[fs.round - 1];
+      fs.enemyAnim = 'ko';
+      fs.playerAnim = 'win';
+      fs.wins += 1;
+      fs.result = fs.round >= FIGHT_OPPONENTS.length ? 'champion' : 'win';
+      this.cash += opp.prize;
+      this.respect += 85;
+      this.skills.strength = Math.min(100, Number((this.skills.strength + 4.5).toFixed(1)));
+      this.muscle = Math.min(100, this.muscle + 4);
+      this.workoutPump = Math.min(1, this.workoutPump + 0.5);
+      this.applyBodyMorph();
+      gameAudio.playBoxingBell();
+      gameAudio.playCasinoWin();
+      this.saveCareer();
+      this.showBanner(
+        fs.result === 'champion' ? 'AKHAADA CHAMPION!' : `KNOCKOUT! ${opp.name} DOWN`,
+        `Won $${opp.prize} · +85 Respect · +4.5 Strength!`,
+        'neon',
+        'Akhaada Dangal',
+      );
+    }
+    this.emitHud();
+  }
+
+  private updateFightClub(dt: number): void {
+    const fs = this.fightState;
+    this.gta6Interiors.venues.fightClub.updateAmbient(dt, this.elapsed, fs.active && !fs.result);
+    if (!fs.active) return;
+    const opp = FIGHT_OPPONENTS[fs.round - 1];
+    if (!fs.result) {
+      fs.stamina = Math.min(100, fs.stamina + dt * (fs.blocking ? 22 : 14));
+      if (fs.dodgeIframes > 0) fs.dodgeIframes = Math.max(0, fs.dodgeIframes - dt);
+      if (fs.blockTimer > 0) {
+        fs.blockTimer = Math.max(0, fs.blockTimer - dt);
+        if (fs.blockTimer <= 0) fs.blocking = false;
+      }
+      if (fs.playerAnim !== 'idle') {
+        fs.playerAnimT += dt / fs.playerAnimDur;
+        if (fs.playerAnimT >= 1) {
+          fs.playerAnim = fs.blocking ? 'block' : 'idle';
+          fs.playerAnimT = 0;
+        }
+      }
+      if (fs.enemyAnim === 'hurt' || fs.enemyAnim === 'strike') {
+        fs.enemyAnimT += dt / fs.enemyAnimDur;
+        if (fs.enemyAnimT >= 1) {
+          fs.enemyAnim = 'idle';
+          fs.enemyAnimT = 0;
+        }
+      } else if (fs.enemyAnim === 'windup') {
+        fs.windupTimer -= dt;
+        if (fs.windupTimer <= 0) {
+          fs.enemyAnim = 'strike';
+          fs.enemyAnimT = 0;
+          fs.enemyAnimDur = 0.34;
+          fs.enemyCooldown = opp.atkInterval * (0.85 + Math.random() * 0.3);
+          if (fs.dodgeIframes > 0) {
+            this.pushPopup('DODGED!', 'cyan');
+          } else {
+            const taken = fs.blocking ? Math.max(2, Math.round(opp.dmg * 0.2)) : opp.dmg;
+            fs.playerHp = Math.max(0, fs.playerHp - taken);
+            if (!fs.blocking) {
+              fs.combo = 0;
+              fs.playerAnim = 'hurt';
+              fs.playerAnimT = 0;
+              fs.playerAnimDur = 0.28;
+            }
+            gameAudio.playImpact(fs.blocking ? 0.35 : 0.8);
+            if (fs.playerHp <= 0) {
+              fs.playerAnim = 'ko';
+              fs.enemyAnim = 'win';
+              fs.result = 'loss';
+              gameAudio.playBoxingBell();
+              this.showBanner('KNOCKED OUT!', 'Train at Iron Gym for stronger punches & retry!', 'alert', 'Akhaada Dangal');
+            }
+          }
+          this.emitHud();
+        }
+      } else {
+        fs.enemyCooldown -= dt;
+        if (fs.enemyCooldown <= 0) {
+          fs.enemyAnim = 'windup';
+          fs.windupTimer = 0.68;
+          this.emitHud();
+        }
+      }
+      fs.hudAccum += dt;
+      if (fs.hudAccum >= 0.12) {
+        fs.hudAccum = 0;
+        this.emitHud();
+      }
+    }
+    this.gta6Interiors.venues.fightClub.applyBoutPoses(this.activeRig, {
+      active: true,
+      elapsed: this.elapsed,
+      playerAnim: fs.playerAnim,
+      playerAnimT: fs.playerAnimT,
+      dodgeDir: fs.dodgeDir,
+      enemyAnim: fs.enemyAnim,
+      enemyAnimT: fs.enemyAnimT,
+    });
+  }
+
+  // --- Dream Mega Garage ---
+  public megaGarageSelectSlot(slot: number): void {
+    this.garageSelectedSlot = Math.max(0, Math.min(5, slot));
+    this.emitHud();
+  }
+
+  public megaGaragePaint(slot?: number): void {
+    gameAudio.init();
+    const idx = slot ?? this.garageSelectedSlot;
+    const updated = this.gta6Interiors?.venues.megaGarage.cycleSlotPaint(idx);
+    if (updated) {
+      gameAudio.playSprayPaint();
+      this.pushPopup(`Repainted ${updated.name}`, 'gold');
+      this.emitHud();
+    }
+  }
+
+  public megaGarageSwap(slot?: number): void {
+    gameAudio.init();
+    const idx = slot ?? this.garageSelectedSlot;
+    const updated = this.gta6Interiors?.venues.megaGarage.cycleSlotVehicle(idx);
+    if (updated) {
+      gameAudio.playDoorClunk();
+      this.pushPopup(`Bay ${idx + 1}: ${updated.name}`, 'cyan');
+      this.emitHud();
+    }
+  }
+
+  public megaGarageDriveOut(slot?: number): void {
+    gameAudio.init();
+    const idx = slot ?? this.garageSelectedSlot;
+    const slots = this.gta6Interiors?.venues.megaGarage.getSlotsHud() ?? [];
+    const target = slots[idx];
+    if (!target) return;
+    this.exitGta6Interior();
+    const veh = this.spawnOrMoveShowroomVehicle(target.kind, MEGA_GARAGE_DOOR.x, MEGA_GARAGE_DOOR.z - 5.2, true);
+    if (veh.rig.paintMat) veh.rig.paintMat.color.set(target.colorHex);
+    this.showBanner('Rolled Out!', `Driving ${veh.spec.name} from Mega Garage`, 'sunset', 'Dream Mega Garage');
+    this.emitHud();
+  }
+
+  public megaGarageOpenMod(): void {
+    gameAudio.init();
+    this.activeModal = 'garage';
+    this.emitHud();
+  }
+
+  // --- Bharat Grand Stadium (Football & Cricket) ---
+  public stadiumStartFootball(): void {
+    gameAudio.init();
+    if (this.activeGta6Interior !== 'stadium' || !this.gta6Interiors) return;
+    const st = this.footballState;
+    st.active = true;
+    st.kicksTaken = 0;
+    st.playerGoals = 0;
+    st.aiGoals = 0;
+    st.powerPct = 55;
+    st.powerDir = 1;
+    st.phase = 'aim';
+    st.flightT = 0;
+    st.keeperDive = 0;
+    st.kickT = 0;
+    st.isGoal = false;
+    st.lastCall = null;
+    st.lastTone = null;
+    this.cameraYawOffset = 0;
+    if (this.activeRig.weapons) for (const w of Object.values(this.activeRig.weapons)) if (w) w.visible = false;
+    this.gta6Interiors.venues.stadium.resetFootballScene();
+    this.showBanner('PENALTY SHOOTOUT!', '5 Kicks · Pick LEFT / CENTER / RIGHT in the green power zone!', 'neon', 'Bharat Grand Stadium');
+    this.emitHud();
+  }
+
+  public stadiumStopFootball(): void {
+    this.resetVenueActivities(false);
+  }
+
+  public stadiumShootPenalty(dir: -1 | 0 | 1): void {
+    const st = this.footballState;
+    if (!st.active || st.phase !== 'aim') return;
+    gameAudio.init();
+    st.targetDir = dir;
+    st.shotPower = st.powerPct / 100;
+    const dives: Array<-1 | 0 | 1> = [-1, 0, 1];
+    st.keeperDive = dives[Math.floor(Math.random() * 3)];
+    st.phase = 'flight';
+    st.flightT = 0;
+    st.kickT = 0;
+    gameAudio.playBatHit();
+    this.emitHud();
+  }
+
+  public stadiumPlayCricket(): void {
+    gameAudio.init();
+    this.exitGta6Interior();
+    this.startGullyCricket();
+  }
+
+  private updateStadiumFootball(dt: number): void {
+    const st = this.footballState;
+    const celebrating = st.active && st.phase === 'result' && st.isGoal;
+    this.gta6Interiors.venues.stadium.updateAmbient(dt, this.elapsed, celebrating);
+    if (!st.active) return;
+
+    let bx = 0;
+    let by = 0.24;
+    let bz = -12.8;
+    let spin = 0;
+    let keeperT = 0;
+
+    if (st.phase === 'aim') {
+      st.powerPct += st.powerDir * 115 * dt;
+      if (st.powerPct >= 98) {
+        st.powerPct = 98;
+        st.powerDir = -1;
+      } else if (st.powerPct <= 15) {
+        st.powerPct = 15;
+        st.powerDir = 1;
+      }
+      st.hudAccum += dt;
+      if (st.hudAccum >= 0.06) {
+        st.hudAccum = 0;
+        this.emitHud();
+      }
+    } else if (st.phase === 'flight') {
+      st.flightT += dt * (1.25 + st.shotPower * 0.65);
+      st.kickT = Math.min(1, st.kickT + dt * 3.8);
+      const t = Math.min(1, st.flightT);
+      bx = THREE.MathUtils.lerp(0, st.targetDir * (2.65 + (st.shotPower > 0.92 ? 1.15 : 0)), t);
+      by = 0.24 + Math.sin(t * Math.PI) * (0.9 + st.shotPower * 1.45) + t * (st.shotPower * 0.75);
+      bz = THREE.MathUtils.lerp(-12.8, -22.6, t);
+      spin = dt * 16;
+      keeperT = t;
+      if (st.flightT >= 1) {
+        const missedWide = st.shotPower > 0.92;
+        const saved = !missedWide && st.keeperDive === st.targetDir;
+        st.isGoal = !missedWide && !saved;
+        st.kicksTaken += 1;
+        if (st.isGoal) {
+          st.playerGoals += 1;
+          st.lastCall = 'GOAL!!';
+          st.lastTone = 'emerald';
+          gameAudio.playCasinoWin();
+          this.spawnBurst(STADIUM_CX + bx, GTA6_INTERIOR_Y + 1.8, STADIUM_CZ - 22.0, 22, 0xfacc15, 6.2);
+        } else {
+          st.lastCall = missedWide ? 'OVER / WIDE!' : 'SAVED!';
+          st.lastTone = 'rose';
+          gameAudio.playImpact(0.5);
+        }
+        // AI shootout reply (58% score rate)
+        if (Math.random() < 0.58) st.aiGoals += 1;
+        st.phase = 'result';
+        st.resultTimer = 1.45;
+        this.emitHud();
+      }
+    } else if (st.phase === 'result') {
+      st.resultTimer -= dt;
+      keeperT = 1;
+      bx = st.targetDir * (2.65 + (st.shotPower > 0.92 ? 1.15 : 0));
+      by = 0.24;
+      bz = st.isGoal ? -23.1 : -20.5;
+      if (st.resultTimer <= 0) {
+        if (st.kicksTaken >= st.maxKicks) {
+          st.phase = 'done';
+          const won = st.playerGoals > st.aiGoals;
+          const draw = st.playerGoals === st.aiGoals;
+          const reward = won ? 600 : draw ? 250 : 0;
+          if (reward > 0) this.cash += reward;
+          this.respect += won ? 120 : 40;
+          this.skills.stamina = Math.min(100, Number((this.skills.stamina + 3.5).toFixed(1)));
+          st.lastCall = won ? `VICTORY ${st.playerGoals}-${st.aiGoals}!` : draw ? `DRAW ${st.playerGoals}-${st.aiGoals}` : `LOST ${st.playerGoals}-${st.aiGoals}`;
+          st.lastTone = won ? 'gold' : draw ? 'emerald' : 'rose';
+          if (won) gameAudio.playCasinoWin();
+          this.showBanner(
+            won ? 'STADIUM CHAMPIONS!' : draw ? 'SHOOTOUT DRAW!' : 'FULL TIME',
+            `Score: ${st.playerGoals} - ${st.aiGoals}${reward > 0 ? ` · +$${reward} Prize` : ''}`,
+            won ? 'neon' : 'sunset',
+            'Bharat Grand Stadium',
+          );
+          this.saveCareer();
+        } else {
+          st.phase = 'aim';
+          st.keeperDive = 0;
+          st.kickT = 0;
+        }
+        this.emitHud();
+      }
+    }
+
+    this.gta6Interiors.venues.stadium.setFootballState({
+      active: true,
+      ballLocalX: bx,
+      ballLocalY: by,
+      ballLocalZ: bz,
+      ballSpin: spin,
+      keeperDive: st.keeperDive,
+      keeperT,
+      kickT: st.kickT,
+      celebrating,
+      elapsed: this.elapsed,
+      playerRig: this.activeRig,
+    });
   }
 
   public hospitalAction(action: 'heal' | 'medkit' | 'rest'): void {

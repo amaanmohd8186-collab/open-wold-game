@@ -101,7 +101,7 @@ export interface WeaponAttachmentFlags {
 
 export type InventoryItemId = 'chai' | 'lassi' | 'medkit' | 'vest' | 'disguise';
 
-export type OutfitId = 'vice' | 'kurta' | 'tactical' | 'neon';
+export type OutfitId = 'vice' | 'kurta' | 'tactical' | 'neon' | 'warrior';
 
 export type HairStyleId = 'default' | 'blonde' | 'crimson' | 'fade';
 
@@ -222,7 +222,7 @@ export type TintLevel = 'clear' | 'smoke' | 'limo';
 
 export type SuspensionMode = 'stock' | 'lowered' | 'lifted';
 
-export type EmoteId = 'wave' | 'celebrate' | 'flex' | 'dance';
+export type EmoteId = 'wave' | 'celebrate' | 'flex' | 'dance' | 'power';
 
 export type WorldEventKind = 'armored_van' | 'drift_blitz' | 'turf_raid';
 
@@ -443,7 +443,128 @@ export interface TransitJourneyHudState {
   fadeAlpha: number;
 }
 
-export type Gta6InteriorId = 'showroom' | 'supermart' | 'penthouse' | 'hospital' | 'police_hq' | null;
+export type Gta6InteriorId =
+  | 'showroom'
+  | 'supermart'
+  | 'penthouse'
+  | 'hospital'
+  | 'police_hq'
+  | 'iron_gym'
+  | 'salon'
+  | 'fight_club'
+  | 'mega_garage'
+  | 'stadium'
+  | null;
+
+export type PhysiqueTier = 'Lean' | 'Fit' | 'Athletic' | 'Muscular' | 'Shredded' | 'Beast';
+
+export type GymExerciseId =
+  | 'bench_press'
+  | 'incline_press'
+  | 'squat_rack'
+  | 'deadlift'
+  | 'bicep_curl'
+  | 'shoulder_press'
+  | 'lat_pulldown'
+  | 'pec_deck'
+  | 'leg_press'
+  | 'pullup_bar'
+  | 'treadmill'
+  | 'hiit_treadmill'
+  | 'spin_bike'
+  | 'abs_crunch'
+  | 'punching_bag'
+  | 'yoga_mat';
+
+export interface GymMachineHudInfo {
+  id: GymExerciseId;
+  name: string;
+  muscleGroup: string;
+  posture: 'Seated' | 'Lying' | 'Standing' | 'Running' | 'Hanging' | 'Yoga';
+  repsTarget: number;
+  muscleGain: number;
+  fatBurn: number;
+  miniGame?: 'yoga' | 'hiit';
+}
+
+export interface GymMiniGameHudState {
+  mode: 'yoga' | 'hiit';
+  cursorPct: number;
+  zoneStartPct: number;
+  zoneEndPct: number;
+  combo: number;
+  hits: number;
+  score: number;
+  energyPct: number;
+  speedKmh: number;
+  inclinePct: number;
+  poseLabel: string;
+  feedback: string | null;
+  feedbackTone: 'gold' | 'emerald' | 'rose' | null;
+}
+
+export interface GymHudState {
+  nearbyMachine: GymMachineHudInfo | null;
+  activeMachine: GymMachineHudInfo | null;
+  isWorkingOut: boolean;
+  currentRep: number;
+  repsTarget: number;
+  progressPct: number;
+  musclePct: number;
+  fatPct: number;
+  definitionPct: number;
+  physiqueTier: PhysiqueTier;
+  pumpActive: boolean;
+  setsCompleted: number;
+  miniGame: GymMiniGameHudState | null;
+}
+
+export interface SalonHudState {
+  chair: 'barber' | 'tattoo' | null;
+  nearbyChair: 'barber' | 'tattoo' | null;
+}
+
+export interface FightClubHudState {
+  active: boolean;
+  surface: 'boxing' | 'akhaada';
+  round: number;
+  maxRounds: number;
+  playerHp: number;
+  enemyHp: number;
+  enemyName: string;
+  enemyTelegraph: boolean;
+  blocking: boolean;
+  staminaPct: number;
+  combo: number;
+  result: 'win' | 'loss' | 'champion' | null;
+  prizeCash: number;
+  wins: number;
+}
+
+export interface MegaGarageSlotHud {
+  slot: number;
+  kind: VehicleKind;
+  name: string;
+  colorHex: string;
+}
+
+export interface MegaGarageHudState {
+  nearbySlot: MegaGarageSlotHud | null;
+  selectedSlot: number;
+  slots: MegaGarageSlotHud[];
+}
+
+export interface StadiumHudState {
+  footballActive: boolean;
+  kicksTaken: number;
+  maxKicks: number;
+  playerGoals: number;
+  aiGoals: number;
+  powerPct: number;
+  phase: 'aim' | 'flight' | 'result' | 'done';
+  lastCall: string | null;
+  lastTone: 'gold' | 'emerald' | 'rose' | null;
+}
 
 export interface ShowroomCarState {
   kind: VehicleKind;
@@ -517,8 +638,14 @@ export interface Gta6HudState {
   supermartRobPct: number; // 0..100 when robbing
   supermartRobCooldown: number;
   penthouseZone: 'sofa' | 'tv' | 'wardrobe' | 'bed' | 'bar' | 'balcony' | null;
+  penthouseTheme: string;
   hospitalZone: 'reception' | 'pharmacy' | 'bed' | null;
   policeZone: 'booking' | 'armory' | 'cells' | null;
+  gym: GymHudState | null;
+  salon: SalonHudState | null;
+  fightClub: FightClubHudState | null;
+  megaGarage: MegaGarageHudState | null;
+  stadium: StadiumHudState | null;
   policeTipCooldown: number;
   releaseFlashAlpha: number;
   openHeistPlannerSignal: number;

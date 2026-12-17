@@ -11,6 +11,43 @@ export interface CharacterRig {
   pelvisMesh?: THREE.Mesh;
   chestDetail?: THREE.Mesh;
   muscleScaleNodes?: THREE.Object3D[];
+  muscleMorph?: {
+    isJason: boolean;
+    baseShoulderX: number;
+    baseThighX: number;
+    midriffMesh?: THREE.Mesh;
+    leftSleeve?: THREE.Mesh;
+    rightSleeve?: THREE.Mesh;
+    leftDeltoid: THREE.Mesh;
+    rightDeltoid: THREE.Mesh;
+    leftUpperArm: THREE.Mesh;
+    rightUpperArm: THREE.Mesh;
+    leftForearm: THREE.Mesh;
+    rightForearm: THREE.Mesh;
+    leftThighMesh: THREE.Mesh;
+    rightThighMesh: THREE.Mesh;
+    leftCalfMesh: THREE.Mesh;
+    rightCalfMesh: THREE.Mesh;
+    pecsGroup: THREE.Group;
+    trapsGroup: THREE.Group;
+    latsGroup: THREE.Group;
+    absGroup: THREE.Group;
+    leftBicepPeak: THREE.Mesh;
+    rightBicepPeak: THREE.Mesh;
+    leftTricepPeak: THREE.Mesh;
+    rightTricepPeak: THREE.Mesh;
+    leftQuadSweep: THREE.Mesh;
+    rightQuadSweep: THREE.Mesh;
+    definitionShadeMat: THREE.MeshStandardMaterial;
+    pecMeshes?: THREE.Mesh[];
+    trapMeshes?: THREE.Mesh[];
+    latMeshes?: THREE.Mesh[];
+    abMeshes?: THREE.Mesh[];
+    shoeSoleMat?: THREE.MeshStandardMaterial;
+    jacketLapelsGroup?: THREE.Group;
+    warriorStrapMeshes?: THREE.Object3D[];
+    luciaChestEmblem?: THREE.Group;
+  };
   beardGroups?: Partial<Record<BeardStyleId, THREE.Group>>;
   tattooGroups?: Partial<Record<TattooId, THREE.Group>>;
   leftThigh: THREE.Group;
@@ -954,33 +991,33 @@ export function createProtagonistCharacter(
     metalness: 0.02,
   });
   const topMat = new THREE.MeshStandardMaterial({
-    color: isJason ? 0x2f5d50 : 0xe11d48,
-    roughness: 0.72,
-    metalness: 0.06,
+    color: isJason ? 0x15181e : 0x2c332d,
+    roughness: isJason ? 0.38 : 0.7,
+    metalness: isJason ? 0.16 : 0.05,
   });
   const innerShirtMat = new THREE.MeshStandardMaterial({
-    color: isJason ? 0xf3efe6 : 0x18181b,
+    color: isJason ? 0xf1f5f9 : 0x18181b,
     roughness: 0.8,
     metalness: 0.03,
   });
   const pantsMat = new THREE.MeshStandardMaterial({
-    color: isJason ? 0x3b4252 : 0x1e3a5f,
-    roughness: 0.78,
+    color: isJason ? 0x283d5a : 0x434b35,
+    roughness: 0.76,
     metalness: 0.04,
   });
   const shoeUpperMat = new THREE.MeshStandardMaterial({
-    color: isJason ? 0x262626 : 0xf8fafc,
-    roughness: 0.48,
-    metalness: 0.08,
+    color: isJason ? 0x161618 : 0x1b1d1e,
+    roughness: 0.44,
+    metalness: 0.1,
   });
   const shoeSoleMat = new THREE.MeshStandardMaterial({
-    color: 0xf1f5f9,
+    color: 0x111214,
     roughness: 0.65,
-    metalness: 0.04,
+    metalness: 0.05,
   });
   const hairMat = new THREE.MeshStandardMaterial({
-    color: isJason ? 0x4a3424 : 0x1c1412,
-    roughness: 0.62,
+    color: isJason ? 0x2b1d14 : 0x2a1a12,
+    roughness: 0.6,
     metalness: 0.08,
   });
   const metalAccentMat = new THREE.MeshStandardMaterial({
@@ -1059,7 +1096,13 @@ export function createProtagonistCharacter(
     shoe.position.set(0, -0.45, 0.02);
     shinPivot.add(shoe);
 
-    return { thighPivot, shinPivot, thighMesh };
+    const quadSweep = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 10), pantsMat);
+    quadSweep.position.set(side * 0.028, -0.2, 0.048);
+    quadSweep.scale.set(0.82, 1.85, 0.72);
+    quadSweep.visible = false;
+    thighPivot.add(quadSweep);
+
+    return { thighPivot, shinPivot, thighMesh, calfMesh, quadSweep };
   };
 
   const leftLeg = buildLeg(-1);
@@ -1092,9 +1135,10 @@ export function createProtagonistCharacter(
   torsoMesh.scale.set(1.22, 1, 0.78);
   hipGroup.add(torsoMesh);
 
+  let midriffMesh: THREE.Mesh | undefined;
   if (!isJason) {
     // Toned bare midriff between high-waisted denim and cropped top
-    const midriff = createLatheLimb(
+    midriffMesh = createLatheLimb(
       [
         [0.128, 0.0],
         [0.114, 0.11],
@@ -1103,9 +1147,9 @@ export function createProtagonistCharacter(
       skinMat,
       20,
     );
-    midriff.position.y = 0.09;
-    midriff.scale.set(1.16, 1, 0.76);
-    hipGroup.add(midriff);
+    midriffMesh.position.y = 0.09;
+    midriffMesh.scale.set(1.16, 1, 0.76);
+    hipGroup.add(midriffMesh);
   }
 
   const chestDetail = createLatheLimb(
@@ -1126,6 +1170,152 @@ export function createProtagonistCharacter(
   chestDetail.position.set(0, isJason ? 0.37 : 0.41, 0.045);
   chestDetail.scale.set(0.92, 1, 0.72);
   hipGroup.add(chestDetail);
+
+  // Sculpted muscle-definition groups scaled dynamically by applyBodyMorph()
+  const definitionShadeMat = new THREE.MeshStandardMaterial({
+    color: isJason ? 0x0f172a : 0x5c341d,
+    roughness: 0.78,
+    metalness: 0.02,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+
+  const pecsGroup = new THREE.Group();
+  const pecMeshes: THREE.Mesh[] = [];
+  const pecGeo = new THREE.SphereGeometry(isJason ? 0.108 : 0.072, 12, 10);
+  for (const side of [-1, 1] as const) {
+    const pec = new THREE.Mesh(pecGeo, topMat);
+    pec.position.set(side * (isJason ? 0.095 : 0.074), isJason ? 0.5 : 0.47, isJason ? 0.118 : 0.092);
+    pec.scale.set(1.08, 0.76, 0.66);
+    pecsGroup.add(pec);
+    pecMeshes.push(pec);
+  }
+  pecsGroup.visible = false;
+  hipGroup.add(pecsGroup);
+
+  const trapsGroup = new THREE.Group();
+  const trapMeshes: THREE.Mesh[] = [];
+  const trapGeo = new THREE.SphereGeometry(isJason ? 0.088 : 0.056, 10, 8);
+  for (const side of [-1, 1] as const) {
+    const trap = new THREE.Mesh(trapGeo, topMat);
+    trap.position.set(side * (isJason ? 0.115 : 0.082), 0.65, -0.02);
+    trap.scale.set(1.25, 0.64, 0.88);
+    trap.rotation.z = side * -0.46;
+    trapsGroup.add(trap);
+    trapMeshes.push(trap);
+  }
+  trapsGroup.visible = false;
+  hipGroup.add(trapsGroup);
+
+  const latsGroup = new THREE.Group();
+  const latMeshes: THREE.Mesh[] = [];
+  const latGeo = new THREE.SphereGeometry(isJason ? 0.1 : 0.068, 10, 8);
+  for (const side of [-1, 1] as const) {
+    const lat = new THREE.Mesh(latGeo, topMat);
+    lat.position.set(side * (isJason ? 0.185 : 0.138), 0.47, -0.055);
+    lat.scale.set(0.68, 1.55, 0.82);
+    lat.rotation.z = side * -0.24;
+    latsGroup.add(lat);
+    latMeshes.push(lat);
+  }
+  latsGroup.visible = false;
+  hipGroup.add(latsGroup);
+
+  const absGroup = new THREE.Group();
+  const abMeshes: THREE.Mesh[] = [];
+  const abGeo = new THREE.SphereGeometry(isJason ? 0.039 : 0.024, 10, 8);
+  for (let row = 0; row < 3; row++) {
+    for (const side of [-1, 1] as const) {
+      const ab = new THREE.Mesh(abGeo, isJason ? definitionShadeMat : skinMat);
+      ab.position.set(
+        side * (isJason ? 0.044 : 0.031),
+        (isJason ? 0.365 : 0.25) - row * (isJason ? 0.062 : 0.046),
+        isJason ? 0.146 - row * 0.005 : 0.095 - row * 0.002,
+      );
+      ab.scale.set(1.12, 0.68, 0.48);
+      absGroup.add(ab);
+      abMeshes.push(ab);
+    }
+  }
+  const linea = new THREE.Mesh(
+    new THREE.BoxGeometry(0.012, isJason ? 0.21 : 0.14, 0.009),
+    definitionShadeMat,
+  );
+  linea.position.set(0, isJason ? 0.305 : 0.21, isJason ? 0.15 : 0.098);
+  absGroup.add(linea);
+  absGroup.visible = false;
+  hipGroup.add(absGroup);
+
+  // Waist belt with brushed silver buckle + tactical details (biker lapels, thigh straps, knee pads, emblem)
+  const leatherStrapMat = new THREE.MeshStandardMaterial({
+    color: 0x16181c,
+    roughness: 0.46,
+    metalness: 0.14,
+  });
+  const silverBuckleMat = new THREE.MeshStandardMaterial({
+    color: 0xd4d8df,
+    roughness: 0.24,
+    metalness: 0.88,
+  });
+  const beltBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(isJason ? 0.16 : 0.145, isJason ? 0.164 : 0.15, 0.042, 20),
+    leatherStrapMat,
+  );
+  beltBand.position.y = 0.092;
+  beltBand.scale.set(1.17, 1, 0.8);
+  const beltBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.046, 0.022), silverBuckleMat);
+  beltBuckle.position.set(0, 0.092, isJason ? 0.128 : 0.116);
+  hipGroup.add(beltBand, beltBuckle);
+
+  let jacketLapelsGroup: THREE.Group | undefined;
+  let luciaChestEmblem: THREE.Group | undefined;
+  if (isJason) {
+    jacketLapelsGroup = new THREE.Group();
+    const lapelGeo = new THREE.BoxGeometry(0.062, 0.24, 0.024);
+    for (const side of [-1, 1] as const) {
+      const lapel = new THREE.Mesh(lapelGeo, topMat);
+      lapel.position.set(side * 0.088, 0.505, 0.142);
+      lapel.rotation.set(-0.08, side * -0.34, side * 0.24);
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.072, 0.026), topMat);
+      collar.position.set(side * 0.11, 0.625, 0.11);
+      collar.rotation.set(0.22, side * -0.45, side * -0.42);
+      const zip = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.28, 0.012), silverBuckleMat);
+      zip.position.set(side * 0.068, 0.42, 0.148);
+      zip.rotation.z = side * 0.1;
+      jacketLapelsGroup.add(lapel, collar, zip);
+    }
+    hipGroup.add(jacketLapelsGroup);
+  } else {
+    luciaChestEmblem = new THREE.Group();
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.022, 0.018), metalAccentMat);
+    badge.position.set(0.0, 0.495, 0.132);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.018, 0.014), leatherStrapMat);
+    strap.position.set(0.0, 0.47, 0.129);
+    luciaChestEmblem.add(badge, strap);
+    hipGroup.add(luciaChestEmblem);
+  }
+
+  const warriorStrapMeshes: THREE.Object3D[] = [];
+  for (const leg of [leftLeg, rightLeg]) {
+    if (isJason) {
+      const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.102, 0.1, 0.036, 14), leatherStrapMat);
+      strap.position.y = -0.17;
+      strap.scale.set(0.98, 1, 1.08);
+      strap.visible = false;
+      const clip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.034, 0.02), silverBuckleMat);
+      clip.position.set(0, -0.17, 0.108);
+      clip.visible = false;
+      leg.thighPivot.add(strap, clip);
+      warriorStrapMeshes.push(strap, clip);
+    } else {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.078, 0.028), leatherStrapMat);
+      pad.position.set(0, -0.43, 0.068);
+      const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.086, 0.076), leatherStrapMat);
+      pouch.position.set(leg === leftLeg ? -0.092 : 0.092, -0.18, 0.01);
+      leg.thighPivot.add(pad, pouch);
+    }
+  }
 
   const chain = new THREE.Mesh(
     new THREE.TorusGeometry(0.088, 0.011, 8, 20, Math.PI * 1.15),
@@ -1180,8 +1370,9 @@ export function createProtagonistCharacter(
     );
     shoulderPivot.add(upperArm);
 
+    let sleeve: THREE.Mesh | undefined;
     if (isJason) {
-      const sleeve = createLatheLimb(
+      sleeve = createLatheLimb(
         [
           [0.067, -0.13],
           [0.072, -0.04],
@@ -1192,6 +1383,24 @@ export function createProtagonistCharacter(
       );
       shoulderPivot.add(sleeve);
     }
+
+    const bicepPeak = new THREE.Mesh(
+      new THREE.SphereGeometry(isJason ? 0.056 : 0.04, 10, 8),
+      skinMat,
+    );
+    bicepPeak.position.set(0, -0.165, 0.032);
+    bicepPeak.scale.set(0.92, 1.38, 0.85);
+    bicepPeak.visible = false;
+    shoulderPivot.add(bicepPeak);
+
+    const tricepPeak = new THREE.Mesh(
+      new THREE.SphereGeometry(isJason ? 0.052 : 0.037, 10, 8),
+      skinMat,
+    );
+    tricepPeak.position.set(side * 0.012, -0.155, -0.03);
+    tricepPeak.scale.set(0.88, 1.42, 0.78);
+    tricepPeak.visible = false;
+    shoulderPivot.add(tricepPeak);
 
     const elbowJoint = new THREE.Mesh(
       new THREE.SphereGeometry(isJason ? 0.048 : 0.039, 12, 10),
@@ -1231,7 +1440,7 @@ export function createProtagonistCharacter(
     dumbbell.position.set(0, -0.28, 0.02);
     forearmPivot.add(dumbbell);
 
-    return { shoulderPivot, forearmPivot, dumbbell, deltoid, upperArm, forearm };
+    return { shoulderPivot, forearmPivot, dumbbell, deltoid, upperArm, forearm, sleeve, bicepPeak, tricepPeak };
   };
 
   const leftArm = buildArm(-1);
@@ -1247,6 +1456,44 @@ export function createProtagonistCharacter(
     rightArm.upperArm,
     rightArm.forearm,
   ];
+
+  const muscleMorph: NonNullable<CharacterRig['muscleMorph']> = {
+    isJason,
+    baseShoulderX: isJason ? 0.25 : 0.205,
+    baseThighX: isJason ? 0.115 : 0.105,
+    midriffMesh,
+    leftSleeve: leftArm.sleeve,
+    rightSleeve: rightArm.sleeve,
+    leftDeltoid: leftArm.deltoid,
+    rightDeltoid: rightArm.deltoid,
+    leftUpperArm: leftArm.upperArm,
+    rightUpperArm: rightArm.upperArm,
+    leftForearm: leftArm.forearm,
+    rightForearm: rightArm.forearm,
+    leftThighMesh: leftLeg.thighMesh,
+    rightThighMesh: rightLeg.thighMesh,
+    leftCalfMesh: leftLeg.calfMesh,
+    rightCalfMesh: rightLeg.calfMesh,
+    pecsGroup,
+    trapsGroup,
+    latsGroup,
+    absGroup,
+    leftBicepPeak: leftArm.bicepPeak,
+    rightBicepPeak: rightArm.bicepPeak,
+    leftTricepPeak: leftArm.tricepPeak,
+    rightTricepPeak: rightArm.tricepPeak,
+    leftQuadSweep: leftLeg.quadSweep,
+    rightQuadSweep: rightLeg.quadSweep,
+    definitionShadeMat,
+    pecMeshes,
+    trapMeshes,
+    latMeshes,
+    abMeshes,
+    shoeSoleMat,
+    jacketLapelsGroup,
+    warriorStrapMeshes,
+    luciaChestEmblem,
+  };
 
   // Hand Grip Pivot oriented +PI/2 around X so when arm extends forward (-PI/2), barrel (+Z) aims straight ahead horizontally!
   const handGripPivot = new THREE.Group();
@@ -1907,6 +2154,7 @@ export function createProtagonistCharacter(
     pelvisMesh,
     chestDetail,
     muscleScaleNodes,
+    muscleMorph,
     beardGroups,
     tattooGroups,
     leftThigh: leftLeg.thighPivot,

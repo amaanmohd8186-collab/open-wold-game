@@ -65,6 +65,7 @@ import {
   CustomMapSettings,
   EmoteId,
   Gta6InteriorId,
+  GymExerciseId,
   HairStyleId,
   HeistApproach,
   HeistCrewSelection,
@@ -84,6 +85,7 @@ import {
   WeaponAttachmentFlags,
   WeaponId,
 } from '../game/types';
+import { GYM_STATIONS } from '../game/gymInterior';
 import { CHAPTER_MISSIONS } from '../game/world';
 import { HeistPlannerModal } from './HeistPlannerModal';
 import { Item3dThumb } from './Item3dThumb';
@@ -259,9 +261,18 @@ interface GameHUDProps {
   onShowroomBuy?: (kind: VehicleKind) => void;
   onSupermartBuy?: (item: 'chai' | 'lassi' | 'medkit') => void;
   onSupermartRob?: () => void;
-  onPenthouseAction?: (action: 'sit' | 'tv' | 'wardrobe' | 'sleep' | 'heal') => void;
+  onPenthouseAction?: (action: 'sit' | 'tv' | 'wardrobe' | 'sleep' | 'heal' | 'theme' | 'garage') => void;
   onHospitalAction?: (action: 'heal' | 'medkit' | 'rest') => void;
   onPoliceHqAction?: (action: 'bail' | 'armor' | 'ammo' | 'tipoff') => void;
+  onStartGymExercise?: (id: GymExerciseId, startSet?: boolean) => void;
+  onTriggerGymMiniGame?: () => void;
+  onStopGymSet?: () => void;
+  onExitGymStation?: () => void;
+  onBuyGymShake?: () => void;
+  onSalonAction?: (action: 'barber' | 'tattoo' | 'stand' | 'hair' | 'beard' | 'ink' | 'studio') => void;
+  onFightClubAction?: (action: 'surface' | 'start' | 'next' | 'stop' | 'jab' | 'heavy' | 'block' | 'dodge') => void;
+  onMegaGarageAction?: (action: 'select' | 'paint' | 'swap' | 'drive' | 'mod' | 'penthouse', slot?: number) => void;
+  onStadiumAction?: (action: 'start_football' | 'stop_football' | 'shoot_left' | 'shoot_center' | 'shoot_right' | 'cricket') => void;
   onTravelByTransit?: (stateId: string, mode: TransitMode, startAtHub?: boolean) => void;
   onAutoToTransitHub?: () => void;
   onSkipTransitJourney?: () => void;
@@ -306,22 +317,24 @@ const HAIR_HEX: Record<ProtagonistId, Record<HairStyleId, string>> = {
 };
 
 const OUTFIT_HEX: Record<ProtagonistId, Record<OutfitId, string>> = {
-  jason: { vice: '#2f5d50', kurta: '#d97706', tactical: '#18181b', neon: '#0284c7' },
-  lucia: { vice: '#e11d48', kurta: '#f59e0b', tactical: '#18181b', neon: '#9333ea' },
+  jason: { vice: '#18181b', kurta: '#d97706', tactical: '#334155', neon: '#0284c7', warrior: '#d29c76' },
+  lucia: { vice: '#2c332d', kurta: '#f59e0b', tactical: '#18181b', neon: '#9333ea', warrior: '#7c3aed' },
 };
 
 const OUTFIT_BG_CLASS: Record<ProtagonistId, Record<OutfitId, string>> = {
   jason: {
-    vice: 'from-[#0f766e]/75 via-[#0f172a] to-[#06101b]',
+    vice: 'from-[#27272a]/85 via-[#0f172a] to-[#06090f]',
     kurta: 'from-[#d97706]/75 via-[#1c1917] to-[#090d16]',
     tactical: 'from-[#334155]/85 via-[#0f172a] to-[#020617]',
     neon: 'from-[#0284c7]/80 via-[#0f172a] to-[#082f49]',
+    warrior: 'from-[#b45309]/80 via-[#291509] to-[#090705]',
   },
   lucia: {
-    vice: 'from-[#be123c]/80 via-[#1f1024] to-[#090d16]',
+    vice: 'from-[#3f4a3c]/85 via-[#181f1a] to-[#090d0b]',
     kurta: 'from-[#f59e0b]/75 via-[#1c1917] to-[#090d16]',
     tactical: 'from-[#334155]/85 via-[#0f172a] to-[#020617]',
     neon: 'from-[#9333ea]/80 via-[#1e1038] to-[#090d16]',
+    warrior: 'from-[#6d28d9]/85 via-[#1e1038] to-[#080612]',
   },
 };
 
@@ -559,6 +572,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onPenthouseAction,
   onHospitalAction,
   onPoliceHqAction,
+  onStartGymExercise,
+  onTriggerGymMiniGame,
+  onStopGymSet,
+  onExitGymStation,
+  onBuyGymShake,
+  onSalonAction,
+  onFightClubAction,
+  onMegaGarageAction,
+  onStadiumAction,
   onTravelByTransit,
   onAutoToTransitHub,
   onSkipTransitJourney,
@@ -573,6 +595,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [gymMenuOpen, setGymMenuOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [heistPlannerOpen, setHeistPlannerOpen] = useState(false);
   const [touchMode, setTouchMode] = useState<boolean>(isCompactTouchDevice);
@@ -591,7 +614,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       (hud.railwayJourney &&
         !hud.airportFlight &&
         hud.railwayJourney.canToggleView &&
-        hud.railwayJourney.isInsideView),
+        hud.railwayJourney.isInsideView) ||
+      (!touchMode &&
+        Boolean(hud.gta6.gym?.activeMachine || hud.gta6.salon?.chair || hud.gta6.fightClub?.active)),
   );
 
   useEffect(() => {
@@ -3842,6 +3867,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 >
                   Bar Drink
                 </button>
+                <button
+                  type="button"
+                  onClick={() => onPenthouseAction?.('theme')}
+                  className="min-h-[34px] cursor-pointer rounded-md border border-fuchsia-500/40 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-fuchsia-200"
+                >
+                  Theme: {hud.gta6.penthouseTheme}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPenthouseAction?.('garage')}
+                  className="min-h-[34px] cursor-pointer rounded-md bg-amber-400 px-2.5 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                >
+                  Mega Garage
+                </button>
               </>
             )}
 
@@ -3905,15 +3944,564 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </>
             )}
 
+            {hud.gta6.activeGta6Interior === 'iron_gym' && hud.gta6.gym && (
+              <>
+                <span className="font-mono text-[11px] font-bold whitespace-nowrap text-amber-300 tabular-nums">
+                  {hud.gta6.gym.physiqueTier.toUpperCase()} · MUS {hud.gta6.gym.musclePct}% · DEF {hud.gta6.gym.definitionPct}% · FAT {hud.gta6.gym.fatPct}%
+                </span>
+                {hud.gta6.gym.pumpActive && (
+                  <span className="rounded bg-orange-500/25 px-1.5 py-0.5 text-[10px] font-extrabold text-orange-300">
+                    PUMP
+                  </span>
+                )}
+                {hud.gta6.gym.activeMachine ? (
+                  <>
+                    <span className="font-bold whitespace-nowrap text-orange-300">
+                      {hud.gta6.gym.activeMachine.name}
+                    </span>
+                    {hud.gta6.gym.isWorkingOut ? (
+                      <button
+                        type="button"
+                        onClick={onStopGymSet}
+                        className="min-h-[36px] cursor-pointer rounded-md border border-amber-400/55 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-amber-200"
+                      >
+                        Rest
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onStartGymExercise?.(hud.gta6.gym!.activeMachine!.id, true)}
+                        className="min-h-[36px] cursor-pointer rounded-md bg-orange-500 px-2.5 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                      >
+                        Do Set
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={onExitGymStation}
+                      className="min-h-[36px] cursor-pointer rounded-md border border-slate-600 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                    >
+                      Stand Up
+                    </button>
+                  </>
+                ) : hud.gta6.gym.nearbyMachine ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onStartGymExercise?.(hud.gta6.gym!.nearbyMachine!.id, true)}
+                      className="min-h-[36px] cursor-pointer rounded-md bg-orange-500 px-2.5 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                    >
+                      Start {hud.gta6.gym.nearbyMachine.name}
+                    </button>
+                    {(hud.gta6.gym.nearbyMachine.posture === 'Seated' ||
+                      hud.gta6.gym.nearbyMachine.posture === 'Lying' ||
+                      hud.gta6.gym.nearbyMachine.posture === 'Yoga') && (
+                      <button
+                        type="button"
+                        onClick={() => onStartGymExercise?.(hud.gta6.gym!.nearbyMachine!.id, false)}
+                        className="min-h-[36px] cursor-pointer rounded-md border border-slate-600 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                      >
+                        Sit
+                      </button>
+                    )}
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setGymMenuOpen((v) => !v)}
+                  className={`flex min-h-[36px] cursor-pointer items-center gap-1 rounded-md border px-2.5 text-[11px] font-bold whitespace-nowrap ${
+                    gymMenuOpen
+                      ? 'border-orange-400 bg-orange-500/20 text-orange-200'
+                      : 'border-orange-400/45 bg-[#141c2b] text-orange-200'
+                  }`}
+                >
+                  <Dumbbell className="h-3.5 w-3.5" />
+                  <span>Machines ({GYM_STATIONS.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onBuyGymShake}
+                  className="min-h-[36px] cursor-pointer rounded-md border border-emerald-500/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-emerald-200"
+                >
+                  Shake $30
+                </button>
+              </>
+            )}
+
+            {hud.gta6.activeGta6Interior === 'salon' && hud.gta6.salon && (
+              <>
+                {hud.gta6.salon.chair ? (
+                  <button
+                    type="button"
+                    onClick={() => onSalonAction?.('stand')}
+                    className="min-h-[36px] cursor-pointer rounded-md border border-slate-600 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                  >
+                    Stand Up
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onSalonAction?.('barber')}
+                      className="min-h-[36px] cursor-pointer rounded-md bg-amber-400 px-2.5 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                    >
+                      Sit Barber
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSalonAction?.('tattoo')}
+                      className="min-h-[36px] cursor-pointer rounded-md border border-cyan-400/50 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-cyan-200"
+                    >
+                      Sit Tattoo
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onSalonAction?.('hair')}
+                  className="min-h-[36px] cursor-pointer rounded-md border border-slate-600 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                >
+                  Hair
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSalonAction?.('beard')}
+                  className="min-h-[36px] cursor-pointer rounded-md border border-slate-600 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                >
+                  Beard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSalonAction?.('ink')}
+                  className="min-h-[36px] cursor-pointer rounded-md border border-cyan-400/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-cyan-200"
+                >
+                  Tattoo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSalonAction?.('studio')}
+                  className="min-h-[36px] cursor-pointer rounded-md border border-amber-400/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-amber-200"
+                >
+                  Full Studio
+                </button>
+              </>
+            )}
+
+            {hud.gta6.activeGta6Interior === 'fight_club' && hud.gta6.fightClub && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onFightClubAction?.('surface')}
+                  className="min-h-[36px] cursor-pointer rounded-md border border-amber-400/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-amber-200"
+                >
+                  Ring: {hud.gta6.fightClub.surface === 'akhaada' ? 'Mitti Akhaada' : 'Boxing'}
+                </button>
+                {!hud.gta6.fightClub.active ? (
+                  <button
+                    type="button"
+                    onClick={() => onFightClubAction?.('start')}
+                    className="min-h-[36px] cursor-pointer rounded-md bg-rose-500 px-3 text-[11px] font-extrabold whitespace-nowrap text-white"
+                  >
+                    Start Dangal ($500+)
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onFightClubAction?.('stop')}
+                    className="min-h-[36px] cursor-pointer rounded-md border border-slate-600 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                  >
+                    Leave Ring
+                  </button>
+                )}
+              </>
+            )}
+
+            {hud.gta6.activeGta6Interior === 'mega_garage' && hud.gta6.megaGarage && (
+              <>
+                <span className="font-bold whitespace-nowrap text-amber-300">
+                  Bay {hud.gta6.megaGarage.selectedSlot + 1}: {hud.gta6.megaGarage.slots[hud.gta6.megaGarage.selectedSlot]?.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onMegaGarageAction?.('drive')}
+                  className="min-h-[36px] cursor-pointer rounded-md bg-emerald-500 px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                >
+                  Drive Out
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onMegaGarageAction?.('paint')}
+                  className="min-h-[36px] cursor-pointer rounded-md border border-cyan-400/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-cyan-200"
+                >
+                  Paint
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onMegaGarageAction?.('swap')}
+                  className="min-h-[36px] cursor-pointer rounded-md border border-amber-400/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-amber-200"
+                >
+                  Swap Ride
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onMegaGarageAction?.('mod')}
+                  className="min-h-[36px] cursor-pointer rounded-md border border-slate-600 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                >
+                  Mod Shop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onMegaGarageAction?.('penthouse')}
+                  className="min-h-[36px] cursor-pointer rounded-md border border-fuchsia-400/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-fuchsia-200"
+                >
+                  Penthouse
+                </button>
+              </>
+            )}
+
+            {hud.gta6.activeGta6Interior === 'stadium' && hud.gta6.stadium && (
+              <>
+                {!hud.gta6.stadium.footballActive ? (
+                  <button
+                    type="button"
+                    onClick={() => onStadiumAction?.('start_football')}
+                    className="min-h-[36px] cursor-pointer rounded-md bg-emerald-500 px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                  >
+                    Play Football Shootout
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onStadiumAction?.('stop_football')}
+                    className="min-h-[36px] cursor-pointer rounded-md border border-slate-600 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
+                  >
+                    End Shootout
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onStadiumAction?.('cricket')}
+                  className="min-h-[36px] cursor-pointer rounded-md border border-amber-400/45 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-amber-200"
+                >
+                  Play Cricket
+                </button>
+              </>
+            )}
+
             <button
               type="button"
-              onClick={onExitGta6Interior}
-              className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-md bg-rose-600 px-3 text-[11px] font-extrabold whitespace-nowrap text-white"
+              onClick={() => {
+                setGymMenuOpen(false);
+                onExitGta6Interior?.();
+              }}
+              className="flex min-h-[36px] cursor-pointer items-center gap-1 rounded-md bg-rose-600 px-3 text-[11px] font-extrabold whitespace-nowrap text-white"
             >
               <DoorOpen className="h-3.5 w-3.5" />
               <span>Exit</span>
             </button>
           </div>
+
+          {hud.gta6.activeGta6Interior === 'iron_gym' && hud.gta6.gym?.isWorkingOut && hud.gta6.gym.activeMachine && (
+            <div className="w-[min(92vw,390px)] rounded-lg border border-orange-400/50 bg-[#0b101a] px-3 py-2 text-xs text-white shadow-xl">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                <span className="truncate text-orange-300">
+                  {hud.gta6.gym.activeMachine.name} ·{' '}
+                  {hud.gta6.gym.miniGame?.mode === 'yoga'
+                    ? hud.gta6.gym.miniGame.poseLabel
+                    : hud.gta6.gym.activeMachine.muscleGroup}
+                </span>
+                <span className="shrink-0 font-mono text-amber-200 tabular-nums">
+                  {hud.gta6.gym.miniGame?.mode === 'hiit'
+                    ? `${hud.gta6.gym.miniGame.speedKmh.toFixed(1)} KM/H · ${hud.gta6.gym.miniGame.inclinePct}% INC`
+                    : `Rep ${hud.gta6.gym.currentRep} / ${hud.gta6.gym.repsTarget}`}
+                </span>
+              </div>
+              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-sm bg-slate-800">
+                <div
+                  className="h-full bg-orange-500 transition-all duration-150"
+                  style={{ width: `${hud.gta6.gym.progressPct}%` }}
+                />
+              </div>
+              {hud.gta6.gym.miniGame && (
+                <div className="mt-2 rounded-md border border-slate-700 bg-[#141c2b] p-2">
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-bold">
+                    <span className={hud.gta6.gym.miniGame.mode === 'yoga' ? 'text-teal-300' : 'text-amber-300'}>
+                      {hud.gta6.gym.miniGame.mode === 'yoga' ? 'STAMINA BREATH MINI-GAME' : 'HIIT PACE ZONE MINI-GAME'}
+                    </span>
+                    <span className="font-mono text-slate-200 tabular-nums">
+                      Score {hud.gta6.gym.miniGame.score} · Combo x{hud.gta6.gym.miniGame.combo}
+                    </span>
+                  </div>
+                  <div className="relative h-5 w-full overflow-hidden rounded border border-slate-600 bg-[#0b101a]">
+                    <div
+                      className={`absolute top-0 bottom-0 ${
+                        hud.gta6.gym.miniGame.mode === 'yoga'
+                          ? 'border-x border-teal-300 bg-emerald-500/40'
+                          : 'border-x border-amber-300 bg-amber-500/40'
+                      }`}
+                      style={{
+                        left: `${hud.gta6.gym.miniGame.zoneStartPct}%`,
+                        width: `${hud.gta6.gym.miniGame.zoneEndPct - hud.gta6.gym.miniGame.zoneStartPct}%`,
+                      }}
+                    />
+                    <div
+                      className="absolute top-0 bottom-0 w-1.5 -translate-x-1/2 rounded-sm bg-white shadow"
+                      style={{ left: `${hud.gta6.gym.miniGame.cursorPct}%` }}
+                    />
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={onTriggerGymMiniGame}
+                      className={`min-h-[40px] flex-1 cursor-pointer rounded-md px-3 text-xs font-extrabold tracking-wide text-[#0b101a] ${
+                        hud.gta6.gym.miniGame.mode === 'yoga' ? 'bg-teal-400' : 'bg-amber-400'
+                      }`}
+                    >
+                      {hud.gta6.gym.miniGame.mode === 'yoga' ? 'BREATHE (SPACE)' : 'STRIDE SURGE (SPACE)'}
+                    </button>
+                    {hud.gta6.gym.miniGame.feedback && (
+                      <span
+                        className={`min-w-[82px] text-center text-xs font-extrabold ${
+                          hud.gta6.gym.miniGame.feedbackTone === 'gold'
+                            ? 'text-amber-300'
+                            : hud.gta6.gym.miniGame.feedbackTone === 'emerald'
+                              ? 'text-emerald-300'
+                              : 'text-rose-400'
+                        }`}
+                      >
+                        {hud.gta6.gym.miniGame.feedback}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+              <div className="mt-1 text-[10px] text-slate-400">Drag screen to rotate camera</div>
+            </div>
+          )}
+
+          {hud.gta6.activeGta6Interior === 'iron_gym' && gymMenuOpen && (
+            <div className="max-h-[54vh] w-[min(92vw,540px)] overflow-y-auto rounded-xl border border-orange-400/50 bg-[#0b101a] p-2.5 text-white shadow-2xl">
+              <div className="mb-2 flex items-center justify-between px-0.5 text-[11px] font-bold text-orange-300">
+                <span>ALL GYM MACHINES &amp; EXERCISES ({GYM_STATIONS.length})</span>
+                <button
+                  type="button"
+                  onClick={() => setGymMenuOpen(false)}
+                  className="cursor-pointer rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                {GYM_STATIONS.map((st) => {
+                  const isActive = hud.gta6.gym?.activeMachine?.id === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        setGymMenuOpen(false);
+                        onStartGymExercise?.(st.id, true);
+                      }}
+                      className={`flex min-h-[54px] cursor-pointer flex-col items-start justify-center rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
+                        isActive
+                          ? 'border-orange-400 bg-orange-500/20 text-white'
+                          : st.miniGame
+                            ? 'border-teal-400/55 bg-[#102226] text-slate-100 hover:border-teal-300'
+                            : 'border-slate-700 bg-[#141c2b] text-slate-100 hover:border-orange-400/60'
+                      }`}
+                    >
+                      <span className="truncate text-[11px] font-bold text-white">{st.name}</span>
+                      <span className={`text-[10px] ${st.miniGame ? 'text-teal-300' : 'text-orange-300'}`}>
+                        {st.muscleGroup} · {st.miniGame ? 'Mini-Game' : st.posture}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {hud.gta6.activeGta6Interior === 'mega_garage' && hud.gta6.megaGarage && (
+            <div className="flex max-w-[94vw] flex-wrap items-center justify-center gap-1 rounded-lg border border-amber-400/35 bg-[#0b101a] p-1.5">
+              {hud.gta6.megaGarage.slots.map((s) => (
+                <button
+                  key={s.slot}
+                  type="button"
+                  onClick={() => onMegaGarageAction?.('select', s.slot)}
+                  className={`flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-md border px-2 text-[10px] font-bold ${
+                    hud.gta6.megaGarage?.selectedSlot === s.slot
+                      ? 'border-amber-400 bg-amber-400/20 text-white'
+                      : 'border-slate-700 bg-[#141c2b] text-slate-300'
+                  }`}
+                >
+                  <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: s.colorHex }} />
+                  <span>B{s.slot + 1} · {s.name.split(' ')[0]}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {hud.gta6.activeGta6Interior === 'fight_club' && hud.gta6.fightClub?.active && (
+            <div className="w-[min(92vw,420px)] rounded-lg border border-rose-500/55 bg-[#0b101a] p-2.5 text-white shadow-2xl">
+              <div className="flex items-center justify-between text-[11px] font-extrabold">
+                <span className="text-emerald-300">YOU {hud.gta6.fightClub.playerHp} HP</span>
+                <span className="text-amber-300">
+                  ROUND {hud.gta6.fightClub.round}/{hud.gta6.fightClub.maxRounds} · ${hud.gta6.fightClub.prizeCash}
+                </span>
+                <span className="text-rose-300">{hud.gta6.fightClub.enemyName.split(' ')[0].toUpperCase()} {hud.gta6.fightClub.enemyHp}</span>
+              </div>
+              <div className="mt-1 grid grid-cols-2 gap-2">
+                <div className="h-2.5 overflow-hidden rounded-sm bg-slate-800">
+                  <div className="h-full bg-emerald-500" style={{ width: `${hud.gta6.fightClub.playerHp}%` }} />
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-sm bg-slate-800">
+                  <div
+                    className="h-full bg-rose-500"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        (hud.gta6.fightClub.enemyHp /
+                          (hud.gta6.fightClub.round === 1 ? 90 : hud.gta6.fightClub.round === 2 ? 120 : 155)) *
+                          100,
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-[10px]">
+                <span className="font-mono text-sky-300">STM {hud.gta6.fightClub.staminaPct}% · Combo x{hud.gta6.fightClub.combo}</span>
+                {hud.gta6.fightClub.enemyTelegraph && (
+                  <span className="rounded bg-rose-600 px-1.5 py-0.5 font-extrabold text-white">INCOMING! BLOCK / DODGE</span>
+                )}
+              </div>
+              {hud.gta6.fightClub.result ? (
+                <div className="mt-2 flex items-center justify-center gap-2">
+                  {hud.gta6.fightClub.result === 'win' && (
+                    <button
+                      type="button"
+                      onClick={() => onFightClubAction?.('next')}
+                      className="min-h-[40px] cursor-pointer rounded-md bg-amber-400 px-4 text-xs font-extrabold text-[#0b101a]"
+                    >
+                      Next Opponent
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onFightClubAction?.('start')}
+                    className="min-h-[40px] cursor-pointer rounded-md bg-emerald-500 px-4 text-xs font-extrabold text-[#0b101a]"
+                  >
+                    {hud.gta6.fightClub.result === 'champion' ? 'Defend Title' : 'Rematch'}
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-2 grid grid-cols-4 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onFightClubAction?.('jab')}
+                    className="min-h-[44px] cursor-pointer rounded-md bg-amber-400 text-xs font-extrabold text-[#0b101a]"
+                  >
+                    JAB
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onFightClubAction?.('heavy')}
+                    className="min-h-[44px] cursor-pointer rounded-md bg-rose-500 text-xs font-extrabold text-white"
+                  >
+                    HEAVY
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onFightClubAction?.('block')}
+                    className={`min-h-[44px] cursor-pointer rounded-md border text-xs font-extrabold ${
+                      hud.gta6.fightClub.blocking
+                        ? 'border-sky-300 bg-sky-500 text-[#0b101a]'
+                        : 'border-sky-400/50 bg-[#141c2b] text-sky-200'
+                    }`}
+                  >
+                    BLOCK
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onFightClubAction?.('dodge')}
+                    className="min-h-[44px] cursor-pointer rounded-md border border-emerald-400/50 bg-[#141c2b] text-xs font-extrabold text-emerald-200"
+                  >
+                    DODGE
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {hud.gta6.activeGta6Interior === 'stadium' && hud.gta6.stadium?.footballActive && (
+            <div className="w-[min(92vw,390px)] rounded-lg border border-emerald-400/55 bg-[#0b101a] p-2.5 text-white shadow-2xl">
+              <div className="flex items-center justify-between text-xs font-extrabold">
+                <span className="text-emerald-300">YOU {hud.gta6.stadium.playerGoals}</span>
+                <span className="font-mono text-amber-300">
+                  KICK {Math.min(hud.gta6.stadium.maxKicks, hud.gta6.stadium.kicksTaken + (hud.gta6.stadium.phase === 'done' ? 0 : 1))}/{hud.gta6.stadium.maxKicks}
+                </span>
+                <span className="text-rose-300">{hud.gta6.stadium.aiGoals} AI</span>
+              </div>
+              {hud.gta6.stadium.lastCall && (
+                <div
+                  className={`mt-1 text-center text-sm font-black ${
+                    hud.gta6.stadium.lastTone === 'gold'
+                      ? 'text-amber-300'
+                      : hud.gta6.stadium.lastTone === 'emerald'
+                        ? 'text-emerald-400'
+                        : 'text-rose-400'
+                  }`}
+                >
+                  {hud.gta6.stadium.lastCall}
+                </div>
+              )}
+              {hud.gta6.stadium.phase === 'aim' && (
+                <>
+                  <div className="relative mt-1.5 h-3.5 w-full overflow-hidden rounded border border-slate-600 bg-slate-900">
+                    <div className="absolute top-0 bottom-0 left-[15%] right-[8%] bg-emerald-500/35" />
+                    <div className="absolute top-0 bottom-0 right-0 w-[8%] bg-rose-500/60" />
+                    <div
+                      className="h-full bg-amber-400"
+                      style={{ width: `${hud.gta6.stadium.powerPct}%` }}
+                    />
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onStadiumAction?.('shoot_left')}
+                      className="min-h-[44px] cursor-pointer rounded-md bg-emerald-500 text-xs font-extrabold text-[#0b101a]"
+                    >
+                      SHOOT LEFT
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onStadiumAction?.('shoot_center')}
+                      className="min-h-[44px] cursor-pointer rounded-md bg-amber-400 text-xs font-extrabold text-[#0b101a]"
+                    >
+                      CENTER
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onStadiumAction?.('shoot_right')}
+                      className="min-h-[44px] cursor-pointer rounded-md bg-emerald-500 text-xs font-extrabold text-[#0b101a]"
+                    >
+                      SHOOT RIGHT
+                    </button>
+                  </div>
+                </>
+              )}
+              {hud.gta6.stadium.phase === 'done' && (
+                <div className="mt-2 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => onStadiumAction?.('start_football')}
+                    className="min-h-[40px] cursor-pointer rounded-md bg-amber-400 px-5 text-xs font-extrabold text-[#0b101a]"
+                  >
+                    Play Again
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {hud.gta6.supermartRobPct > 0 && (
             <div className="h-2 w-56 overflow-hidden rounded-full border border-rose-500/50 bg-[#0b101a]">
               <div className="h-full bg-rose-500" style={{ width: `${hud.gta6.supermartRobPct}%` }} />

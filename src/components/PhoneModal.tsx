@@ -11,6 +11,7 @@ import {
   Crosshair,
   Dices,
   Dog,
+  Dumbbell,
   Flag,
   Flame,
   FlipHorizontal2,
@@ -28,6 +29,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  Scissors,
   Shield,
   ShieldAlert,
   Shirt,
@@ -35,6 +37,7 @@ import {
   SkipForward,
   Sparkles,
   Store,
+  Swords,
   Terminal,
   TrainFront,
   Trash2,
@@ -46,6 +49,7 @@ import {
   Volume2,
   VolumeX,
   Wallet,
+  Wrench,
   X,
   Zap,
 } from 'lucide-react';
@@ -178,7 +182,8 @@ const QUICK_CHEATS: Array<{ code: string; title: string; desc: string }> = [
 ];
 
 const OUTFITS: Array<{ id: OutfitId; label: string; swatch: string }> = [
-  { id: 'vice', label: 'Vice Classic', swatch: '#f43f5e' },
+  { id: 'vice', label: 'Bharat Signature', swatch: '#27272a' },
+  { id: 'warrior', label: 'Warrior Mode', swatch: '#d97706' },
   { id: 'kurta', label: 'Desi Kurta', swatch: '#f59e0b' },
   { id: 'tactical', label: 'Tactical Ops', swatch: '#334155' },
   { id: 'neon', label: 'Neon Club', swatch: '#22d3ee' },
@@ -1046,17 +1051,17 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                     <span>Penthouse</span>
                   </button>
                 </div>
-                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       onClose();
                       onEnterGta6Interior?.('hospital');
                     }}
-                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-teal-400/40 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-teal-200 hover:bg-teal-500/15"
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-teal-400/40 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-teal-200 hover:bg-teal-500/15"
                   >
                     <HeartPulse className="h-3.5 w-3.5 shrink-0" />
-                    <span>City Hospital</span>
+                    <span>Hospital</span>
                   </button>
                   <button
                     type="button"
@@ -1064,10 +1069,67 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                       onClose();
                       onEnterGta6Interior?.('police_hq');
                     }}
-                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-blue-400/40 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-blue-200 hover:bg-blue-500/15"
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-blue-400/40 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-blue-200 hover:bg-blue-500/15"
                   >
                     <Shield className="h-3.5 w-3.5 shrink-0" />
                     <span>Police HQ</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onEnterGta6Interior?.('iron_gym');
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-orange-400/45 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-orange-200 hover:bg-orange-500/15"
+                  >
+                    <Dumbbell className="h-3.5 w-3.5 shrink-0" />
+                    <span>Iron Gym</span>
+                  </button>
+                </div>
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onEnterGta6Interior?.('salon');
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-amber-400/45 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-amber-200 hover:bg-amber-500/15"
+                  >
+                    <Scissors className="h-3.5 w-3.5 shrink-0" />
+                    <span>Salon &amp; Ink</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onEnterGta6Interior?.('fight_club');
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-rose-400/45 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-rose-200 hover:bg-rose-500/15"
+                  >
+                    <Swords className="h-3.5 w-3.5 shrink-0" />
+                    <span>Fight Club</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onEnterGta6Interior?.('mega_garage');
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-yellow-400/45 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-yellow-200 hover:bg-yellow-500/15"
+                  >
+                    <Wrench className="h-3.5 w-3.5 shrink-0" />
+                    <span>Mega Garage</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onEnterGta6Interior?.('stadium');
+                    }}
+                    className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-emerald-400/45 bg-[#0b101a] px-2 text-[11px] font-semibold whitespace-nowrap text-emerald-200 hover:bg-emerald-500/15"
+                  >
+                    <Trophy className="h-3.5 w-3.5 shrink-0" />
+                    <span>Stadium</span>
                   </button>
                 </div>
                 <div className="mt-1.5 grid grid-cols-2 gap-1.5">

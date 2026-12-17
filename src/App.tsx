@@ -14,6 +14,7 @@ import {
   BeardStyleId,
   CustomMapSettings,
   Gta6InteriorId,
+  GymExerciseId,
   HeistApproach,
   HeistCrewSelection,
   HeistTargetId,
@@ -26,7 +27,7 @@ import {
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'title',
-  protagonist: 'lucia',
+  protagonist: 'jason',
   mode: 'foot',
   isSwimming: false,
   isDiving: false,
@@ -69,7 +70,7 @@ const INITIAL_HUD: HudSnapshot = {
   missionEnemiesLeft: 0,
   activeOutfit: { jason: 'vice', lucia: 'vice' },
   activeHair: { jason: 'default', lucia: 'default' },
-  sunglassesOn: { jason: false, lucia: false },
+  sunglassesOn: { jason: true, lucia: false },
   maskOn: { jason: false, lucia: false },
   customGlbName: { jason: null, lucia: null },
   customGlbMeta: { jason: null, lucia: null },
@@ -131,8 +132,8 @@ const INITIAL_HUD: HudSnapshot = {
   customWaypoint: null,
   blips: [],
   landmarks: [],
-  gameTimeHours: 17.25,
-  gameTimeFormatted: '17:15',
+  gameTimeHours: 18.75,
+  gameTimeFormatted: '18:45',
   dayCycleAuto: true,
   weather: 'clear',
   weatherAuto: true,
@@ -143,7 +144,7 @@ const INITIAL_HUD: HudSnapshot = {
   graphicsQuality: 'ultra_8k',
   gameMode: 'story',
   hasSavedCareer: false,
-  lobbyStarterVehicle: 'convertible',
+  lobbyStarterVehicle: 'pegassi',
   isCrouching: false,
   isAiming: false,
   isSniperScoped: false,
@@ -196,7 +197,7 @@ const INITIAL_HUD: HudSnapshot = {
   nearbyTrailerName: null,
   muscle: 35,
   fat: 20,
-  beardStyle: { jason: 'none', lucia: 'none' },
+  beardStyle: { jason: 'stubble', lucia: 'none' },
   tattooStyle: { jason: 'none', lucia: 'none' },
   sprayTagsPainted: 0,
   totalSprayTags: 12,
@@ -280,8 +281,14 @@ const INITIAL_HUD: HudSnapshot = {
     supermartRobPct: 0,
     supermartRobCooldown: 0,
     penthouseZone: null,
+    penthouseTheme: 'Royal Sunset',
     hospitalZone: null,
     policeZone: null,
+    gym: null,
+    salon: null,
+    fightClub: null,
+    megaGarage: null,
+    stadium: null,
     policeTipCooldown: 0,
     releaseFlashAlpha: 0,
     openHeistPlannerSignal: 0,
@@ -624,6 +631,52 @@ export default function App() {
           onPenthouseAction={(action) => engineRef.current?.penthouseAction(action)}
           onHospitalAction={(action) => engineRef.current?.hospitalAction(action)}
           onPoliceHqAction={(action) => engineRef.current?.policeHqAction(action)}
+          onStartGymExercise={(id: GymExerciseId, startSet?: boolean) =>
+            engineRef.current?.startGymExercise(id, startSet)
+          }
+          onTriggerGymMiniGame={() => engineRef.current?.triggerGymMiniGamePulse()}
+          onStopGymSet={() => engineRef.current?.stopGymSet()}
+          onExitGymStation={() => engineRef.current?.exitGymStation()}
+          onBuyGymShake={() => engineRef.current?.buyGymProteinShake()}
+          onSalonAction={(action) => {
+            const eng = engineRef.current;
+            if (!eng) return;
+            if (action === 'barber' || action === 'tattoo') eng.salonSitChair(action);
+            else if (action === 'stand') eng.exitSalonChair();
+            else if (action === 'hair') eng.salonCycleHair();
+            else if (action === 'beard') eng.salonCycleBeard();
+            else if (action === 'ink') eng.salonCycleTattoo();
+            else eng.salonOpenStudio();
+          }}
+          onFightClubAction={(action) => {
+            const eng = engineRef.current;
+            if (!eng) return;
+            if (action === 'surface') eng.fightClubToggleSurface();
+            else if (action === 'start') eng.fightClubStart(false);
+            else if (action === 'next') eng.fightClubStart(true);
+            else if (action === 'stop') eng.fightClubStop();
+            else eng.fightClubMove(action);
+          }}
+          onMegaGarageAction={(action, slot) => {
+            const eng = engineRef.current;
+            if (!eng) return;
+            if (action === 'select' && slot !== undefined) eng.megaGarageSelectSlot(slot);
+            else if (action === 'paint') eng.megaGaragePaint(slot);
+            else if (action === 'swap') eng.megaGarageSwap(slot);
+            else if (action === 'drive') eng.megaGarageDriveOut(slot);
+            else if (action === 'mod') eng.megaGarageOpenMod();
+            else if (action === 'penthouse') eng.enterGta6Interior('penthouse');
+          }}
+          onStadiumAction={(action) => {
+            const eng = engineRef.current;
+            if (!eng) return;
+            if (action === 'start_football') eng.stadiumStartFootball();
+            else if (action === 'stop_football') eng.stadiumStopFootball();
+            else if (action === 'shoot_left') eng.stadiumShootPenalty(-1);
+            else if (action === 'shoot_center') eng.stadiumShootPenalty(0);
+            else if (action === 'shoot_right') eng.stadiumShootPenalty(1);
+            else eng.stadiumPlayCricket();
+          }}
           onTravelByTransit={(stateId: string, mode: TransitMode, startAtHub?: boolean) =>
             engineRef.current?.travelByTransit(stateId, mode, startAtHub)
           }

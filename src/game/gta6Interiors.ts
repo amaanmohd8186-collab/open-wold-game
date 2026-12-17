@@ -3,6 +3,25 @@ import { CharacterRig, createNpcCharacter, createUltra3dMerchandiseCluster, crea
 import { ProceduralTextureSet } from './textures';
 import { Gta6InteriorId, ShowroomCarState, VehicleKind, VehicleSpec } from './types';
 import type { ColliderBox } from './world';
+import {
+  buildIronGymInterior,
+  BuiltGymInterior,
+  GYM_DOOR,
+  GYM_HALF_D,
+  GYM_HALF_W,
+  GYM_ROOM_CX,
+  GYM_ROOM_CZ,
+} from './gymInterior';
+import {
+  buildExtraVenues,
+  BuiltExtraVenues,
+  FIGHT_CLUB_DOOR,
+  MEGA_GARAGE_DOOR,
+  SALON_DOOR,
+  STADIUM_DOOR,
+} from './extraVenues';
+
+export { FIGHT_CLUB_DOOR, GYM_DOOR, MEGA_GARAGE_DOOR, SALON_DOOR, STADIUM_DOOR };
 
 // Three isolated walkable 3D GTA 6 interiors elevated at Y = 340 so they never collide with
 // the main city, existing underground interiors (-40), airport, or railway/transit corridors:
@@ -137,6 +156,14 @@ export class Gta6Interiors {
   private cashierHandsUp = false;
   private tvScreenMat: THREE.MeshBasicMaterial | null = null;
   private skylineMat: THREE.MeshBasicMaterial | null = null;
+  private penthouseSofaMat: THREE.MeshStandardMaterial | null = null;
+  private penthouseDuvetMat: THREE.MeshStandardMaterial | null = null;
+  private penthouseThemeIdx = 0;
+  private readonly penthouseThemes = [
+    { label: 'Royal Sunset', sofa: 0xf8fafc, duvet: 0xe11d48, sky: 0x1e1b4b },
+    { label: 'Vice Neon', sofa: 0xe0f2fe, duvet: 0x9333ea, sky: 0x3b0764 },
+    { label: 'Emerald Gold', sofa: 0xfef3c7, duvet: 0x059669, sky: 0x064e3b },
+  ];
   private ecgCanvas: HTMLCanvasElement | null = null;
   private ecgCtx: CanvasRenderingContext2D | null = null;
   private ecgTex: THREE.CanvasTexture | null = null;
@@ -144,6 +171,8 @@ export class Gta6Interiors {
   private policeBlueMats: THREE.MeshBasicMaterial[] = [];
   private policeRedMats: THREE.MeshBasicMaterial[] = [];
   private prisonerRigs: Array<{ rig: CharacterRig; baseX: number; baseZ: number; phase: number }> = [];
+  public readonly gym: BuiltGymInterior;
+  public readonly venues: BuiltExtraVenues;
   private activeId: Gta6InteriorId = null;
 
   constructor(
@@ -160,6 +189,19 @@ export class Gta6Interiors {
     const ph = this.buildPenthouse();
     const ho = this.buildHospital(textures);
     const pq = this.buildPoliceHq(textures);
+    this.gym = buildIronGymInterior(textures, GTA6_INTERIOR_Y);
+    this.venues = buildExtraVenues(textures, GTA6_INTERIOR_Y, getVehicleSpec);
+    const gymSpec: RoomSpec = {
+      id: 'iron_gym',
+      label: 'Iron Gym · Akhaada',
+      cx: GYM_ROOM_CX,
+      cz: GYM_ROOM_CZ,
+      halfW: GYM_HALF_W - 0.85,
+      halfD: GYM_HALF_D - 0.85,
+      spawnX: GYM_ROOM_CX,
+      spawnZ: GYM_ROOM_CZ + GYM_HALF_D - 2.3,
+      colliders: this.gym.colliders,
+    };
 
     this.rooms = {
       showroom: sr.spec,
@@ -167,6 +209,11 @@ export class Gta6Interiors {
       penthouse: ph.spec,
       hospital: ho.spec,
       police_hq: pq.spec,
+      iron_gym: gymSpec,
+      salon: this.venues.salon.spec,
+      fight_club: this.venues.fightClub.spec,
+      mega_garage: this.venues.megaGarage.spec,
+      stadium: this.venues.stadium.spec,
     };
     this.roomGroups = {
       showroom: sr.group,
@@ -174,9 +221,25 @@ export class Gta6Interiors {
       penthouse: ph.group,
       hospital: ho.group,
       police_hq: pq.group,
+      iron_gym: this.gym.group,
+      salon: this.venues.salon.group,
+      fight_club: this.venues.fightClub.group,
+      mega_garage: this.venues.megaGarage.group,
+      stadium: this.venues.stadium.group,
     };
 
-    this.root.add(sr.group, sm.group, ph.group, ho.group, pq.group);
+    this.root.add(
+      sr.group,
+      sm.group,
+      ph.group,
+      ho.group,
+      pq.group,
+      this.gym.group,
+      this.venues.salon.group,
+      this.venues.fightClub.group,
+      this.venues.megaGarage.group,
+      this.venues.stadium.group,
+    );
     this.buildExteriorPortals();
     scene.add(this.root);
   }
@@ -676,6 +739,7 @@ export class Gta6Interiors {
 
     // L-Sofa (zone: sofa, x = -2.5, z = 1.5)
     const sofaMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.75 });
+    this.penthouseSofaMat = sofaMat;
     const sofaA = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.85, 1.5), sofaMat);
     sofaA.position.set(-2.2, 0.42, 2.0);
     const sofaB = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 3.6), sofaMat);
@@ -709,10 +773,9 @@ export class Gta6Interiors {
       new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
     );
     bedBase.position.set(7.6, 0.32, 4.5);
-    const duvet = new THREE.Mesh(
-      new THREE.BoxGeometry(4.0, 0.35, 3.2),
-      new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.78 })
-    );
+    const duvetMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.78 });
+    this.penthouseDuvetMat = duvetMat;
+    const duvet = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.35, 3.2), duvetMat);
     duvet.position.set(7.6, 0.75, 4.2);
     g.add(bedBase, duvet);
 
@@ -1303,9 +1366,27 @@ export class Gta6Interiors {
     this.roomGroups.penthouse.visible = id === 'penthouse';
     this.roomGroups.hospital.visible = id === 'hospital';
     this.roomGroups.police_hq.visible = id === 'police_hq';
+    this.roomGroups.iron_gym.visible = id === 'iron_gym';
+    this.roomGroups.salon.visible = id === 'salon';
+    this.roomGroups.fight_club.visible = id === 'fight_club';
+    this.roomGroups.mega_garage.visible = id === 'mega_garage';
+    this.roomGroups.stadium.visible = id === 'stadium';
     this.cashierHandsUp = false;
     const r = this.rooms[id];
     return { x: r.spawnX, y: GTA6_INTERIOR_Y, z: r.spawnZ, label: r.label };
+  }
+
+  public cyclePenthouseTheme(): string {
+    this.penthouseThemeIdx = (this.penthouseThemeIdx + 1) % this.penthouseThemes.length;
+    const t = this.penthouseThemes[this.penthouseThemeIdx];
+    this.penthouseSofaMat?.color.setHex(t.sofa);
+    this.penthouseDuvetMat?.color.setHex(t.duvet);
+    this.skylineMat?.color.setHex(t.sky);
+    return t.label;
+  }
+
+  public getPenthouseThemeLabel(): string {
+    return this.penthouseThemes[this.penthouseThemeIdx].label;
   }
 
   public exit(): void {
@@ -1354,6 +1435,12 @@ export class Gta6Interiors {
         p.rig.group.position.set(p.baseX + s * 0.9, 0, p.baseZ);
         p.rig.group.rotation.y = Math.cos(elapsed * 0.9 + p.phase) > 0 ? Math.PI / 2 : -Math.PI / 2;
       }
+    } else if (this.activeId === 'iron_gym') {
+      this.gym.updateAmbient(dt, elapsed);
+    } else if (this.activeId === 'salon') {
+      this.venues.salon.update(dt, elapsed);
+    } else if (this.activeId === 'mega_garage') {
+      this.venues.megaGarage.update(dt, elapsed);
     }
   }
 
@@ -1414,6 +1501,8 @@ export class Gta6Interiors {
 
   public dispose(): void {
     this.ecgTex?.dispose();
+    this.gym.dispose();
+    this.venues.dispose();
     this.root.removeFromParent();
     this.exteriorPortals.removeFromParent();
   }

@@ -58,7 +58,8 @@ interface LifestyleModalProps {
 }
 
 const OUTFITS: Array<{ id: OutfitId; label: string; swatch: string }> = [
-  { id: 'vice', label: 'Vice Classic', swatch: '#f43f5e' },
+  { id: 'vice', label: 'Bharat Signature', swatch: '#27272a' },
+  { id: 'warrior', label: 'Warrior Mode', swatch: '#d97706' },
   { id: 'kurta', label: 'Desi Kurta', swatch: '#f59e0b' },
   { id: 'tactical', label: 'Tactical Ops', swatch: '#334155' },
   { id: 'neon', label: 'Neon Club', swatch: '#22d3ee' },
