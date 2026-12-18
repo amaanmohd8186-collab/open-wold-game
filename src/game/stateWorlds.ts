@@ -10,6 +10,14 @@ import {
   VehicleKind,
 } from './types';
 import { ColliderBox, WorldVehicle } from './world';
+import {
+  BIOME_PLAYABLE_HALF,
+  BIOME_TERRAIN_SIZE,
+  buildStateWorldExtras,
+  createStateGroundTexture,
+  type StateWorldExtrasRig,
+} from './stateWorldExtras';
+export { BIOME_PLAYABLE_HALF };
 
 export interface AirportAnchor {
   planeX: number;
@@ -180,6 +188,7 @@ export interface ActiveBiomeWorld {
     baseY: number;
   } | null;
   weather: WeatherParticles | null;
+  extras: StateWorldExtrasRig;
   ownedTextures: THREE.Texture[];
   ownedMaterials: Set<THREE.Material>;
   ownedGeometries: Set<THREE.BufferGeometry>;
@@ -985,7 +994,7 @@ function buildBiomeWorld(
       const flat = airportFlattenMask(x, z);
       const r = Math.hypot(x, z);
       // Outer Himalayan mountain ring
-      const rim = smoothstep(115, 198, r);
+      const rim = smoothstep(235, 395, r);
       const peakNoise =
         Math.sin(x * 0.045 + 0.6) * Math.cos(z * 0.041) * 0.5 +
         Math.sin((x + z) * 0.075) * 0.3 +
@@ -1048,7 +1057,7 @@ function buildBiomeWorld(
     rawHeight = (x, z) => {
       const flat = airportFlattenMask(x, z);
       const r = Math.hypot(x, z);
-      const rim = smoothstep(112, 198, r);
+      const rim = smoothstep(235, 395, r);
       const ridge =
         Math.abs(Math.sin(x * 0.038 + z * 0.02)) * 22 +
         Math.cos(z * 0.055 - x * 0.03) * 12;
@@ -1061,6 +1070,9 @@ function buildBiomeWorld(
       // Flatten plaza around (-28, 36)
       const pFlat = 1 - smoothstep(14, 30, Math.hypot(x + 28, z - 36));
       h = lerp(h, 0.3, pFlat);
+      // Khardung La scenic climbable pass ridge at (-18, -156)
+      const klD = ellipseMask(x, z, -18, -156, 58, 42);
+      h += (1 - smoothstep(0.28, 1.15, klD)) * 12.5;
       // Pangong Tso lake
       const lakeD = ellipseMask(x, z, 52, 22, 62, 34);
       if (lakeD < 1.1) {
@@ -1104,7 +1116,7 @@ function buildBiomeWorld(
     rawHeight = (x, z) => {
       const flat = airportFlattenMask(x, z);
       const r = Math.hypot(x, z);
-      const rim = smoothstep(125, 200, r);
+      const rim = smoothstep(245, 405, r);
       // Sculptural wind-swept dunes
       const dune =
         Math.sin(x * 0.045 + Math.sin(z * 0.03) * 1.4) * 3.8 +
@@ -1178,7 +1190,7 @@ function buildBiomeWorld(
       const islD = ellipseMask(x, z, 112, 42, 24, 20);
       h = Math.max(h, (1 - smoothstep(0.25, 1.05, islD)) * 3.8 - 1.5);
       // Green back hills west/north outside airport
-      const westHill = smoothstep(105, 175, -x) * 18 + smoothstep(95, 170, -z) * 14;
+      const westHill = smoothstep(225, 370, -x) * 20 + smoothstep(225, 370, -z) * 16;
       if (x < 60) h += westHill * 0.55;
       return lerp(h, 0, flat);
     };
@@ -1221,7 +1233,7 @@ function buildBiomeWorld(
     rawHeight = (x, z) => {
       const flat = airportFlattenMask(x, z);
       const r = Math.hypot(x, z);
-      const rim = smoothstep(126, 200, r);
+      const rim = smoothstep(245, 405, r);
       let h = 0.85 + Math.sin(x * 0.03) * Math.cos(z * 0.03) * 0.35 + rim * 28;
       // Main winding north-south canal centered near x = 18 + sin(z * 0.028) * 14
       const canalX = 18 + Math.sin(z * 0.028) * 14;
@@ -1283,7 +1295,7 @@ function buildBiomeWorld(
     rawHeight = (x, z) => {
       const flat = airportFlattenMask(x, z);
       const r = Math.hypot(x, z);
-      const rim = smoothstep(140, 205, r);
+      const rim = smoothstep(255, 405, r);
       let h = 0.25 + rim * 12;
       // Sacred Ganga River covering eastern half (x > 24) with gentle curve
       const bankX = 24 + Math.sin(z * 0.025) * 3.5;
@@ -1350,8 +1362,8 @@ function buildBiomeWorld(
       let h = 0.35;
       if (distSea > 0) {
         h = lerp(0.35, -4.4, smoothstep(0, 14, distSea));
-      } else if (x < -105) {
-        h += smoothstep(105, 185, -x) * 16;
+      } else if (x < -215) {
+        h += smoothstep(215, 375, -x) * 18;
       }
       return lerp(h, 0, flat);
     };
@@ -1402,7 +1414,7 @@ function buildBiomeWorld(
     rawHeight = (x, z) => {
       const flat = airportFlattenMask(x, z);
       const r = Math.hypot(x, z);
-      const rim = smoothstep(145, 208, r);
+      const rim = smoothstep(260, 410, r);
       let h = 0.28 + rim * 10;
       // Sacred Amrit Sarovar rectangular pool centered at (22, -6)
       const sdx = Math.max(0, Math.abs(x - 22) - 32);
@@ -1464,7 +1476,7 @@ function buildBiomeWorld(
     rawHeight = (x, z) => {
       const flat = airportFlattenMask(x, z);
       const r = Math.hypot(x, z);
-      const rim = smoothstep(148, 210, r);
+      const rim = smoothstep(260, 410, r);
       let h = 0.26 + rim * 9;
       // Hooghly River channel running N-S around x = 52
       const riverDist = Math.abs(x - (52 + Math.sin(z * 0.02) * 8));
@@ -1521,7 +1533,7 @@ function buildBiomeWorld(
     rawHeight = (x, z) => {
       const flat = airportFlattenMask(x, z);
       const r = Math.hypot(x, z);
-      const rim = smoothstep(148, 210, r);
+      const rim = smoothstep(260, 410, r);
       let h = 0.28 + rim * 12;
       // Hussain Sagar Lake centered at (58, -10)
       const ld = Math.hypot((x - 58) / 30, (z + 10) / 36);
@@ -1575,7 +1587,7 @@ function buildBiomeWorld(
     rawHeight = (x, z) => {
       const flat = airportFlattenMask(x, z);
       const r = Math.hypot(x, z);
-      const rim = smoothstep(118, 198, r);
+      const rim = smoothstep(240, 400, r);
       let h = 0.9 + Math.sin(x * 0.032) * Math.cos(z * 0.036) * 1.1 + rim * 46;
       // Sheer waterfall cliff wall in NE (centered at 32, -78)
       const cliffD = ellipseMask(x, z, 32, -82, 58, 44);
@@ -1630,20 +1642,31 @@ function buildBiomeWorld(
     stallMessage = 'Fresh Assam Masala Chai & Steaming Momos! Full Health!';
   }
 
+  let extrasDeckFn: ((x: number, z: number) => number | null) | null = null;
+
   const getHeight = (x: number, z: number): number => {
     const bh = bridgeHeight(x, z);
     const rh = rawHeight(x, z);
-    return bh > -100 ? Math.max(bh, rh) : rh;
+    let h = bh > -100 ? Math.max(bh, rh) : rh;
+    if (extrasDeckFn) {
+      const dh = extrasDeckFn(x, z);
+      if (dh !== null && dh > h) h = dh;
+    }
+    return h;
   };
 
   const isWater = (x: number, z: number): boolean => {
     if (bridgeHeight(x, z) > waterLevel) return false;
+    if (extrasDeckFn) {
+      const dh = extrasDeckFn(x, z);
+      if (dh !== null && dh > waterLevel) return false;
+    }
     return rawHeight(x, z) < waterLevel - 0.08;
   };
 
-  // Build sculpted vertex-colored terrain mesh
-  const size = 420;
-  const segs = 120;
+  // Build sculpted vertex-colored + textured terrain mesh (880x880m, playable +-310m)
+  const size = BIOME_TERRAIN_SIZE;
+  const segs = 160;
   const terrainGeo = new THREE.PlaneGeometry(size, size, segs, segs);
   terrainGeo.rotateX(-Math.PI / 2);
   const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
@@ -1661,9 +1684,11 @@ function buildBiomeWorld(
   }
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   terrainGeo.computeVertexNormals();
+  const groundTex = createStateGroundTexture(biome, ownedTextures);
   const terrainMat = new THREE.MeshStandardMaterial({
+    map: groundTex,
     vertexColors: true,
-    roughness: biome === 'kashmir' ? 0.72 : 0.88,
+    roughness: biome === 'kashmir' ? 0.74 : 0.9,
     metalness: 0.02,
   });
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
@@ -1702,7 +1727,7 @@ function buildBiomeWorld(
     transparent: true,
     opacity: 0.86,
   });
-  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), waterMat);
+  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(BIOME_TERRAIN_SIZE, BIOME_TERRAIN_SIZE), waterMat);
   waterMesh.rotation.x = -Math.PI / 2;
   waterMesh.position.y = waterLevel;
   group.add(waterMesh);
@@ -3861,6 +3886,24 @@ function buildBiomeWorld(
     weather = createWeatherParticles(group, 'rain', 360, 0xe0f2fe);
   }
 
+  const extras = buildStateWorldExtras({
+    group,
+    biome,
+    stateInfo,
+    waterLevel,
+    getHeight,
+    isWater,
+    colliders,
+    spots,
+    vehicles,
+    ownedTextures,
+    prayerFlags,
+    textures,
+    spawnVehicle: (kind, id, x, y, z, heading, color) =>
+      createBiomeVehicle(id, kind, x, y, z, heading, textures, color),
+  });
+  extrasDeckFn = extras.getDeckHeight;
+
   for (const v of vehicles) {
     group.add(v.rig.group);
   }
@@ -3909,6 +3952,7 @@ function buildBiomeWorld(
     aartiFlames,
     floatingDiyas,
     weather,
+    extras,
     ownedTextures,
     ownedMaterials,
     ownedGeometries,
@@ -3972,6 +4016,7 @@ export class StateWorldManager {
   private readonly textures: ProceduralTextureSet;
   private checkpointGroup: THREE.Group;
   private checkpointRing: THREE.Mesh;
+  private activeMissionDef: MissionDef | null = null;
   private elapsed = 0;
 
   constructor(scene: THREE.Scene, textures: ProceduralTextureSet) {
@@ -4023,10 +4068,11 @@ export class StateWorldManager {
     return built;
   }
 
-  public startMission(): boolean {
+  public startMission(slot: 0 | 1 = 0): boolean {
     if (!this.active) return false;
-    const def = this.active.missionDef;
+    const def = slot === 1 ? this.active.extras.secondaryMission : this.active.missionDef;
     const first = def.points[0];
+    this.activeMissionDef = def;
     this.missionState = {
       title: def.title,
       checkpoint: 1,
@@ -4043,6 +4089,7 @@ export class StateWorldManager {
 
   public cancelMission(): void {
     this.missionState = null;
+    this.activeMissionDef = null;
     this.checkpointGroup.visible = false;
   }
 
@@ -4060,6 +4107,9 @@ export class StateWorldManager {
     onMissionCheckpoint?: (idx: number, total: number) => void,
     onMissionComplete?: (rewardCash: number, title: string) => void,
     onMissionFail?: (title: string) => void,
+    isNight = false,
+    wantedStars = 0,
+    onPoliceCaught?: () => void,
   ): void {
     const world = this.active;
     if (!world) return;
@@ -4115,6 +4165,11 @@ export class StateWorldManager {
         fd.mesh.setMatrixAt(i, _dummy.matrix);
       }
       fd.mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    const extraOut = world.extras.update(dt, this.elapsed, px, pz, isNight, wantedStars);
+    if (extraOut.policeCaught) {
+      onPoliceCaught?.();
     }
 
     // Gulmarg Gondola gliding smoothly
@@ -4298,7 +4353,8 @@ export class StateWorldManager {
             onMissionComplete?.(reward, t);
           } else {
             this.missionState.checkpoint += 1;
-            const next = world.missionDef.points[this.missionState.checkpoint - 1];
+            const defRef = this.activeMissionDef ?? world.missionDef;
+            const next = defRef.points[this.missionState.checkpoint - 1];
             this.missionState.targetX = next.x;
             this.missionState.targetZ = next.z;
             this.checkpointGroup.position.set(next.x, Math.max(0.2, world.getHeight(next.x, next.z) + 0.6), next.z);

@@ -222,7 +222,7 @@ export type TintLevel = 'clear' | 'smoke' | 'limo';
 
 export type SuspensionMode = 'stock' | 'lowered' | 'lifted';
 
-export type EmoteId = 'wave' | 'celebrate' | 'flex' | 'dance' | 'power';
+export type EmoteId = 'wave' | 'celebrate' | 'flex' | 'dance' | 'power' | 'salute';
 
 export type WorldEventKind = 'armored_van' | 'drift_blitz' | 'turf_raid';
 
@@ -793,10 +793,34 @@ export interface PhotoModeState {
   orbitDist: number;
 }
 
+export interface ChapterTacticalOption {
+  label: string;
+  desc: string;
+  honourDelta: number;
+  respectDelta: number;
+  cashDelta: number;
+  reply: string;
+}
+
+export interface ChapterTacticalChoice {
+  id: string;
+  title: string;
+  prompt: string;
+  honorOption: ChapterTacticalOption;
+  rogueOption: ChapterTacticalOption;
+}
+
+export interface ChapterPhoneCall {
+  caller: string;
+  role: string;
+  line: string;
+}
+
 export interface ChapterMissionDef {
   id: string;
   chapterNum: number;
   chapterName: string;
+  actLabel?: string;
   title: string;
   district: string;
   speaker: string;
@@ -808,6 +832,8 @@ export interface ChapterMissionDef {
   timeLimit: number;
   triggerWanted?: number;
   archetype?: MissionArchetype;
+  phoneCall?: ChapterPhoneCall;
+  tacticalChoice?: ChapterTacticalChoice;
   startPos: { x: number; z: number };
   waypoints: Array<{
     x: number;
@@ -950,7 +976,7 @@ export interface LandmarkInfo {
 }
 
 export interface FinaleChoice {
-  id: 'empire' | 'family';
+  id: 'empire' | 'family' | 'ghost';
   title: string;
   subtitle: string;
   endingTitle: string;
@@ -1134,6 +1160,20 @@ export interface HudSnapshot {
   metroStopped?: boolean;
   isClimbingLadder?: boolean;
   isSliding?: boolean;
+  borderWarning?: string | null;
+  activeCutscene?: {
+    title: string;
+    speaker: string;
+    role?: string;
+    line: string;
+    beatIndex: number;
+    totalBeats: number;
+    canSkip: boolean;
+  } | null;
+  completion?: {
+    percent: number;
+    items: Array<{ label: string; done: number; total: number }>;
+  };
   vehicleSteerAngle: number;
   activeBoxingMatch: {
     opponentName: string;
@@ -1307,4 +1347,19 @@ export interface HudSnapshot {
   transitJourney: TransitJourneyHudState | null;
   activeHeist: ActiveHeistHudState | null;
   gta6: Gta6HudState;
+  honour?: number;
+  honourTitle?: string;
+  redAlert?: {
+    active: boolean;
+    countdownSec: number | null;
+    zoneName: string;
+    message: string;
+  } | null;
+  incomingCall?: {
+    id: string;
+    caller: string;
+    role: string;
+    line: string;
+  } | null;
+  tacticalChoice?: ChapterTacticalChoice | null;
 }

@@ -112,6 +112,7 @@ const EMOTES: Array<{ id: EmoteId; label: string }> = [
   { id: 'flex', label: 'Flex' },
   { id: 'dance', label: 'Dance' },
   { id: 'power', label: 'Power Aura' },
+  { id: 'salute', label: 'Jai Hind' },
 ];
 
 const RIDE_LABELS: Partial<Record<VehicleKind, string>> = {

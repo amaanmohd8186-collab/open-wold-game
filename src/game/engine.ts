@@ -89,7 +89,20 @@ import { HighwayRealismSystem } from './highwayRealism';
 import { isCoastalState, MAIN_BUS_ANCHOR, MAIN_CRUISE_ANCHOR, TransitTravelSystem } from './transitSystem';
 import { VehicleCockpitRig } from './vehicleCockpit';
 import { VoiceAnnouncer } from './voiceAnnouncer';
+import { WorldMotionRealism } from './worldMotionRealism';
 import {
+  AMAR_JAWAN_POS,
+  getHonourTitle,
+  OperationTrishulSystem,
+} from './operationTrishul';
+import {
+  buildChapterCutscene,
+  buildStateArrivalCutscene,
+  buildStateMissionCutscene,
+  CutsceneController,
+} from './cutsceneSystem';
+import {
+  BIOME_PLAYABLE_HALF,
   getStateInfo,
   getStateTravelMeta,
   MAIN_AIRPORT_ANCHOR,
@@ -100,6 +113,7 @@ import {
   ACHIEVEMENTS_CATALOG,
   ALL_LEONIDA_DISTRICTS,
   BEARD_STYLES,
+  CHAPTER_MISSIONS,
   DRIVING_SCHOOL_GATES,
   FLIGHT_SCHOOL_GATES,
   INDIA_STATES_DATA,
@@ -1090,6 +1104,20 @@ export class LeonidaEngine {
   private vehicleCockpit!: VehicleCockpitRig;
   private highwayRealism!: HighwayRealismSystem;
   private cityMotion!: CityMotionExtras;
+  private worldMotionRealism!: WorldMotionRealism;
+  private trishul!: OperationTrishulSystem;
+  private cutscenes!: CutsceneController;
+  private honour = 0;
+  private incomingCall: { id: string; caller: string; role: string; line: string } | null = null;
+  private incomingCallTimer = 0;
+  private pendingTacticalChoice: HudSnapshot['tacticalChoice'] = null;
+  private completedStateChallenges = new Set<string>();
+  private lastHornX = 0;
+  private lastHornZ = 0;
+  private lastHornTimer = 0;
+  private stateTrafficBumpCooldown = 0;
+  private activeBorderWarning: string | null = null;
+  private borderAlertCooldown = 0;
   private cockpitHiddenBody: THREE.Object3D | null = null;
   private prevVehicleSpeed = 0;
   private policeTipCooldown = 0;
@@ -2105,6 +2133,19 @@ export class LeonidaEngine {
       this.world.portCranes,
       steamOrigins,
     );
+    this.worldMotionRealism = new WorldMotionRealism(this.mainWorldGroup, this.scene, this.textures);
+    this.trishul = new OperationTrishulSystem(this.mainWorldGroup, this.scene, this.textures);
+    this.cutscenes = new CutsceneController({
+      onSpeak: (text, preferHindi) => {
+        this.voiceAnnouncer?.speak(text, { category: 'cutscene', priority: 'high', preferHindi, cooldownMs: 250 });
+      },
+      onStopSpeak: () => this.voiceAnnouncer?.stop(),
+      onChange: () => this.emitHud(),
+      onFinish: () => {
+        this.heldKeys.clear();
+        this.emitHud();
+      },
+    });
     this.funExtras = new FunExtrasController(
       this.scene,
       {
@@ -2135,7 +2176,7 @@ export class LeonidaEngine {
       this.renderer.capabilities.getMaxAnisotropy(),
     );
 
-    // Build both ultra-sculpted protagonists (Jason Duval & Lucia Caminos)
+    // Build both ultra-sculpted protagonists (Major Arjun Rathore & Agent Kavya Nair)
     const jasonRig = createProtagonistCharacter('jason', this.textures);
     const luciaRig = createProtagonistCharacter('lucia', this.textures);
     jasonRig.group.position.set(this.playerX + 1.4, 0, this.playerZ - 0.6);
@@ -2206,8 +2247,8 @@ export class LeonidaEngine {
           this.unlockAchievement('cricket_star');
           gameAudio.playMissionComplete();
           this.pushSocialPost(
-            this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
-            this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+            this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+            this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
             `Won the Gully Cricket Championship chasing ${runs}/${targetRuns} with real boundary sixes!`,
             'GULLY CRICKET',
             220,
@@ -2670,8 +2711,18 @@ export class LeonidaEngine {
 
   private handleKeyDown = (e: KeyboardEvent) => {
     const code = e.code;
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(code)) {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'F1'].includes(code)) {
       e.preventDefault();
+    }
+    if (this.cutscenes?.isActive()) {
+      if (code === 'Space' || code === 'Enter') {
+        this.cutscenes.advanceOrSkip();
+        return;
+      }
+      if (code === 'Escape') {
+        this.cutscenes.skipAll();
+        return;
+      }
     }
 
     if (code === 'Escape') {
@@ -3050,6 +3101,7 @@ export class LeonidaEngine {
         maxHealth: this.maxHealth,
         cash: this.cash,
         respect: this.respect,
+        honour: this.honour,
         kills: this.kills,
         fitnessLevel: this.fitnessLevel,
         armor: this.armor,
@@ -3059,6 +3111,7 @@ export class LeonidaEngine {
         weaponMods: this.weaponMods,
         unlockedWeapons: this.weapons.filter((w) => w.unlocked).map((w) => w.id),
         completedChapters: Array.from(this.completedChapters),
+        completedStateChallenges: Array.from(this.completedStateChallenges),
         ownedProperties: this.world.properties.filter((p) => p.owned).map((p) => p.id),
         capturedTurfs: this.world.turfs.filter((t) => t.captured).map((t) => t.id),
         importExportDelivered: this.importExportDelivered,
@@ -3123,6 +3176,9 @@ export class LeonidaEngine {
         if (Array.isArray(data.discoveredDistricts)) {
           this.discoveredDistricts = new Set(data.discoveredDistricts);
         }
+        if (Array.isArray(data.completedStateChallenges)) {
+          this.completedStateChallenges = new Set(data.completedStateChallenges);
+        }
         if (data.skills && typeof data.skills === 'object') {
           this.skills = { ...this.skills, ...data.skills };
         }
@@ -3173,6 +3229,7 @@ export class LeonidaEngine {
         if (data.activeHair) this.activeHair = { ...this.activeHair, ...data.activeHair };
         if (data.sunglassesOn) this.sunglassesOn = { ...this.sunglassesOn, ...data.sunglassesOn };
         if (typeof data.muscle === 'number') this.muscle = THREE.MathUtils.clamp(data.muscle, 0, 100);
+        if (typeof data.honour === 'number') this.honour = THREE.MathUtils.clamp(data.honour, -100, 100);
         if (typeof data.fat === 'number') this.fat = THREE.MathUtils.clamp(data.fat, 0, 100);
         if (data.beardStyle) this.beardStyle = { ...this.beardStyle, ...data.beardStyle };
         if (data.tattooStyle) this.tattooStyle = { ...this.tattooStyle, ...data.tattooStyle };
@@ -3786,7 +3843,7 @@ export class LeonidaEngine {
     this.saveCareer();
     const locLabel = spawnLabels[useCustomMapSpawn ? 'custom_map' : spawnId];
     this.showBanner(
-      `${this.protagonist === 'lucia' ? 'Lucia Caminos' : 'Jason Duval'} · ${locLabel}`,
+      `${this.protagonist === 'lucia' ? 'Agent Kavya Nair' : 'Major Arjun Rathore'} · ${locLabel}`,
       this.gameMode === 'sandbox'
         ? 'FREE-ROAM SANDBOX · All Weapons Unlocked · Your custom ride is parked nearby!'
         : 'Your customized ride is parked nearby · Right-Click Aim · E Shop/Interior · F Drive',
@@ -3867,10 +3924,10 @@ export class LeonidaEngine {
     }
     this.spawnBurst(this.playerX, 1.0, this.playerZ, 10, next === 'lucia' ? 0xf43f5e : 0x22d3ee, 4.2);
     this.showBanner(
-      next === 'jason' ? 'Switched to Jason Duval' : 'Switched to Lucia Caminos',
+      next === 'jason' ? 'Switched to Major Arjun Rathore' : 'Switched to Agent Kavya Nair',
       next === 'jason'
-        ? "Ex-Army Keys runner · Brian's Boat Works crew"
-        : 'Liberty City fighter · Fighting for Tommy & Leonida freedom',
+        ? 'Para SF Squad Lead · Operation Trishul Commander'
+        : 'Special Ops Intel · Cyber & Tactical Specialist',
       'sunset',
     );
     this.emitHud();
@@ -4225,6 +4282,10 @@ export class LeonidaEngine {
       return;
     }
     if (!this.activeInterior && !this.stateWorlds?.active) {
+      if (this.trishul?.isNearAmarJawanSalute(this.playerX, this.playerZ, true)) {
+        this.nearbyContextPrompt = 'Salute Amar Jawan Jyoti (+Honour)';
+        return;
+      }
       for (const b of this.world.benches) {
         if (!this.isBenchIntact(b.propId)) continue;
         if (Math.hypot(this.playerX - b.x, this.playerZ - b.z) < 2.2) {
@@ -4252,7 +4313,7 @@ export class LeonidaEngine {
       this.fistBumpTimer <= 0 &&
       Math.hypot(this.playerX - this.partnerX, this.playerZ - this.partnerZ) < 2.6
     ) {
-      const partnerName = this.protagonist === 'jason' ? 'Lucia' : 'Jason';
+      const partnerName = this.protagonist === 'jason' ? 'Kavya' : 'Arjun';
       this.nearbyContextPrompt = `Fist-Bump ${partnerName}`;
       return;
     }
@@ -4271,6 +4332,13 @@ export class LeonidaEngine {
     if (this.activeLadder) {
       this.nearbyContextPrompt = 'Let Go of Ladder';
       return;
+    }
+    if (!this.activeInterior && !this.activeGta6Interior && this.stateWorlds?.active && !this.currentVehicle) {
+      const extraInt = this.stateWorlds.active.extras.findNearbyInteractive(this.playerX, this.playerZ);
+      if (extraInt) {
+        this.nearbyContextPrompt = extraInt.label;
+        return;
+      }
     }
     if (
       !this.activeInterior &&
@@ -5443,18 +5511,23 @@ export class LeonidaEngine {
     this.emoteTimer = 2.6;
     const labels: Record<EmoteId, string> = {
       wave: 'Street Wave',
-      celebrate: 'Vice Victory Cheer',
+      celebrate: 'Victory Cheer',
       flex: 'Akhaada Flex',
-      dance: 'Ocean Drive Groove',
+      dance: 'Marine Drive Groove',
       power: this.protagonist === 'lucia' ? 'Shadow Burst' : 'Golden Rage',
+      salute: 'Jai Hind Salute',
     };
     if (emote === 'power') {
       const auraColor = this.protagonist === 'lucia' ? 0xa855f7 : 0xf59e0b;
       const gy = this.activeRig.group.position.y;
       this.spawnBurst(this.playerX, gy + 1.0, this.playerZ, 24, auraColor, 6.4);
     }
-    this.pushPopup(labels[emote], 'cyan');
-    gameAudio.playCheckpoint();
+    this.pushPopup(labels[emote], emote === 'salute' ? 'gold' : 'cyan');
+    if (emote === 'salute') {
+      gameAudio.playBugleSalute();
+    } else {
+      gameAudio.playCheckpoint();
+    }
     this.emitHud();
   }
 
@@ -5548,6 +5621,8 @@ export class LeonidaEngine {
       this.customMapSystem?.setVisible(false);
       this.world.vehicles = built.vehicles;
       this.world.npcs = [];
+      this.camera.far = 760;
+      this.camera.updateProjectionMatrix();
     } else {
       this.customMapSystem?.setVisible(true);
       const replacing = Boolean(this.customMapSystem?.isReplacingCity());
@@ -5555,6 +5630,10 @@ export class LeonidaEngine {
       this.world.vehicles = replacing ? this.customMapSystem.getVehicles() : this.mainVehicles;
       this.world.npcs = replacing ? [] : this.mainNpcs;
       if (!replacing) this.updateWorldLodAndCulling(true);
+      if (!this.customMapSystem?.isActive() && this.camera.far !== 480) {
+        this.camera.far = 480;
+        this.camera.updateProjectionMatrix();
+      }
     }
     this.airportSystem.setAnchor(this.stateWorlds.getAnchor(), destStateId);
     this.railwaySystem?.setAnchor(this.stateWorlds.getRailwayAnchor(), destStateId);
@@ -5574,6 +5653,11 @@ export class LeonidaEngine {
     if (this.rigs.jason.winterCoatGroup) this.rigs.jason.winterCoatGroup.visible = isCold;
     if (this.rigs.lucia.winterCoatGroup) this.rigs.lucia.winterCoatGroup.visible = isCold;
     this.realismAnim?.clearPools();
+    this.worldMotionRealism?.clearPools();
+    this.trishul?.clearRedAlert();
+    this.cutscenes?.skipAll();
+    this.activeBorderWarning = null;
+    this.borderAlertCooldown = 0;
     this.realismAnim?.cancelDoorAnim();
     this.cityExtras?.cancelAllActivities();
     this.openTrunkVehicle = null;
@@ -5615,6 +5699,23 @@ export class LeonidaEngine {
       this.respect += 150;
       this.pushPopup(`State Discovered: ${state.shortName} (+150 Respect)`, 'gold');
       this.checkAchievements();
+      if (meta.biome !== 'main') {
+        this.cutscenes?.start(
+          buildStateArrivalCutscene(
+            state.name,
+            meta.cityLabel,
+            state.landmark,
+            meta.tempC,
+            meta.weatherLabel,
+            Boolean(this.stateWorlds?.active?.isCold),
+            this.playerX,
+            groundY,
+            this.playerZ,
+            heading,
+            'Air Bharat Flight',
+          ),
+        );
+      }
     } else {
       if (state.id === 'village') this.unlockAchievement('village_pioneer');
       this.pushPopup(`Arrived in ${meta.cityLabel} (${meta.iata})`, 'cyan');
@@ -5798,6 +5899,23 @@ export class LeonidaEngine {
       this.respect += 150;
       this.pushPopup(`State Discovered: ${state.shortName} (+150 Respect)`, 'gold');
       this.checkAchievements();
+      if (meta.biome !== 'main') {
+        this.cutscenes?.start(
+          buildStateArrivalCutscene(
+            state.name,
+            meta.cityLabel,
+            state.landmark,
+            meta.tempC,
+            meta.weatherLabel,
+            Boolean(this.stateWorlds?.active?.isCold),
+            this.playerX,
+            groundY,
+            this.playerZ,
+            heading,
+            'Vande Bharat Express',
+          ),
+        );
+      }
     } else {
       this.pushPopup(`Arrived at ${stn.name} (${stn.code})`, 'cyan');
     }
@@ -6155,8 +6273,8 @@ export class LeonidaEngine {
       this.spawnBurst(-19, 1.5, -31, 20, 0x34d399, 6.2);
     }
     this.pushSocialPost(
-      this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
-      this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+      this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+      this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
       `Just hit Leonida Reserve Bank for $${loot.toLocaleString()}! 4-star chopper chase live across Downtown!`,
       'VAULT HEIST',
       650,
@@ -6868,23 +6986,148 @@ export class LeonidaEngine {
       `${def.speaker}: "${def.briefing}"`,
       'neon',
     );
+    const cpX = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const cpZ = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const cpY = this.world.getSurfaceHeight(cpX, cpZ);
+    this.cutscenes?.start(
+      buildChapterCutscene(
+        def,
+        cpX,
+        cpY,
+        cpZ,
+        this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+        this.currentVehicle ? this.currentVehicle.heading : this.playerHeading,
+        firstWp.x,
+        this.world.getSurfaceHeight(firstWp.x, firstWp.z),
+        firstWp.z,
+      ),
+    );
     this.emitHud();
   }
 
-  public chooseFinale(choiceId: 'empire' | 'family'): void {
+  public skipCutscene(): void {
+    this.cutscenes?.advanceOrSkip();
+  }
+
+  private computeCompletionStats(): NonNullable<HudSnapshot['completion']> {
+    const storyDone = Math.min(CHAPTER_MISSIONS.length, this.completedChapters.size);
+    const stateNames = new Set(INDIA_STATES_DATA.map((s) => s.name));
+    let statesDone = 0;
+    for (const d of this.discoveredDistricts) {
+      if (stateNames.has(d)) statesDone += 1;
+    }
+    const propsDone = this.world.properties.filter((p) => p.owned).length;
+    const propsTotal = Math.max(1, this.world.properties.length);
+    const achDone = this.achievements.filter((a) => a.unlocked).length;
+    const achTotal = Math.max(1, this.achievements.length);
+    const turfsDone = this.world.turfs.filter((t) => t.captured).length;
+    const turfsTotal = Math.max(1, this.world.turfs.length);
+    const stuntsDone = this.world.stuntRamps.filter((r) => r.completed).length;
+    const stuntsTotal = Math.max(1, this.world.stuntRamps.length);
+    const weaponsDone = this.weapons.filter((w) => w.unlocked).length;
+    const weaponsTotal = Math.max(1, this.weapons.length);
+    const stateChalDone = Math.min(12, this.completedStateChallenges.size);
+    const items = [
+      { label: 'Story Chapters', done: storyDone, total: CHAPTER_MISSIONS.length },
+      { label: 'Indian States Visited', done: statesDone, total: INDIA_STATES_DATA.length },
+      { label: 'State Challenges & Dispatches', done: stateChalDone, total: 12 },
+      { label: 'Properties Owned', done: propsDone, total: propsTotal },
+      { label: 'Turfs Captured', done: turfsDone, total: turfsTotal },
+      { label: 'Stunt Jumps', done: stuntsDone, total: stuntsTotal },
+      { label: 'Weapons Unlocked', done: weaponsDone, total: weaponsTotal },
+      { label: 'Achievements', done: achDone, total: achTotal },
+    ];
+    const sumRatio = items.reduce((acc, it) => acc + (it.total > 0 ? Math.min(1, it.done / it.total) : 0), 0);
+    return { percent: Math.round((sumRatio / items.length) * 100), items };
+  }
+
+  private adjustHonour(delta: number): void {
+    this.honour = THREE.MathUtils.clamp(Math.round(this.honour + delta), -100, 100);
+  }
+
+  private handleRedAlertTriggered(zoneName: string, reason: 'shot' | 'trespass'): void {
+    this.wantedStars = 5;
+    this.wantedCooldown = 48;
+    this.chopperActive = true;
+    if (reason === 'shot') {
+      this.adjustHonour(-25);
+    } else {
+      this.adjustHonour(-12);
+    }
+    gameAudio.playRedAlertSiren();
+    this.cameraShake = Math.max(this.cameraShake, 0.42);
+    this.pushPopup(
+      reason === 'shot' ? 'RED ALERT! -25 Honour' : 'BASE BREACHED! -12 Honour',
+      'alert',
+    );
+    this.showBanner(
+      'RED ALERT · 5-STAR DEFENCE RESPONSE',
+      reason === 'shot'
+        ? `Firing at ${zoneName}! NSG Black Cats, Gunship & Army SUV deployed!`
+        : `Unauthorized entry into ${zoneName}! Z-Plus Army force inbound!`,
+      'alert',
+    );
+    this.voiceAnnouncer?.speak(
+      reason === 'shot'
+        ? `Red Alert! ${zoneName} par firing! Z-Plus NSG commandos aur Army deployed!`
+        : `Red Alert! Restricted Army base breach! Turant area chhodo!`,
+      { category: 'redalert', priority: 'high', preferHindi: true, cooldownMs: 1200 },
+    );
+    this.emitHud();
+  }
+
+  public dismissIncomingCall(): void {
+    this.incomingCall = null;
+    this.incomingCallTimer = 0;
+    this.emitHud();
+  }
+
+  public resolveTacticalChoice(pick: 'honor' | 'rogue'): void {
+    const choice = this.pendingTacticalChoice;
+    if (!choice) return;
+    const opt = pick === 'honor' ? choice.honorOption : choice.rogueOption;
+    this.pendingTacticalChoice = null;
+    this.adjustHonour(opt.honourDelta);
+    if (opt.respectDelta) this.respect += opt.respectDelta;
+    if (opt.cashDelta > 0) this.awardCash(opt.cashDelta, pick === 'honor' ? 'HQ Bonus' : 'Rogue Cut');
+    gameAudio.playCheckpoint();
+    this.pushPopup(
+      `${opt.honourDelta >= 0 ? '+' : ''}${opt.honourDelta} Honour · ${getHonourTitle(this.honour)}`,
+      opt.honourDelta >= 0 ? 'gold' : 'alert',
+    );
+    this.showBanner(
+      pick === 'honor' ? 'Honour Path Chosen' : 'Rogue Path Chosen',
+      opt.reply,
+      pick === 'honor' ? 'neon' : 'sunset',
+    );
+    this.saveCareer();
+    this.emitHud();
+  }
+
+  public chooseFinale(choiceId: 'empire' | 'family' | 'ghost'): void {
     const choice = FINALE_CHOICES.find((c) => c.id === choiceId);
     if (!choice) return;
     if (choiceId === 'empire') {
       this.cash += 250000;
       this.respect += 600;
+      this.adjustHonour(-40);
+    } else if (choiceId === 'ghost') {
+      this.wantedStars = 0;
+      this.wantedCooldown = 0;
+      this.trishul?.clearRedAlert();
+      this.respect += 1200;
+      this.adjustHonour(35);
     } else {
       this.wantedStars = 0;
       this.wantedCooldown = 0;
-      this.respect += 1000;
+      this.trishul?.clearRedAlert();
+      this.respect += 1500;
+      this.adjustHonour(50);
     }
     this.selectedEnding = choice;
     this.phase = 'ending';
     gameAudio.playMissionComplete();
+    this.saveCareer();
     this.emitHud();
   }
 
@@ -7080,6 +7323,10 @@ export class LeonidaEngine {
     if (!this.currentVehicle) return;
     const v = this.currentVehicle;
     gameAudio.playHorn(v.spec.kind, v.hornStyle);
+    this.lastHornX = v.x;
+    this.lastHornZ = v.z;
+    this.lastHornTimer = 2.8;
+    this.stateWorlds?.active?.extras.notifyHorn(v.x, v.z);
     this.cityExtras?.scarePigeonsNear(v.x, v.z, 22);
     const hornLines = [
       'Arre bhai side toh dekh ke chala!',
@@ -7173,7 +7420,7 @@ export class LeonidaEngine {
     if (this.scene.fog instanceof THREE.FogExp2) {
       if (activeBiome && !isCruise) {
         this.scene.fog.color.copy(_skyColor).lerp(this._biomeScratchCol.setHex(activeBiome.atmosphere.fogHex), dayWeight * 0.5);
-        this.scene.fog.density = activeBiome.atmosphere.fogDensity;
+        this.scene.fog.density = activeBiome.atmosphere.fogDensity * 0.72;
       } else {
         this.scene.fog.color.copy(_skyColor);
         this.scene.fog.density = isCruise
@@ -7183,11 +7430,11 @@ export class LeonidaEngine {
     }
 
     const outdoorScale = this.activeInterior !== null ? 0 : 1;
+    const hNight = h >= 19.5 || h < 5.5 ? 1 : 0;
     if (this.scene.environmentIntensity !== undefined) {
-      const hNight = h >= 19.5 || h < 5.5 ? 1 : 0;
       const qualityEnvScale =
         this.graphicsQuality === 'ultra_8k' ? 1.0 : this.graphicsQuality === 'high' ? 0.85 : 0.65;
-      const baseEnv = THREE.MathUtils.lerp(0.24, 0.1, hNight) * qualityEnvScale;
+      const baseEnv = THREE.MathUtils.lerp(0.24, 0.145, hNight) * qualityEnvScale;
       this.scene.environmentIntensity =
         this.activeInterior !== null ? 0.08 : baseEnv + this.wetness * 0.16;
     }
@@ -7199,10 +7446,10 @@ export class LeonidaEngine {
       outdoorScale;
     this.hemiLight.color.copy(_hemiSky);
     this.hemiLight.groundColor.copy(_hemiGround);
-    this.hemiLight.intensity =
-      (THREE.MathUtils.lerp(kfA.hemiIntensity, kfB.hemiIntensity, t) * (1 - overcastFactor * 0.18) +
-        this.lightningFlash * 0.5) *
-      outdoorScale;
+    const rawHemi =
+      THREE.MathUtils.lerp(kfA.hemiIntensity, kfB.hemiIntensity, t) * (1 - overcastFactor * 0.18) +
+      this.lightningFlash * 0.5;
+    this.hemiLight.intensity = (hNight ? Math.max(0.42, rawHemi) : rawHemi) * outdoorScale;
     this.rimLight.color.copy(_rimColor);
     this.rimLight.intensity = THREE.MathUtils.lerp(kfA.rimIntensity, kfB.rimIntensity, t) * outdoorScale;
     if (this.phase === 'title') {
@@ -7592,6 +7839,8 @@ export class LeonidaEngine {
     byPlayer: boolean,
   ): void {
     gameAudio.playExplosion();
+    gameAudio.playShockwaveBoom();
+    this.trishul?.spawnShockwave(x, y, z, Math.max(0.9, radius / 8.5));
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const dPlayer = Math.hypot(px - x, pz - z);
@@ -8081,6 +8330,32 @@ export class LeonidaEngine {
       const deadeyeMul = this.specialActiveTimer > 0 && this.protagonist === 'lucia' ? 1.65 : 1.0;
       this.careerStats.shotsFired += 1;
       this.cityExtras?.scarePigeonsNear(originX, originZ, 32);
+      if (this.trishul) {
+        const tracerLen = Math.min(w.range, 62);
+        this.trishul.spawnTracer(
+          startX,
+          startY,
+          startZ,
+          startX + Math.sin(aimYaw) * tracerLen,
+          startY,
+          startZ + Math.cos(aimYaw) * tracerLen,
+          w.id === 'sniper' ? 0x38bdf8 : 0xfef08a,
+        );
+        if (!this.activeInterior && !this.activeGta6Interior) {
+          const isMainCity = !this.stateWorlds?.active && !this.customMapSystem?.isReplacingCity();
+          const activeBiome = this.stateWorlds?.active?.biome ?? 'main';
+          const alertRes = this.trishul.notifyPlayerShot(
+            originX,
+            originZ,
+            isMainCity,
+            activeBiome,
+            (gx, gz) => this.world.getSurfaceHeight(gx, gz),
+          );
+          if (alertRes.triggered) {
+            this.handleRedAlertTriggered(alertRes.zoneName, 'shot');
+          }
+        }
+      }
 
       for (let p = 0; p < pellets; p++) {
         const yaw = aimYaw + (Math.random() - 0.5) * spread * 2;
@@ -8263,8 +8538,8 @@ export class LeonidaEngine {
           gameAudio.playMissionComplete();
           this.spawnBurst(npc.x, 1.8, npc.z, 22, 0xfacc15, 6.2);
           this.pushSocialPost(
-            this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
-            this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+            this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+            this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
             `KO'd ${won.fighterName} inside the Chor Bazaar Fight Ring for $${won.prize.toLocaleString()}! Who wants Round ${this.boxingTier}?`,
             'KNOCKOUT CHAMPION',
             260,
@@ -8373,6 +8648,14 @@ export class LeonidaEngine {
             this.saveCareer();
           }
         }
+        if (npc.missionEnemy) {
+          this.adjustHonour(3);
+          this.slowMoTimer = Math.max(this.slowMoTimer, 0.36);
+        } else if (npc.role === 'civilian') {
+          this.adjustHonour(-10);
+        } else if (npc.role === 'gang') {
+          this.adjustHonour(1);
+        }
         if (!silentStealth) {
           if (npc.role === 'police') this.raiseWanted(2);
           else if (npc.role === 'civilian') this.raiseWanted(1);
@@ -8408,6 +8691,7 @@ export class LeonidaEngine {
     this.firingHeld = false;
     this.isAiming = false;
     this.robberyActive = null;
+    this.trishul?.clearRedAlert();
     this.cityExtras?.cancelAllActivities();
     this.openTrunkVehicle = null;
     this.killCam = null;
@@ -8623,6 +8907,8 @@ export class LeonidaEngine {
     }
 
     gameAudio.playExplosion();
+    gameAudio.playShockwaveBoom();
+    this.trishul?.spawnShockwave(v.x, v.y + 0.3, v.z, 1.35);
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const distToPlayer = Math.hypot(v.x - px, v.z - pz);
@@ -8688,8 +8974,8 @@ export class LeonidaEngine {
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const dist = this.world.getDistrictAt(px, pz);
-    const whoName = this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos';
-    const handle = this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice';
+    const whoName = this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair';
+    const handle = this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya';
     const gain = 120 + Math.floor(Math.random() * 180);
     const caption = this.currentVehicle
       ? `Cruising through ${dist} in my ${this.currentVehicle.spec.name}! Leonida doesn't sleep.`
@@ -8776,6 +9062,54 @@ export class LeonidaEngine {
         this.cameraPitchOffset = 0;
         this.spotCooldown = 0.45;
         this.pushPopup('Inside Vande Bharat · Drag to look around', 'gold');
+        this.emitHud();
+        return;
+      }
+      if (
+        !this.activeInterior &&
+        !this.activeGta6Interior &&
+        this.stateWorlds?.active &&
+        !this.isSwimming &&
+        !this.isParachuting
+      ) {
+        const extraRes = this.stateWorlds.active.extras.triggerNearbyInteractive(this.playerX, this.playerZ);
+        if (extraRes) {
+          this.respect += 15;
+          this.health = Math.min(this.maxHealth, this.health + 10);
+          gameAudio.playPrayerWheelChime(extraRes.isBell);
+          this.pushPopup(extraRes.message, 'gold');
+          this.spotCooldown = 0.6;
+          this.emitHud();
+          return;
+        }
+      }
+      if (
+        !this.activeInterior &&
+        !this.activeGta6Interior &&
+        !this.stateWorlds?.active &&
+        !this.customMapSystem?.isReplacingCity() &&
+        this.trishul?.isNearAmarJawanSalute(this.playerX, this.playerZ, true)
+      ) {
+        if (this.trishul.triggerMemorialSalute()) {
+          this.playerHeading = Math.atan2(AMAR_JAWAN_POS.x - this.playerX, AMAR_JAWAN_POS.z - this.playerZ);
+          this.activeEmote = 'salute';
+          this.emoteTimer = 2.9;
+          this.adjustHonour(15);
+          this.respect += 100;
+          this.stamina = 100;
+          gameAudio.playBugleSalute();
+          this.spawnBurst(AMAR_JAWAN_POS.x, 1.9, AMAR_JAWAN_POS.z + 0.44, 18, 0xfde047, 5.2);
+          this.pushPopup('Jai Hind! +15 Honour · +100 Respect', 'gold');
+          this.showBanner(
+            'Amar Jawan Jyoti · Salute Returned',
+            `Honour Guards returned your salute! Rank: ${getHonourTitle(this.honour)} (${this.honour >= 0 ? '+' : ''}${this.honour})`,
+            'sunset',
+          );
+          this.saveCareer();
+        } else {
+          this.pushPopup('Salute cooldown — moment of silence', 'cyan');
+        }
+        this.spotCooldown = 0.65;
         this.emitHud();
         return;
       }
@@ -9216,11 +9550,29 @@ export class LeonidaEngine {
     }
     if (spot.kind === 'biome_mission') {
       this.spotCooldown = 0.8;
-      if (this.stateWorlds.startMission()) {
+      const slot: 0 | 1 = spot.id === 'biome_mission_2' ? 1 : 0;
+      if (this.stateWorlds.startMission(slot)) {
         const m = this.stateWorlds.missionState;
         if (m) {
           this.setCustomWaypoint(m.targetX, m.targetZ);
+          gameAudio.playMissionStart();
           this.showBanner(m.title, `Reach all ${m.totalCheckpoints} checkpoints before time runs out!`, 'neon');
+          const spX = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+          const spZ = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+          this.cutscenes?.start(
+            buildStateMissionCutscene(
+              m.title,
+              this.stateWorlds.active?.stateInfo.name ?? 'India',
+              m.rewardCash,
+              m.totalCheckpoints,
+              spX,
+              this.world.getSurfaceHeight(spX, spZ),
+              spZ,
+              m.targetX,
+              this.world.getSurfaceHeight(m.targetX, m.targetZ),
+              m.targetZ,
+            ),
+          );
         }
         this.emitHud();
       }
@@ -9367,8 +9719,8 @@ export class LeonidaEngine {
       gameAudio.playCashRegister();
       this.spawnBurst(spot.x, 2.8, spot.z, 24, 0xfacc15, 6.2);
       this.pushSocialPost(
-        this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
-        this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+        this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+        this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
         `Cracked the Vice Bay Superyacht vault for $${yachtLoot.toLocaleString()}! Jetski getaway live!`,
         'YACHT HEIST',
         420,
@@ -10792,12 +11144,33 @@ export class LeonidaEngine {
     }
 
     if (this.stateWorlds?.active && !this.activeInterior && regionClamp) {
-      const clampedX = THREE.MathUtils.clamp(nx, -152 + radius, 152 - radius);
-      const clampedZ = THREE.MathUtils.clamp(nz, -152 + radius, 152 - radius);
+      const tp = this.stateWorlds.active.extras.resolveTrafficPush(nx, nz, radius);
+      if (tp.hit) {
+        nx = tp.x;
+        nz = tp.z;
+        hit = true;
+        if (this.stateTrafficBumpCooldown <= 0) {
+          this.stateTrafficBumpCooldown = 0.65;
+          gameAudio.playImpact(tp.hitPolice ? 0.62 : 0.42);
+          this.cameraShake = Math.max(this.cameraShake, tp.hitPolice ? 0.24 : 0.14);
+          if (tp.hitPolice || Math.abs(this.currentVehicle?.speed ?? 0) > 10.5) {
+            this.raiseWanted(1);
+          }
+        }
+      }
+      const clampedX = THREE.MathUtils.clamp(nx, -BIOME_PLAYABLE_HALF + radius, BIOME_PLAYABLE_HALF - radius);
+      const clampedZ = THREE.MathUtils.clamp(nz, -BIOME_PLAYABLE_HALF + radius, BIOME_PLAYABLE_HALF - radius);
       if (clampedX !== nx || clampedZ !== nz) hit = true;
       nx = clampedX;
       nz = clampedZ;
       regionClamp = false;
+    } else if (!this.activeInterior && !this.activeGta6Interior && !this.customMapSystem?.isReplacingCity() && regionClamp && this.trishul) {
+      const tp = this.trishul.resolveColliderPush(nx, nz, radius, true);
+      if (tp.hit) {
+        nx = tp.x;
+        nz = tp.z;
+        hit = true;
+      }
     } else if (
       !this.activeInterior &&
       !this.activeGta6Interior &&
@@ -11096,9 +11469,31 @@ export class LeonidaEngine {
       this.world.puddleMat.envMapIntensity = 1.2 + this.wetness * 1.3;
     }
 
-    gameAudio.setRainAmbience(
-      this.phase === 'paused' ? 0 : this.weather === 'storm' ? 1.0 : this.weather === 'rain' ? 0.52 : 0,
-    );
+    const rainInt =
+      this.phase === 'paused' ? 0 : this.weather === 'storm' ? 1.0 : this.weather === 'rain' ? 0.52 : 0;
+    gameAudio.setRainAmbience(rainInt);
+    const ambBiome = this.stateWorlds?.active ?? null;
+    const ambX = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const ambCruising =
+      this.airportSystem?.getPhase() === 'cruising_clouds' ||
+      this.railwaySystem?.getPhase() === 'cruising_tracks' ||
+      Boolean(this.transitSystem?.isCruising());
+    gameAudio.updateWorldAmbience(dt, {
+      active: this.phase === 'playing' && !ambCruising && !this.cutscenes?.isActive(),
+      indoors: this.activeInterior !== null || this.activeGta6Interior !== null,
+      isNight: this.gameTimeHours < 5.6 || this.gameTimeHours >= 19.2,
+      isCold: Boolean(ambBiome?.isCold),
+      isCoastal: Boolean(
+        ambBiome?.biome === 'goa' ||
+          ambBiome?.biome === 'mumbai' ||
+          ambBiome?.biome === 'kerala' ||
+          (!ambBiome && ambX > 76),
+      ),
+      isMainCity: !ambBiome && !this.customMapSystem?.isReplacingCity(),
+      isSpiritual: Boolean(ambBiome?.biome === 'ladakh' || ambBiome?.biome === 'varanasi' || ambBiome?.biome === 'kashmir'),
+      rainIntensity: rainInt,
+      elapsed: this.elapsed,
+    });
 
     if (this.weather === 'storm' && this.phase !== 'paused') {
       this.lightningTimer -= dt;
@@ -11569,8 +11964,10 @@ export class LeonidaEngine {
           this.cash += reward;
           this.respect += 200;
           this.customWaypoint = null;
+          this.completedStateChallenges.add(`${this.stateWorlds.activeStateId}:${title}`);
           gameAudio.playCashRegister();
           this.showBanner('Challenge Complete', `${title} · +$${reward.toLocaleString()}`, 'sunset');
+          this.saveCareer();
           this.emitHud();
         },
         (title) => {
@@ -11578,6 +11975,9 @@ export class LeonidaEngine {
           this.showBanner('Time Up', `${title} failed — try again at the beacon!`, 'alert');
           this.emitHud();
         },
+        this.gameTimeHours < 6 || this.gameTimeHours >= 18.5,
+        this.wantedStars,
+        () => this.triggerOutcome('busted', 'State Highway Patrol apprehended you ($500 Bail)'),
       );
     }
     this.updateBullets(dt);
@@ -11608,7 +12008,16 @@ export class LeonidaEngine {
     }
 
 
+    if (this.lastHornTimer > 0) this.lastHornTimer = Math.max(0, this.lastHornTimer - dt);
+    if (this.stateTrafficBumpCooldown > 0) this.stateTrafficBumpCooldown = Math.max(0, this.stateTrafficBumpCooldown - dt);
     if (this.phase !== 'playing') return;
+
+    if (this.cutscenes?.isActive()) {
+      this.cutscenes.update(dt);
+      this.updateCamera(dt);
+      this.updateParticles(dt);
+      return;
+    }
 
     if (this.outcomeState) {
       this.updateCamera(dt);
@@ -11831,6 +12240,97 @@ export class LeonidaEngine {
         this.cameraShake = Math.max(this.cameraShake, washIntensity * 0.055);
       }
     }
+    const activeBiomeNow = this.stateWorlds?.active ?? null;
+    if (this.worldMotionRealism) {
+      const apGroundY = this.world.getSurfaceHeight(apX, apZ);
+      this.worldMotionRealism.update({
+        dt,
+        elapsed: this.elapsed,
+        isMainOutdoor: isMainOutdoor && !this.customMapSystem?.isReplacingCity(),
+        isIndoors:
+          this.activeInterior !== null ||
+          (this.activeGta6Interior !== null &&
+            this.activeGta6Interior !== 'penthouse' &&
+            this.activeGta6Interior !== 'stadium'),
+        isColdBiome: Boolean(activeBiomeNow?.isCold),
+        isSnowyOrSandySurface: Boolean(
+          this.isDirtOrSandAt(apX, apZ) ||
+            activeBiomeNow?.biome === 'ladakh' ||
+            activeBiomeNow?.biome === 'kashmir' ||
+            activeBiomeNow?.biome === 'rajasthan' ||
+            activeBiomeNow?.biome === 'goa',
+        ),
+        timeOfDayHours: this.gameTimeHours,
+        weather: this.weather,
+        playerX: apX,
+        playerY: veh ? veh.y : apGroundY + this.playerY,
+        playerZ: apZ,
+        playerHeading: veh ? veh.heading : this.playerHeading,
+        playerSpeed: veh ? Math.abs(veh.speed) : Math.hypot(this.playerVx, this.playerVz),
+        isDriving: Boolean(veh),
+        isGrounded: veh ? Math.abs(veh.y - apGroundY) < 0.85 : this.playerGrounded,
+        isSwimming: this.isSwimming,
+        getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+        coldNpcAnchors: activeBiomeNow?.extras.coldNpcAnchors,
+        waterfallMistOrigins: activeBiomeNow?.extras.waterfallMistOrigins,
+      });
+    }
+    if (this.trishul) {
+      const tIsMain = isMainOutdoor && !this.customMapSystem?.isReplacingCity();
+      const tIsIndoors =
+        this.activeInterior !== null ||
+        (this.activeGta6Interior !== null &&
+          this.activeGta6Interior !== 'penthouse' &&
+          this.activeGta6Interior !== 'stadium');
+      const tGroundY = this.world.getSurfaceHeight(apX, apZ);
+      this.trishul.update({
+        dt,
+        elapsed: this.elapsed,
+        isMainCity: tIsMain,
+        isIndoors: tIsIndoors,
+        activeBiome: activeBiomeNow?.biome ?? 'main',
+        playerX: apX,
+        playerY: veh ? veh.y : tGroundY + this.playerY,
+        playerZ: apZ,
+        activeOutfit: this.activeOutfit[this.protagonist],
+        wantedStars: this.wantedStars,
+        isOutcomeActive: this.outcomeState !== null || this.phase !== 'playing',
+        getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+        onTriggerRedAlert: (zoneName, reason) => this.handleRedAlertTriggered(zoneName, reason),
+        onCountdownWarn: (zoneName, secondsLeft) => {
+          gameAudio.playCheckpoint();
+          if (secondsLeft === 5) {
+            this.voiceAnnouncer?.speak(
+              `Warning! ${zoneName} restricted defence area hai! Paanch second me bahar niklo!`,
+              { category: 'trespass', priority: 'high', preferHindi: true, cooldownMs: 4000 },
+            );
+          }
+        },
+        onDamagePlayer: (amount, sx, sz) => this.damagePlayer(amount, sx, sz),
+        onSirenPulse: () => gameAudio.playRedAlertSiren(),
+      });
+    }
+    if (this.incomingCallTimer > 0) {
+      this.incomingCallTimer = Math.max(0, this.incomingCallTimer - dt);
+      if (this.incomingCallTimer <= 0) {
+        this.incomingCall = null;
+      }
+    }
+    if (this.borderAlertCooldown > 0) {
+      this.borderAlertCooldown = Math.max(0, this.borderAlertCooldown - dt);
+    }
+    const nextBorderWarn =
+      activeBiomeNow &&
+      this.phase === 'playing' &&
+      !this.airportSystem?.isCinematicActive() &&
+      !this.railwaySystem?.isCinematicActive()
+        ? activeBiomeNow.extras.getBorderWarning(apX, apZ)
+        : null;
+    if (nextBorderWarn && !this.activeBorderWarning && this.borderAlertCooldown <= 0) {
+      gameAudio.playBorderAlert();
+      this.borderAlertCooldown = 3.0;
+    }
+    this.activeBorderWarning = nextBorderWarn;
     this.gta6Interiors?.update(dt, this.elapsed);
     this.updateSupermartRobbery(dt);
     this.updatePlannedHeist(dt);
@@ -12992,8 +13492,8 @@ export class LeonidaEngine {
       rig.shadow.visible = true;
       this.respect += 50;
       this.pushSocialPost(
-        this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
-        this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+        this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+        this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
         `Just rode the ${line.label} at 80 km/h! Best skyline view in Leonida.`,
         'SKYLINE STUNT',
         180,
@@ -14196,6 +14696,12 @@ export class LeonidaEngine {
             rig.leftForearm.rotation.x = -1.45;
             rig.rightForearm.rotation.x = -1.45;
           }
+        } else if (this.activeEmote === 'salute') {
+          rig.hipGroup.position.y = 0.94;
+          rig.rightShoulder.rotation.set(-2.22, -0.35, 0.52);
+          rig.rightForearm.rotation.set(-1.35, 0, -0.25);
+          rig.leftShoulder.rotation.set(0.05, 0, -0.08);
+          rig.leftForearm.rotation.set(-0.08, 0, 0);
         }
       } else if (this.danceMiniGame) {
         const beat = Math.sin(this.elapsed * 7.8);
@@ -15610,8 +16116,8 @@ export class LeonidaEngine {
               gameAudio.playMissionComplete();
               this.spawnBurst(v.x, nextGroundY + 0.4, v.z, 20, 0xfacc15, 7.0);
               this.pushSocialPost(
-                this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
-                this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+                this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+                this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
                 `Cleared ${ramp.name} airborne in a ${spec.name}! (${doneStunts}/${this.world.stuntRamps.length})`,
                 'UNIQUE STUNT',
                 340,
@@ -16465,11 +16971,15 @@ export class LeonidaEngine {
           }
         }
 
-        // Smooth acceleration & braking momentum instead of instant stop/start
-        const targetCruise = blocked ? 0 : 9.8;
+        // Smooth acceleration & braking momentum + horn-yield right-of-way
+        const hornYield =
+          this.lastHornTimer > 0 &&
+          !v.isPatrol &&
+          Math.hypot(v.x - this.lastHornX, v.z - this.lastHornZ) < 24;
+        const targetCruise = blocked ? 0 : hornYield ? 3.4 : 9.8;
         const accelBlend = 1 - Math.exp((blocked ? -7.5 : -3.2) * dt);
         v.speed += (targetCruise - v.speed) * accelBlend;
-        v.rig.taillightMat.emissiveIntensity = blocked || v.speed < 2.5 ? 2.4 : 0.7;
+        v.rig.taillightMat.emissiveIntensity = blocked || hornYield || v.speed < 2.5 ? 2.4 : 0.7;
 
         const minBound = v.trafficMin ?? -84;
         const maxBound = v.trafficMax ?? 84;
@@ -16529,9 +17039,10 @@ export class LeonidaEngine {
           }
         }
         if (v.trafficLaneCoord !== undefined) {
-          const align = 1 - Math.exp(-1.8 * dt);
-          if (v.trafficLaneAxis === 'z') nextTx += (v.trafficLaneCoord - nextTx) * align;
-          else nextTz += (v.trafficLaneCoord - nextTz) * align;
+          const yieldShift = hornYield ? (v.trafficDir > 0 ? 1.45 : -1.45) : 0;
+          const align = 1 - Math.exp((hornYield ? -3.4 : -1.8) * dt);
+          if (v.trafficLaneAxis === 'z') nextTx += (v.trafficLaneCoord + yieldShift - nextTx) * align;
+          else nextTz += (v.trafficLaneCoord + yieldShift - nextTz) * align;
         }
         v.x = nextTx;
         v.z = nextTz;
@@ -18041,8 +18552,8 @@ export class LeonidaEngine {
         this.cash += chestReward;
         this.respect += 300;
         this.pushSocialPost(
-          this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
-          this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+          this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+          this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
           `Dove past Vice Bay sharks and pulled $${chestReward.toLocaleString()} pirate gold from the sunken wreck!`,
           'DEEP SEA LOOT',
           340,
@@ -18473,8 +18984,8 @@ export class LeonidaEngine {
             }
             gameAudio.playMissionComplete();
             this.pushSocialPost(
-              this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
-              this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+              this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+              this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
               `Conquered ${title}! Claimed $${prize.toLocaleString()} trophy!`,
               kind === 'triathlon' ? 'IRONMAN' : 'CHILIAD RALLY',
               280,
@@ -18581,8 +19092,8 @@ export class LeonidaEngine {
             this.world.boatRaceBeaconGroup.visible = false;
             gameAudio.playMissionComplete();
             this.pushSocialPost(
-              this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
-              this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+              this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+              this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
               `Smashed the Vice Bay Water Time Trial course for $${prize.toLocaleString()}!`,
               'VICE BAY',
               310,
@@ -18657,8 +19168,8 @@ export class LeonidaEngine {
         this.followers += folGain;
         gameAudio.playMissionComplete();
         this.pushSocialPost(
-          this.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos',
-          this.protagonist === 'jason' ? '@jason_duval' : '@lucia_vice',
+          this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+          this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
           `Owned the Malibu Club neon dance floor! ${sc} pts — crowd went wild!`,
           'MALIBU CLUB',
           folGain,
@@ -18721,17 +19232,41 @@ export class LeonidaEngine {
           this.syncMissionBeacons();
           this.checkAchievements();
 
-          if (def.chapterNum === 5) {
+          if (def.chapterNum === this.world.chapters.length) {
+            this.adjustHonour(12);
             this.phase = 'finale_choice';
             this.heldKeys.clear();
             this.firingHeld = false;
             gameAudio.updateDrivingAudio(false, 0, false);
           } else {
+            this.adjustHonour(8);
             this.showBanner(
-              `Mission ${def.chapterNum} Complete · ${medal.toUpperCase()} MEDAL`,
+              `Chapter ${def.chapterNum} Complete · ${medal.toUpperCase()} MEDAL`,
               `${def.completionQuote} (+$${(def.rewardCash + medalBonus).toLocaleString()})`,
               'sunset',
             );
+            if (def.tacticalChoice) {
+              this.pendingTacticalChoice = def.tacticalChoice;
+              this.heldKeys.clear();
+              this.firingHeld = false;
+            }
+            if (def.phoneCall) {
+              this.incomingCall = {
+                id: `call_${def.id}_${Date.now()}`,
+                caller: def.phoneCall.caller,
+                role: def.phoneCall.role,
+                line: def.phoneCall.line,
+              };
+              this.incomingCallTimer = 8.0;
+              gameAudio.playPhoneRing();
+              this.voiceAnnouncer?.speak(def.phoneCall.line, {
+                category: 'phonecall',
+                priority: 'normal',
+                preferHindi: true,
+                cooldownMs: 800,
+              });
+            }
+            this.saveCareer();
           }
           this.emitHud();
         } else {
@@ -19123,6 +19658,16 @@ export class LeonidaEngine {
         this.camera.updateProjectionMatrix();
       }
       this.camera.lookAt(_camTarget);
+      return;
+    }
+
+    if (
+      this.cutscenes?.applyCamera(
+        this.camera,
+        Math.max(dt, 0.016),
+        (x, z) => (this.activeInterior ? -40 : this.world.getSurfaceHeight(x, z)),
+      )
+    ) {
       return;
     }
 
@@ -20556,12 +21101,18 @@ export class LeonidaEngine {
     const missionEnemiesLeft = this.getRemainingMissionEnemies();
 
     const blips: MinimapBlip[] = [];
-    for (const spot of this.world.spots) {
+    const activeSpots = this.stateWorlds?.active ? this.stateWorlds.active.spots : this.world.spots;
+    for (const spot of activeSpots) {
       blips.push({
         x: spot.x,
         z: spot.z,
         type: spot.kind === 'gym' ? 'gym' : 'store',
       });
+    }
+    if (this.stateWorlds?.active) {
+      for (const lm of this.stateWorlds.active.extras.landmarks) {
+        blips.push({ x: lm.x, z: lm.z, type: 'mission' });
+      }
     }
     for (const v of this.world.vehicles) {
       if (v === this.currentVehicle || v.wrecked) continue;
@@ -21203,6 +21754,14 @@ export class LeonidaEngine {
       metroStopped: this.isRidingMetro ? this.metroDwellTimer > 0 : undefined,
       isClimbingLadder: this.activeLadder !== null,
       isSliding: this.slideTimer > 0,
+      borderWarning: this.phase === 'playing' ? this.activeBorderWarning : null,
+      activeCutscene: this.phase === 'playing' ? (this.cutscenes?.getHudState() ?? null) : null,
+      honour: this.honour,
+      honourTitle: getHonourTitle(this.honour),
+      redAlert: this.phase === 'playing' ? (this.trishul?.getRedAlertHud() ?? null) : null,
+      incomingCall: this.phase === 'playing' ? this.incomingCall : null,
+      tacticalChoice: this.phase === 'playing' ? this.pendingTacticalChoice : null,
+      completion: this.computeCompletionStats(),
       vehicleSteerAngle: this.currentVehicle ? this.currentVehicle.steerAngle : 0,
       activeBoxingMatch: this.boxingState
         ? (() => {
@@ -21415,6 +21974,8 @@ export class LeonidaEngine {
     this.vehicleCockpit?.dispose();
     this.highwayRealism?.dispose();
     this.cityMotion?.dispose();
+    this.worldMotionRealism?.dispose();
+    this.trishul?.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
     this.voiceAnnouncer?.dispose();
@@ -21920,7 +22481,7 @@ export class LeonidaEngine {
       const span = Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ);
       this.camera.far = Math.min(1600, Math.max(480, span * 1.45));
       this.camera.updateProjectionMatrix();
-    } else if (this.camera.far !== 480) {
+    } else if (!this.stateWorlds?.active && this.camera.far !== 480) {
       this.camera.far = 480;
       this.camera.updateProjectionMatrix();
     }

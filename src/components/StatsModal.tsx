@@ -49,7 +49,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({ hud, onClose }) => {
                 Career Stats &amp; Skills
               </h2>
               <p className="text-[11px] text-[#94a3b8]">
-                {hud.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos'} ·{' '}
+                {hud.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair'} ·{' '}
                 {unlockedCount}/{hud.achievements.length} Trophies Unlocked
               </p>
             </div>

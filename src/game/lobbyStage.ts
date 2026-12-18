@@ -1695,6 +1695,15 @@ export class LobbyShowcaseStage {
           rShZ = THREE.MathUtils.lerp(rShZ, -1.15 + beat * 0.65, env);
           lFoX = THREE.MathUtils.lerp(lFoX, -0.95, env);
           rFoX = THREE.MathUtils.lerp(rFoX, -0.95, env);
+        } else if (playingEmote === 'salute') {
+          rShX = THREE.MathUtils.lerp(rShX, -2.22, env);
+          rShY = THREE.MathUtils.lerp(rShY, -0.35, env);
+          rShZ = THREE.MathUtils.lerp(rShZ, 0.52, env);
+          rFoX = THREE.MathUtils.lerp(rFoX, -1.35, env);
+          lShX = THREE.MathUtils.lerp(lShX, 0.04, env);
+          lShY = 0;
+          lShZ = THREE.MathUtils.lerp(lShZ, -0.06, env);
+          lFoX = THREE.MathUtils.lerp(lFoX, -0.08, env);
         } else if (playingEmote === 'power') {
           powerVfxActive = true;
           const burstU = Math.min(1, u * 1.45);

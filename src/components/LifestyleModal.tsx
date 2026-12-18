@@ -345,7 +345,7 @@ export const LifestyleModal: React.FC<LifestyleModalProps> = ({
               {titles[hud.activeModal]}
             </div>
             <div className="text-[11px] text-[#94a3b8]">
-              {pid === 'lucia' ? 'Lucia Caminos' : 'Jason Duval'} · Cash:{' '}
+              {pid === 'lucia' ? 'Agent Kavya Nair' : 'Major Arjun Rathore'} · Cash:{' '}
               <span className="font-mono-num font-bold text-[#34d399]">
                 ${hud.cash.toLocaleString()}
               </span>

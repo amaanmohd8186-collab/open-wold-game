@@ -797,6 +797,9 @@ export default function App() {
           }
           onAutoToTransitHub={() => engineRef.current?.autoToTransitHub()}
           onSkipTransitJourney={() => engineRef.current?.skipTransitJourney()}
+          onSkipCutscene={() => engineRef.current?.skipCutscene?.()}
+          onResolveTacticalChoice={(pick) => engineRef.current?.resolveTacticalChoice?.(pick)}
+          onDismissIncomingCall={() => engineRef.current?.dismissIncomingCall?.()}
           onCancelTransitJourney={() => engineRef.current?.cancelTransitJourney()}
           onCycleTransitView={() => engineRef.current?.cycleTransitViewMode()}
           onTransitControl={(action: TransitControlAction) => engineRef.current?.triggerTransitControl(action)}

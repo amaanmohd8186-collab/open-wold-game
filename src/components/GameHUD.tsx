@@ -31,6 +31,7 @@ import {
   Moon,
   Music,
   Pause,
+  PhoneIncoming,
   Radio,
   RotateCw,
   Scissors,
@@ -94,6 +95,7 @@ import { HeistPlannerModal } from './HeistPlannerModal';
 import { Item3dThumb } from './Item3dThumb';
 import { LifestyleModal } from './LifestyleModal';
 import { Minimap } from './Minimap';
+import { ControlsAndProgressModal } from './ControlsAndProgressModal';
 import { MobileTouchControls } from './MobileTouchControls';
 import { PhoneModal } from './PhoneModal';
 import { WorldMapModal } from './WorldMapModal';
@@ -281,6 +283,9 @@ interface GameHUDProps {
   onTravelByTransit?: (stateId: string, mode: TransitMode, startAtHub?: boolean) => void;
   onAutoToTransitHub?: () => void;
   onSkipTransitJourney?: () => void;
+  onSkipCutscene?: () => void;
+  onResolveTacticalChoice?: (pick: 'honor' | 'rogue') => void;
+  onDismissIncomingCall?: () => void;
   onCancelTransitJourney?: () => void;
   onCycleTransitView?: () => void;
   onTransitControl?: (action: TransitControlAction) => void;
@@ -594,6 +599,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onTravelByTransit,
   onAutoToTransitHub,
   onSkipTransitJourney,
+  onSkipCutscene,
+  onResolveTacticalChoice,
+  onDismissIncomingCall,
   onCancelTransitJourney,
   onCycleTransitView,
   onTransitControl,
@@ -611,6 +619,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [gymMenuOpen, setGymMenuOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [heistPlannerOpen, setHeistPlannerOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideTab, setGuideTab] = useState<'progress' | 'controls'>('progress');
+  const [showQuickTips, setShowQuickTips] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bharat_vi_tips_seen_v1') !== '1';
+    } catch {
+      return false;
+    }
+  });
   const [touchMode, setTouchMode] = useState<boolean>(isCompactTouchDevice);
   const lastOpenMapSignalRef = useRef(hud.openMapSignal);
   const lastHeistSignalRef = useRef(hud.gta6.openHeistPlannerSignal);
@@ -673,20 +690,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'KeyP' && !e.shiftKey) {
+      if (e.code === 'F1') {
+        e.preventDefault();
+        setGuideTab('controls');
+        setGuideOpen((v) => !v);
+      } else if (e.code === 'KeyP' && !e.shiftKey) {
         setPhoneOpen((v) => !v);
       } else if (e.code === 'KeyM') {
         setMapOpen((v) => !v);
       } else if (e.code === 'Escape') {
         setMapOpen(false);
         setPhoneOpen(false);
+        setGuideOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const characterLabel = hud.protagonist === 'jason' ? 'Jason Duval' : 'Lucia Caminos';
+  const characterLabel = hud.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair';
   const activeWeapon = hud.weapons.find((w) => w.id === hud.equippedWeapon);
 
   const SpotIcon =
@@ -2587,6 +2609,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    setGuideTab('progress');
+                    setGuideOpen(true);
+                  }}
+                  title="100% Progress & Controls Guide (F1)"
+                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400/45 bg-[#0b101a] px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:border-amber-300 hover:text-white"
+                >
+                  <Trophy className="h-3 w-3 text-amber-400" />
+                  <span>Guide · {hud.completion?.percent ?? 0}%</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setDockOpen((v) => !v)}
                   className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/20 bg-[#0b101a]/90 px-2.5 py-1 text-[10px] font-medium text-[#e2e8f0] hover:text-white"
                 >
@@ -4008,6 +4042,233 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* Operation Trishul RED ALERT / Restricted Area Countdown Banner */}
+      {hud.redAlert && !hud.activeCutscene && (
+        <div
+          className={`pointer-events-none fixed left-1/2 top-14 z-30 flex max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-xl border-2 px-4 py-2 text-xs font-extrabold tracking-wide shadow-2xl ${
+            hud.redAlert.active
+              ? 'border-red-500 bg-[#1f0508] text-red-100'
+              : 'border-amber-400 bg-[#1c1204] text-amber-100'
+          }`}
+        >
+          <ShieldAlert
+            className={`h-5 w-5 shrink-0 ${hud.redAlert.active ? 'text-red-400' : 'text-amber-400'}`}
+          />
+          <div className="min-w-0">
+            <div className="truncate uppercase">
+              {hud.redAlert.active
+                ? `RED ALERT · ${hud.redAlert.zoneName}`
+                : `${hud.redAlert.zoneName} · ${hud.redAlert.countdownSec ?? 5}s`}
+            </div>
+            <div className="truncate text-[11px] font-semibold opacity-90">{hud.redAlert.message}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Incoming Encrypted Phone Call Toast */}
+      {hud.incomingCall && !hud.activeCutscene && (
+        <div className="pointer-events-auto fixed right-4 top-28 z-30 w-80 max-w-[88vw] rounded-xl border border-emerald-400/60 bg-[#0b101a] p-3 text-white shadow-2xl">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-400/50 bg-[#0e241b] text-emerald-300">
+                <PhoneIncoming className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-[11px] font-extrabold tracking-wide text-emerald-300 uppercase">
+                  {hud.incomingCall.caller}
+                </div>
+                <div className="truncate text-[10px] text-slate-400">
+                  Encrypted Call · {hud.incomingCall.role}
+                </div>
+              </div>
+            </div>
+            {onDismissIncomingCall && (
+              <button
+                type="button"
+                onClick={onDismissIncomingCall}
+                className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded border border-white/10 bg-[#141d2e] text-slate-400 hover:text-white"
+                aria-label="Dismiss call"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <p className="mt-2 text-xs leading-snug text-slate-100">&ldquo;{hud.incomingCall.line}&rdquo;</p>
+        </div>
+      )}
+
+      {/* Tactical Mid-Story Choice Modal */}
+      {hud.tacticalChoice && !hud.activeCutscene && (
+        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-amber-400/50 bg-[#0b101a] p-5 text-white shadow-2xl sm:p-6">
+            <div className="text-[11px] font-extrabold tracking-[0.14em] text-amber-300 uppercase">
+              Operation Trishul · Tactical Choice
+            </div>
+            <h3 className="font-display mt-1 text-xl font-bold text-white">
+              {hud.tacticalChoice.title}
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-300">
+              {hud.tacticalChoice.prompt}
+            </p>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => onResolveTacticalChoice?.('honor')}
+                className="cursor-pointer rounded-xl border border-emerald-400/50 bg-[#0f1f1b] p-3.5 text-left transition-colors hover:border-emerald-300 hover:bg-[#132a24]"
+              >
+                <div className="text-xs font-extrabold tracking-wide text-emerald-300 uppercase">
+                  Honour Path
+                </div>
+                <div className="mt-1 text-sm font-bold text-white">
+                  {hud.tacticalChoice.honorOption.label}
+                </div>
+                <div className="mt-1 text-[11px] text-emerald-200/85">
+                  {hud.tacticalChoice.honorOption.desc}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => onResolveTacticalChoice?.('rogue')}
+                className="cursor-pointer rounded-xl border border-rose-400/50 bg-[#210f15] p-3.5 text-left transition-colors hover:border-rose-300 hover:bg-[#2c141c]"
+              >
+                <div className="text-xs font-extrabold tracking-wide text-rose-300 uppercase">
+                  Rogue Path
+                </div>
+                <div className="mt-1 text-sm font-bold text-white">
+                  {hud.tacticalChoice.rogueOption.label}
+                </div>
+                <div className="mt-1 text-[11px] text-rose-200/85">
+                  {hud.tacticalChoice.rogueOption.desc}
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* State Map Border Warning Banner */}
+      {hud.borderWarning &&
+        !hud.redAlert &&
+        !hud.activeCutscene &&
+        !hud.transitJourney &&
+        !hud.airportFlight &&
+        !hud.railwayJourney && (
+          <div className="pointer-events-none fixed left-1/2 top-16 z-30 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-amber-400/70 bg-[#0b101a] px-3.5 py-2 text-xs font-extrabold tracking-wide text-amber-200 shadow-xl">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
+            <span className="whitespace-nowrap">{hud.borderWarning}</span>
+          </div>
+        )}
+
+      {/* One-Time Quick-Start Controls Tip Strip */}
+      {showQuickTips &&
+        !hud.activeCutscene &&
+        !hud.borderWarning &&
+        !hud.transitJourney &&
+        !hud.airportFlight &&
+        !hud.railwayJourney &&
+        !touchMode && (
+          <div className="pointer-events-auto fixed left-1/2 top-28 z-20 flex -translate-x-1/2 items-center gap-2.5 rounded-xl border border-cyan-400/40 bg-[#0b101a] px-3 py-1.5 text-[11px] text-slate-200 shadow-xl">
+            <span className="font-bold text-cyan-300">Quick Keys:</span>
+            <span className="whitespace-nowrap">
+              <b className="font-mono text-amber-300">WASD</b> Move ·{' '}
+              <b className="font-mono text-amber-300">F</b> Ride ·{' '}
+              <b className="font-mono text-amber-300">E</b> Interact ·{' '}
+              <b className="font-mono text-amber-300">H</b> Horn (Yield) ·{' '}
+              <b className="font-mono text-amber-300">M</b> India Map ·{' '}
+              <b className="font-mono text-amber-300">F1</b> Guide
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setGuideTab('controls');
+                setGuideOpen(true);
+              }}
+              className="cursor-pointer rounded bg-cyan-400 px-2 py-0.5 text-[10px] font-extrabold text-[#0b101a]"
+            >
+              Open
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowQuickTips(false);
+                try {
+                  localStorage.setItem('bharat_vi_tips_seen_v1', '1');
+                } catch {
+                  // ignore storage errors
+                }
+              }}
+              className="cursor-pointer text-slate-400 hover:text-white"
+              aria-label="Dismiss quick tips"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+      {/* Cinematic Letterbox Cutscene Overlay */}
+      {hud.activeCutscene && (
+        <div className="pointer-events-auto fixed inset-0 z-40 flex flex-col justify-between">
+          <div className="flex h-16 items-center justify-between border-b border-amber-400/25 bg-black px-5 sm:h-20">
+            <div className="flex items-center gap-2.5">
+              <Sparkles className="h-4 w-4 text-amber-400" />
+              <span className="text-xs font-extrabold tracking-widest text-amber-300 uppercase sm:text-sm">
+                {hud.activeCutscene.title}
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1">
+                {Array.from({ length: hud.activeCutscene.totalBeats }).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`h-1.5 rounded-full ${
+                      idx + 1 === hud.activeCutscene?.beatIndex
+                        ? 'w-5 bg-amber-400'
+                        : idx + 1 < (hud.activeCutscene?.beatIndex ?? 1)
+                          ? 'w-2 bg-emerald-400'
+                          : 'w-2 bg-white/25'
+                    }`}
+                  />
+                ))}
+              </div>
+              {hud.activeCutscene.canSkip && onSkipCutscene && (
+                <button
+                  type="button"
+                  onClick={onSkipCutscene}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-400/60 bg-[#141c2b] px-3 py-1.5 text-[11px] font-extrabold text-amber-200 hover:bg-amber-400 hover:text-[#0b101a]"
+                >
+                  <FastForward className="h-3.5 w-3.5" />
+                  <span>
+                    {hud.activeCutscene.beatIndex < hud.activeCutscene.totalBeats ? 'Next (Space)' : 'Skip (Space)'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="flex min-h-[104px] flex-col items-center justify-center border-t border-amber-400/25 bg-black px-5 py-4 text-center sm:min-h-[120px]">
+            <div className="mb-1 flex items-center gap-2">
+              <span className="rounded bg-amber-400 px-2 py-0.5 text-[10px] font-black tracking-wider text-[#0b101a] uppercase">
+                {hud.activeCutscene.speaker}
+              </span>
+              {hud.activeCutscene.role && (
+                <span className="text-[11px] font-semibold text-cyan-300">{hud.activeCutscene.role}</span>
+              )}
+            </div>
+            <p className="max-w-3xl text-sm font-medium leading-relaxed text-white sm:text-base">
+              {hud.activeCutscene.line}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* 100% Career Progress & Controls Guide Modal */}
+      {guideOpen && (
+        <ControlsAndProgressModal
+          hud={hud}
+          initialTab={guideTab}
+          onClose={() => setGuideOpen(false)}
+        />
       )}
 
       {/* Witness / Roadblock / Police Surrender & Bribe Strip */}

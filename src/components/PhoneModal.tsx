@@ -334,7 +334,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                 LEONIDA OS · {hud.gameTimeFormatted}
               </div>
               <div className="text-[11px] text-[#94a3b8]">
-                {pid === 'lucia' ? 'Lucia Caminos' : 'Jason Duval'} ·{' '}
+                {pid === 'lucia' ? 'Agent Kavya Nair' : 'Major Arjun Rathore'} ·{' '}
                 <span className="font-mono-num text-[#34d399]">${hud.cash.toLocaleString()}</span>
               </div>
             </div>
@@ -1556,7 +1556,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                     return pSrc ? (
                       <img
                         src={pSrc}
-                        alt={pid === 'lucia' ? 'Lucia Caminos' : 'Jason Duval'}
+                        alt={pid === 'lucia' ? 'Agent Kavya Nair' : 'Major Arjun Rathore'}
                         className="h-9 w-9 shrink-0 rounded-lg border border-white/15 bg-[#0b101a] object-contain"
                         draggable={false}
                       />
@@ -1564,7 +1564,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                       <Users className="h-4 w-4 text-[#22d3ee]" />
                     );
                   })()}
-                  <span>Active: {pid === 'lucia' ? 'Lucia Caminos' : 'Jason Duval'}</span>
+                  <span>Active: {pid === 'lucia' ? 'Agent Kavya Nair' : 'Major Arjun Rathore'}</span>
                 </div>
                 <button
                   type="button"
