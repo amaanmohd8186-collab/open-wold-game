@@ -6,10 +6,17 @@ import { PauseModal } from './components/PauseModal';
 import { PHOTO_FILTER_CSS, PhotoModeOverlay } from './components/PhotoModeOverlay';
 import { StatsModal } from './components/StatsModal';
 import { TitleScreen } from './components/TitleScreen';
-import { DEFAULT_CUSTOM_MAP_HUD } from './game/customMapSystem';
 import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './game/data';
-import { LeonidaEngine } from './game/engine';
-import type { LobbySpawnId } from './game/lobbyStage';
+import type { LeonidaEngine } from './game/engine';
+import {
+  detectWebGL2Support,
+  loadRenderModePreference,
+  resolveRenderMode,
+  saveRenderModePreference,
+  type ActiveRenderMode,
+  type RenderModePreference,
+} from './game/renderMode';
+import { SHARED_CUSTOM_MAP_HUD, type LobbySpawnId } from './game/starterData';
 import {
   BeardStyleId,
   CustomMapSettings,
@@ -229,7 +236,7 @@ const INITIAL_HUD: HudSnapshot = {
     customGlbArmRelax: { jason: 0, lucia: 0 },
     customVehicleName: null,
     customVehicleKind: null,
-    customMap: { ...DEFAULT_CUSTOM_MAP_HUD, settings: { ...DEFAULT_CUSTOM_MAP_HUD.settings } },
+    customMap: { ...SHARED_CUSTOM_MAP_HUD, settings: { ...SHARED_CUSTOM_MAP_HUD.settings } },
   },
   activeBiome: 'main',
   activeStateId: 'delhi',
@@ -307,6 +314,18 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [itemIcons, setItemIcons] = useState<Record<string, string>>({});
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [webglCap] = useState(() => detectWebGL2Support());
+  const [webglFailedRuntime, setWebglFailedRuntime] = useState(false);
+  const [renderPref, setRenderPref] = useState<RenderModePreference>(() =>
+    loadRenderModePreference(),
+  );
+  const [activeRenderMode, setActiveRenderMode] = useState<ActiveRenderMode>(() =>
+    resolveRenderMode(loadRenderModePreference(), detectWebGL2Support()),
+  );
+  const [engineLoading, setEngineLoading] = useState(true);
+  const resumePhaseRef = useRef<'title' | 'playing'>('title');
+  const latestPhaseRef = useRef(hud.phase);
+  latestPhaseRef.current = hud.phase;
   const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(checkPortraitMobile);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -345,27 +364,105 @@ export default function App() {
     };
   }, []);
 
+  const effectiveWebglSupported = webglCap.supported && !webglFailedRuntime;
+
+  const handleSetRenderMode = useCallback(
+    (pref: RenderModePreference) => {
+      saveRenderModePreference(pref);
+      setRenderPref(pref);
+      const next = resolveRenderMode(pref, {
+        ...webglCap,
+        supported: effectiveWebglSupported,
+      });
+      if (next !== activeRenderMode) {
+        try {
+          engineRef.current?.saveCareer();
+        } catch {
+          // Ignore save failure during renderer handoff
+        }
+        resumePhaseRef.current =
+          latestPhaseRef.current === 'playing' || latestPhaseRef.current === 'paused'
+            ? 'playing'
+            : 'title';
+        setActiveRenderMode(next);
+      }
+    },
+    [activeRenderMode, effectiveWebglSupported, webglCap],
+  );
+
   useEffect(() => {
     const mount = canvasMountRef.current;
     if (!mount) return;
+    let cancelled = false;
+    let created: LeonidaEngine | null = null;
+    setEngineLoading(true);
+    setWebglError(null);
 
-    try {
-      const engine = new LeonidaEngine(mount, (snapshot) => {
-        setHud(snapshot);
-      });
-      engineRef.current = engine;
-      setItemIcons(engine.getItem3dIcons());
-      return () => {
-        engine.dispose();
-        engineRef.current = null;
-      };
-    } catch (err) {
-      setWebglError(
-        err instanceof Error ? err.message : 'Unable to initialize 3D WebGL viewport.',
-      );
-      return undefined;
-    }
-  }, []);
+    const boot = async () => {
+      try {
+        if (activeRenderMode === '3d') {
+          const { LeonidaEngine: Engine3D } = await import('./game/engine');
+          if (cancelled) return;
+          created = new Engine3D(
+            mount,
+            (snapshot) => {
+              if (!cancelled) setHud(snapshot);
+            },
+            () => {
+              if (cancelled) return;
+              resumePhaseRef.current =
+                latestPhaseRef.current === 'playing' || latestPhaseRef.current === 'paused'
+                  ? 'playing'
+                  : 'title';
+              setWebglFailedRuntime(true);
+              setActiveRenderMode('2d');
+            },
+          );
+        } else {
+          const { create2DEngineHandle } = await import('./game/engine2d');
+          if (cancelled) return;
+          created = create2DEngineHandle(mount, (snapshot) => {
+            if (!cancelled) setHud(snapshot);
+          });
+        }
+
+        if (cancelled) {
+          created.dispose();
+          return;
+        }
+        engineRef.current = created;
+        setItemIcons(created.getItem3dIcons());
+        setEngineLoading(false);
+
+        if (resumePhaseRef.current === 'playing') {
+          resumePhaseRef.current = 'title';
+          created.continueSavedCareer();
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (activeRenderMode === '3d') {
+          // Seamless auto-fallback to zero-WebGL 2D Canvas on GPUs/drivers that fail WebGL2 init
+          setWebglFailedRuntime(true);
+          setActiveRenderMode('2d');
+        } else {
+          setEngineLoading(false);
+          setWebglError(
+            err instanceof Error ? err.message : 'Unable to initialize game canvas.',
+          );
+        }
+      }
+    };
+
+    void boot();
+
+    return () => {
+      cancelled = true;
+      if (created) {
+        created.dispose();
+      }
+      engineRef.current = null;
+    };
+  }, [activeRenderMode]);
 
   const handleStartGame = (who?: 'jason' | 'lucia', spawnId?: LobbySpawnId) => {
     if (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024) {
@@ -409,7 +506,18 @@ export default function App() {
         }}
       />
 
-      {hud.phase === 'title' && (
+      {engineLoading && (
+        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-center bg-[#0b0e17] text-center">
+          <div className="font-display text-2xl font-black tracking-[0.14em] text-[#f8fafc] italic uppercase">
+            Bharat <span className="text-[#f5b851]">VI</span>
+          </div>
+          <div className="mt-2 text-xs font-medium tracking-[0.16em] text-[#cbd5e1]/80 uppercase">
+            Loading {activeRenderMode === '2d' ? '2D Canvas' : '3D WebGL'}...
+          </div>
+        </div>
+      )}
+
+      {!engineLoading && hud.phase === 'title' && (
         <TitleScreen
           hud={hud}
           itemIcons={itemIcons}
@@ -443,6 +551,10 @@ export default function App() {
           onUploadCustomMap={(files) => {
             void engineRef.current?.loadCustomMap(files);
           }}
+          renderModePreference={renderPref}
+          activeRenderMode={activeRenderMode}
+          webglSupported={effectiveWebglSupported}
+          onSetRenderMode={handleSetRenderMode}
         />
       )}
 
@@ -716,6 +828,10 @@ export default function App() {
           onOpenPhotoMode={() => engineRef.current?.togglePhotoMode(true)}
           onOpenStats={() => setStatsOpen(true)}
           onToggleAutoDrs={() => engineRef.current?.toggleAutoDrs()}
+          renderModePreference={renderPref}
+          activeRenderMode={activeRenderMode}
+          webglSupported={effectiveWebglSupported}
+          onSetRenderMode={handleSetRenderMode}
         />
       )}
 

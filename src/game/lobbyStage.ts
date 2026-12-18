@@ -5,36 +5,24 @@ import { CharacterRig, createVehicleMesh, VehicleRig } from './models';
 import { ProceduralTextureSet } from './textures';
 import { EmoteId, ProtagonistId, VehicleKind, WeatherType } from './types';
 
-export type LobbyCameraPreset = 'duo' | 'hero' | 'ride' | 'wide';
-export type LobbySpawnId = 'ocean_drive' | 'central_park' | 'starfish' | 'airfield' | 'custom_map';
+import {
+  DEFAULT_LOBBY_PAINT_HEX,
+  LOBBY_PAINT_SWATCHES,
+  LOBBY_STARTER_KINDS,
+  type LobbyCameraPreset,
+  type LobbySpawnId,
+} from './starterData';
+
+export {
+  DEFAULT_LOBBY_PAINT_HEX,
+  LOBBY_PAINT_SWATCHES,
+  LOBBY_STARTER_KINDS,
+  type LobbyCameraPreset,
+  type LobbySpawnId,
+};
 
 export const LOBBY_STAGE_CENTER = { x: 76.5, z: -10.0 } as const;
 export const LOBBY_STAGE_Y = 210.0;
-
-export const LOBBY_STARTER_KINDS: VehicleKind[] = [
-  'pegassi',
-  'convertible',
-  'cheetah',
-  'thar_4x4',
-  'superbike',
-  'bullet_350',
-  'bmx',
-  'rickshaw',
-  'truck',
-];
-
-export const LOBBY_PAINT_SWATCHES: Array<{ hex: number | null; label: string; css: string }> = [
-  { hex: 0x565e6b, label: 'Gunmetal', css: '#565e6b' },
-  { hex: null, label: 'Factory', css: 'linear-gradient(135deg, #94a3b8 0%, #f8fafc 50%, #334155 100%)' },
-  { hex: 0xf43f5e, label: 'Vice Coral', css: '#f43f5e' },
-  { hex: 0x22d3ee, label: 'Ocean Cyan', css: '#22d3ee' },
-  { hex: 0xfbbf24, label: 'Sunset Gold', css: '#fbbf24' },
-  { hex: 0x10b981, label: 'Emerald', css: '#10b981' },
-  { hex: 0x18181b, label: 'Obsidian', css: '#18181b' },
-  { hex: 0xf8fafc, label: 'Pearl', css: '#f8fafc' },
-];
-
-export const DEFAULT_LOBBY_PAINT_HEX = 0x565e6b;
 
 const DAIS_TOP_Y = 0.6;
 const TURNTABLE_OFFSET_X = 2.85;

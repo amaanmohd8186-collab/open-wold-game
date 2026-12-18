@@ -12,52 +12,8 @@ import { ProceduralTextureSet } from './textures';
 import { RailwayJourneyHudState, RailwayJourneyPhase, TrainViewMode } from './types';
 import type { ColliderBox } from './world';
 
-const STATION_CODE_MAP: Record<string, { code: string; name: string }> = {
-  delhi: { code: 'NDLS', name: 'New Delhi Jn' },
-  haryana: { code: 'GGN', name: 'Gurugram Jn' },
-  punjab: { code: 'ASR', name: 'Amritsar Jn' },
-  chandigarh: { code: 'CDG', name: 'Chandigarh Jn' },
-  jk: { code: 'SXR', name: 'Srinagar Stn' },
-  ladakh: { code: 'LEH', name: 'Leh Highland' },
-  hp: { code: 'SML', name: 'Shimla Heritage' },
-  uttarakhand: { code: 'DDN', name: 'Dehradun Jn' },
-  rajasthan: { code: 'JP', name: 'Jaipur Jn' },
-  up: { code: 'BSB', name: 'Varanasi Jn' },
-  bihar: { code: 'PNBE', name: 'Patna Jn' },
-  maharashtra: { code: 'CSMT', name: 'Mumbai CSMT' },
-  gujarat: { code: 'ADI', name: 'Ahmedabad Jn' },
-  goa: { code: 'MAO', name: 'Madgaon Jn' },
-  kerala: { code: 'ERS', name: 'Ernakulam Jn' },
-  karnataka: { code: 'SBC', name: 'Bengaluru City' },
-  tamil_nadu: { code: 'MAS', name: 'Chennai Central' },
-  telangana: { code: 'SC', name: 'Secunderabad Jn' },
-  andhra_pradesh: { code: 'VSKP', name: 'Visakhapatnam' },
-  west_bengal: { code: 'HWH', name: 'Howrah Jn' },
-  odisha: { code: 'PURI', name: 'Puri Terminus' },
-  madhya_pradesh: { code: 'BPL', name: 'Bhopal Jn' },
-  chhattisgarh: { code: 'R', name: 'Raipur Jn' },
-  jharkhand: { code: 'RNC', name: 'Ranchi Jn' },
-  assam: { code: 'GHY', name: 'Guwahati Jn' },
-  meghalaya: { code: 'SHLG', name: 'Shillong Stn' },
-  sikkim: { code: 'NJP', name: 'New Jalpaiguri' },
-  arunachal: { code: 'NHLN', name: 'Naharlagun' },
-  nagaland: { code: 'DMV', name: 'Dimapur' },
-  manipur: { code: 'IMPL', name: 'Imphal Stn' },
-  mizoram: { code: 'BAIR', name: 'Bairabi' },
-  tripura: { code: 'AGTL', name: 'Agartala' },
-  village: { code: 'KSGN', name: 'Kisan Gaon Halt' },
-  puducherry: { code: 'PDY', name: 'Puducherry' },
-  dnh_dd: { code: 'VAPI', name: 'Vapi Coastal' },
-  lakshadweep: { code: 'KWRT', name: 'Kavaratti Jetty' },
-  andaman: { code: 'PRTB', name: 'Port Blair' },
-};
-
-export function getStationMeta(stateId: string): { code: string; name: string } {
-  const hit = STATION_CODE_MAP[stateId];
-  if (hit) return hit;
-  const meta = getStateTravelMeta(stateId);
-  return { code: meta.iata, name: `${meta.cityLabel} Jn` };
-}
+import { getStationMeta } from './uiMeta';
+export { getStationMeta };
 
 interface TrainRig {
   group: THREE.Group;

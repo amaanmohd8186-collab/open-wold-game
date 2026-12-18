@@ -1,6 +1,6 @@
 import React from 'react';
 import { HudSnapshot } from '../game/types';
-import { FINALE_CHOICES } from '../game/world';
+import { FINALE_CHOICES } from '../game/data';
 
 interface FinaleModalProps {
   hud: HudSnapshot;

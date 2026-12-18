@@ -20,9 +20,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { INDIA_STATES_DATA } from '../game/data';
-import { getStationMeta } from '../game/railwaySystem';
-import { BIOME_LABELS, getStateTravelMeta } from '../game/stateWorlds';
-import { isCoastalState } from '../game/transitSystem';
+import { BIOME_LABELS, getStateTravelMeta, getStationMeta, isCoastalState } from '../game/uiMeta';
 import {
   CustomMapSettings,
   HudSnapshot,

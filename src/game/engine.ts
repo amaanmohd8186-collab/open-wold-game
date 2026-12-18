@@ -975,6 +975,8 @@ export class LeonidaEngine {
   private lowGravityCheat = false;
   private isTouchDevice = false;
   private contextLost = false;
+  private contextLostTimer: number | null = null;
+  private onFatalContextLoss?: () => void;
   private freefallTimer = 0;
   private plantedC4: Array<{ x: number; y: number; z: number; mesh: THREE.Group }> = [];
   private molotovFires: Array<{ x: number; y: number; z: number; timer: number; tickTimer: number }> = [];
@@ -1495,10 +1497,15 @@ export class LeonidaEngine {
     descend: false,
   };
 
-  constructor(container: HTMLElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
+  constructor(
+    container: HTMLElement,
+    onHudUpdate: (snapshot: HudSnapshot) => void,
+    onFatalContextLoss?: () => void,
+  ) {
     ensureScratchObjects();
     this.container = container;
     this.onHudUpdate = onHudUpdate;
+    this.onFatalContextLoss = onFatalContextLoss;
 
 
     this.isTouchDevice =
@@ -2431,10 +2438,21 @@ export class LeonidaEngine {
   private handleContextLost = (e: Event) => {
     e.preventDefault();
     this.contextLost = true;
+    if (this.contextLostTimer !== null) window.clearTimeout(this.contextLostTimer);
+    this.contextLostTimer = window.setTimeout(() => {
+      if (this.contextLost && !this.disposed) {
+        this.saveCareer();
+        this.onFatalContextLoss?.();
+      }
+    }, 1800);
   };
 
   private handleContextRestored = () => {
     this.contextLost = false;
+    if (this.contextLostTimer !== null) {
+      window.clearTimeout(this.contextLostTimer);
+      this.contextLostTimer = null;
+    }
     this.lastTimestamp = performance.now();
     this.handleResize();
     if (!this.isSoftwareGl) {
@@ -20654,6 +20672,10 @@ export class LeonidaEngine {
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
+    if (this.contextLostTimer !== null) {
+      window.clearTimeout(this.contextLostTimer);
+      this.contextLostTimer = null;
+    }
     window.removeEventListener('resize', this.handleResize);
     this.resizeObserver?.disconnect();
     window.removeEventListener('keydown', this.handleKeyDown);

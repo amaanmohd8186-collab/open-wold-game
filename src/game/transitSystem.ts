@@ -14,26 +14,8 @@ export const MAIN_CRUISE_ANCHOR = { x: 108, z: 122, heading: 0 };
 export const BIOME_BUS_ANCHOR = { x: -96, z: 36, heading: 0 };
 export const BIOME_CRUISE_ANCHOR = { x: -96, z: 58, heading: 0 };
 
-export const COASTAL_STATE_IDS = new Set<string>([
-  'delhi',
-  'maharashtra',
-  'goa',
-  'kerala',
-  'gujarat',
-  'tamil_nadu',
-  'andhra_pradesh',
-  'odisha',
-  'west_bengal',
-  'karnataka',
-  'puducherry',
-  'dnh_dd',
-  'lakshadweep',
-  'andaman',
-]);
-
-export function isCoastalState(stateId: string): boolean {
-  return COASTAL_STATE_IDS.has(stateId);
-}
+import { COASTAL_STATE_IDS, isCoastalState } from './uiMeta';
+export { COASTAL_STATE_IDS, isCoastalState };
 
 const CRUISE_Y_BUS = 272;
 const CRUISE_Y_CRUISE = 304;

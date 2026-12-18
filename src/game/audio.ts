@@ -1527,6 +1527,18 @@ class GameAudioEngine {
         void this.ctx.close();
         this.ctx = null;
       }
+      this.masterGain = null;
+      this.bassFilter = null;
+      this.sfxGain = null;
+      this.ambienceGain = null;
+      this.engineOsc = null;
+      this.engineSubOsc = null;
+      this.engineGain = null;
+      this.driftGain = null;
+      this.rainGain = null;
+      this.radioGain = null;
+      this.noiseBuffer = null;
+      this.initialized = false;
     } catch {
       // ignore
     }

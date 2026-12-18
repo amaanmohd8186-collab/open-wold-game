@@ -83,86 +83,14 @@ export const BIOME_RAILWAY_ANCHOR: RailwayAnchor = {
   isBiomeStation: true,
 };
 
-export interface StateTravelMeta {
-  biome: StateBiomeId;
-  iata: string;
-  airportName: string;
-  cityLabel: string;
-  tempC: number;
-  weatherLabel: string;
-}
-
-export const BIOME_LABELS: Record<StateBiomeId, string> = {
-  main: 'Metro & Grand Bharat World',
-  kashmir: 'Snowy Valley & Dal Lake',
-  ladakh: 'Himalayan Pass & Pangong Lake',
-  rajasthan: 'Thar Sand Dunes & Palaces',
-  goa: 'Tropical Beach & Lighthouse',
-  kerala: 'Emerald Backwaters & Lagoons',
-  northeast: 'Misty Waterfall & Root Bridge',
-  varanasi: 'Taj Mahal & Ganga Aarti Ghats',
-  mumbai: 'Marine Drive & Bandra–Worli Sea Link',
-  punjab: 'Golden Temple & Sarson Fields',
-  kolkata: 'Howrah Bridge, Victoria Memorial & Trams',
-  hyderabad: 'Charminar, Temple Gopuram & Hussain Sagar',
-};
-
-export const STATE_TRAVEL_META: Record<string, StateTravelMeta> = {
-  jk: { biome: 'kashmir', iata: 'SXR', airportName: 'Srinagar International', cityLabel: 'Srinagar', tempC: 1, weatherLabel: 'Snowfall' },
-  ladakh: { biome: 'ladakh', iata: 'IXL', airportName: 'Kushok Bakula Leh', cityLabel: 'Leh', tempC: -3, weatherLabel: 'Crisp Alpine' },
-  hp: { biome: 'kashmir', iata: 'SLV', airportName: 'Shimla-Kullu Alpine', cityLabel: 'Shimla', tempC: 3, weatherLabel: 'Light Snow' },
-  punjab: { biome: 'punjab', iata: 'ATQ', airportName: 'Amritsar International', cityLabel: 'Amritsar', tempC: 24, weatherLabel: 'Sunny' },
-  chandigarh: { biome: 'punjab', iata: 'IXC', airportName: 'Shaheed Bhagat Singh Intl', cityLabel: 'Chandigarh', tempC: 25, weatherLabel: 'Clear' },
-  uttarakhand: { biome: 'kashmir', iata: 'DED', airportName: 'Jolly Grant Himalayan', cityLabel: 'Dehradun', tempC: 4, weatherLabel: 'Snow Mist' },
-  haryana: { biome: 'punjab', iata: 'DEL', airportName: 'Delhi NCR CyberHub', cityLabel: 'Gurugram', tempC: 28, weatherLabel: 'Clear' },
-  village: { biome: 'main', iata: 'GWN', airportName: 'Swades Kisan Airstrip', cityLabel: 'Kisan Gaon', tempC: 26, weatherLabel: 'Breezy' },
-  delhi: { biome: 'main', iata: 'DEL', airportName: 'Indira Gandhi Intl', cityLabel: 'New Delhi', tempC: 27, weatherLabel: 'Sunny' },
-  rajasthan: { biome: 'rajasthan', iata: 'JAI', airportName: 'Jaipur Pink City Intl', cityLabel: 'Jaipur', tempC: 36, weatherLabel: 'Golden Haze' },
-  up: { biome: 'varanasi', iata: 'VNS', airportName: 'Kashi-Taj Heritage Intl', cityLabel: 'Agra · Varanasi', tempC: 24, weatherLabel: 'Ganga Twilight' },
-  bihar: { biome: 'kolkata', iata: 'PAT', airportName: 'Jay Prakash Narayan', cityLabel: 'Patna · East Heritage', tempC: 25, weatherLabel: 'Warm Dusk' },
-  sikkim: { biome: 'ladakh', iata: 'PYG', airportName: 'Pakyong Mountain', cityLabel: 'Gangtok', tempC: 2, weatherLabel: 'Mountain Air' },
-  arunachal: { biome: 'ladakh', iata: 'HGI', airportName: 'Donyi Polo Highland', cityLabel: 'Tawang', tempC: 0, weatherLabel: 'Cold Ridge' },
-  assam: { biome: 'northeast', iata: 'GAU', airportName: 'Lokpriya Guwahati Intl', cityLabel: 'Guwahati', tempC: 21, weatherLabel: 'Monsoon Mist' },
-  nagaland: { biome: 'northeast', iata: 'DMU', airportName: 'Dimapur Hills Airport', cityLabel: 'Kohima', tempC: 19, weatherLabel: 'Cloud Drizzle' },
-  manipur: { biome: 'northeast', iata: 'IMF', airportName: 'Bir Tikendrajit Intl', cityLabel: 'Imphal', tempC: 20, weatherLabel: 'Misty Valley' },
-  mizoram: { biome: 'northeast', iata: 'AJL', airportName: 'Lengpui Ridge Airport', cityLabel: 'Aizawl', tempC: 19, weatherLabel: 'Light Rain' },
-  tripura: { biome: 'northeast', iata: 'IXA', airportName: 'Maharaja Bir Bikram', cityLabel: 'Agartala', tempC: 22, weatherLabel: 'Soft Shower' },
-  meghalaya: { biome: 'northeast', iata: 'SHL', airportName: 'Shillong Umroi Airport', cityLabel: 'Shillong', tempC: 17, weatherLabel: 'Cloud Falls' },
-  west_bengal: { biome: 'kolkata', iata: 'CCU', airportName: 'Netaji Subhas Kolkata', cityLabel: 'Kolkata', tempC: 26, weatherLabel: 'River Breeze' },
-  jharkhand: { biome: 'kolkata', iata: 'IXR', airportName: 'Birsa Munda Ranchi', cityLabel: 'Ranchi', tempC: 26, weatherLabel: 'Clear' },
-  odisha: { biome: 'kolkata', iata: 'BBI', airportName: 'Biju Patnaik Coastal', cityLabel: 'Puri · Bhubaneswar', tempC: 29, weatherLabel: 'Sea Breeze' },
-  chhattisgarh: { biome: 'main', iata: 'RPR', airportName: 'Swami Vivekananda', cityLabel: 'Raipur', tempC: 28, weatherLabel: 'Sunny' },
-  madhya_pradesh: { biome: 'rajasthan', iata: 'BHO', airportName: 'Raja Bhoj Heritage', cityLabel: 'Bhopal', tempC: 33, weatherLabel: 'Warm Sun' },
-  gujarat: { biome: 'rajasthan', iata: 'AMD', airportName: 'Sardar Patel Intl', cityLabel: 'Kutch', tempC: 35, weatherLabel: 'Desert Sun' },
-  dnh_dd: { biome: 'mumbai', iata: 'NMB', airportName: 'Daman-Diu Coastal', cityLabel: 'Diu', tempC: 29, weatherLabel: 'Sunny Coast' },
-  maharashtra: { biome: 'mumbai', iata: 'BOM', airportName: 'Chhatrapati Shivaji Intl', cityLabel: 'Mumbai', tempC: 30, weatherLabel: 'Arabian Sunset' },
-  goa: { biome: 'goa', iata: 'GOI', airportName: 'Goa Dabolim Intl', cityLabel: 'Panaji', tempC: 30, weatherLabel: 'Tropical Sun' },
-  telangana: { biome: 'hyderabad', iata: 'HYD', airportName: 'Rajiv Gandhi Intl', cityLabel: 'Hyderabad', tempC: 30, weatherLabel: 'Golden Dusk' },
-  andhra_pradesh: { biome: 'hyderabad', iata: 'VTZ', airportName: 'Visakhapatnam Bay', cityLabel: 'Vizag', tempC: 30, weatherLabel: 'Bay Breeze' },
-  karnataka: { biome: 'hyderabad', iata: 'BLR', airportName: 'Kempegowda Intl', cityLabel: 'Bengaluru', tempC: 23, weatherLabel: 'Pleasant' },
-  tamil_nadu: { biome: 'hyderabad', iata: 'MAA', airportName: 'Chennai Marina Intl', cityLabel: 'Chennai', tempC: 31, weatherLabel: 'Warm Breeze' },
-  puducherry: { biome: 'hyderabad', iata: 'PNY', airportName: 'Puducherry Coastal', cityLabel: 'Puducherry', tempC: 29, weatherLabel: 'Sea Sun' },
-  kerala: { biome: 'kerala', iata: 'COK', airportName: 'Cochin International', cityLabel: 'Alleppey', tempC: 26, weatherLabel: 'Lush Mist' },
-  lakshadweep: { biome: 'goa', iata: 'AGX', airportName: 'Agatti Coral Atoll', cityLabel: 'Kavaratti', tempC: 29, weatherLabel: 'Lagoon Clear' },
-  andaman: { biome: 'goa', iata: 'IXZ', airportName: 'Veer Savarkar Port Blair', cityLabel: 'Port Blair', tempC: 28, weatherLabel: 'Island Sun' },
-};
-
-export function getStateTravelMeta(stateId: string): StateTravelMeta {
-  return (
-    STATE_TRAVEL_META[stateId] ?? {
-      biome: 'main',
-      iata: 'DEL',
-      airportName: 'Bharat International',
-      cityLabel: 'New Delhi',
-      tempC: 27,
-      weatherLabel: 'Clear',
-    }
-  );
-}
-
-export function getStateInfo(stateId: string): IndiaStateInfo {
-  return INDIA_STATES_DATA.find((s) => s.id === stateId) ?? INDIA_STATES_DATA[8];
-}
+import {
+  BIOME_LABELS,
+  getStateInfo,
+  getStateTravelMeta,
+  STATE_TRAVEL_META,
+  type StateTravelMeta,
+} from './uiMeta';
+export { BIOME_LABELS, getStateInfo, getStateTravelMeta, STATE_TRAVEL_META, type StateTravelMeta };
 
 export interface BiomeAtmosphere {
   skyHex: number;

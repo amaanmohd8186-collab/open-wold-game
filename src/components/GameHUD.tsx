@@ -85,8 +85,8 @@ import {
   WeaponAttachmentFlags,
   WeaponId,
 } from '../game/types';
-import { GYM_STATIONS } from '../game/gymInterior';
-import { CHAPTER_MISSIONS } from '../game/world';
+import { GYM_STATIONS } from '../game/uiMeta';
+import { CHAPTER_MISSIONS } from '../game/data';
 import { HeistPlannerModal } from './HeistPlannerModal';
 import { Item3dThumb } from './Item3dThumb';
 import { LifestyleModal } from './LifestyleModal';
