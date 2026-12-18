@@ -1457,6 +1457,176 @@ class GameAudioEngine {
     this.playTone(72, 0.07, 'triangle', clamped * 0.45, 0);
   }
 
+  public playSeatbeltChime(fasten = true): void {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    if (fasten) {
+      this.playTone(587.33, 0.36, 'sine', 0.14, 0);
+      this.playTone(1174.66, 0.18, 'sine', 0.04, 0);
+      this.playTone(440, 0.42, 'sine', 0.13, 0.22);
+    } else {
+      this.playTone(880, 0.34, 'sine', 0.13, 0);
+      this.playTone(1760, 0.14, 'sine', 0.035, 0);
+    }
+  }
+
+  public playGearClunk(): void {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.linearRampToValueAtTime(215, now + 0.32);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(420, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.08, now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.38);
+    this.playTone(76, 0.16, 'triangle', 0.18, 0.28);
+    if (this.noiseBuffer) this.playNoiseBurst(320, 0.14, 0.14);
+  }
+
+  public playTouchdownScreech(): void {
+    if (this.muted || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 6.5;
+    bp.frequency.setValueAtTime(2600, now);
+    bp.frequency.exponentialRampToValueAtTime(1450, now + 0.38);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.22, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + 0.44);
+    this.playTone(62, 0.26, 'sine', 0.24, 0);
+  }
+
+  public playBrakeHiss(durationSec = 0.65): void {
+    if (this.muted || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dur = Math.max(0.2, Math.min(1.6, durationSec));
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(2200, now);
+    hp.frequency.exponentialRampToValueAtTime(1100, now + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + dur + 0.04);
+  }
+
+  public playDoorBeep(): void {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    this.playTone(1380, 0.09, 'sine', 0.1, 0);
+    this.playTone(1380, 0.09, 'sine', 0.1, 0.14);
+    this.playTone(1380, 0.12, 'sine', 0.09, 0.28);
+  }
+
+  public playRailCrossingBell(): void {
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    this.playTone(1180, 0.22, 'triangle', 0.08, 0);
+    this.playTone(2390, 0.14, 'sine', 0.045, 0);
+    this.playTone(1180, 0.22, 'triangle', 0.075, 0.22);
+    this.playTone(2390, 0.14, 'sine', 0.04, 0.22);
+  }
+
+  public playPantographSpark(): void {
+    if (this.muted || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    this.playNoiseBurst(5800, 0.055, 0.085);
+    this.playTone(3200, 0.04, 'square', 0.025, 0);
+  }
+
+  public playFastagBeep(): void {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    this.playTone(1840, 0.075, 'sine', 0.11, 0);
+    this.playTone(2460, 0.11, 'sine', 0.12, 0.085);
+  }
+
+  public playBumpThump(intensity = 0.7): void {
+    if (this.muted || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const lvl = Math.max(0.15, Math.min(1.2, intensity));
+    this.playTone(84, 0.14, 'sine', 0.18 * lvl, 0);
+    this.playTone(52, 0.18, 'triangle', 0.14 * lvl, 0.04);
+    this.playNoiseBurst(260, 0.09, 0.11 * lvl);
+  }
+
+  public playSlideSwoosh(): void {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1600, now);
+    bp.frequency.exponentialRampToValueAtTime(420, now + 0.42);
+    bp.Q.value = 1.4;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.16, now + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + 0.48);
+  }
+
+  public playShipHorn(): void {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const freqs = [92, 138, 184];
+    for (const f of freqs) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(340, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(f === 92 ? 0.095 : 0.048, now + 0.18);
+      g.gain.setValueAtTime(f === 92 ? 0.09 : 0.044, now + 1.15);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.85);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 1.9);
+    }
+  }
+
+  public playLadderStep(): void {
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    this.playTone(540 + Math.random() * 90, 0.045, 'triangle', 0.06, 0);
+    this.playTone(190, 0.055, 'sine', 0.05, 0.01);
+  }
+
   public playFireworkLaunch(): void {
     this.init();
     if (this.muted || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;

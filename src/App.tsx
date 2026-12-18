@@ -28,6 +28,7 @@ import {
   HudSnapshot,
   RideableKind,
   TattooId,
+  TransitControlAction,
   TransitMode,
   VehicleKind,
 } from './game/types';
@@ -664,6 +665,7 @@ export default function App() {
           onCancelAirportFlight={() => engineRef.current?.cancelAirportFlight()}
           onCycleAirportView={() => engineRef.current?.cycleAirportViewMode()}
           onExitParkedPlane={() => engineRef.current?.exitParkedPlane()}
+          onAirportControl={(action) => engineRef.current?.triggerAirportControl(action)}
           onToggleVipSiren={() => engineRef.current?.toggleVipSiren()}
           onSetBeardStyle={(id: BeardStyleId) => engineRef.current?.setBeardStyle(id)}
           onSetTattooStyle={(id: TattooId) => engineRef.current?.setTattooStyle(id)}
@@ -696,6 +698,7 @@ export default function App() {
           onCancelRailwayJourney={() => engineRef.current?.cancelRailwayJourney()}
           onCycleRailwayView={() => engineRef.current?.cycleRailwayViewMode()}
           onExitParkedTrain={() => engineRef.current?.exitParkedTrain()}
+          onRailwayControl={(action) => engineRef.current?.triggerRailwayControl(action)}
           onSetCustomGlbScale={(scale) => engineRef.current?.setCustomGlbScale(scale)}
           onSetCustomGlbArmRelax={(offset) => engineRef.current?.setCustomGlbArmRelax(offset)}
           onUploadCustomVehicle={(files) => {
@@ -795,6 +798,9 @@ export default function App() {
           onAutoToTransitHub={() => engineRef.current?.autoToTransitHub()}
           onSkipTransitJourney={() => engineRef.current?.skipTransitJourney()}
           onCancelTransitJourney={() => engineRef.current?.cancelTransitJourney()}
+          onCycleTransitView={() => engineRef.current?.cycleTransitViewMode()}
+          onTransitControl={(action: TransitControlAction) => engineRef.current?.triggerTransitControl(action)}
+          onCycleMetroView={() => engineRef.current?.cycleMetroViewMode()}
           onOpenHeistPlanner={() => engineRef.current?.openHeistPlanner()}
           onStartPlannedHeist={(target: HeistTargetId, approach: HeistApproach, crew: HeistCrewSelection) =>
             engineRef.current?.startPlannedHeist(target, approach, crew)

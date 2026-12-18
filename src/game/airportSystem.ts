@@ -9,18 +9,42 @@ import {
   MAIN_AIRPORT_ANCHOR,
 } from './stateWorlds';
 import { ProceduralTextureSet } from './textures';
-import { AirportFlightHudState, AirportFlightPhase, PlaneViewMode } from './types';
+import {
+  AirportFlightHudState,
+  AirportFlightPhase,
+  PlaneControlAction,
+  PlaneViewMode,
+} from './types';
 import type { ColliderBox } from './world';
 
 interface AirlinerRig {
   group: THREE.Group;
   body: THREE.Group;
   fans: THREE.Object3D[];
-  gearGroup: THREE.Group;
+  wingPivots: Array<{ side: number; pivot: THREE.Group }>;
+  flapPivots: THREE.Group[];
+  spoilerPivots: THREE.Group[];
+  noseGearPivot: THREE.Group;
+  mainGearPivots: Array<{ side: number; pivot: THREE.Group }>;
+  gearDoorPivots: Array<{ side: number; pivot: THREE.Group }>;
+  gearWheels: THREE.Object3D[];
   doorPivot: THREE.Group;
+  yokePivots: THREE.Group[];
+  throttlePivot: THREE.Group;
+  paxHeads: THREE.Object3D[];
   strobeMat: THREE.MeshBasicMaterial;
+  wingStrobeMat: THREE.MeshBasicMaterial;
+  beaconMat: THREE.MeshBasicMaterial;
   navRedMat: THREE.MeshBasicMaterial;
   navGreenMat: THREE.MeshBasicMaterial;
+  cabinLedMat: THREE.MeshBasicMaterial;
+  seatbeltMat: THREE.MeshBasicMaterial;
+  landingLightCones: THREE.Mesh[];
+  reversePlumes: THREE.Mesh[];
+  contrailStreaks: THREE.Mesh[];
+  avionicsCanvas: HTMLCanvasElement;
+  avionicsCtx: CanvasRenderingContext2D | null;
+  avionicsTex: THREE.CanvasTexture;
 }
 
 interface PassengerAgent {
@@ -49,12 +73,17 @@ export interface AirportCallbacks {
   onSecurityBeep: () => void;
   onJetRoar: (durationSec: number) => void;
   onPlayerWalk?: (moving: boolean, dt: number) => void;
+  onSeatbeltChime?: (fasten: boolean) => void;
+  onGearClunk?: () => void;
+  onTouchdown?: () => void;
+  onVoiceAnnouncement?: (text: string, priority?: 'normal' | 'high') => void;
 }
 
 const _camGoal = new THREE.Vector3();
 const _lookGoal = new THREE.Vector3();
 const _dummy = new THREE.Object3D();
 const _pOut = new THREE.Vector3();
+const _shakeVec = new THREE.Vector3();
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -98,6 +127,173 @@ function createSuitcase(colorHex: number): THREE.Group {
     for (const wz of [-0.12, 0.12]) {
       const w = new THREE.Mesh(wheelGeo, metalMat);
       w.position.set(wx, 0.045, wz);
+      g.add(w);
+    }
+  }
+  return g;
+}
+
+function drawAvionicsCanvas(
+  ctx: CanvasRenderingContext2D | null,
+  speedKts: number,
+  altFt: number,
+  gearDown: boolean,
+  flapsDeg: number,
+  spoilersUp: boolean,
+  pitchRad: number,
+  destCode: string,
+): void {
+  if (!ctx) return;
+  const w = 256;
+  const h = 128;
+  ctx.fillStyle = '#03101f';
+  ctx.fillRect(0, 0, w, h);
+
+  // Left half: Artificial Horizon (PFD)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(8, 8, 114, 92);
+  ctx.clip();
+  const midY = 54 + clamp(pitchRad * 110, -28, 28);
+  ctx.fillStyle = '#0284c7';
+  ctx.fillRect(8, 8, 114, Math.max(0, midY - 8));
+  ctx.fillStyle = '#713f12';
+  ctx.fillRect(8, midY, 114, Math.max(0, 100 - midY));
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(8, midY);
+  ctx.lineTo(122, midY);
+  ctx.stroke();
+  // Aircraft yellow chevron
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(46, 54);
+  ctx.lineTo(60, 54);
+  ctx.lineTo(65, 60);
+  ctx.lineTo(70, 54);
+  ctx.lineTo(84, 54);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.strokeStyle = '#1e3a5f';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, 114, 92);
+
+  // Speed & Altitude tapes
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(10, 42, 34, 24);
+  ctx.fillRect(86, 42, 34, 24);
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 13px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${Math.round(speedKts)}`, 27, 59);
+  ctx.fillStyle = '#4ade80';
+  const altStr = altFt >= 10000 ? `FL${Math.round(altFt / 100)}` : `${Math.round(altFt)}`;
+  ctx.fillText(altStr, 103, 59);
+
+  // Right half: Navigation Display + EICAS
+  ctx.strokeStyle = '#1e3a5f';
+  ctx.strokeRect(132, 8, 116, 92);
+  ctx.strokeStyle = '#22d3ee';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(190, 62, 30, Math.PI, 0);
+  ctx.stroke();
+  ctx.strokeStyle = '#4ade80';
+  ctx.beginPath();
+  ctx.moveTo(190, 84);
+  ctx.lineTo(190, 30);
+  ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`HDG 360 · ${destCode}`, 190, 24);
+
+  // Bottom status bar
+  ctx.fillStyle = '#0b192c';
+  ctx.fillRect(8, 104, 240, 18);
+  ctx.font = 'bold 11px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = gearDown ? '#4ade80' : '#f59e0b';
+  ctx.fillText(gearDown ? 'GEAR DN' : 'GEAR UP', 14, 117);
+  ctx.fillStyle = flapsDeg > 0 ? '#38bdf8' : '#94a3b8';
+  ctx.fillText(`FLP ${flapsDeg}`, 84, 117);
+  ctx.fillStyle = spoilersUp ? '#fb923c' : '#64748b';
+  ctx.fillText(spoilersUp ? 'SPD BRK' : 'BRK ARM', 144, 117);
+  ctx.fillStyle = '#a7f3d0';
+  ctx.fillText('A/T', 216, 117);
+}
+
+function createPushbackTug(): THREE.Group {
+  const g = new THREE.Group();
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.42, metalness: 0.25 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.55 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.4 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.92 });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 3.6), yellowMat);
+  chassis.position.set(0, 0.58, 0);
+  chassis.castShadow = true;
+  g.add(chassis);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.34, 0.45), darkMat);
+  bumper.position.set(0, 0.48, 1.85);
+  g.add(bumper);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.78, 1.45), glassMat);
+  cab.position.set(0, 1.24, -0.35);
+  g.add(cab);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.12, 1.52), yellowMat);
+  roof.position.set(0, 1.66, -0.35);
+  g.add(roof);
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.18, 8), beaconMat);
+  beacon.position.set(0, 1.8, -0.35);
+  g.add(beacon);
+  // Towbar extending toward +Z (plane nose gear)
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.2, 6), yellowMat);
+  bar.rotation.x = Math.PI / 2;
+  bar.position.set(0, 0.36, 3.45);
+  g.add(bar);
+  const wGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 10);
+  wGeo.rotateZ(Math.PI / 2);
+  for (const wx of [-0.95, 0.95]) {
+    for (const wz of [-1.15, 1.15]) {
+      const w = new THREE.Mesh(wGeo, tireMat);
+      w.position.set(wx, 0.38, wz);
+      g.add(w);
+    }
+  }
+  return g;
+}
+
+function createServiceTruck(): THREE.Group {
+  const g = new THREE.Group();
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.25 });
+  const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+  const blueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.3 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.92 });
+
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.88, 3.8, 12), whiteMat);
+  tank.rotation.x = Math.PI / 2;
+  tank.position.set(0, 1.48, -0.95);
+  tank.castShadow = true;
+  g.add(tank);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.28, 3.4), blueMat);
+  stripe.position.set(0, 1.48, -0.95);
+  g.add(stripe);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.45, 1.65), orangeMat);
+  cab.position.set(0, 1.25, 1.78);
+  g.add(cab);
+  const flat = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.32, 5.4), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 }));
+  flat.position.set(0, 0.62, -0.2);
+  g.add(flat);
+  const wGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.26, 8);
+  wGeo.rotateZ(Math.PI / 2);
+  for (const wx of [-0.95, 0.95]) {
+    for (const wz of [-1.85, 0.1, 1.85]) {
+      const w = new THREE.Mesh(wGeo, tireMat);
+      w.position.set(wx, 0.4, wz);
       g.add(w);
     }
   }
@@ -260,22 +456,53 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
   glareShield.position.set(0, 3.16, 8.65);
   glareShield.rotation.x = 0.18;
   body.add(glareShield);
-  const avTex = createSignTexture('PFD 340KT · FL340', 'ND HDG 360 · AIR BHARAT', '#031326', '#22d3ee', '#38bdf8');
-  ownedTextures.push(avTex);
-  const avMat = new THREE.MeshBasicMaterial({ map: avTex });
+  const avionicsCanvas = document.createElement('canvas');
+  avionicsCanvas.width = 256;
+  avionicsCanvas.height = 128;
+  const avionicsCtx = avionicsCanvas.getContext('2d');
+  drawAvionicsCanvas(avionicsCtx, 0, 0, true, 0, false, 0, 'DEL');
+  const avionicsTex = new THREE.CanvasTexture(avionicsCanvas);
+  avionicsTex.colorSpace = THREE.SRGBColorSpace;
+  ownedTextures.push(avionicsTex);
+  const avMat = new THREE.MeshBasicMaterial({ map: avionicsTex });
   for (const ax of [-0.55, 0.55]) {
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.28), avMat);
-    scr.position.set(ax, 3.18, 8.27);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.34), avMat);
+    scr.position.set(ax, 3.16, 8.26);
     scr.rotation.y = Math.PI;
     scr.rotation.x = 0.22;
     body.add(scr);
   }
+  // Dual animated pilot yokes
+  const yokePivots: THREE.Group[] = [];
+  for (const yx of [-0.46, 0.46]) {
+    const yPivot = new THREE.Group();
+    yPivot.position.set(yx, 2.62, 7.98);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.56, 8), navyMat);
+    col.position.y = 0.28;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.055, 0.055), navyMat);
+    bar.position.y = 0.56;
+    const gripL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.2, 0.055), navyMat);
+    gripL.position.set(-0.17, 0.64, 0);
+    const gripR = gripL.clone();
+    gripR.position.x = 0.17;
+    yPivot.add(col, bar, gripL, gripR);
+    body.add(yPivot);
+    yokePivots.push(yPivot);
+  }
   const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.85), navyMat);
   pedestal.position.set(0, 2.86, 8.25);
   body.add(pedestal);
-  const throttleL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.08), metalMat);
-  throttleL.position.set(0, 3.18, 8.22);
-  body.add(throttleL);
+  const throttlePivot = new THREE.Group();
+  throttlePivot.position.set(0, 3.06, 8.22);
+  for (const tx of [-0.075, 0.075]) {
+    const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.22, 0.035), metalMat);
+    stalk.position.set(tx, 0.11, 0);
+    throttlePivot.add(stalk);
+  }
+  const throttleGrip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.075, 0.075), whiteMat);
+  throttleGrip.position.set(0, 0.22, 0);
+  throttlePivot.add(throttleGrip);
+  body.add(throttlePivot);
   for (const px of [-0.46, 0.46]) {
     const pCush = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.52), seatBlueMat);
     pCush.position.set(px, 2.86, 7.55);
@@ -324,10 +551,16 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
     archPost.position.set(side * 1.18, 3.65, 6.72);
     body.add(archPost);
   }
+  const seatbeltMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
   const frontBoard = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.24), new THREE.MeshBasicMaterial({ map: exitTex }));
   frontBoard.position.set(0, 4.45, 6.64);
   frontBoard.rotation.y = Math.PI;
   body.add(frontBoard);
+  const beltSignF = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.09, 0.04), seatbeltMat);
+  beltSignF.position.set(0, 4.24, 6.64);
+  const beltSignR = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.09, 0.04), seatbeltMat);
+  beltSignR.position.set(0, 4.06, -7.48);
+  body.add(beltSignF, beltSignR);
 
   // 10 rows of 2+2 royal-blue passenger seats with saffron headrests & tiny seatback screens
   const seatPairCushGeo = new THREE.BoxGeometry(1.02, 0.14, 0.48);
@@ -339,6 +572,8 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
   const paxTorsoGeo = new THREE.BoxGeometry(0.36, 0.44, 0.22);
   const paxHeadGeo = new THREE.SphereGeometry(0.14, 8, 8);
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xd4a07a, roughness: 0.72 });
+  const paxHeads: THREE.Object3D[] = [];
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
   for (let r = 0; r < 10; r++) {
     const rz = -6.4 + r * 1.18;
     for (const side of [-1, 1]) {
@@ -365,7 +600,11 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
         torso.position.set(sx + side * 0.2, 3.16, rz - 0.02);
         const pHead = new THREE.Mesh(paxHeadGeo, skinMat);
         pHead.position.set(sx + side * 0.2, 3.54, rz - 0.02);
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.145, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+        hair.position.y = 0.02;
+        pHead.add(hair);
         body.add(torso, pHead);
+        paxHeads.push(pHead);
       }
     }
   }
@@ -446,36 +685,127 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
     body.add(hStab);
   }
 
-  // Swept main wings + upturned saffron winglets + twin turbofans
+  // Swept main wings (inside wingPivots for real aerodynamic flex) + flaps + spoilers + sharklets + twin turbofans
   const fans: THREE.Object3D[] = [];
+  const wingPivots: Array<{ side: number; pivot: THREE.Group }> = [];
+  const flapPivots: THREE.Group[] = [];
+  const spoilerPivots: THREE.Group[] = [];
+  const landingLightCones: THREE.Mesh[] = [];
+  const reversePlumes: THREE.Mesh[] = [];
+  const contrailStreaks: THREE.Mesh[] = [];
+
   const navRedMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
   const navGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
   const strobeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const wingStrobeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const flapMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.36, metalness: 0.55 });
+  const spoilerMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.42, metalness: 0.6 });
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfef9c3,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const reverseMat = new THREE.MeshBasicMaterial({
+    color: 0xe2e8f0,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const contrailMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.32,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const hubStripeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
 
   for (const side of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.38, 3.1), bellyMat);
-    wing.position.set(side * 5.8, 2.35, -0.9);
-    wing.rotation.y = side * 0.36;
-    wing.rotation.z = side * 0.06;
-    wing.castShadow = true;
-    body.add(wing);
+    const wingPivot = new THREE.Group();
+    wingPivot.position.set(side * 1.45, 2.28, -0.35);
+    body.add(wingPivot);
+    wingPivots.push({ side, pivot: wingPivot });
 
-    const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.45, 1.15), saffronMat);
-    winglet.position.set(side * 10.35, 3.25, -2.65);
+    const wingFrame = new THREE.Group();
+    wingFrame.rotation.y = side * 0.36;
+    wingFrame.rotation.z = side * 0.06;
+    wingPivot.add(wingFrame);
+
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.36, 3.0), bellyMat);
+    wing.position.set(side * 4.6, 0, 0);
+    wing.castShadow = true;
+    wingFrame.add(wing);
+
+    // Leading-edge bright aluminum slat strip
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.18, 0.24), whiteMat);
+    slat.position.set(side * 4.6, -0.02, 1.56);
+    wingFrame.add(slat);
+
+    // Articulated trailing-edge Fowler flaps (2 panels per wing)
+    for (const fx of [2.35, 5.75]) {
+      const fPivot = new THREE.Group();
+      fPivot.position.set(side * fx, -0.06, -1.46);
+      const fSlab = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.14, 0.78), flapMat);
+      fSlab.position.set(0, 0, -0.36);
+      fPivot.add(fSlab);
+      wingFrame.add(fPivot);
+      flapPivots.push(fPivot);
+    }
+
+    // Flap track fairing canoes under wing
+    for (const cx of [1.8, 3.9, 6.1]) {
+      const canoe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 1.65, 6), whiteMat);
+      canoe.rotation.x = Math.PI / 2;
+      canoe.position.set(side * cx, -0.26, -1.1);
+      wingFrame.add(canoe);
+    }
+
+    // Upper-wing speedbrake / spoiler panels (3 per wing)
+    for (const sx of [2.3, 4.4, 6.5]) {
+      const sPivot = new THREE.Group();
+      sPivot.position.set(side * sx, 0.19, -0.38);
+      const sPanel = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.055, 0.76), spoilerMat);
+      sPanel.position.set(0, 0, -0.38);
+      sPivot.add(sPanel);
+      wingFrame.add(sPivot);
+      spoilerPivots.push(sPivot);
+    }
+
+    // Upturned saffron sharklet winglet
+    const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.52, 1.18), saffronMat);
+    winglet.position.set(side * 9.38, 0.78, -0.22);
     winglet.rotation.z = -side * 0.24;
-    winglet.rotation.x = -0.3;
-    body.add(winglet);
+    winglet.rotation.x = -0.28;
+    wingFrame.add(winglet);
 
     const nav = new THREE.Mesh(
       new THREE.SphereGeometry(0.18, 6, 6),
       side === 1 ? navRedMat : navGreenMat, // +X is port (left) -> red
     );
-    nav.position.set(side * 10.55, 3.7, -2.7);
-    body.add(nav);
+    nav.position.set(side * 9.56, 1.38, -0.28);
+    wingFrame.add(nav);
 
-    // Turbofan engine pod
+    const wStrobe = new THREE.Mesh(new THREE.SphereGeometry(0.15, 6, 6), wingStrobeMat);
+    wStrobe.position.set(side * 9.5, 0.12, -1.25);
+    wingFrame.add(wStrobe);
+
+    // Wing-root forward landing light beam cone
+    const lCone = new THREE.Mesh(new THREE.ConeGeometry(2.1, 14.5, 12, 1, true), beamMat);
+    lCone.rotation.x = -Math.PI / 2;
+    lCone.position.set(side * 1.1, -0.1, 8.2);
+    wingPivot.add(lCone);
+    landingLightCones.push(lCone);
+
+    // Turbofan engine pod + pylon
     const eng = new THREE.Group();
-    eng.position.set(side * 4.4, 1.45, 1.05);
+    eng.position.set(side * 2.95, -0.83, 1.40);
+    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.92, 2.2), bellyMat);
+    pylon.position.set(0, 0.85, -0.55);
+    eng.add(pylon);
     const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.86, 3.1, 16, 1, true), whiteMat);
     nacelle.rotation.x = Math.PI / 2;
     eng.add(nacelle);
@@ -487,45 +817,161 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
     eng.add(core);
     const fan = new THREE.Group();
     fan.position.z = 1.25;
-    for (let b = 0; b < 8; b++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.82, 0.04), metalMat);
-      blade.rotation.z = (b / 8) * Math.PI * 2;
-      blade.position.set(Math.cos((b / 8) * Math.PI * 2) * 0.36, Math.sin((b / 8) * Math.PI * 2) * 0.36, 0);
+    for (let b = 0; b < 10; b++) {
+      const ang = (b / 10) * Math.PI * 2;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.82, 0.04), metalMat);
+      blade.rotation.z = ang;
+      blade.position.set(Math.cos(ang) * 0.36, Math.sin(ang) * 0.36, 0);
       fan.add(blade);
     }
-    const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.45, 8), whiteMat);
+    const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.45, 8), navyMat);
     spinner.rotation.x = Math.PI / 2;
     fan.add(spinner);
+    const spinMark = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.28), whiteMat);
+    spinMark.position.set(0.08, 0.06, 0.14);
+    fan.add(spinMark);
     eng.add(fan);
     fans.push(fan);
-    body.add(eng);
+
+    // Reverse-thrust translucent plume sleeve (visible on landing rollout)
+    const rPlume = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 0.82, 2.4, 12, 1, true), reverseMat);
+    rPlume.rotation.x = Math.PI / 2;
+    rPlume.position.set(0, 0, -0.35);
+    rPlume.visible = false;
+    eng.add(rPlume);
+    reversePlumes.push(rPlume);
+
+    // High-altitude engine & wingtip condensation contrails
+    const engTrail = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 42), contrailMat);
+    engTrail.rotation.x = -Math.PI / 2;
+    engTrail.position.set(0, 0, -23.2);
+    engTrail.visible = false;
+    eng.add(engTrail);
+    contrailStreaks.push(engTrail);
+
+    const engTrailV = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 42), contrailMat);
+    engTrailV.rotation.z = Math.PI / 2;
+    engTrailV.rotation.x = -Math.PI / 2;
+    engTrailV.position.set(0, 0, -23.2);
+    engTrailV.visible = false;
+    eng.add(engTrailV);
+    contrailStreaks.push(engTrailV);
+
+    wingPivot.add(eng);
   }
 
-  // Roof anti-collision strobe
-  const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), strobeMat);
-  strobe.position.set(0, 5.05, 1.2);
-  body.add(strobe);
+  // Dual red anti-collision beacons (dorsal + belly) & tail white strobe
+  const dorsalBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), beaconMat);
+  dorsalBeacon.position.set(0, 5.05, 1.2);
+  const bellyBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), beaconMat);
+  bellyBeacon.position.set(0, 1.32, 0.4);
+  const tailStrobe = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), strobeMat);
+  tailStrobe.position.set(0, 3.68, -13.85);
+  body.add(dorsalBeacon, bellyBeacon, tailStrobe);
 
-  // Retractable tricycle landing gear
-  const gearGroup = new THREE.Group();
-  const makeBogie = (gx: number, gz: number, radius: number, twin: boolean) => {
-    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.75, 8), metalMat);
-    strut.position.set(gx, 1.15, gz);
-    gearGroup.add(strut);
-    const offsets = twin ? [-0.26, 0.26] : [0];
-    for (const ox of offsets) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.24, 12), tireMat);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(gx + ox, radius, gz);
-      gearGroup.add(wheel);
-    }
+  // Articulated retractable tricycle landing gear with hinged bay doors & rotating marked wheels
+  const gearWheels: THREE.Object3D[] = [];
+  const gearDoorPivots: Array<{ side: number; pivot: THREE.Group }> = [];
+  const makeMarkedWheel = (radius: number, width: number): THREE.Group => {
+    const wg = new THREE.Group();
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 12), tireMat);
+    tire.rotation.z = Math.PI / 2;
+    wg.add(tire);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.48, radius * 0.48, width + 0.02, 8), metalMat);
+    hub.rotation.z = Math.PI / 2;
+    wg.add(hub);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(width + 0.03, radius * 1.15, 0.06), hubStripeMat);
+    wg.add(stripe);
+    gearWheels.push(wg);
+    return wg;
   };
-  makeBogie(0, 7.6, 0.38, true);
-  makeBogie(-2.2, -0.4, 0.48, true);
-  makeBogie(2.2, -0.4, 0.48, true);
-  body.add(gearGroup);
 
-  return { group, body, fans, gearGroup, doorPivot, strobeMat, navRedMat, navGreenMat };
+  // Nose gear (pivots forward into radome bay)
+  const noseGearPivot = new THREE.Group();
+  noseGearPivot.position.set(0, 2.04, 7.6);
+  const nStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.66, 8), metalMat);
+  nStrut.position.y = -0.83;
+  noseGearPivot.add(nStrut);
+  for (const ox of [-0.24, 0.24]) {
+    const nw = makeMarkedWheel(0.38, 0.22);
+    nw.position.set(ox, -1.66, 0);
+    noseGearPivot.add(nw);
+  }
+  // Taxi/nose gear landing light
+  const nCone = new THREE.Mesh(new THREE.ConeGeometry(1.6, 11.5, 10, 1, true), beamMat);
+  nCone.rotation.x = -Math.PI / 2;
+  nCone.position.set(0, -1.1, 5.9);
+  noseGearPivot.add(nCone);
+  landingLightCones.push(nCone);
+  body.add(noseGearPivot);
+
+  for (const side of [-1, 1]) {
+    const nd = new THREE.Group();
+    nd.position.set(side * 0.44, 1.56, 8.25);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 1.95), bellyMat);
+    leaf.position.set(-side * 0.21, 0, 0);
+    nd.add(leaf);
+    body.add(nd);
+    gearDoorPivots.push({ side, pivot: nd });
+  }
+
+  // Main landing gear (fold inward into belly fairing)
+  const mainGearPivots: Array<{ side: number; pivot: THREE.Group }> = [];
+  for (const side of [-1, 1]) {
+    const mPivot = new THREE.Group();
+    mPivot.position.set(side * 2.35, 2.04, -0.4);
+    const mStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 1.56, 8), metalMat);
+    mStrut.position.y = -0.78;
+    const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.45, 6), metalMat);
+    brace.position.set(-side * 0.42, -0.52, 0);
+    brace.rotation.z = side * 0.62;
+    mPivot.add(mStrut, brace);
+    for (const ox of [-0.28, 0.28]) {
+      const mw = makeMarkedWheel(0.48, 0.24);
+      mw.position.set(ox, -1.56, 0);
+      mPivot.add(mw);
+    }
+    body.add(mPivot);
+    mainGearPivots.push({ side, pivot: mPivot });
+
+    const md = new THREE.Group();
+    md.position.set(side * 2.55, 1.48, -0.4);
+    const mLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.06, 1.55), bellyMat);
+    mLeaf.position.set(-side * 0.72, 0, 0);
+    md.add(mLeaf);
+    body.add(md);
+    gearDoorPivots.push({ side, pivot: md });
+  }
+
+  return {
+    group,
+    body,
+    fans,
+    wingPivots,
+    flapPivots,
+    spoilerPivots,
+    noseGearPivot,
+    mainGearPivots,
+    gearDoorPivots,
+    gearWheels,
+    doorPivot,
+    yokePivots,
+    throttlePivot,
+    paxHeads,
+    strobeMat,
+    wingStrobeMat,
+    beaconMat,
+    navRedMat,
+    navGreenMat,
+    cabinLedMat,
+    seatbeltMat,
+    landingLightCones,
+    reversePlumes,
+    contrailStreaks,
+    avionicsCanvas,
+    avionicsCtx,
+    avionicsTex,
+  };
 }
 
 function createAirstairRig(): THREE.Group {
@@ -608,6 +1054,11 @@ export class AirportFlightSystem {
   private readonly cloudMesh: THREE.InstancedMesh;
   private readonly cloudOffsets: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> = [];
   private readonly ownedTextures: THREE.Texture[] = [];
+  private readonly pushbackTug: THREE.Group;
+  private readonly serviceTruck: THREE.Group;
+  private readonly radarDish: THREE.Group;
+  private readonly approachMats: THREE.MeshBasicMaterial[] = [];
+  private readonly papiMats: THREE.MeshBasicMaterial[] = [];
 
   private anchor: AirportAnchor = MAIN_AIRPORT_ANCHOR;
   private currentStateId = 'delhi';
@@ -625,6 +1076,30 @@ export class AirportFlightSystem {
   private playerBoarded = false;
   private lastAnnouncement = '';
   private activeGateSignTex: THREE.CanvasTexture | null = null;
+
+  // Live animation & interactive control state
+  private gearDown = true;
+  private gearAnim = 1;
+  private gearDoorAnim = 0;
+  private gearManualOverride = false;
+  private flapsDeg: 0 | 15 | 30 = 0;
+  private flapsAnim = 0;
+  private flapsManualOverride = false;
+  private spoilersUp = false;
+  private spoilersAnim = 0;
+  private seatbeltOn = true;
+  private lightsOn = true;
+  private doorOpen = true;
+  private doorAnim = 1;
+  private throttleLevel: 0 | 1 | 2 = 1;
+  private speedKts = 0;
+  private altitudeFt = 0;
+  private prevPlaneZ = 0;
+  private avionicsTimer = 0;
+  private shakeImpulse = 0;
+  private cloudScroll = 0;
+  private paIndex = 0;
+  private rolloutSmokeTimer = 0;
   private readonly parkedColliders: ColliderBox[] = [
     { minX: 0, maxX: 0, minZ: 0, maxZ: 0, label: 'Air Bharat A320 Fuselage' },
     { minX: 0, maxX: 0, minZ: 0, maxZ: 0, label: 'A320 Port Engine' },
@@ -807,6 +1282,82 @@ export class AirportFlightSystem {
     }
     this.root.add(this.cloudMesh);
 
+    // 6. Animated Airport Ground Life: Pushback Tug, Fuel/Service Truck, Spinning ATC Radar & Runway Lights
+    this.pushbackTug = createPushbackTug();
+    this.pushbackTug.position.set(0, 0, -12.8);
+    this.gateGroup.add(this.pushbackTug);
+
+    this.serviceTruck = createServiceTruck();
+    this.serviceTruck.position.set(16, 0, -4);
+    this.gateGroup.add(this.serviceTruck);
+
+    const towerGroup = new THREE.Group();
+    towerGroup.position.set(-22, 0, -24);
+    const tWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+    const tOrange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
+    for (let s = 0; s < 4; s++) {
+      const seg = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.1 - s * 0.14, 1.24 - s * 0.14, 2.8, 10),
+        s % 2 === 0 ? tWhite : tOrange,
+      );
+      seg.position.y = 1.4 + s * 2.8;
+      towerGroup.add(seg);
+    }
+    const rDeck = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.9, 0.45, 10), deskMat);
+    rDeck.position.y = 11.4;
+    towerGroup.add(rDeck);
+    this.radarDish = new THREE.Group();
+    this.radarDish.position.y = 12.6;
+    const dish = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 0.24), tWhite);
+    dish.rotation.x = -0.18;
+    const feed = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.1), trimMat);
+    feed.position.z = 0.6;
+    const obsTip = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    obsTip.position.y = 0.95;
+    this.radarDish.add(dish, feed, obsTip);
+    towerGroup.add(this.radarDish);
+    this.gateGroup.add(towerGroup);
+
+    // Runway edge lights flanking the strip (instanced for speed)
+    const edgeCoords: Array<[number, number]> = [];
+    for (let rz = 160; rz >= -190; rz -= 22) {
+      if (rz > -22 && rz < 12) continue; // keep boarding apron open
+      edgeCoords.push([-13.5, rz], [13.5, rz]);
+    }
+    const edgeGeo = new THREE.SphereGeometry(0.22, 6, 6);
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const edgeLights = new THREE.InstancedMesh(edgeGeo, edgeMat, edgeCoords.length);
+    for (let i = 0; i < edgeCoords.length; i++) {
+      _dummy.position.set(edgeCoords[i][0], 0.34, edgeCoords[i][1]);
+      _dummy.rotation.set(0, 0, 0);
+      _dummy.scale.set(1, 1, 1);
+      _dummy.updateMatrix();
+      edgeLights.setMatrixAt(i, _dummy.matrix);
+    }
+    edgeLights.instanceMatrix.needsUpdate = true;
+    this.gateGroup.add(edgeLights);
+
+    // Sequenced flashing approach "rabbit" light bars leading to touchdown (+Z -> -Z)
+    for (let i = 0; i < 7; i++) {
+      const m = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      this.approachMats.push(m);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 0.42), m);
+      bar.position.set(0, 0.26, 36 + i * 22);
+      this.gateGroup.add(bar);
+    }
+
+    // 4-lamp PAPI glide-slope indicator beside touchdown zone
+    for (let i = 0; i < 4; i++) {
+      const pm = new THREE.MeshBasicMaterial({ color: i < 2 ? 0xffffff : 0xef4444 });
+      this.papiMats.push(pm);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 0.45), deskMat);
+      box.position.set(-14.6 - i * 1.15, 0.38, 22);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.24, 10), pm);
+      lens.position.set(0, 0, 0.24);
+      box.add(lens);
+      this.gateGroup.add(box);
+    }
+
     this.setAnchor(MAIN_AIRPORT_ANCHOR, 'delhi');
   }
 
@@ -824,8 +1375,20 @@ export class AirportFlightSystem {
       this.airliner.group.position.set(anchor.planeX, 0, anchor.planeZ);
       this.airliner.group.rotation.set(0, anchor.heading, 0);
       this.airliner.body.position.y = 0;
-      this.airliner.gearGroup.position.y = 0;
+      this.prevPlaneZ = anchor.planeZ;
+      this.gearDown = true;
+      this.gearAnim = 1;
+      this.gearDoorAnim = 0;
+      this.gearManualOverride = false;
+      this.flapsDeg = 0;
+      this.flapsAnim = 0;
+      this.flapsManualOverride = false;
+      this.spoilersUp = false;
+      this.spoilersAnim = 0;
+      this.doorOpen = true;
+      this.doorAnim = 1;
       this.airliner.doorPivot.rotation.y = -1.65;
+      this.applyGearPose();
       this.airstairs.position.set(anchor.planeX - 2.05, 0, anchor.planeZ - 5.4);
       this.positionIdlePassengers();
     }
@@ -905,6 +1468,8 @@ export class AirportFlightSystem {
     if (this.phase !== null || this.inspectingParked) return false;
     this.inspectingParked = true;
     this.viewMode = 'cabin';
+    this.doorOpen = true;
+    this.doorAnim = 1;
     this.airliner.doorPivot.rotation.y = -1.65;
     this.cb.onChime();
     return true;
@@ -912,6 +1477,8 @@ export class AirportFlightSystem {
 
   public exitParkedPlane(): { x: number; z: number; heading: number } {
     this.inspectingParked = false;
+    this.doorOpen = true;
+    this.doorAnim = 1;
     this.airliner.doorPivot.rotation.y = -1.65;
     return {
       x: this.anchor.planeX - 8.4,
@@ -921,10 +1488,99 @@ export class AirportFlightSystem {
   }
 
   public cycleViewMode(): PlaneViewMode {
-    const order: PlaneViewMode[] = ['cabin', 'cockpit', 'outside'];
+    const order: PlaneViewMode[] = ['cabin', 'wing', 'cockpit', 'outside'];
     const idx = order.indexOf(this.viewMode);
     this.viewMode = order[(idx + 1) % order.length];
     return this.viewMode;
+  }
+
+  public triggerControl(action: PlaneControlAction): string | null {
+    if (!this.isCinematicActive()) return null;
+    if (action === 'gear') {
+      const airborne = this.phase === 'cruising_clouds' || (this.phase === 'taxi_takeoff' && this.altitudeFt > 120);
+      if (!airborne && !this.inspectingParked) {
+        return 'Gear locked down on ground';
+      }
+      if (this.inspectingParked) {
+        this.cb.onGearClunk?.();
+        return 'Landing gear safety pins in';
+      }
+      this.gearDown = !this.gearDown;
+      this.gearManualOverride = true;
+      this.cb.onGearClunk?.();
+      this.shakeImpulse = Math.max(this.shakeImpulse, 0.22);
+      return this.gearDown ? 'Landing Gear: Extending' : 'Landing Gear: Retracting';
+    }
+    if (action === 'flaps') {
+      const next: 0 | 15 | 30 = this.flapsDeg === 0 ? 15 : this.flapsDeg === 15 ? 30 : 0;
+      this.flapsDeg = next;
+      this.flapsManualOverride = true;
+      this.cb.onGearClunk?.();
+      return `Wing Flaps: ${next}°`;
+    }
+    if (action === 'lights') {
+      this.lightsOn = !this.lightsOn;
+      return this.lightsOn ? 'Landing Lights: ON' : 'Landing Lights: OFF';
+    }
+    if (action === 'seatbelt') {
+      this.seatbeltOn = !this.seatbeltOn;
+      this.cb.onSeatbeltChime?.(this.seatbeltOn);
+      if (this.seatbeltOn) {
+        this.lastAnnouncement = 'Captain switched ON the Fasten Seatbelt sign.';
+        this.cb.onVoiceAnnouncement?.('Ladies and gentlemen, please fasten your seatbelts.', 'normal');
+      } else {
+        this.lastAnnouncement = 'Fasten Seatbelt sign OFF. You may move around the cabin.';
+      }
+      return this.seatbeltOn ? 'Seatbelt Sign: ON' : 'Seatbelt Sign: OFF';
+    }
+    if (action === 'door') {
+      if (!this.inspectingParked) return 'Cabin door locked in flight';
+      this.doorOpen = !this.doorOpen;
+      this.cb.onGearClunk?.();
+      return this.doorOpen ? 'Cabin Door L1: Open' : 'Cabin Door L1: Closed';
+    }
+    if (action === 'throttle') {
+      this.throttleLevel = ((this.throttleLevel + 1) % 3) as 0 | 1 | 2;
+      const labels = ['Eco Thrust (0.7x)', 'Normal Thrust (1.0x)', 'Max TO/GA (1.45x)'];
+      if (this.throttleLevel === 2) {
+        this.cb.onJetRoar(1.8);
+        this.shakeImpulse = Math.max(this.shakeImpulse, 0.25);
+      }
+      return labels[this.throttleLevel];
+    }
+    if (action === 'announce') {
+      const dest = this.ticket ? getStateTravelMeta(this.ticket.toStateId) : getStateTravelMeta(this.currentStateId);
+      const lines = this.inspectingParked
+        ? [
+            `Namaste! Welcome aboard Air Bharat A320 at ${dest.cityLabel} Gate 1. Enjoy exploring the cabin and cockpit.`,
+            'Ladies and gentlemen, this is your Captain speaking. All flight systems and radar are green.',
+          ]
+        : [
+            `Namaste! Captain speaking from the flight deck. Cruising smoothly towards ${dest.cityLabel} at ${Math.round(this.speedKts)} knots.`,
+            `Cabin crew, please prepare refreshment service. Weather in ${dest.cityLabel} is ${dest.tempC} degrees and ${dest.weatherLabel}.`,
+            `Kripya apni seat belt bandhe rakhein. Hum jald hi ${dest.cityLabel} pahunchne wale hain.`,
+          ];
+      const line = lines[this.paIndex % lines.length];
+      this.paIndex += 1;
+      this.lastAnnouncement = line;
+      this.cb.onChime();
+      this.cb.onVoiceAnnouncement?.(line, 'high');
+      return 'Captain PA Announcement';
+    }
+    return null;
+  }
+
+  private applyGearPose(): void {
+    const retractT = 1 - this.gearAnim;
+    this.airliner.noseGearPivot.rotation.x = -retractT * 1.52;
+    this.airliner.noseGearPivot.visible = retractT < 0.96;
+    for (const mg of this.airliner.mainGearPivots) {
+      mg.pivot.rotation.z = -mg.side * retractT * 1.48;
+      mg.pivot.visible = retractT < 0.96;
+    }
+    for (const gd of this.airliner.gearDoorPivots) {
+      gd.pivot.rotation.z = gd.side * this.gearDoorAnim * 1.45;
+    }
   }
 
   public getViewMode(): PlaneViewMode {
@@ -968,6 +1624,18 @@ export class AirportFlightSystem {
     this.inspectingParked = false;
     this.viewMode = 'cabin';
     this.fadeAlpha = 0;
+    this.gearDown = true;
+    this.gearAnim = 1;
+    this.gearDoorAnim = 0;
+    this.gearManualOverride = false;
+    this.flapsDeg = 0;
+    this.flapsManualOverride = false;
+    this.spoilersUp = false;
+    this.seatbeltOn = true;
+    this.lightsOn = true;
+    this.doorOpen = true;
+    this.throttleLevel = 1;
+    this.prevPlaneZ = this.anchor.planeZ;
     this.refreshGateSign(fromStateId, toStateId);
     this.cb.onChime();
 
@@ -1027,6 +1695,13 @@ export class AirportFlightSystem {
     this.phase = 'landing';
     this.phaseTimer = 0;
     this.touchdownSmoked = false;
+    this.gearDown = true;
+    this.gearAnim = 1;
+    this.gearManualOverride = false;
+    this.flapsDeg = 30;
+    this.flapsManualOverride = false;
+    this.spoilersUp = false;
+    this.prevPlaneZ = this.anchor.planeZ + 185;
     this.fadeAlpha = 0.6;
   }
 
@@ -1062,6 +1737,122 @@ export class AirportFlightSystem {
     }
   }
 
+  private updateArticulatedRig(dt: number, throttleMult: number): void {
+    // 1. Lights: wingtip double-strobe, tail strobe, dual red beacons, seatbelt, cabin mood dim, landing beams
+    const strobeCycle = this.elapsed % 1.25;
+    const doubleFlash = strobeCycle < 0.08 || (strobeCycle > 0.18 && strobeCycle < 0.26);
+    this.airliner.wingStrobeMat.color.setHex(doubleFlash ? 0xffffff : 0x334155);
+    this.airliner.strobeMat.color.setHex(doubleFlash ? 0xffffff : 0x334155);
+    const beaconFlash = Math.sin(this.elapsed * 5.2) > 0.65;
+    this.airliner.beaconMat.color.setHex(beaconFlash ? 0xff2222 : 0x450a0a);
+    this.airliner.seatbeltMat.color.setHex(this.seatbeltOn ? 0xf59e0b : 0x1e293b);
+    const dimCabin = this.phase === 'taxi_takeoff' || this.phase === 'landing';
+    this.airliner.cabinLedMat.color.setHex(dimCabin ? 0xfde68a : 0xfef9c3);
+    const showBeams = this.lightsOn && this.altitudeFt < 12000;
+    for (const c of this.airliner.landingLightCones) {
+      c.visible = showBeams;
+    }
+
+    // 2. Smooth landing gear retraction + bay doors opening while transitioning
+    const targetGear = this.gearDown ? 1 : 0;
+    const gearMoving = Math.abs(this.gearAnim - targetGear) > 0.015;
+    if (gearMoving) {
+      this.gearDoorAnim = Math.min(1, this.gearDoorAnim + dt * 4.2);
+      if (this.gearDoorAnim > 0.65) {
+        const dir = targetGear > this.gearAnim ? 1 : -1;
+        this.gearAnim = clamp(this.gearAnim + dir * dt * 0.72, 0, 1);
+      }
+    } else {
+      this.gearAnim = targetGear;
+      this.gearDoorAnim = Math.max(0, this.gearDoorAnim - dt * 3.0);
+    }
+    this.applyGearPose();
+
+    // 3. Flaps & spoilers articulation
+    const targetFlapRad = (this.flapsDeg / 30) * 0.56;
+    this.flapsAnim = lerp(this.flapsAnim, targetFlapRad, 1 - Math.exp(-dt * 4.0));
+    for (const fp of this.airliner.flapPivots) {
+      fp.rotation.x = -this.flapsAnim;
+      fp.position.z = -1.46 - this.flapsAnim * 0.42;
+    }
+    const targetSpoilerRad = this.spoilersUp ? 0.78 : 0;
+    this.spoilersAnim = lerp(this.spoilersAnim, targetSpoilerRad, 1 - Math.exp(-dt * 9.5));
+    for (const sp of this.airliner.spoilerPivots) {
+      sp.rotation.x = this.spoilersAnim;
+    }
+
+    // 4. Aerodynamic wing flex (lift + subtle turbulence)
+    const airborneFactor = clamp(this.altitudeFt / 2500, 0, 1);
+    const turb = Math.sin(this.elapsed * 4.8) * 0.009 + Math.sin(this.elapsed * 11.3) * 0.004;
+    const flexRad = airborneFactor * (0.048 + turb) + (this.spoilersUp ? -0.012 : 0) + this.shakeImpulse * 0.025;
+    for (const wp of this.airliner.wingPivots) {
+      wp.pivot.rotation.z = wp.side * flexRad;
+    }
+
+    // 5. Cockpit yokes, throttle lever, & seated passenger head sway
+    const pPitch = this.airliner.group.rotation.x;
+    const pBank = this.airliner.group.rotation.z;
+    for (const yp of this.airliner.yokePivots) {
+      yp.rotation.x = clamp(pPitch * 0.9, -0.32, 0.32);
+      yp.rotation.z = clamp(pBank * 2.2, -0.42, 0.42);
+    }
+    const thrustNorm =
+      this.phase === 'taxi_takeoff'
+        ? 0.92
+        : this.phase === 'cruising_clouds'
+          ? 0.62 * throttleMult
+          : this.phase === 'landing'
+            ? this.touchdownSmoked
+              ? -0.25
+              : 0.32
+            : 0.04;
+    this.airliner.throttlePivot.rotation.x = lerp(-0.18, 0.62, clamp(thrustNorm, -0.2, 1.15));
+    for (let i = 0; i < this.airliner.paxHeads.length; i++) {
+      this.airliner.paxHeads[i].rotation.y = Math.sin(this.elapsed * 0.95 + i * 1.7) * 0.28;
+      this.airliner.paxHeads[i].rotation.z = Math.sin(this.elapsed * 0.6 + i * 2.3) * 0.07;
+    }
+
+    // 6. Reverse-thrust plumes & high-altitude contrails
+    const showRev = this.phase === 'landing' && this.touchdownSmoked && this.speedKts > 22;
+    for (const rp of this.airliner.reversePlumes) {
+      rp.visible = showRev;
+      if (showRev) {
+        const s = 0.88 + Math.sin(this.elapsed * 38) * 0.14;
+        rp.scale.set(s, 1, s);
+      }
+    }
+    const showContrail = this.phase === 'cruising_clouds';
+    for (const ct of this.airliner.contrailStreaks) {
+      ct.visible = showContrail;
+    }
+
+    // 7. Smooth cabin door L1 (when not driven directly by takeoff/deboarding)
+    if (this.inspectingParked) {
+      this.doorAnim = lerp(this.doorAnim, this.doorOpen ? 1 : 0, 1 - Math.exp(-dt * 4.5));
+      this.airliner.doorPivot.rotation.y = -1.65 * this.doorAnim;
+    }
+
+    // 8. Refresh live cockpit avionics CanvasTexture (~5 Hz)
+    this.avionicsTimer += dt;
+    if (this.avionicsTimer >= 0.2 && this.isCinematicActive()) {
+      this.avionicsTimer = 0;
+      const destCode = this.ticket
+        ? getStateTravelMeta(this.ticket.toStateId).iata
+        : getStateTravelMeta(this.currentStateId).iata;
+      drawAvionicsCanvas(
+        this.airliner.avionicsCtx,
+        this.speedKts,
+        this.altitudeFt,
+        this.gearDown,
+        this.flapsDeg,
+        this.spoilersUp,
+        -this.airliner.group.rotation.x,
+        destCode,
+      );
+      this.airliner.avionicsTex.needsUpdate = true;
+    }
+  }
+
   public update(
     dt: number,
     playerX: number,
@@ -1070,14 +1861,39 @@ export class AirportFlightSystem {
     playerPosOut?: THREE.Vector3,
   ): void {
     this.elapsed += dt;
+    this.shakeImpulse = Math.max(0, this.shakeImpulse - dt * 2.2);
+    const throttleMult = this.throttleLevel === 0 ? 0.7 : this.throttleLevel === 2 ? 1.45 : 1.0;
 
-    // Blink aircraft strobes
-    const blink = Math.floor(this.elapsed * 2.4) % 4 === 0;
-    this.airliner.strobeMat.color.setHex(blink ? 0xffffff : 0x334155);
+    // Spin ATC radar dish, patrol ground service truck, ripple runway approach rabbit lights & PAPI
+    this.radarDish.rotation.y += dt * 1.45;
+    const truckAngle = this.elapsed * 0.16;
+    const tx = 19 + Math.cos(truckAngle) * 4.5;
+    const tz = -12 + Math.sin(truckAngle) * 28;
+    const tdx = -Math.sin(truckAngle) * 4.5 * 0.16;
+    const tdz = Math.cos(truckAngle) * 28 * 0.16;
+    this.serviceTruck.position.set(tx, 0, tz);
+    this.serviceTruck.rotation.y = Math.atan2(tdx, tdz);
 
-    // Idle spin on turbines
+    const rabbitIdx = 6 - (Math.floor(this.elapsed * 9.5) % 7);
+    for (let i = 0; i < this.approachMats.length; i++) {
+      this.approachMats[i].color.setHex(i === rabbitIdx ? 0xffffff : 0x0c4a6e);
+    }
+    // PAPI shows 2 white / 2 red on optimal glide; shifts to 3 white if high or 3 red if low
+    const whiteCount =
+      this.phase === 'landing' && this.phaseTimer < 1.2
+        ? 3
+        : this.phase === 'landing' && this.touchdownSmoked
+          ? 0
+          : 2;
+    for (let i = 0; i < this.papiMats.length; i++) {
+      this.papiMats[i].color.setHex(i < whiteCount ? 0xffffff : 0xef4444);
+    }
+
+    // Idle / flight spin on turbines
     const fanSpeed =
-      this.phase === 'taxi_takeoff' || this.phase === 'cruising_clouds' || this.phase === 'landing' ? 32 : 2.6;
+      this.phase === 'taxi_takeoff' || this.phase === 'cruising_clouds' || this.phase === 'landing'
+        ? 36 * throttleMult
+        : 2.8;
     for (const f of this.airliner.fans) {
       f.rotation.z += dt * fanSpeed;
     }
@@ -1106,13 +1922,22 @@ export class AirportFlightSystem {
 
     if (this.inspectingParked) {
       this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * 2.0);
-      this.airliner.doorPivot.rotation.y = -1.65;
+      this.speedKts = 0;
+      this.altitudeFt = 0;
+      this.pushbackTug.position.set(0, 0, -12.8);
+      this.pushbackTug.rotation.y = 0;
       if (playerRig) playerRig.group.visible = false;
+      this.updateArticulatedRig(dt, throttleMult);
       return;
     }
 
     if (!this.phase || !this.ticket) {
       this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * 2.0);
+      this.speedKts = 0;
+      this.altitudeFt = 0;
+      this.pushbackTug.position.set(0, 0, -12.8);
+      this.pushbackTug.rotation.y = 0;
+      this.updateArticulatedRig(dt, throttleMult);
       return;
     }
 
@@ -1122,10 +1947,13 @@ export class AirportFlightSystem {
       if (dist < 4.8) {
         this.enterCheckInQueue();
       }
+      this.updateArticulatedRig(dt, throttleMult);
       return;
     }
 
-    this.phaseTimer += dt;
+    const phaseStep =
+      this.phase === 'cruising_clouds' || this.phase === 'taxi_takeoff' ? dt * (0.82 + throttleMult * 0.25) : dt;
+    this.phaseTimer += phaseStep;
 
     if (this.phase === 'checkin_queue' || this.phase === 'boarding_tarmac') {
       // Total boarding timeline = 4.4s (checkin) + 6.8s (tarmac & stairs) = 11.2s
@@ -1205,18 +2033,35 @@ export class AirportFlightSystem {
         this.phase = 'taxi_takeoff';
         this.phaseTimer = 0;
         this.takeoffRoared = false;
+        this.prevPlaneZ = this.anchor.planeZ;
+        this.flapsManualOverride = false;
+        this.gearManualOverride = false;
+        this.flapsDeg = 15;
+        this.seatbeltOn = true;
+        this.spoilersUp = false;
+        this.doorOpen = false;
+        const dest = getStateTravelMeta(this.ticket.toStateId);
         this.lastAnnouncement = 'Doors armed and cross-checked. Clearing for takeoff!';
+        this.cb.onSeatbeltChime?.(true);
+        this.cb.onVoiceAnnouncement?.(
+          `Cabin crew, doors armed and cross-checked. Prepare for takeoff to ${dest.cityLabel}.`,
+          'normal',
+        );
       }
+      this.updateArticulatedRig(dt, throttleMult);
       return;
     }
 
     if (this.phase === 'taxi_takeoff') {
-      const dur = 7.0;
+      const dur = 7.4;
       const t = clamp(this.phaseTimer / dur, 0, 1);
-      // 0..0.22: door closes & airstairs pull back
+      // 0..0.22: door closes, airstairs pull back & pushback tug detaches to starboard apron
       const retractT = easeInOut(t / 0.22);
       this.airliner.doorPivot.rotation.y = lerp(-1.65, 0, retractT);
+      this.doorOpen = retractT < 0.5;
       this.airstairs.position.set(this.anchor.planeX - 2.05 - retractT * 6.2, 0, this.anchor.planeZ - 5.4);
+      this.pushbackTug.position.set(retractT * 9.5, 0, -12.8 - retractT * 4.5);
+      this.pushbackTug.rotation.y = -retractT * 1.15;
 
       if (t >= 0.18 && !this.takeoffRoared) {
         this.takeoffRoared = true;
@@ -1226,12 +2071,31 @@ export class AirportFlightSystem {
       // 0.22..1.0: accelerate along -Z runway, lift off at t = 0.62, climb & retract gear
       const rollT = clamp((t - 0.22) / 0.78, 0, 1);
       const dist = easeIn(rollT) * 195;
+      const zNow = this.anchor.planeZ - dist;
       const liftT = clamp((rollT - 0.45) / 0.55, 0, 1);
       const alt = easeIn(liftT) * 58;
       const pitch = Math.sin(clamp(liftT * 1.15, 0, 1) * Math.PI * 0.5) * -0.26; // nose up when facing -Z
-      this.airliner.group.position.set(this.anchor.planeX, alt, this.anchor.planeZ - dist);
+      this.airliner.group.position.set(this.anchor.planeX, alt, zNow);
       this.airliner.group.rotation.set(pitch, Math.PI, 0);
-      this.airliner.gearGroup.position.y = easeIn(liftT) * 1.8;
+
+      // Rotate landing gear wheels while rolling on tarmac
+      const dz = Math.abs(zNow - this.prevPlaneZ);
+      this.prevPlaneZ = zNow;
+      if (alt < 0.25 && dz > 0.001) {
+        for (const w of this.airliner.gearWheels) {
+          w.rotation.x += dz / 0.44;
+        }
+      }
+
+      // Retract gear once cleanly airborne
+      if (!this.gearManualOverride && liftT > 0.16 && this.gearDown) {
+        this.gearDown = false;
+        this.cb.onGearClunk?.();
+        this.shakeImpulse = Math.max(this.shakeImpulse, 0.18);
+      }
+
+      this.speedKts = Math.round(rollT * 172 * throttleMult);
+      this.altitudeFt = Math.round(alt * 110);
 
       if (t > 0.88) {
         this.fadeAlpha = clamp((t - 0.88) / 0.12, 0, 0.72);
@@ -1240,10 +2104,19 @@ export class AirportFlightSystem {
       if (this.phaseTimer >= dur) {
         this.phase = 'cruising_clouds';
         this.phaseTimer = 0;
+        this.cloudScroll = 0;
         this.cloudMesh.visible = true;
+        if (!this.flapsManualOverride) this.flapsDeg = 0;
+        this.seatbeltOn = false;
+        this.cb.onSeatbeltChime?.(false);
         const dest = getStateTravelMeta(this.ticket.toStateId);
         this.lastAnnouncement = `Cruising at 34,000 ft · Approaching ${dest.cityLabel} (${dest.tempC}°C ${dest.weatherLabel})`;
+        this.cb.onVoiceAnnouncement?.(
+          `We have reached our cruising altitude of thirty four thousand feet towards ${dest.cityLabel}. Sit back and enjoy the view.`,
+          'normal',
+        );
       }
+      this.updateArticulatedRig(dt, throttleMult);
       return;
     }
 
@@ -1255,14 +2128,15 @@ export class AirportFlightSystem {
       const bob = Math.sin(t * Math.PI * 3) * 0.65;
       this.airliner.group.position.set(0, 148 + bob, 0);
       this.airliner.group.rotation.set(-0.02, Math.PI, bank);
-      this.airliner.gearGroup.position.y = 1.9;
       this.airliner.doorPivot.rotation.y = 0;
+      this.speedKts = Math.round(445 * throttleMult);
+      this.altitudeFt = Math.round(34000 + bob * 180);
 
       // Scroll clouds rapidly past the jetliner toward +Z (since plane flies toward -Z)
-      const speedZ = 78;
+      this.cloudScroll = (this.cloudScroll + dt * 78 * throttleMult) % 420;
       for (let i = 0; i < this.cloudOffsets.length; i++) {
         const co = this.cloudOffsets[i];
-        let cz = co.z + this.phaseTimer * speedZ;
+        let cz = co.z + this.cloudScroll;
         if (cz > 180) cz -= 420;
         _dummy.position.set(co.x, 148 + co.y, cz);
         _dummy.scale.set(co.sx, co.sy, co.sz);
@@ -1289,6 +2163,7 @@ export class AirportFlightSystem {
         const dest = getStateTravelMeta(this.ticket.toStateId);
         const info = getStateInfo(this.ticket.toStateId);
         this.cb.onChime();
+        this.seatbeltOn = true;
         this.cb.onAnnouncement(
           'CAPTAIN',
           `DESCENDING INTO ${dest.cityLabel.toUpperCase()} (${dest.iata})`,
@@ -1301,13 +2176,24 @@ export class AirportFlightSystem {
         this.phase = 'landing';
         this.phaseTimer = 0;
         this.touchdownSmoked = false;
-        this.lastAnnouncement = `Cabin crew, prepare for landing at ${getStateTravelMeta(this.ticket.toStateId).airportName}.`;
+        this.gearDown = true;
+        this.gearManualOverride = false;
+        this.flapsDeg = 30;
+        this.flapsManualOverride = false;
+        this.spoilersUp = false;
+        this.seatbeltOn = true;
+        this.prevPlaneZ = this.anchor.planeZ + 185;
+        this.cb.onGearClunk?.();
+        const airportName = getStateTravelMeta(this.ticket.toStateId).airportName;
+        this.lastAnnouncement = `Cabin crew, prepare for landing at ${airportName}.`;
+        this.cb.onVoiceAnnouncement?.(`Cabin crew, prepare for landing at ${airportName}.`, 'normal');
       }
+      this.updateArticulatedRig(dt, throttleMult);
       return;
     }
 
     if (this.phase === 'landing') {
-      const dur = 5.0;
+      const dur = 5.4;
       const t = clamp(this.phaseTimer / dur, 0, 1);
       this.fadeAlpha = t < 0.16 ? lerp(0.72, 0, t / 0.16) : 0;
 
@@ -1315,28 +2201,60 @@ export class AirportFlightSystem {
       const zPos = lerp(this.anchor.planeZ + 185, this.anchor.planeZ, easeOut(t));
       const descT = clamp(t / 0.56, 0, 1);
       const alt = (1 - easeOut(descT)) * 46;
-      const pitch = descT < 0.85 ? 0.08 : lerp(0.08, 0, (descT - 0.85) / 0.15); // nose flare on touchdown
+      const pitch = descT < 0.85 ? -0.09 : lerp(-0.09, 0, (descT - 0.85) / 0.15); // nose flare on touchdown
       this.airliner.group.position.set(this.anchor.planeX, alt, zPos);
       this.airliner.group.rotation.set(pitch, Math.PI, 0);
-      this.airliner.gearGroup.position.y = 0;
       this.airliner.doorPivot.rotation.y = 0;
-      // Keep airstairs parked back until stop
+      this.gearDown = true;
+      // Keep airstairs & tug parked clear until stop
       this.airstairs.position.set(this.anchor.planeX - 8.25, 0, this.anchor.planeZ - 5.4);
+      this.pushbackTug.position.set(9.5, 0, -17.3);
+      this.pushbackTug.rotation.y = -1.15;
+
+      const dz = Math.abs(zPos - this.prevPlaneZ);
+      this.prevPlaneZ = zPos;
+      if (alt < 0.3 && dz > 0.001) {
+        for (const w of this.airliner.gearWheels) {
+          w.rotation.x += dz / 0.44;
+        }
+      }
+
+      this.speedKts = Math.round(lerp(152, 0, easeOut(t)));
+      this.altitudeFt = Math.round(alt * 95);
 
       if (!this.touchdownSmoked && descT >= 0.96) {
         this.touchdownSmoked = true;
-        this.cb.onJetRoar(2.0);
-        for (let k = -1; k <= 1; k++) {
-          this.cb.onSmokePuff(this.anchor.planeX + k * 2.1, 0.35, zPos + 0.5);
+        this.spoilersUp = true;
+        this.shakeImpulse = 0.65;
+        this.cb.onTouchdown?.();
+        this.cb.onJetRoar(2.2);
+        for (const mx of [-2.35, 2.35]) {
+          this.cb.onSmokePuff(this.anchor.planeX + mx, 0.35, zPos + 0.5);
+          this.cb.onSmokePuff(this.anchor.planeX + mx, 0.55, zPos + 1.8);
+        }
+      }
+
+      if (this.touchdownSmoked && t < 0.84) {
+        this.rolloutSmokeTimer -= dt;
+        if (this.rolloutSmokeTimer <= 0) {
+          this.rolloutSmokeTimer = 0.16;
+          this.cb.onSmokePuff(this.anchor.planeX - 2.35, 0.3, zPos + 0.8);
+          this.cb.onSmokePuff(this.anchor.planeX + 2.35, 0.3, zPos + 0.8);
         }
       }
 
       if (this.phaseTimer >= dur) {
         this.phase = 'deboarding';
         this.phaseTimer = 0;
+        this.spoilersUp = false;
+        this.flapsDeg = 0;
+        this.seatbeltOn = false;
+        this.doorOpen = true;
         this.lastAnnouncement = `Welcome to ${getStateTravelMeta(this.ticket.toStateId).cityLabel}! Please deboard via front stairs.`;
+        this.cb.onSeatbeltChime?.(false);
         this.cb.onChime();
       }
+      this.updateArticulatedRig(dt, throttleMult);
       return;
     }
 
@@ -1347,6 +2265,8 @@ export class AirportFlightSystem {
       const dockT = easeInOut(t / 0.22);
       this.airstairs.position.set(this.anchor.planeX - 8.25 + dockT * 6.2, 0, this.anchor.planeZ - 5.4);
       this.airliner.doorPivot.rotation.y = lerp(0, -1.65, dockT);
+      this.pushbackTug.position.set(lerp(9.5, 0, dockT), 0, lerp(-17.3, -12.8, dockT));
+      this.pushbackTug.rotation.y = lerp(-1.15, 0, dockT);
 
       // 0.2..1.0: 4 NPCs walk down first, then player steps down onto tarmac!
       const walkT = clamp((t - 0.2) / 0.8, 0, 1);
@@ -1401,6 +2321,7 @@ export class AirportFlightSystem {
         this.cb.onArriveComplete(destId, this.anchor.arrivalSpawnX, this.anchor.arrivalSpawnZ, this.anchor.arrivalHeading);
       }
     }
+    this.updateArticulatedRig(dt, throttleMult);
   }
 
   public applyCamera(camera: THREE.PerspectiveCamera, dt: number, lookYaw = 0, lookPitch = 0): boolean {
@@ -1409,21 +2330,44 @@ export class AirportFlightSystem {
     const pz = this.anchor.planeZ;
     const lerpAlpha = 1 - Math.exp(-dt * 4.5);
 
+    // Compute subtle realistic camera shake (runway rumble, gentle turbulence, touchdown impulse)
+    let shakeAmp = this.shakeImpulse * 0.14;
+    if (this.phase === 'taxi_takeoff') {
+      const groundRumble = this.altitudeFt < 80 ? clamp(this.speedKts / 140, 0, 1) * 0.032 : 0.014;
+      shakeAmp += groundRumble;
+    } else if (this.phase === 'cruising_clouds') {
+      shakeAmp += 0.012;
+    } else if (this.phase === 'landing') {
+      shakeAmp += this.touchdownSmoked ? clamp(this.speedKts / 140, 0, 1) * 0.038 : 0.015;
+    }
+    _shakeVec.set(
+      (Math.sin(this.elapsed * 29.3) + Math.sin(this.elapsed * 47.1) * 0.5) * shakeAmp * 0.55,
+      (Math.cos(this.elapsed * 33.7) + Math.sin(this.elapsed * 53.9) * 0.5) * shakeAmp,
+      0,
+    );
+
     const interiorAllowed = this.canUseInteriorView();
-    if (interiorAllowed && (this.viewMode === 'cabin' || this.viewMode === 'cockpit')) {
+    if (interiorAllowed && (this.viewMode === 'cabin' || this.viewMode === 'wing' || this.viewMode === 'cockpit')) {
       this.airliner.group.updateMatrixWorld();
-      const yaw =
-        this.viewMode === 'cabin'
+      const isWing = this.viewMode === 'wing';
+      const isCabin = this.viewMode === 'cabin';
+      const yaw = isWing
+        ? Math.PI * 0.68 + clamp(lookYaw, -1.8, 1.8)
+        : isCabin
           ? Math.PI * 0.30 + clamp(lookYaw, -2.9, 2.9)
           : clamp(lookYaw, -2.5, 2.5);
-      const pitch = clamp(lookPitch, -0.55, 0.55);
-      const ex = this.viewMode === 'cabin' ? 1.18 : -0.42;
-      const ey = this.viewMode === 'cabin' ? 3.58 : 3.68;
-      const ez = this.viewMode === 'cabin' ? 0.85 : 7.52;
+      const pitch = (isWing ? -0.1 : 0) + clamp(lookPitch, -0.55, 0.55);
+      const ex = isWing ? 1.98 : isCabin ? 1.18 : -0.42;
+      const ey = isWing ? 3.74 : isCabin ? 3.58 : 3.68;
+      const ez = isWing ? 2.15 : isCabin ? 0.85 : 7.52;
       const cosP = Math.cos(pitch);
-      _camGoal.set(ex, ey, ez);
+      _camGoal.set(ex + _shakeVec.x, ey + _shakeVec.y, ez);
       this.airliner.group.localToWorld(_camGoal);
-      _lookGoal.set(ex + Math.sin(yaw) * cosP * 14, ey + Math.sin(pitch) * 14, ez + Math.cos(yaw) * cosP * 14);
+      _lookGoal.set(
+        ex + Math.sin(yaw) * cosP * 14 + _shakeVec.x * 2,
+        ey + Math.sin(pitch) * 14 + _shakeVec.y * 2,
+        ez + Math.cos(yaw) * cosP * 14,
+      );
       this.airliner.group.localToWorld(_lookGoal);
       if (Math.abs(camera.near - 0.08) > 0.005) {
         camera.near = 0.08;
@@ -1474,6 +2418,7 @@ export class AirportFlightSystem {
     } else {
       camera.position.lerp(_camGoal, lerpAlpha);
     }
+    camera.position.add(_shakeVec);
     camera.lookAt(_lookGoal);
     return true;
   }
@@ -1493,15 +2438,18 @@ export class AirportFlightSystem {
         toLandmark: info.landmark,
         toBiomeLabel: BIOME_LABELS[meta.biome],
         gate: 'G1',
-        seat: this.viewMode === 'cockpit' ? 'CPT' : '14A',
+        seat: this.viewMode === 'cockpit' ? 'CPT' : this.viewMode === 'wing' ? '11A' : '14A',
         phase: 'boarding_tarmac',
         statusText:
           this.viewMode === 'cockpit'
             ? 'Inside A320 Cockpit (Parked)'
-            : this.viewMode === 'outside'
-              ? 'Air Bharat A320 (Exterior)'
-              : 'Inside A320 Cabin · Seat 14A',
-        announcement: 'Drag screen to look inside the cabin or out the windows. Tap View to switch!',
+            : this.viewMode === 'wing'
+              ? 'Over-Wing View · Engine & Flaps'
+              : this.viewMode === 'outside'
+                ? 'Air Bharat A320 (Exterior)'
+                : 'Inside A320 Cabin · Seat 14A',
+        announcement:
+          this.lastAnnouncement || 'Drag screen to look inside or out the windows. Test flaps, lights & seatbelt!',
         distanceToAirportM: 0,
         boardedCount: 1,
         totalPassengers: 1,
@@ -1514,6 +2462,15 @@ export class AirportFlightSystem {
         isInsideView: this.viewMode !== 'outside',
         isInspectingParked: true,
         canToggleView: true,
+        speedKts: 0,
+        altitudeFt: 0,
+        gearDown: this.gearDown,
+        flapsDeg: this.flapsDeg,
+        spoilersUp: this.spoilersUp,
+        seatbeltOn: this.seatbeltOn,
+        lightsOn: this.lightsOn,
+        doorOpen: this.doorOpen,
+        throttleLevel: this.throttleLevel,
       };
     }
     if (!this.phase || !this.ticket) return null;
@@ -1563,10 +2520,30 @@ export class AirportFlightSystem {
       isInsideView: canToggleView && this.viewMode !== 'outside',
       isInspectingParked: false,
       canToggleView,
+      speedKts: this.speedKts,
+      altitudeFt: this.altitudeFt,
+      gearDown: this.gearDown,
+      flapsDeg: this.flapsDeg,
+      spoilersUp: this.spoilersUp,
+      seatbeltOn: this.seatbeltOn,
+      lightsOn: this.lightsOn,
+      doorOpen: this.doorOpen,
+      throttleLevel: this.throttleLevel,
     };
   }
 
   public dispose(): void {
+    const mats = new Set<THREE.Material>();
+    const geos = new Set<THREE.BufferGeometry>();
+    this.root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
+        geos.add(obj.geometry);
+        const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of list) mats.add(m);
+      }
+    });
+    geos.forEach((g) => g.dispose());
+    mats.forEach((m) => m.dispose());
     this.scene.remove(this.root);
     this.activeGateSignTex?.dispose();
     for (const t of this.ownedTextures) t.dispose();

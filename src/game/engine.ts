@@ -84,6 +84,8 @@ import {
 import { MapRealismUpgrade } from './mapRealismUpgrade';
 import { getStationMeta, RailwayTrainSystem } from './railwaySystem';
 import { RealismAnimationController } from './realismAnimations';
+import { CityMotionExtras, RoofLadderDef } from './cityMotionExtras';
+import { HighwayRealismSystem } from './highwayRealism';
 import { isCoastalState, MAIN_BUS_ANCHOR, MAIN_CRUISE_ANCHOR, TransitTravelSystem } from './transitSystem';
 import { VehicleCockpitRig } from './vehicleCockpit';
 import { VoiceAnnouncer } from './voiceAnnouncer';
@@ -149,10 +151,12 @@ import {
   InteriorId,
   InventoryItemId,
   InventoryItemState,
+  MetroViewMode,
   MinimapBlip,
   MissionMedal,
   OutfitId,
   PhotoModeState,
+  PlaneControlAction,
   PlayerSkills,
   ProtagonistId,
   RadioStationId,
@@ -165,6 +169,8 @@ import {
   TattooId,
   TimeOfDay,
   TintLevel,
+  TrainControlAction,
+  TransitControlAction,
   TransitMode,
   TurfZoneState,
   TurnSignalMode,
@@ -1019,6 +1025,24 @@ export class LeonidaEngine {
   private outcomeState: { kind: 'wasted' | 'busted'; timer: number; subtitle: string } | null = null;
   private isRidingMetro = false;
   private metroRideTimer = 0;
+  private metroAngle = 0;
+  private metroSpeed = 0.24;
+  private metroDwellTimer = 0;
+  private metroLastStop = -1;
+  private metroDoorAnim = 0;
+  private metroStrapSwing = 0;
+  private metroViewMode: MetroViewMode = 'cabin';
+  private metroNextStation = 'East Central';
+  private slideTimer = 0;
+  private slideDirX = 0;
+  private slideDirZ = 0;
+  private activeLadder: RoofLadderDef | null = null;
+  private ladderY = 0;
+  private ladderStepAccum = 0;
+  private mantleDeck: { minX: number; maxX: number; minZ: number; maxZ: number; y: number } | null = null;
+  private smoothHeadYaw = 0;
+  private lastBumpOffsetY = 0;
+  private lastBumpPitch = 0;
   private yachtCooldown = 0;
   private atmCooldowns: Record<string, number> = {};
   private storeRobCooldowns: Record<string, number> = {};
@@ -1064,6 +1088,8 @@ export class LeonidaEngine {
   private mapRealism!: MapRealismUpgrade;
   private curvedHighways!: CurvedHighwaySystem;
   private vehicleCockpit!: VehicleCockpitRig;
+  private highwayRealism!: HighwayRealismSystem;
+  private cityMotion!: CityMotionExtras;
   private cockpitHiddenBody: THREE.Object3D | null = null;
   private prevVehicleSpeed = 0;
   private policeTipCooldown = 0;
@@ -1822,6 +1848,29 @@ export class LeonidaEngine {
         const ch = this.curvedHighways.getHeightAt(x, z);
         if (ch !== null && ch > mainH) mainH = ch;
       }
+      if (!this.activeInterior && !this.currentVehicle && Math.hypot(x - this.playerX, z - this.playerZ) < 1.35) {
+        const curActorY = this.activeLadder ? this.ladderY : (this.activeRig?.group.position.y ?? 0);
+        const deckY = this.cityMotion?.getDeckHeight(x, z) ?? null;
+        if (
+          deckY !== null &&
+          deckY > mainH &&
+          (curActorY >= deckY - 2.2 || this.activeLadder !== null || this.vaultTimer > 0)
+        ) {
+          mainH = deckY;
+        }
+        const md = this.mantleDeck;
+        if (
+          md &&
+          x >= md.minX &&
+          x <= md.maxX &&
+          z >= md.minZ &&
+          z <= md.maxZ &&
+          md.y > mainH &&
+          (curActorY >= md.y - 2.6 || this.vaultTimer > 0)
+        ) {
+          mainH = md.y;
+        }
+      }
       if (this.customMapSystem?.isActive()) {
         const cmH = this.customMapSystem.getHeightIfHit(x, z);
         return cmH !== null ? Math.max(mainH, cmH) : mainH;
@@ -1854,6 +1903,24 @@ export class LeonidaEngine {
       },
       onPlayerWalk: (moving, stepDt) => {
         this.animateCustomGlbWalker(moving, stepDt);
+      },
+      onSeatbeltChime: (fasten) => {
+        gameAudio.playSeatbeltChime(fasten);
+      },
+      onGearClunk: () => {
+        gameAudio.playGearClunk();
+      },
+      onTouchdown: () => {
+        gameAudio.playTouchdownScreech();
+      },
+      onVoiceAnnouncement: (text, priority = 'normal') => {
+        this.voiceAnnouncer?.speak(text, {
+          category: 'airport',
+          priority,
+          preferHindi: false,
+          rate: 0.96,
+          cooldownMs: priority === 'high' ? 800 : 2800,
+        });
       },
     });
     this.railwaySystem = new RailwayTrainSystem(this.scene, this.textures, {
@@ -1888,6 +1955,27 @@ export class LeonidaEngine {
       },
       onPlayerWalk: (moving, stepDt) => {
         this.animateCustomGlbWalker(moving, stepDt);
+      },
+      onBrakeHiss: (dur) => {
+        gameAudio.playBrakeHiss(dur);
+      },
+      onDoorBeep: () => {
+        gameAudio.playDoorBeep();
+      },
+      onCrossingBell: () => {
+        gameAudio.playRailCrossingBell();
+      },
+      onPantoSpark: () => {
+        gameAudio.playPantographSpark();
+      },
+      onVoiceAnnouncement: (text, priority = 'normal') => {
+        this.voiceAnnouncer?.speak(text, {
+          category: 'station',
+          priority,
+          preferHindi: true,
+          rate: 0.97,
+          cooldownMs: priority === 'high' ? 800 : 2800,
+        });
       },
     });
     this.voiceAnnouncer = new VoiceAnnouncer();
@@ -1977,13 +2065,46 @@ export class LeonidaEngine {
         gameAudio.playSecurityBeep();
       },
       onHorn: (mode) => {
-        if (mode === 'cruise') gameAudio.playTrainHorn();
+        if (mode === 'cruise') gameAudio.playShipHorn();
         else gameAudio.playHorn('double_decker', 'truck_air');
       },
       onPlayerWalk: (moving, stepDt) => {
         this.animateCustomGlbWalker(moving, stepDt);
       },
+      onBrakeHiss: () => {
+        gameAudio.playBrakeHiss(0.55);
+      },
+      onDoorBeep: () => {
+        gameAudio.playDoorBeep();
+      },
+      onVoiceAnnouncement: (text, priority = 'normal') => {
+        this.voiceAnnouncer?.speak(text, {
+          category: 'transit',
+          priority,
+          preferHindi: false,
+          rate: 0.96,
+          cooldownMs: 800,
+        });
+      },
     });
+    this.highwayRealism = new HighwayRealismSystem(this.mainWorldGroup, this.scene);
+    const steamOrigins: Array<{ x: number; y: number; z: number }> = [
+      { x: -20, y: 1.5, z: 23 },
+      { x: -101, y: 2.2, z: -44 },
+      { x: -20, y: 1.4, z: 24.2 },
+    ];
+    for (const sp of this.world.spots) {
+      if (sp.kind === 'dhaba') {
+        steamOrigins.push({ x: sp.x, y: 1.65, z: sp.z });
+      }
+    }
+    this.cityMotion = new CityMotionExtras(
+      this.mainWorldGroup,
+      this.world.viceMallInterior,
+      this.scene,
+      this.world.portCranes,
+      steamOrigins,
+    );
     this.funExtras = new FunExtrasController(
       this.scene,
       {
@@ -3762,6 +3883,32 @@ export class LeonidaEngine {
 
   public toggleCrouch(): void {
     if (this.phase !== 'playing' || this.currentVehicle || this.isSwimming || this.isParachuting) return;
+    if (
+      !this.isCrouching &&
+      this.playerGrounded &&
+      this.slideTimer <= 0 &&
+      !this.activeLadder &&
+      this.vaultTimer <= 0 &&
+      this.dodgeTimer <= 0 &&
+      !this.carriedNpc &&
+      !this.refuelState &&
+      !this.realismAnim?.doorAnim &&
+      Math.hypot(this.playerVx, this.playerVz) > 10.2 &&
+      this.stamina >= 12
+    ) {
+      gameAudio.init();
+      this.isInCover = false;
+      this.isSitting = false;
+      this.stamina = Math.max(0, this.stamina - 12);
+      this.slideTimer = 0.56;
+      this.slideDirX = Math.sin(this.playerHeading);
+      this.slideDirZ = Math.cos(this.playerHeading);
+      gameAudio.playSlideSwoosh();
+      const gY = this.activeInterior ? -40 : this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      this.spawnBurst(this.playerX, gY + 0.18, this.playerZ, 8, 0xd6d3d1, 2.8);
+      this.emitHud();
+      return;
+    }
     this.isCrouching = !this.isCrouching;
     this.emitHud();
   }
@@ -4118,6 +4265,24 @@ export class LeonidaEngine {
       const funPrompt = this.funExtras?.getNearbyPrompt(this.playerX, this.playerZ);
       if (funPrompt) {
         this.nearbyContextPrompt = funPrompt;
+        return;
+      }
+    }
+    if (this.activeLadder) {
+      this.nearbyContextPrompt = 'Let Go of Ladder';
+      return;
+    }
+    if (
+      !this.activeInterior &&
+      !this.activeGta6Interior &&
+      !this.stateWorlds?.active &&
+      !this.customMapSystem?.isReplacingCity() &&
+      this.cityMotion
+    ) {
+      const actorY = this.world.getSurfaceHeight(this.playerX, this.playerZ) + this.playerY;
+      const lad = this.cityMotion.findNearbyLadder(this.playerX, actorY, this.playerZ);
+      if (lad) {
+        this.nearbyContextPrompt = lad.label;
         return;
       }
     }
@@ -5553,8 +5718,24 @@ export class LeonidaEngine {
     const mode = this.airportSystem.cycleViewMode();
     this.cameraYawOffset = 0;
     this.cameraPitchOffset = 0;
-    const label = mode === 'cabin' ? 'Window Seat' : mode === 'cockpit' ? 'Pilot Cockpit' : 'Outside View';
+    const label =
+      mode === 'cabin'
+        ? 'Window Seat'
+        : mode === 'wing'
+          ? 'Wing View'
+          : mode === 'cockpit'
+            ? 'Pilot Cockpit'
+            : 'Outside View';
     this.pushPopup(`Plane View: ${label}`, 'cyan');
+    this.emitHud();
+  }
+
+  public triggerAirportControl(action: PlaneControlAction): void {
+    gameAudio.init();
+    const feedback = this.airportSystem?.triggerControl(action);
+    if (feedback) {
+      this.pushPopup(feedback, 'cyan');
+    }
     this.emitHud();
   }
 
@@ -5716,8 +5897,24 @@ export class LeonidaEngine {
     const mode = this.railwaySystem.cycleViewMode();
     this.cameraYawOffset = 0;
     this.cameraPitchOffset = 0;
-    const label = mode === 'cabin' ? 'Window Seat' : mode === 'cab' ? 'Driver Cab' : 'Outside View';
+    const label =
+      mode === 'cabin'
+        ? 'Window Seat'
+        : mode === 'window'
+          ? 'Window View'
+          : mode === 'cab'
+            ? 'Driver Cab'
+            : 'Outside View';
     this.pushPopup(`Train View: ${label}`, 'gold');
+    this.emitHud();
+  }
+
+  public triggerRailwayControl(action: TrainControlAction): void {
+    gameAudio.init();
+    const feedback = this.railwaySystem?.triggerControl(action);
+    if (feedback) {
+      this.pushPopup(feedback, 'gold');
+    }
     this.emitHud();
   }
 
@@ -6494,6 +6691,14 @@ export class LeonidaEngine {
       this.cycleRailwayViewMode();
       return;
     }
+    if (this.transitSystem?.isCinematicActive()) {
+      this.cycleTransitViewMode();
+      return;
+    }
+    if (this.isRidingMetro) {
+      this.cycleMetroViewMode();
+      return;
+    }
     const order: CameraMode[] = ['chase', 'cockpit', 'hood', 'wide', 'cinematic'];
     const idx = order.indexOf(this.cameraMode);
     this.cameraMode = order[(idx + 1) % order.length];
@@ -6520,6 +6725,14 @@ export class LeonidaEngine {
     }
     if (this.railwaySystem?.isCinematicActive()) {
       this.cycleRailwayViewMode();
+      return;
+    }
+    if (this.transitSystem?.isCinematicActive()) {
+      this.cycleTransitViewMode();
+      return;
+    }
+    if (this.isRidingMetro) {
+      this.cycleMetroViewMode();
       return;
     }
     this.cameraMode = this.cameraMode === 'cockpit' ? 'chase' : 'cockpit';
@@ -6767,6 +6980,16 @@ export class LeonidaEngine {
       this.exitSalonChair();
       return;
     }
+    if (this.activeLadder) {
+      const curY = this.ladderY;
+      this.activeLadder = null;
+      const gY = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      this.playerY = Math.max(0, curY - gY);
+      this.playerVy = 2.6;
+      this.playerGrounded = this.playerY <= 0.05;
+      this.emitHud();
+      return;
+    }
     if (this.isSitting) {
       this.isSitting = false;
       this.emitHud();
@@ -6782,6 +7005,7 @@ export class LeonidaEngine {
     ) {
       return;
     }
+    if (this.slideTimer > 0) this.slideTimer = 0;
     this.isInCover = false;
 
     // Parkour Vaulting & Ledge Climb Pull-Up (up to 2.25m, including state biomes)
@@ -8251,6 +8475,10 @@ export class LeonidaEngine {
     this.bikeEjectTimer = 0;
     this.playerRagdollTimer = 0;
     this.vaultTimer = 0;
+    this.slideTimer = 0;
+    this.activeLadder = null;
+    this.mantleDeck = null;
+    this.smoothHeadYaw = 0;
     this.charWetness = 0;
     this.mudLevel = 0;
     this.isRidingFerris = false;
@@ -8510,6 +8738,16 @@ export class LeonidaEngine {
       return;
     }
     if (this.refuelState || this.realismAnim?.doorAnim || this.cityExtras?.isDroneActive()) return;
+    if (this.activeLadder) {
+      const curY = this.ladderY;
+      this.activeLadder = null;
+      const gY = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      this.playerY = Math.max(0, curY - gY);
+      this.playerGrounded = this.playerY <= 0.05;
+      this.spotCooldown = 0.35;
+      this.emitHud();
+      return;
+    }
     if (this.cityExtras?.isFishing()) {
       this.fishingAction();
       return;
@@ -8540,6 +8778,35 @@ export class LeonidaEngine {
         this.pushPopup('Inside Vande Bharat · Drag to look around', 'gold');
         this.emitHud();
         return;
+      }
+      if (
+        !this.activeInterior &&
+        !this.stateWorlds?.active &&
+        !this.customMapSystem?.isReplacingCity() &&
+        !this.isSwimming &&
+        !this.isParachuting &&
+        this.cityMotion
+      ) {
+        const curY = this.world.getSurfaceHeight(this.playerX, this.playerZ) + this.playerY;
+        const lad = this.cityMotion.findNearbyLadder(this.playerX, curY, this.playerZ);
+        if (lad) {
+          this.activeLadder = lad;
+          this.ladderY = THREE.MathUtils.clamp(curY, lad.baseY, lad.topY - 0.35);
+          this.ladderStepAccum = 0;
+          this.playerX = lad.x;
+          this.playerZ = lad.z;
+          this.playerY = 0;
+          this.playerVx = 0;
+          this.playerVz = 0;
+          this.playerVy = 0;
+          this.playerHeading = lad.facingHeading;
+          this.isCrouching = false;
+          this.slideTimer = 0;
+          this.spotCooldown = 0.35;
+          gameAudio.playLadderStep();
+          this.emitHud();
+          return;
+        }
       }
     }
     if (this.activeGta6Interior) {
@@ -9059,6 +9326,9 @@ export class LeonidaEngine {
       }
       this.isRidingMetro = true;
       this.metroRideTimer = 0;
+      this.metroViewMode = 'cabin';
+      this.cameraYawOffset = 0;
+      this.cameraPitchOffset = 0;
       this.spotCooldown = 0.7;
       this.isCrouching = false;
       this.isSwimming = false;
@@ -9482,6 +9752,9 @@ export class LeonidaEngine {
     if (!this.isRidingMetro) return;
     this.isRidingMetro = false;
     this.metroRideTimer = 0;
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
+    this.restoreCockpitHidden();
     this.spotCooldown = 0.7;
     const toEast = this.playerX >= 0;
     this.playerX = toEast ? 59.5 : -59.5;
@@ -10690,12 +10963,24 @@ export class LeonidaEngine {
         ? this.mapRealismColliders
         : null;
 
+    const onLadderDeck =
+      prevGroundY >= 3.0 &&
+      !this.activeInterior &&
+      !this.activeGta6Interior &&
+      !this.stateWorlds?.active &&
+      this.cityMotion !== undefined &&
+      (() => {
+        const d = this.cityMotion.getDeckHeight(this.playerX, this.playerZ);
+        return d !== null && prevGroundY >= d - 0.15;
+      })();
+
     const pushCircleList = (list: ColliderBox[]): boolean => {
       let passHit = false;
       for (let i = 0; i < list.length; i++) {
         const c = list[i];
         if (c.minY !== undefined && prevGroundY < c.minY) continue;
         if (c.maxY !== undefined && prevGroundY > c.maxY) continue;
+        if (c.maxY === undefined && onLadderDeck) continue;
         const closestX = THREE.MathUtils.clamp(nx, c.minX, c.maxX);
         const closestZ = THREE.MathUtils.clamp(nz, c.minZ, c.maxZ);
         const dx = nx - closestX;
@@ -11051,13 +11336,92 @@ export class LeonidaEngine {
       sb.rightWing.rotation.z = -flap;
     }
 
-    // Animated 3-car Elevated Metro Rail Train looping around Mainland ring (radius 58)
-    const metroAngle = this.elapsed * 0.24;
-    const mx = Math.cos(metroAngle) * 58;
-    const mz = Math.sin(metroAngle) * 58;
-    const mHeading = Math.atan2(-Math.sin(metroAngle), Math.cos(metroAngle));
-    this.world.metroTrain.position.set(mx, 7.45, mz);
+    // Animated 3-car walk-in Elevated Metro Rail Train looping around Mainland ring (radius 58)
+    const TWO_PI = Math.PI * 2;
+    const stopAngles = [0, Math.PI];
+    const stopNames = ['East Central', 'Wynwood West'];
+    const prevMetroSpeed = this.metroSpeed;
+    if (this.metroDwellTimer > 0) {
+      this.metroDwellTimer = Math.max(0, this.metroDwellTimer - dt);
+      this.metroSpeed = 0;
+      const wantOpen = this.metroDwellTimer > 0.65 ? 0.58 : 0;
+      this.metroDoorAnim += (wantOpen - this.metroDoorAnim) * (1 - Math.exp(-8 * dt));
+      if (this.metroDwellTimer <= 0) {
+        const nextIdx = (this.metroLastStop + 1) % 2;
+        this.metroNextStation = stopNames[nextIdx];
+        if (this.isRidingMetro) {
+          gameAudio.playDoorBeep();
+          this.voiceAnnouncer?.speak(
+            `Kripya dhyan dein, darwaze band ho rahe hain. Agla station ${this.metroNextStation}.`,
+            { category: 'metro', priority: 'normal', preferHindi: true, rate: 0.98, cooldownMs: 1200 },
+          );
+        }
+      }
+    } else {
+      let targetSpd = 0.24;
+      const normA = ((this.metroAngle % TWO_PI) + TWO_PI) % TWO_PI;
+      for (let si = 0; si < 2; si++) {
+        let diff = stopAngles[si] - normA;
+        if (diff < 0) diff += TWO_PI;
+        if (diff < 0.025 && si !== this.metroLastStop) {
+          this.metroLastStop = si;
+          this.metroNextStation = stopNames[si];
+          this.metroDwellTimer = 3.6;
+          targetSpd = 0;
+          if (this.isRidingMetro) {
+            gameAudio.playDoorBeep();
+            gameAudio.playBrakeHiss(0.42);
+            this.voiceAnnouncer?.speak(
+              `${stopNames[si]} Metro Station. Darwaze khul rahe hain. Doors opening on the platform side.`,
+              { category: 'metro', priority: 'normal', preferHindi: true, rate: 0.97, cooldownMs: 1200 },
+            );
+          }
+          break;
+        }
+        if (diff < 0.22 && si !== this.metroLastStop) {
+          targetSpd = Math.min(targetSpd, Math.max(0.04, (diff / 0.22) * 0.24));
+        }
+        if (diff > 0.35 && diff < Math.PI && si === this.metroLastStop) {
+          this.metroLastStop = -1;
+        }
+      }
+      this.metroSpeed += (targetSpd - this.metroSpeed) * (1 - Math.exp(-3.5 * dt));
+      this.metroAngle = (this.metroAngle + this.metroSpeed * dt) % TWO_PI;
+      this.metroDoorAnim += (0 - this.metroDoorAnim) * (1 - Math.exp(-10 * dt));
+      const nextIdx = normA > 0.05 && normA <= Math.PI + 0.05 ? 1 : 0;
+      this.metroNextStation = stopNames[nextIdx];
+    }
+    const mx = Math.cos(this.metroAngle) * 58;
+    const mz = Math.sin(this.metroAngle) * 58;
+    const mHeading = Math.atan2(-Math.sin(this.metroAngle), Math.cos(this.metroAngle));
+    this.world.metroTrain.position.set(mx, 0, mz);
     this.world.metroTrain.rotation.y = mHeading;
+    const metroRig = this.world.metroTrain.userData?.metroRig as
+      | {
+          doors: Array<{ mesh: THREE.Mesh; baseZ: number; dir: number }>;
+          straps: THREE.Group[];
+          doorLedMat: THREE.MeshBasicMaterial;
+        }
+      | undefined;
+    if (metroRig) {
+      for (let i = 0; i < metroRig.doors.length; i++) {
+        const d = metroRig.doors[i];
+        d.mesh.position.z = d.baseZ + d.dir * this.metroDoorAnim;
+      }
+      const metroAccel = THREE.MathUtils.clamp((this.metroSpeed - prevMetroSpeed) / Math.max(dt, 0.016), -0.4, 0.4);
+      const swayTarget = -metroAccel * 0.65 + (this.metroSpeed > 0.02 ? Math.sin(this.elapsed * 3.8) * 0.045 : 0);
+      this.metroStrapSwing += (swayTarget - this.metroStrapSwing) * (1 - Math.exp(-6.5 * dt));
+      for (let i = 0; i < metroRig.straps.length; i++) {
+        metroRig.straps[i].rotation.x = this.metroStrapSwing;
+      }
+      if (this.metroDwellTimer > 0.65) {
+        metroRig.doorLedMat.color.setHex(0x10b981);
+      } else if (this.metroDwellTimer > 0) {
+        metroRig.doorLedMat.color.setHex(Math.floor(this.elapsed * 8) % 2 === 0 ? 0xf59e0b : 0x451a03);
+      } else {
+        metroRig.doorLedMat.color.setHex(0xef4444);
+      }
+    }
 
     // Cycle 4-way city traffic signals across all 18 intersections (16s loop with All-Red clearance)
     const sigT = this.elapsed % 16;
@@ -11279,7 +11643,7 @@ export class LeonidaEngine {
     }
 
     // Real-time Indian Railway (Vande Bharat Express) System
-    this.railwaySystem?.update(dt, apX, apZ, this.activeRig, this._biomeScratchVec);
+    this.railwaySystem?.update(dt, apX, apZ, this.activeRig, this._biomeScratchVec, this.weather !== 'clear');
     if (this.railwaySystem?.isCinematicActive()) {
       const ph = this.railwaySystem.getPhase();
       if (ph === 'ticket_queue' || ph === 'boarding_platform' || ph === 'deboarding') {
@@ -11303,7 +11667,16 @@ export class LeonidaEngine {
     }
 
     // Real-time Volvo AC Bus & Sagarika Luxury Cruise Ship Transit System
-    if (this.transitSystem?.update(dt, apX, apZ, this.activeRig, this._biomeScratchVec)) {
+    if (
+      this.transitSystem?.update(
+        dt,
+        apX,
+        apZ,
+        this.activeRig,
+        this._biomeScratchVec,
+        this.weather === 'rain' || this.weather === 'storm',
+      )
+    ) {
       const tph = this.transitSystem.getPhase();
       if (tph === 'ticket_queue' || tph === 'boarding' || tph === 'deboarding') {
         this.playerX = this._biomeScratchVec.x;
@@ -11400,6 +11773,64 @@ export class LeonidaEngine {
       shotPoint: this.lastShotPoint,
     });
     this.lastShotPoint = null;
+    const isRainingNow = this.weather === 'rain' || this.weather === 'storm';
+    const isNightOrDuskNow = this.gameTimeHours >= 17.5 || this.gameTimeHours < 6.5;
+    if (this.highwayRealism) {
+      const isBrakingNow = Boolean(
+        veh &&
+          (((this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown')) && veh.speed > 1.5) ||
+            this.heldKeys.has('Space') ||
+            this.virtualInput.brake),
+      );
+      const hrOut = this.highwayRealism.update({
+        dt,
+        elapsed: this.elapsed,
+        isMainOutdoor: isMainOutdoor && !this.customMapSystem?.isReplacingCity(),
+        isRaining: isRainingNow,
+        isStorm: this.weather === 'storm',
+        currentVehicle: veh,
+        isBraking: isBrakingNow,
+        vehicles: isMainOutdoor ? this.world.vehicles : [],
+        getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+        onFastagScan: (fee) => {
+          this.cash = Math.max(0, this.cash - fee);
+          gameAudio.playFastagBeep();
+          this.pushPopup(`FASTag Scanned · Lane Open (-$${fee})`, 'cyan');
+        },
+        onSpeedBreakerHit: (intensity) => {
+          gameAudio.playBumpThump(intensity);
+          this.cameraShake = Math.max(this.cameraShake, 0.16 * intensity);
+        },
+      });
+      this.lastBumpOffsetY = veh ? hrOut.bumpOffsetY : 0;
+      this.lastBumpPitch = veh ? hrOut.bumpPitch : 0;
+    } else {
+      this.lastBumpOffsetY = 0;
+      this.lastBumpPitch = 0;
+    }
+    if (this.cityMotion) {
+      const isRotorAircraft = Boolean(veh && (veh.spec.kind === 'helicopter' || veh.spec.kind === 'fighter_jet'));
+      const acX = veh ? veh.x : apX;
+      const acZ = veh ? veh.z : apZ;
+      const acGround = isRotorAircraft ? Math.max(0, this.world.getSurfaceHeight(acX, acZ)) : 0;
+      const washIntensity = this.cityMotion.update({
+        dt,
+        elapsed: this.elapsed,
+        isMainOutdoor: isMainOutdoor && !this.customMapSystem?.isReplacingCity(),
+        isInMall: this.activeInterior === 'vice_mall',
+        isNightOrDusk: isNightOrDuskNow,
+        isRaining: isRainingNow,
+        aircraftX: acX,
+        aircraftY: veh ? veh.y : 0,
+        aircraftZ: acZ,
+        aircraftAltitude: isRotorAircraft && veh ? Math.max(0, veh.y - acGround) : 99,
+        isRotorAircraft,
+        isOverWater: isRotorAircraft && this.isWaterAt(acX, acZ),
+      });
+      if (washIntensity > 0.05) {
+        this.cameraShake = Math.max(this.cameraShake, washIntensity * 0.055);
+      }
+    }
     this.gta6Interiors?.update(dt, this.elapsed);
     this.updateSupermartRobbery(dt);
     this.updatePlannedHeist(dt);
@@ -12932,14 +13363,79 @@ export class LeonidaEngine {
   private updateOnFoot(dt: number, moveFwd: number, moveRight: number, sprint: boolean): void {
     const rig = this.activeRig;
 
-    // Smooth 1-Handed Parkour Vaulting Over Low Obstacles & Car Hoods
+    if (this.mantleDeck && this.vaultTimer <= 0 && !this.activeLadder) {
+      const md = this.mantleDeck;
+      const curY = rig.group.position.y;
+      if (
+        this.playerX < md.minX - 0.5 ||
+        this.playerX > md.maxX + 0.5 ||
+        this.playerZ < md.minZ - 0.5 ||
+        this.playerZ > md.maxZ + 0.5 ||
+        curY < md.y - 1.2
+      ) {
+        this.mantleDeck = null;
+      }
+    }
+
+    // Climbable Vertical Roof Access Ladders
+    if (this.activeLadder) {
+      const lad = this.activeLadder;
+      const climbInput = Math.abs(moveFwd) > 0.08 ? moveFwd : 0;
+      const climbDelta = climbInput * 4.2 * dt;
+      this.ladderY = THREE.MathUtils.clamp(this.ladderY + climbDelta, lad.baseY, lad.topY);
+      this.playerX = lad.x;
+      this.playerZ = lad.z;
+      this.playerY = 0;
+      this.playerVx = 0;
+      this.playerVz = 0;
+      this.playerVy = 0;
+      this.playerHeading = lad.facingHeading;
+      this.playerGrounded = true;
+      rig.group.position.set(lad.x, this.ladderY, lad.z);
+      rig.group.rotation.y = lad.facingHeading;
+      rig.bodyPivot.rotation.set(0.08, 0, 0);
+      rig.hipGroup.position.y = 0.92;
+      const phase = this.ladderY * 5.2;
+      const swing = Math.sin(phase);
+      rig.leftShoulder.rotation.set(-2.35 + swing * 0.55, 0, -0.16);
+      rig.rightShoulder.rotation.set(-2.35 - swing * 0.55, 0, 0.16);
+      rig.leftForearm.rotation.x = -0.45 - swing * 0.25;
+      rig.rightForearm.rotation.x = -0.45 + swing * 0.25;
+      rig.leftThigh.rotation.x = -0.62 - swing * 0.42;
+      rig.rightThigh.rotation.x = -0.62 + swing * 0.42;
+      rig.leftShin.rotation.x = 0.72 + swing * 0.28;
+      rig.rightShin.rotation.x = 0.72 - swing * 0.28;
+      rig.shadow.position.y = Math.max(-18, lad.baseY - this.ladderY + 0.025);
+      if (Math.abs(climbDelta) > 0.001) {
+        this.ladderStepAccum += Math.abs(climbDelta);
+        if (this.ladderStepAccum >= 0.42) {
+          this.ladderStepAccum -= 0.42;
+          gameAudio.playLadderStep();
+        }
+      }
+      if (this.ladderY >= lad.topY - 0.15 && climbInput > 0.05) {
+        this.playerX = lad.exitX;
+        this.playerZ = lad.exitZ;
+        this.playerY = 0;
+        rig.group.position.set(lad.exitX, lad.topY, lad.exitZ);
+        this.activeLadder = null;
+        gameAudio.playJump();
+        this.emitHud();
+      } else if (this.ladderY <= lad.baseY + 0.04 && climbInput < -0.15) {
+        this.activeLadder = null;
+        this.emitHud();
+      }
+      return;
+    }
+
+    // Smooth 1-Handed Parkour Vaulting & Ledge-Mantle Pull-Up
     if (this.vaultTimer > 0) {
       this.vaultTimer = Math.max(0, this.vaultTimer - dt);
       const t = 1 - this.vaultTimer / 0.42;
       this.playerX = THREE.MathUtils.lerp(this.vaultStartX, this.vaultEndX, t);
       this.playerZ = THREE.MathUtils.lerp(this.vaultStartZ, this.vaultEndZ, t);
-      const endGroundY = this.world.getSurfaceHeight(this.playerX, this.playerZ);
-      const arcY = Math.sin(t * Math.PI) * Math.max(0.95, this.vaultPeakY - this.vaultBaseY);
+      const endGroundY = this.mantleDeck ? this.mantleDeck.y : this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      const arcY = Math.sin(t * Math.PI) * Math.max(0.45, this.vaultPeakY - Math.max(this.vaultBaseY, endGroundY));
       const curFloorY = THREE.MathUtils.lerp(this.vaultBaseY, endGroundY, t);
       rig.group.position.set(this.playerX, curFloorY + arcY, this.playerZ);
       rig.group.rotation.y = this.playerHeading;
@@ -12955,6 +13451,47 @@ export class LeonidaEngine {
       this.playerY = 0;
       this.playerVy = 0;
       this.playerGrounded = true;
+      return;
+    }
+
+    // Tactical Sprint-Slide (X / Ctrl while sprinting)
+    if (this.slideTimer > 0) {
+      this.slideTimer = Math.max(0, this.slideTimer - dt);
+      const frac = this.slideTimer / 0.56;
+      const slideSpd = 14.5 * frac;
+      const floorNow = this.activeInterior ? -40 : this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      const nextSlide = this.resolveCollisions(
+        this.playerX + this.slideDirX * slideSpd * dt,
+        this.playerZ + this.slideDirZ * slideSpd * dt,
+        0.52,
+        this.world.colliders,
+        true,
+        floorNow,
+        true,
+      );
+      this.playerX = nextSlide.x;
+      this.playerZ = nextSlide.z;
+      this.playerVx = this.slideDirX * slideSpd;
+      this.playerVz = this.slideDirZ * slideSpd;
+      const floorAfter = this.activeInterior ? -40 : this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      rig.group.position.set(this.playerX, floorAfter, this.playerZ);
+      rig.group.rotation.y = this.playerHeading;
+      rig.hipGroup.position.y = THREE.MathUtils.lerp(0.88, 0.36, Math.min(1, frac * 1.45));
+      rig.bodyPivot.rotation.set(-0.88 * Math.min(1, frac * 1.4), 0.14, 0.12);
+      rig.leftThigh.rotation.x = -1.25;
+      rig.leftShin.rotation.x = 0.12;
+      rig.rightThigh.rotation.x = -0.35;
+      rig.rightShin.rotation.x = 1.45;
+      rig.leftShoulder.rotation.set(0.55, 0, -0.42);
+      rig.rightShoulder.rotation.set(-0.45, 0, 0.35);
+      rig.shadow.position.y = 0.025;
+      if (frac > 0.25 && Math.random() < 0.45) {
+        this.spawnBurst(this.playerX, floorAfter + 0.12, this.playerZ, 1, 0xd6d3d1, 1.4);
+      }
+      if (nextSlide.hit || this.slideTimer <= 0) {
+        this.slideTimer = 0;
+        this.emitHud();
+      }
       return;
     }
 
@@ -13171,6 +13708,50 @@ export class LeonidaEngine {
         this.freefallTimer = 0;
         this.showBanner('Rooftop Skydiving!', 'Parachute auto-opens before landing — or press SPACE!', 'neon');
         return;
+      }
+      // Airborne Ledge-Mantle onto walls/crates/low roofs (0.85m - 3.2m tall)
+      if (
+        !this.activeInterior &&
+        !this.activeGta6Interior &&
+        this.vaultTimer <= 0 &&
+        this.playerVy < 3.5 &&
+        this.playerVy > -6.5
+      ) {
+        const fwdX = Math.sin(this.playerHeading);
+        const fwdZ = Math.cos(this.playerHeading);
+        const baseG = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+        const actorY = baseG + this.playerY;
+        const px = this.playerX + fwdX * 0.85;
+        const pz = this.playerZ + fwdZ * 0.85;
+        const mantleCols = this.stateWorlds?.active
+          ? this.stateWorlds.active.colliders
+          : this.world.queryColliders(px, pz, 1.5);
+        for (let i = 0; i < mantleCols.length; i++) {
+          const c = mantleCols[i];
+          if (c.maxY === undefined) continue;
+          if (px < c.minX - 0.18 || px > c.maxX + 0.18 || pz < c.minZ - 0.18 || pz > c.maxZ + 0.18) continue;
+          const boxTop = c.maxY;
+          const relG = boxTop - baseG;
+          if (relG >= 0.85 && relG <= 3.2 && boxTop >= actorY + 0.25 && boxTop <= actorY + 1.85) {
+            this.mantleDeck = {
+              minX: c.minX - 0.15,
+              maxX: c.maxX + 0.15,
+              minZ: c.minZ - 0.15,
+              maxZ: c.maxZ + 0.15,
+              y: boxTop + 0.04,
+            };
+            this.vaultTimer = 0.42;
+            this.vaultStartX = this.playerX;
+            this.vaultStartZ = this.playerZ;
+            this.vaultEndX = THREE.MathUtils.clamp(this.playerX + fwdX * 0.95, c.minX + 0.15, c.maxX - 0.15);
+            this.vaultEndZ = THREE.MathUtils.clamp(this.playerZ + fwdZ * 0.95, c.minZ + 0.15, c.maxZ - 0.15);
+            this.vaultBaseY = actorY;
+            this.vaultPeakY = boxTop + 0.42;
+            this.playerVy = 0;
+            gameAudio.playJump();
+            return;
+          }
+        }
       }
       if (this.playerY <= 0) {
         this.playerY = 0;
@@ -13717,6 +14298,64 @@ export class LeonidaEngine {
       }
     } else {
       rig.hipGroup.rotation.z = THREE.MathUtils.damp(rig.hipGroup.rotation.z, 0, 12, dt);
+    }
+
+    // Subtle natural head-turn toward nearest NPC or moving vehicle when free on foot
+    if (
+      !this.isAiming &&
+      !this.firingHeld &&
+      !this.activeEmote &&
+      !this.danceMiniGame &&
+      !this.isSwimming &&
+      !this.isSitting
+    ) {
+      let focusX: number | null = null;
+      let focusZ: number | null = null;
+      let bestDistSq = 81; // 9m for NPCs
+      for (let i = 0; i < this.world.npcs.length; i++) {
+        const n = this.world.npcs[i];
+        if (n.state === 'downed') continue;
+        const dx = n.x - this.playerX;
+        const dz = n.z - this.playerZ;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 0.6 && d2 < bestDistSq) {
+          bestDistSq = d2;
+          focusX = n.x;
+          focusZ = n.z;
+        }
+      }
+      if (focusX === null) {
+        let bestVehSq = 144; // 12m for moving vehicles
+        for (let i = 0; i < this.world.vehicles.length; i++) {
+          const v = this.world.vehicles[i];
+          if (Math.abs(v.speed) < 3.5) continue;
+          const dx = v.x - this.playerX;
+          const dz = v.z - this.playerZ;
+          const d2 = dx * dx + dz * dz;
+          if (d2 > 2 && d2 < bestVehSq) {
+            bestVehSq = d2;
+            focusX = v.x;
+            focusZ = v.z;
+          }
+        }
+      }
+      let targetYaw = 0;
+      if (focusX !== null && focusZ !== null) {
+        let rel = Math.atan2(focusX - this.playerX, focusZ - this.playerZ) - this.playerHeading;
+        while (rel > Math.PI) rel -= Math.PI * 2;
+        while (rel < -Math.PI) rel += Math.PI * 2;
+        if (Math.abs(rel) < 1.35) {
+          targetYaw = THREE.MathUtils.clamp(rel, -0.68, 0.68);
+        }
+      }
+      this.smoothHeadYaw = THREE.MathUtils.damp(this.smoothHeadYaw, targetYaw, 5.5, dt);
+      if (Math.abs(this.smoothHeadYaw) > 0.008) {
+        rig.headGroup.rotation.y = THREE.MathUtils.clamp(
+          rig.headGroup.rotation.y * 0.4 + this.smoothHeadYaw * 0.6,
+          -0.72,
+          0.72,
+        );
+      }
     }
 
     rig.shadow.position.y = 0.025 - this.playerY;
@@ -15192,9 +15831,13 @@ export class LeonidaEngine {
       hydPitch +
       wavePitch +
       slopePitch +
-      sinkPitch;
+      sinkPitch +
+      (!isAirCraft && !isWaterCraft ? this.lastBumpPitch : 0);
     v.rig.bodyTilt.rotation.z += (targetRoll - v.rig.bodyTilt.rotation.z) * (1 - Math.exp(-10 * dt));
     v.rig.bodyTilt.rotation.x += (targetPitch - v.rig.bodyTilt.rotation.x) * (1 - Math.exp(-10 * dt));
+    if (!isAirCraft && !isWaterCraft && Math.abs(this.lastBumpOffsetY) > 0.001) {
+      v.rig.bodyTilt.position.y += this.lastBumpOffsetY * 0.45;
+    }
 
     // Part 12: Active NOS / Turbo Nitro Exhaust Flames, Off-Road Dust Trails, Rain Tyre Spray & Boat Wake
     const flameHot =
@@ -18424,7 +19067,10 @@ export class LeonidaEngine {
       this.vehicleCockpit.root.visible = false;
     }
     const insideTransit = Boolean(
-      this.airportSystem?.isInsideCamera() || this.railwaySystem?.isInsideCamera(),
+      this.airportSystem?.isInsideCamera() ||
+        this.railwaySystem?.isInsideCamera() ||
+        this.transitSystem?.getHudState()?.isInsideView ||
+        (this.isRidingMetro && this.metroViewMode !== 'outside'),
     );
     if (this.camera && !insideTransit && this.camera.near !== 0.5) {
       this.camera.near = 0.5;
@@ -18502,7 +19148,14 @@ export class LeonidaEngine {
       return;
     }
 
-    if (this.transitSystem?.updateCamera(this.camera, Math.max(dt, 0.016))) {
+    if (
+      this.transitSystem?.updateCamera(
+        this.camera,
+        Math.max(dt, 0.016),
+        this.cameraYawOffset,
+        this.cameraPitchOffset,
+      )
+    ) {
       return;
     }
 
@@ -18692,9 +19345,47 @@ export class LeonidaEngine {
       const mh = this.world.metroTrain.rotation.y;
       const mx = this.world.metroTrain.position.x;
       const mz = this.world.metroTrain.position.z;
-      _camDesired.set(mx - Math.sin(mh) * 12.5, 11.4, mz - Math.cos(mh) * 12.5);
-      this.camera.position.lerp(_camDesired, 1 - Math.exp(-6.5 * dt));
-      _camTarget.set(mx + Math.sin(mh) * 16, 7.6, mz + Math.cos(mh) * 16);
+      const fwdX = Math.sin(mh);
+      const fwdZ = Math.cos(mh);
+      const rightX = Math.cos(mh);
+      const rightZ = -Math.sin(mh);
+      if (this.metroViewMode === 'cabin') {
+        if (this.camera.near !== 0.08) {
+          this.camera.near = 0.08;
+          this.camera.updateProjectionMatrix();
+        }
+        const cx = mx + rightX * 0.35 - fwdX * 0.9;
+        const cz = mz + rightZ * 0.35 - fwdZ * 0.9;
+        const cy = 11.42;
+        this.camera.position.set(cx, cy, cz);
+        const lookYaw = mh + THREE.MathUtils.clamp(this.cameraYawOffset, -2.4, 2.4);
+        const lookPitch = THREE.MathUtils.clamp(this.cameraPitchOffset, -0.55, 0.55);
+        _camTarget.set(
+          cx + Math.sin(lookYaw) * Math.cos(lookPitch) * 12,
+          cy + Math.sin(lookPitch) * 12,
+          cz + Math.cos(lookYaw) * Math.cos(lookPitch) * 12,
+        );
+      } else if (this.metroViewMode === 'cab') {
+        if (this.camera.near !== 0.08) {
+          this.camera.near = 0.08;
+          this.camera.updateProjectionMatrix();
+        }
+        const cx = mx + fwdX * 8.6;
+        const cz = mz + fwdZ * 8.6;
+        const cy = 11.45;
+        this.camera.position.set(cx, cy, cz);
+        const lookYaw = mh + THREE.MathUtils.clamp(this.cameraYawOffset, -1.25, 1.25);
+        const lookPitch = THREE.MathUtils.clamp(this.cameraPitchOffset, -0.35, 0.35);
+        _camTarget.set(
+          cx + Math.sin(lookYaw) * Math.cos(lookPitch) * 24,
+          cy + Math.sin(lookPitch) * 24 - 0.6,
+          cz + Math.cos(lookYaw) * Math.cos(lookPitch) * 24,
+        );
+      } else {
+        _camDesired.set(mx - fwdX * 14.5, 14.2, mz - fwdZ * 14.5);
+        this.camera.position.lerp(_camDesired, 1 - Math.exp(-6.5 * dt));
+        _camTarget.set(mx + fwdX * 8, 11.3, mz + fwdZ * 8);
+      }
     } else if (this.isRidingFerris) {
       const theta = this.world.ferrisWheel.rotation.z;
       const gx = 130 + Math.cos(theta) * 10.5;
@@ -18984,6 +19675,9 @@ export class LeonidaEngine {
         altitudeM: Math.max(0, cv.y),
         accelG,
         isNightOrDusk,
+        skinHex: this.activeRig.baseSkinColor ?? 0xc68642,
+        sleeveHex: this.activeRig.baseTopColor ?? 0x1e293b,
+        bumpOffsetY: this.lastBumpOffsetY,
       });
     } else {
       this.prevVehicleSpeed = this.currentVehicle ? this.currentVehicle.speed : 0;
@@ -20504,6 +21198,11 @@ export class LeonidaEngine {
         ? { kind: this.outcomeState.kind, subtitle: this.outcomeState.subtitle }
         : null,
       isRidingMetro: this.isRidingMetro,
+      metroViewMode: this.isRidingMetro ? this.metroViewMode : undefined,
+      metroNextStation: this.isRidingMetro ? this.metroNextStation : undefined,
+      metroStopped: this.isRidingMetro ? this.metroDwellTimer > 0 : undefined,
+      isClimbingLadder: this.activeLadder !== null,
+      isSliding: this.slideTimer > 0,
       vehicleSteerAngle: this.currentVehicle ? this.currentVehicle.steerAngle : 0,
       activeBoxingMatch: this.boxingState
         ? (() => {
@@ -20647,6 +21346,18 @@ export class LeonidaEngine {
     if (this.throttledShadows && this.renderer.shadowMap.enabled && (this.frameCounter & 1) === 0) {
       this.renderer.shadowMap.needsUpdate = true;
     }
+    if (this.currentVehicle && this.cameraMode === 'cockpit' && this.vehicleCockpit?.root.visible) {
+      this.vehicleCockpit.renderRearviewMirror(
+        this.renderer,
+        this.scene,
+        this.currentVehicle.heading,
+        this.currentVehicle.x,
+        this.currentVehicle.y,
+        this.currentVehicle.z,
+        this.currentVehicle.rig.group,
+        this.isSoftwareGl,
+      );
+    }
     if (this.composer && this.bloomPass?.enabled) {
       this.composer.render();
     } else {
@@ -20702,6 +21413,8 @@ export class LeonidaEngine {
     this.curvedHighways?.dispose();
     this.restoreCockpitHidden();
     this.vehicleCockpit?.dispose();
+    this.highwayRealism?.dispose();
+    this.cityMotion?.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
     this.voiceAnnouncer?.dispose();
@@ -22911,6 +23624,60 @@ export class LeonidaEngine {
   public cancelTransitJourney(): void {
     gameAudio.init();
     this.transitSystem?.cancel();
+    this.emitHud();
+  }
+
+  public cycleTransitViewMode(): void {
+    gameAudio.init();
+    if (!this.transitSystem?.isCinematicActive()) return;
+    const mode = this.transitSystem.cycleViewMode();
+    const isCruise = this.transitSystem.getHudState()?.mode === 'cruise';
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
+    const label =
+      mode === 'cabin'
+        ? isCruise
+          ? 'Lounge'
+          : 'Sleeper Cabin'
+        : mode === 'window'
+          ? isCruise
+            ? 'Sea Deck'
+            : 'Window View'
+          : mode === 'helm'
+            ? isCruise
+              ? 'Bridge Helm'
+              : 'Driver Seat'
+            : 'Outside View';
+    this.pushPopup(`${isCruise ? 'Cruise' : 'Bus'} View: ${label}`, isCruise ? 'cyan' : 'gold');
+    this.emitHud();
+  }
+
+  public triggerTransitControl(action: TransitControlAction): void {
+    gameAudio.init();
+    const feedback = this.transitSystem?.triggerControl(action);
+    if (feedback) {
+      const isCruise = this.transitSystem.getHudState()?.mode === 'cruise';
+      this.pushPopup(feedback, isCruise ? 'cyan' : 'gold');
+    }
+    this.emitHud();
+  }
+
+  public cycleMetroViewMode(): void {
+    gameAudio.init();
+    if (!this.isRidingMetro) return;
+    const order: MetroViewMode[] = ['cabin', 'cab', 'outside'];
+    const idx = order.indexOf(this.metroViewMode);
+    this.metroViewMode = order[(idx + 1) % order.length];
+    this.cameraYawOffset = 0;
+    this.cameraPitchOffset = 0;
+    this.restoreCockpitHidden();
+    const label =
+      this.metroViewMode === 'cabin'
+        ? 'Passenger Cabin'
+        : this.metroViewMode === 'cab'
+          ? 'Driver Cab'
+          : 'Outside View';
+    this.pushPopup(`Metro View: ${label}`, 'cyan');
     this.emitHud();
   }
 

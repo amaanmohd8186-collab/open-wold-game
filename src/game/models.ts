@@ -7616,16 +7616,39 @@ export function createVicePortCrane(colorHex = 0xe11d48): THREE.Group {
   const bridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1.4, 24.5), steelMat);
   bridgeBeam.position.set(0, 18.8, 4.2);
   bridgeBeam.castShadow = true;
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.0, 2.6), cabMat);
-  cab.position.set(0, 17.1, 8.5);
-  const trolley = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.6, 2.2), cableMat);
-  trolley.position.set(0, 13.5, 11.2);
-  for (const cx of [-0.9, 0.9]) {
-    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.8, 6), cableMat);
-    wire.position.set(cx, 15.9, 11.2);
-    group.add(wire);
-  }
-  group.add(bridgeBeam, cab, trolley);
+
+  // Articulated sliding trolley + extensible dual cables + hanging swinging shipping container
+  const trolleyGroup = new THREE.Group();
+  trolleyGroup.position.set(0, 17.9, 6.5);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.8, 2.6), cabMat);
+  cab.position.set(0, -0.4, 0);
+  const trolley = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.55, 2.8), cableMat);
+  trolleyGroup.add(cab, trolley);
+
+  const wireGeo = new THREE.CylinderGeometry(0.055, 0.055, 1.0, 6);
+  const cableL = new THREE.Mesh(wireGeo, cableMat);
+  cableL.position.set(-1.1, -3.5, 0);
+  cableL.scale.y = 7.0;
+  const cableR = new THREE.Mesh(wireGeo, cableMat);
+  cableR.position.set(1.1, -3.5, 0);
+  cableR.scale.y = 7.0;
+  trolleyGroup.add(cableL, cableR);
+
+  const spreaderGroup = new THREE.Group();
+  spreaderGroup.position.set(0, -7.0, 0);
+  const spreader = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.35, 1.8), cableMat);
+  const cargoMat = new THREE.MeshStandardMaterial({
+    color: colorHex === 0xe11d48 ? 0x0284c7 : 0x16a34a,
+    roughness: 0.48,
+    metalness: 0.35,
+  });
+  const cargo = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.2, 2.2), cargoMat);
+  cargo.position.y = -1.25;
+  spreaderGroup.add(spreader, cargo);
+  trolleyGroup.add(spreaderGroup);
+
+  group.add(bridgeBeam, trolleyGroup);
+  group.userData.craneRig = { trolleyGroup, cableL, cableR, spreaderGroup };
   return group;
 }
 
@@ -8548,21 +8571,108 @@ export function createMetroLoopAndTrain(): {
     }
   }
 
+  // Upgraded hollow walk-in 3-car Elevated Metro with sliding doors, swinging straps, seats & driver cab
   const trainGroup = new THREE.Group();
-  const coachBodyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.45, roughness: 0.25 });
-  const winMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const coachBodyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.48, roughness: 0.24 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.4 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.55 });
+  const strapMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    roughness: 0.12,
+    metalness: 0.45,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+  });
+  const doorLedMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+  const metroDoors: Array<{ mesh: THREE.Mesh; baseZ: number; dir: number }> = [];
+  const metroStraps: THREE.Group[] = [];
+
   for (const cz of [-6.8, 0, 6.8]) {
-    const car = new THREE.Mesh(new THREE.BoxGeometry(2.65, 2.25, 6.0), coachBodyMat);
-    car.position.set(0, 11.15, cz);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.22, 6.02), glowStripMat);
-    stripe.position.set(0, 10.35, cz);
-    const windows = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.72, 5.2), winMat);
-    windows.position.set(0, 11.38, cz);
-    trainGroup.add(car, stripe, windows);
+    // Floor, roof & lower waist skirts
+    const cFloor = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.22, 6.2), darkMat);
+    cFloor.position.set(0, 10.12, cz);
+    const cRoof = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.22, 6.2), coachBodyMat);
+    cRoof.position.set(0, 12.22, cz);
+    const ceilLed = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 5.4), new THREE.MeshBasicMaterial({ color: 0xf0f9ff }));
+    ceilLed.position.set(0, 12.09, cz);
+    const acPod = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.24, 2.8), poleMat);
+    acPod.position.set(0, 12.44, cz);
+    trainGroup.add(cFloor, cRoof, ceilLed, acPod);
+
+    for (const sx of [-1.28, 1.28]) {
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.88, 6.2), coachBodyMat);
+      skirt.position.set(sx, 10.64, cz);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 6.22), glowStripMat);
+      stripe.position.set(sx, 10.42, cz);
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.05), glassMat);
+      win.position.set(sx, 11.58, cz);
+      win.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      trainGroup.add(skirt, stripe, win);
+
+      // Longitudinal stainless commuter benches inside cabin
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 2.2), seatMat);
+      bench.position.set(sx * 0.78, 10.62, cz - 1.65);
+      const bench2 = bench.clone();
+      bench2.position.z = cz + 1.65;
+      trainGroup.add(bench, bench2);
+
+      // Bi-parting sliding doors centered at cz on both flanks
+      for (const dir of [-1, 1]) {
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.88, 0.62), coachBodyMat);
+        door.position.set(sx * 1.01, 11.16, cz + dir * 0.32);
+        const dWin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.88, 0.42), glassMat);
+        dWin.position.y = 0.25;
+        door.add(dWin);
+        trainGroup.add(door);
+        metroDoors.push({ mesh: door, baseZ: cz + dir * 0.32, dir });
+      }
+      const dLed = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.48), doorLedMat);
+      dLed.position.set(sx * 1.02, 12.14, cz);
+      trainGroup.add(dLed);
+    }
+
+    // Center grab poles & overhead horizontal grab bars with swinging yellow commuter straps
+    const vPole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.9, 6), poleMat);
+    vPole.position.set(0, 11.16, cz);
+    trainGroup.add(vPole);
+    for (const rx of [-0.52, 0.52]) {
+      const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 5.2, 6), poleMat);
+      hBar.rotation.x = Math.PI / 2;
+      hBar.position.set(rx, 11.96, cz);
+      trainGroup.add(hBar);
+      if (cz === 0 || cz === 6.8) {
+        for (const sz of [-1.4, 0, 1.4]) {
+          const sp = new THREE.Group();
+          sp.position.set(rx, 11.95, cz + sz);
+          const cord = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22, 0.02), darkMat);
+          cord.position.y = -0.11;
+          const loop = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 5, 10), strapMat);
+          loop.position.y = -0.25;
+          sp.add(cord, loop);
+          trainGroup.add(sp);
+          metroStraps.push(sp);
+        }
+      }
+    }
   }
-  const headlight = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-  headlight.position.set(0, 10.8, 9.95);
-  trainGroup.add(headlight);
+
+  // Front aerodynamic nose lower desk + twin glowing headlights + rear red tail lights
+  const cabDesk = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.72, 0.65), darkMat);
+  cabDesk.position.set(0, 10.65, 9.65);
+  const cabGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 1.25), glassMat);
+  cabGlass.position.set(0, 11.55, 9.9);
+  trainGroup.add(cabDesk, cabGlass);
+  for (const hx of [-0.72, 0.72]) {
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    hl.position.set(hx, 10.58, 9.98);
+    const tl = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+    tl.position.set(hx, 10.58, -9.98);
+    trainGroup.add(hl, tl);
+  }
+  trainGroup.userData.metroRig = { doors: metroDoors, straps: metroStraps, doorLedMat };
 
   return { trackGroup, trainGroup, pillarPositions };
 }

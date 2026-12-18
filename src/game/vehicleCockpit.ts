@@ -28,6 +28,9 @@ export interface CockpitUpdateInput {
   altitudeM: number;
   accelG: number; // forward/back pitch feel
   isNightOrDusk: boolean;
+  skinHex?: number;
+  sleeveHex?: number;
+  bumpOffsetY?: number;
 }
 
 const BIKE_KINDS = new Set<VehicleKind>(['bike', 'superbike', 'bullet_350', 'pizza_boy', 'quad_bike', 'jetski']);
@@ -71,6 +74,47 @@ export class VehicleCockpitRig {
   private readonly leftWiperPivot = new THREE.Group();
   private readonly rightWiperPivot = new THREE.Group();
   private readonly rickWiperPivot = new THREE.Group();
+  private readonly shifterPivot = new THREE.Group();
+
+  // Animated 3D driver hands & forearms (car + handlebar vehicles)
+  private readonly skinMat: THREE.MeshStandardMaterial;
+  private readonly sleeveMat: THREE.MeshStandardMaterial;
+  private readonly carHandL: { wrist: THREE.Group; forearm: THREE.Mesh };
+  private readonly carHandR: { wrist: THREE.Group; forearm: THREE.Mesh };
+  private readonly bikeHandL: { wrist: THREE.Group; forearm: THREE.Mesh };
+  private readonly bikeHandR: { wrist: THREE.Group; forearm: THREE.Mesh };
+  private readonly cycleHandL: { wrist: THREE.Group; forearm: THREE.Mesh };
+  private readonly cycleHandR: { wrist: THREE.Group; forearm: THREE.Mesh };
+  private readonly rickHandL: { wrist: THREE.Group; forearm: THREE.Mesh };
+  private readonly rickHandR: { wrist: THREE.Group; forearm: THREE.Mesh };
+  private lastGear = '';
+  private shiftAnimTimer = 0;
+  private smoothShifterX = 0;
+  private smoothShifterZ = 0;
+
+  // Live rearview mirror render target (throttled, active only in FP car)
+  private mirrorRT: THREE.WebGLRenderTarget | null = null;
+  private readonly mirrorCam: THREE.PerspectiveCamera;
+  private readonly liveMirrorMat: THREE.MeshBasicMaterial;
+  private mirrorFrame = 0;
+
+  // Dynamic windshield raindrop streaks & wiper-cleared mask
+  private readonly rainCanvas: HTMLCanvasElement;
+  private readonly rainCtx: CanvasRenderingContext2D | null;
+  private readonly rainTex: THREE.CanvasTexture;
+  private readonly carRainPane: THREE.Mesh;
+  private readonly rickRainPane: THREE.Mesh;
+  private readonly rainDrops: Array<{ x: number; y: number; r: number; vy: number; trail: number; active: boolean }> = [];
+  private lastRainAt = -1;
+  private prevCarWiperSweep = 0.08;
+  private prevRickWiperSweep = 0;
+  private rainWetness = 0;
+
+  private readonly _armMid = new THREE.Vector3();
+  private readonly _armDir = new THREE.Vector3();
+  private readonly _upAxis = new THREE.Vector3(0, 1, 0);
+  private readonly _handGoal = new THREE.Vector3();
+  private readonly _shifterWorldLocal = new THREE.Vector3();
 
   private readonly paintMat: THREE.MeshStandardMaterial;
   private readonly ambientStripMat: THREE.MeshBasicMaterial;
@@ -150,6 +194,52 @@ export class VehicleCockpitRig {
     const mirrorMat = track(
       new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.08, metalness: 0.95 }),
     );
+    this.skinMat = track(new THREE.MeshStandardMaterial({ color: 0xc68642, roughness: 0.62, metalness: 0.04 }));
+    this.sleeveMat = track(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.08 }));
+    this.liveMirrorMat = track(new THREE.MeshBasicMaterial({ color: 0x94a3b8 }));
+    this.mirrorCam = new THREE.PerspectiveCamera(48, 4.0, 0.35, 160);
+
+    // Dynamic windshield raindrop canvas (256×128)
+    this.rainCanvas = document.createElement('canvas');
+    this.rainCanvas.width = 256;
+    this.rainCanvas.height = 128;
+    this.rainCtx = this.rainCanvas.getContext('2d');
+    this.rainTex = track(new THREE.CanvasTexture(this.rainCanvas));
+    this.rainTex.colorSpace = THREE.SRGBColorSpace;
+    const rainMat = track(
+      new THREE.MeshBasicMaterial({
+        map: this.rainTex,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      }),
+    );
+    for (let i = 0; i < 110; i++) {
+      this.rainDrops.push({ x: 0, y: 0, r: 1.5, vy: 28, trail: 5, active: false });
+    }
+
+    const palmGeo = track(new THREE.BoxGeometry(0.056, 0.068, 0.036));
+    const fingerGeo = track(new THREE.BoxGeometry(0.052, 0.042, 0.032));
+    const thumbGeo = track(new THREE.BoxGeometry(0.022, 0.042, 0.024));
+    const cuffGeo = track(new THREE.CylinderGeometry(0.034, 0.038, 0.045, 10));
+    const forearmGeo = track(new THREE.CylinderGeometry(0.032, 0.044, 1.0, 10));
+    const makeHand = (side: -1 | 1, parent: THREE.Group) => {
+      const wrist = new THREE.Group();
+      const palm = new THREE.Mesh(palmGeo, this.skinMat);
+      const fingers = new THREE.Mesh(fingerGeo, this.skinMat);
+      fingers.position.set(0, 0.012, -0.024);
+      fingers.rotation.x = 0.72;
+      const thumb = new THREE.Mesh(thumbGeo, this.skinMat);
+      thumb.position.set(-side * 0.028, 0.022, 0.008);
+      thumb.rotation.z = side * 0.45;
+      const cuff = new THREE.Mesh(cuffGeo, this.skinMat);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.set(0, -0.01, 0.028);
+      wrist.add(palm, fingers, thumb, cuff);
+      const forearm = new THREE.Mesh(forearmGeo, this.sleeveMat);
+      parent.add(wrist, forearm);
+      return { wrist, forearm };
+    };
 
     // Live gauge cluster CanvasTexture (512×192)
     this.clusterCanvas = document.createElement('canvas');
@@ -289,16 +379,20 @@ export class VehicleCockpitRig {
     sunStrip.rotation.x = 0.42;
     this.carGroup.add(sunStrip);
 
-    // Rearview mirror + gently swaying gold charm
+    // Live Rearview mirror (horizontally mirrored UV) + gently swaying gold charm
     const mirrorStem = new THREE.Mesh(track(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 6)), darkTrimMat);
     mirrorStem.position.set(0, 0.37, -0.64);
-    const mirrorHousing = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.062, 0.028)), darkTrimMat);
+    const mirrorHousing = new THREE.Mesh(track(new THREE.BoxGeometry(0.28, 0.072, 0.028)), darkTrimMat);
     mirrorHousing.position.set(0, 0.32, -0.63);
-    const mirrorGlass = new THREE.Mesh(track(new THREE.PlaneGeometry(0.22, 0.048)), mirrorMat);
+    const mirrorPlaneGeo = track(new THREE.PlaneGeometry(0.26, 0.058));
+    const mUv = mirrorPlaneGeo.attributes.uv;
+    for (let i = 0; i < mUv.count; i++) mUv.setX(i, 1 - mUv.getX(i));
+    mUv.needsUpdate = true;
+    const mirrorGlass = new THREE.Mesh(mirrorPlaneGeo, this.liveMirrorMat);
     mirrorGlass.position.set(0, 0.32, -0.614);
     this.carGroup.add(mirrorStem, mirrorHousing, mirrorGlass);
 
-    this.charmPivot.position.set(0, 0.29, -0.63);
+    this.charmPivot.position.set(0, 0.285, -0.63);
     const cord = new THREE.Mesh(track(new THREE.CylinderGeometry(0.002, 0.002, 0.06, 4)), chromeMat);
     cord.position.y = -0.03;
     const charm = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.018, 0)), goldMat);
@@ -306,12 +400,19 @@ export class VehicleCockpitRig {
     this.charmPivot.add(cord, charm);
     this.carGroup.add(this.charmPivot);
 
-    // Subtle tinted curved windshield glass pane
+    // Subtle tinted curved windshield glass pane + dynamic raindrop streak pane
     const windshield = new THREE.Mesh(track(new THREE.PlaneGeometry(1.6, 0.72)), this.glassMat);
     windshield.position.set(0, 0.05, -0.82);
     windshield.rotation.x = 0.46;
     windshield.renderOrder = 4;
     this.carGroup.add(windshield);
+
+    this.carRainPane = new THREE.Mesh(track(new THREE.PlaneGeometry(1.56, 0.68)), rainMat);
+    this.carRainPane.position.set(0, 0.052, -0.812);
+    this.carRainPane.rotation.x = 0.46;
+    this.carRainPane.renderOrder = 5;
+    this.carRainPane.visible = false;
+    this.carGroup.add(this.carRainPane);
 
     // Twin animated 3D windshield wipers
     const wiperGeo = track(new THREE.BoxGeometry(0.46, 0.012, 0.014));
@@ -396,10 +497,17 @@ export class VehicleCockpitRig {
     passBack.rotation.x = -0.16;
     const passHead = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.18, 0.11)), leatherMat);
     passHead.position.set(0.48, 0.17, 0.26);
-    const shifter = new THREE.Mesh(track(new THREE.CylinderGeometry(0.016, 0.012, 0.16, 8)), chromeMat);
-    shifter.position.set(0.32, -0.34, -0.46);
+    // Articulated gear-shifter lever + leather boot (animated on gear changes)
+    const boot = new THREE.Mesh(track(new THREE.CylinderGeometry(0.028, 0.055, 0.06, 10)), leatherMat);
+    boot.position.set(0.30, -0.39, -0.46);
+    this.carGroup.add(boot);
+    this.shifterPivot.position.set(0.30, -0.40, -0.46);
+    const shifter = new THREE.Mesh(track(new THREE.CylinderGeometry(0.013, 0.011, 0.16, 8)), chromeMat);
+    shifter.position.set(0, 0.08, 0);
     const knob = new THREE.Mesh(track(new THREE.SphereGeometry(0.028, 10, 10)), accentRedMat);
-    knob.position.set(0.32, -0.26, -0.46);
+    knob.position.set(0, 0.165, 0);
+    this.shifterPivot.add(shifter, knob);
+    this.carGroup.add(this.shifterPivot);
     // Rear bench seat & twin headrests
     const rearCush = new THREE.Mesh(track(new THREE.BoxGeometry(1.38, 0.16, 0.48)), tanSeatMat);
     rearCush.position.set(0, -0.46, 0.78);
@@ -411,7 +519,9 @@ export class VehicleCockpitRig {
       rh.position.set(rx, 0.08, 1.06);
       this.carGroup.add(rh);
     }
-    this.carGroup.add(passCush, passBack, passHead, shifter, knob, rearCush, rearBack);
+    this.carGroup.add(passCush, passBack, passHead, rearCush, rearBack);
+    this.carHandL = makeHand(-1, this.carGroup);
+    this.carHandR = makeHand(1, this.carGroup);
 
     // =========================================================================
     // 2. MOTORBIKE / SUPERBIKE / SCOOTER COCKPIT
@@ -463,6 +573,8 @@ export class VehicleCockpitRig {
     tank.scale.set(0.9, 0.55, 1.35);
     tank.position.set(0, -0.44, -0.42);
     this.bikeGroup.add(fairing, screen, tank);
+    this.bikeHandL = makeHand(-1, this.bikeGroup);
+    this.bikeHandR = makeHand(1, this.bikeGroup);
 
     // =========================================================================
     // 3. INDIAN AUTO-RICKSHAW COCKPIT
@@ -515,11 +627,20 @@ export class VehicleCockpitRig {
     rGlass.rotation.x = 0.22;
     this.rickshawGroup.add(rGlass);
 
+    this.rickRainPane = new THREE.Mesh(track(new THREE.PlaneGeometry(1.04, 0.58)), rainMat);
+    this.rickRainPane.position.set(0, 0.102, -0.832);
+    this.rickRainPane.rotation.x = 0.22;
+    this.rickRainPane.renderOrder = 5;
+    this.rickRainPane.visible = false;
+    this.rickshawGroup.add(this.rickRainPane);
+
     this.rickWiperPivot.position.set(0, -0.2, -0.89);
     const rwBlade = new THREE.Mesh(track(new THREE.BoxGeometry(0.014, 0.36, 0.014)), rubberMat);
     rwBlade.position.y = 0.18;
     this.rickWiperPivot.add(rwBlade);
     this.rickshawGroup.add(this.rickWiperPivot);
+    this.rickHandL = makeHand(-1, this.rickshawGroup);
+    this.rickHandR = makeHand(1, this.rickshawGroup);
 
     // =========================================================================
     // 4. AIRCRAFT / HELICOPTER / SUBMARINE COCKPIT
@@ -577,6 +698,8 @@ export class VehicleCockpitRig {
     fender.position.set(0, -0.68, -0.26);
     this.cycleBarPivot.add(cLamp, frontTireTop, fender);
     this.cycleGroup.add(this.cycleBarPivot);
+    this.cycleHandL = makeHand(-1, this.cycleGroup);
+    this.cycleHandR = makeHand(1, this.cycleGroup);
 
     this.shakePivot.add(this.carGroup, this.bikeGroup, this.cycleGroup, this.rickshawGroup, this.aircraftGroup);
     scene.add(this.root);
@@ -727,6 +850,185 @@ export class VehicleCockpitRig {
     this.infoTex.needsUpdate = true;
   }
 
+  private placeArm(
+    hand: { wrist: THREE.Group; forearm: THREE.Mesh },
+    wx: number,
+    wy: number,
+    wz: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    rollZ = 0,
+    pitchX = 0,
+  ): void {
+    hand.wrist.position.set(wx, wy, wz);
+    hand.wrist.rotation.set(pitchX, 0, rollZ);
+    this._armMid.set((wx + sx) * 0.5, (wy + sy) * 0.5, (wz + sz) * 0.5);
+    this._armDir.set(wx - sx, wy - sy, wz - sz);
+    const len = Math.max(0.05, this._armDir.length());
+    hand.forearm.position.copy(this._armMid);
+    hand.forearm.scale.set(1, len, 1);
+    this._armDir.divideScalar(len);
+    hand.forearm.quaternion.setFromUnitVectors(this._upAxis, this._armDir);
+  }
+
+  private updateRainCanvas(
+    dt: number,
+    isRaining: boolean,
+    isStorm: boolean,
+    speedKmh: number,
+    isRickshaw: boolean,
+    curSweep: number,
+  ): void {
+    const ctx = this.rainCtx;
+    if (!ctx) return;
+    const w = 256;
+    const h = 128;
+    const spawnCount = isRaining ? (isStorm ? 10 : 5) : 0;
+    let spawned = 0;
+    const speedBoost = 1 + Math.min(2.2, Math.abs(speedKmh) / 65);
+    const prevSweep = isRickshaw ? this.prevRickWiperSweep : this.prevCarWiperSweep;
+    const minA = Math.min(prevSweep, curSweep) - 0.14;
+    const maxA = Math.max(prevSweep, curSweep) + 0.14;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle misty condensation outside wiper zone during rain
+    if (this.rainWetness > 0.05) {
+      ctx.fillStyle = `rgba(186, 230, 253, ${(0.075 * this.rainWetness).toFixed(3)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    for (let i = 0; i < this.rainDrops.length; i++) {
+      const d = this.rainDrops[i];
+      if (!d.active) {
+        if (spawned < spawnCount) {
+          d.active = true;
+          d.x = Math.random() * w;
+          d.y = Math.random() * h * 0.85;
+          d.r = 1.1 + Math.random() * 2.1;
+          d.vy = (18 + Math.random() * 34) * (isStorm ? 1.35 : 1);
+          d.trail = 3 + d.r * 3.5;
+          spawned++;
+        }
+        continue;
+      }
+
+      d.y += d.vy * speedBoost * dt;
+      d.x += (Math.random() - 0.5) * 4 * dt;
+
+      // Erase drops crossed by active wiper blade(s)
+      if (isRaining && Math.abs(curSweep - prevSweep) > 0.01) {
+        let wiped = false;
+        if (isRickshaw) {
+          const px = 128;
+          const py = 126;
+          const dx = d.x - px;
+          const dy = py - d.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 88) {
+            const ang = Math.atan2(-dx, dy);
+            if (ang >= minA && ang <= maxA) wiped = true;
+          }
+        } else {
+          for (const px of [58, 144]) {
+            const py = 124;
+            const dx = d.x - px;
+            const dy = py - d.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 86) {
+              const ang = Math.atan2(dy, dx);
+              if (ang >= minA && ang <= maxA) {
+                wiped = true;
+                break;
+              }
+            }
+          }
+        }
+        if (wiped) {
+          d.active = false;
+          continue;
+        }
+      }
+
+      if (d.y > h + 8) {
+        d.active = false;
+        continue;
+      }
+
+      // Vertical water streak + specular droplet bead
+      const alpha = Math.min(0.88, (0.38 + d.r * 0.14) * this.rainWetness);
+      ctx.strokeStyle = `rgba(224, 242, 254, ${(alpha * 0.45).toFixed(3)})`;
+      ctx.lineWidth = Math.max(0.8, d.r * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x, d.y - d.trail * speedBoost);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(240, 249, 255, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (isRickshaw) this.prevRickWiperSweep = curSweep;
+    else this.prevCarWiperSweep = curSweep;
+    this.rainTex.needsUpdate = true;
+  }
+
+  /**
+   * Renders a throttled live backward reflection into the car's center rearview mirror.
+   * Safe no-op outside first-person car cockpit or on software GL.
+   */
+  public renderRearviewMirror(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    vehicleHeading: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    hideObj: THREE.Object3D | null,
+    isSoftwareGl = false,
+  ): void {
+    if (isSoftwareGl || !this.root.visible || this.activeArchetype !== 'car') return;
+    this.mirrorFrame++;
+    if ((this.mirrorFrame & 1) !== 0 && this.mirrorRT) return;
+
+    if (!this.mirrorRT) {
+      this.mirrorRT = new THREE.WebGLRenderTarget(256, 64, {
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: true,
+        stencilBuffer: false,
+      });
+      this.mirrorRT.texture.colorSpace = THREE.SRGBColorSpace;
+      this.liveMirrorMat.map = this.mirrorRT.texture;
+      this.liveMirrorMat.color.setHex(0xffffff);
+      this.liveMirrorMat.needsUpdate = true;
+    }
+
+    const fwdX = Math.sin(vehicleHeading);
+    const fwdZ = Math.cos(vehicleHeading);
+    this.mirrorCam.position.set(vx - fwdX * 0.55, vy + 1.56, vz - fwdZ * 0.55);
+    this.mirrorCam.lookAt(vx - fwdX * 28, vy + 1.15, vz - fwdZ * 28);
+
+    const prevTarget = renderer.getRenderTarget();
+    const prevAutoShadow = renderer.shadowMap.autoUpdate;
+    const prevHideVis = hideObj ? hideObj.visible : false;
+    renderer.shadowMap.autoUpdate = false;
+    this.root.visible = false;
+    if (hideObj) hideObj.visible = false;
+
+    renderer.setRenderTarget(this.mirrorRT);
+    renderer.clear();
+    renderer.render(scene, this.mirrorCam);
+
+    renderer.setRenderTarget(prevTarget);
+    renderer.shadowMap.autoUpdate = prevAutoShadow;
+    this.root.visible = true;
+    if (hideObj) hideObj.visible = prevHideVis;
+  }
+
   public update(input: CockpitUpdateInput): void {
     this.root.visible = input.visible;
     if (!input.visible) return;
@@ -739,8 +1041,10 @@ export class VehicleCockpitRig {
     this.rickshawGroup.visible = this.activeArchetype === 'rickshaw';
     this.aircraftGroup.visible = this.activeArchetype === 'aircraft';
 
-    // Sync hood & fairing color to actual vehicle paint
+    // Sync hood/fairing paint & driver skin/sleeve colors
     this.paintMat.color.setHex(input.paintHex);
+    if (input.skinHex !== undefined) this.skinMat.color.setHex(input.skinHex);
+    if (input.sleeveHex !== undefined) this.sleeveMat.color.setHex(input.sleeveHex);
     this.ambientStripMat.opacity = input.isNightOrDusk ? 0.92 : 0.28;
     this.glassMat.opacity = input.isRaining ? 0.095 : 0.045;
 
@@ -751,14 +1055,15 @@ export class VehicleCockpitRig {
     // Smooth steering wheel / handlebar rotation & bike banking feel
     const steerBlend = 1 - Math.exp(-14 * dt);
     this.smoothSteer += (input.steerAngle - this.smoothSteer) * steerBlend;
-    this.carWheelPivot.rotation.z = this.smoothSteer * 2.85;
+    const wheelZ = this.smoothSteer * 2.85;
+    this.carWheelPivot.rotation.z = wheelZ;
     this.bikeBarPivot.rotation.y = this.smoothSteer * 0.72;
     this.cycleBarPivot.rotation.y = this.smoothSteer * 0.78;
     this.rickBarPivot.rotation.y = this.smoothSteer * 0.78;
 
-    // Subtle suspension road vibration, accel pitch & turning lean
+    // Subtle suspension road vibration, accel pitch, speed-breaker bump & turning lean
     const speedNorm = Math.min(1, Math.abs(input.speedKmh) / 140);
-    const roadBob = Math.sin(input.elapsed * (11 + speedNorm * 14)) * 0.0038 * speedNorm;
+    const roadBob = Math.sin(input.elapsed * (11 + speedNorm * 14)) * 0.0038 * speedNorm + (input.bumpOffsetY ?? 0);
     const targetPitch = THREE.MathUtils.clamp(-input.accelG * 0.022, -0.032, 0.032);
     const targetRoll =
       this.activeArchetype === 'bike' || this.activeArchetype === 'cycle'
@@ -770,22 +1075,122 @@ export class VehicleCockpitRig {
     this.shakePivot.position.set(0, roadBob, 0);
     this.shakePivot.rotation.set(this.smoothPitch, 0, this.smoothRoll);
 
+    // Detect gear shifts for car shifter & right-hand animation
+    if (this.lastGear !== '' && input.gear !== this.lastGear && this.activeArchetype === 'car') {
+      this.shiftAnimTimer = 0.44;
+    }
+    this.lastGear = input.gear;
+    if (this.shiftAnimTimer > 0) this.shiftAnimTimer = Math.max(0, this.shiftAnimTimer - dt);
+
+    // Animate 3D driver hands & forearms for active archetype
+    if (this.activeArchetype === 'car') {
+      // H-pattern gear shifter lean
+      const g = input.gear;
+      const gx = g === 'R' ? 0.24 : g === '1' || g === '2' ? -0.18 : g === '5' || g === '6' ? 0.18 : 0;
+      const gz = g === '1' || g === '3' || g === '5' ? -0.22 : g === '2' || g === '4' || g === '6' || g === 'R' ? 0.22 : 0;
+      this.smoothShifterX += (gz - this.smoothShifterX) * (1 - Math.exp(-16 * dt));
+      this.smoothShifterZ += (-gx - this.smoothShifterZ) * (1 - Math.exp(-16 * dt));
+      this.shifterPivot.rotation.set(this.smoothShifterX, 0, this.smoothShifterZ);
+
+      // Left & right hands gripping 9-and-3 positions on tilted steering wheel
+      const clampedTwist = THREE.MathUtils.clamp(wheelZ, -1.15, 1.15);
+      const tilt = 0.24;
+      const cosT = Math.cos(tilt);
+      const sinT = Math.sin(tilt);
+      const rimR = 0.162;
+      const rimToCar = (ang: number, out: THREE.Vector3) => {
+        const lx = Math.cos(ang) * rimR;
+        const ly = Math.sin(ang) * rimR;
+        const lz = 0.018;
+        out.set(lx, -0.33 + ly * cosT - lz * sinT, -0.46 + ly * sinT + lz * cosT);
+        return out;
+      };
+      const lPos = rimToCar(Math.PI - 0.14 + clampedTwist, this._handGoal);
+      this.placeArm(this.carHandL, lPos.x, lPos.y, lPos.z, -0.26, -0.58, -0.12, clampedTwist * 0.55 - 0.18, 0.2);
+
+      const rPos = rimToCar(0.14 + clampedTwist, this._handGoal);
+      let rx = rPos.x;
+      let ry = rPos.y;
+      let rz = rPos.z;
+      let rRoll = clampedTwist * 0.55 + 0.18;
+      let rPitch = 0.2;
+      if (this.shiftAnimTimer > 0) {
+        const u = 1 - this.shiftAnimTimer / 0.44;
+        const reach = Math.sin(u * Math.PI);
+        const smoothReach = reach * reach * (3 - 2 * reach);
+        this._shifterWorldLocal.set(
+          0.30 - Math.sin(this.smoothShifterZ) * 0.165,
+          -0.40 + Math.cos(this.smoothShifterX) * 0.168,
+          -0.46 + Math.sin(this.smoothShifterX) * 0.165,
+        );
+        rx = THREE.MathUtils.lerp(rx, this._shifterWorldLocal.x, smoothReach);
+        ry = THREE.MathUtils.lerp(ry, this._shifterWorldLocal.y, smoothReach);
+        rz = THREE.MathUtils.lerp(rz, this._shifterWorldLocal.z, smoothReach);
+        rRoll = THREE.MathUtils.lerp(rRoll, -0.45, smoothReach);
+        rPitch = THREE.MathUtils.lerp(rPitch, -0.55, smoothReach);
+      }
+      this.placeArm(this.carHandR, rx, ry, rz, 0.26, -0.58, -0.12, rRoll, rPitch);
+    } else if (this.activeArchetype === 'bike') {
+      const by = this.bikeBarPivot.rotation.y;
+      const c = Math.cos(by);
+      const s = Math.sin(by);
+      const throttleTwist = -input.rpm * 0.32;
+      this.placeArm(this.bikeHandL, -0.32 * c, -0.27, -0.58 + 0.32 * s, -0.24, -0.52, -0.16, 0.15, -0.45);
+      this.placeArm(this.bikeHandR, 0.32 * c, -0.27, -0.58 - 0.32 * s, 0.24, -0.52, -0.16, -0.15, -0.45 + throttleTwist);
+    } else if (this.activeArchetype === 'cycle') {
+      const by = this.cycleBarPivot.rotation.y;
+      const c = Math.cos(by);
+      const s = Math.sin(by);
+      this.placeArm(this.cycleHandL, -0.30 * c, -0.33, -0.52 + 0.30 * s, -0.22, -0.56, -0.14, 0.12, -0.48);
+      this.placeArm(this.cycleHandR, 0.30 * c, -0.33, -0.52 - 0.30 * s, 0.22, -0.56, -0.14, -0.12, -0.48);
+    } else if (this.activeArchetype === 'rickshaw') {
+      const by = this.rickBarPivot.rotation.y;
+      const c = Math.cos(by);
+      const s = Math.sin(by);
+      const throttleTwist = -input.rpm * 0.28;
+      this.placeArm(this.rickHandL, -0.26 * c, -0.31, -0.48 + 0.26 * s, -0.22, -0.54, -0.12, 0.14, -0.42);
+      this.placeArm(this.rickHandR, 0.26 * c, -0.31, -0.48 - 0.26 * s, 0.22, -0.54, -0.12, -0.14, -0.42 + throttleTwist);
+    }
+
     // Gentle rearview charm sway
     this.smoothCharm += (this.smoothSteer * 0.55 - this.smoothCharm) * (1 - Math.exp(-5 * dt));
     this.charmPivot.rotation.z = this.smoothCharm + Math.sin(input.elapsed * 2.4) * 0.04;
 
     // Sweeping windshield wipers in rain/storm
+    let carSweep = this.leftWiperPivot.rotation.z;
+    let rickSweep = this.rickWiperPivot.rotation.z;
     if (input.isRaining) {
       this.wiperPhase += dt * (input.isStorm ? 6.2 : 3.8);
-      const sweep = 0.08 + (Math.sin(this.wiperPhase) * 0.5 + 0.5) * 1.48;
-      this.leftWiperPivot.rotation.z = sweep;
-      this.rightWiperPivot.rotation.z = sweep;
-      this.rickWiperPivot.rotation.z = Math.sin(this.wiperPhase) * 0.95;
+      carSweep = 0.08 + (Math.sin(this.wiperPhase) * 0.5 + 0.5) * 1.48;
+      rickSweep = Math.sin(this.wiperPhase) * 0.95;
+      this.leftWiperPivot.rotation.z = carSweep;
+      this.rightWiperPivot.rotation.z = carSweep;
+      this.rickWiperPivot.rotation.z = rickSweep;
     } else {
       const parkBlend = 1 - Math.exp(-7 * dt);
       this.leftWiperPivot.rotation.z += (0.08 - this.leftWiperPivot.rotation.z) * parkBlend;
       this.rightWiperPivot.rotation.z += (0.08 - this.rightWiperPivot.rotation.z) * parkBlend;
       this.rickWiperPivot.rotation.z *= 1 - parkBlend;
+      carSweep = this.leftWiperPivot.rotation.z;
+      rickSweep = this.rickWiperPivot.rotation.z;
+    }
+
+    // Dynamic windshield raindrop streaks (~18 Hz during rain/drying)
+    this.rainWetness = THREE.MathUtils.clamp(this.rainWetness + (input.isRaining ? dt * 1.4 : -dt * 0.35), 0, 1);
+    const showRain = this.rainWetness > 0.02 && (this.activeArchetype === 'car' || this.activeArchetype === 'rickshaw');
+    this.carRainPane.visible = showRain && this.activeArchetype === 'car';
+    this.rickRainPane.visible = showRain && this.activeArchetype === 'rickshaw';
+    if (showRain && (input.elapsed - this.lastRainAt >= 0.055 || this.lastRainAt < 0)) {
+      const rainDt = this.lastRainAt < 0 ? 0.055 : Math.min(0.12, input.elapsed - this.lastRainAt);
+      this.lastRainAt = input.elapsed;
+      this.updateRainCanvas(
+        rainDt,
+        input.isRaining,
+        input.isStorm,
+        input.speedKmh,
+        this.activeArchetype === 'rickshaw',
+        this.activeArchetype === 'rickshaw' ? rickSweep : carSweep,
+      );
     }
 
     // Throttle live gauge canvas redraws (~16 Hz -> crisp & ultra-fast on mobile)
@@ -801,6 +1206,10 @@ export class VehicleCockpitRig {
   }
 
   public dispose(): void {
+    if (this.mirrorRT) {
+      this.mirrorRT.dispose();
+      this.mirrorRT = null;
+    }
     for (const d of this.disposables) d.dispose();
     this.disposables.length = 0;
     this.root.removeFromParent();

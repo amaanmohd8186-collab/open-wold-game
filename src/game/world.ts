@@ -566,6 +566,7 @@ export interface BuiltWorld {
   basketballProp: THREE.Group;
   benches: Array<{ x: number; z: number; heading: number; propId: string }>;
   carWashRollers: THREE.Object3D[];
+  portCranes: THREE.Group[];
   getDistrictAt: (x: number, z: number) => string;
   getSurfaceHeight: (x: number, z: number) => number;
   queryColliders: (x: number, z: number, radius: number) => ColliderBox[];
@@ -1026,6 +1027,7 @@ export function buildLeonidaWorld(
   makeRoad(76, 124, 68, 14, false); // Ocean Drive South Port Extension
   makeRoad(96, 134, 40, 12, true); // Pier Crane Loading Lane
 
+  const portCranes: THREE.Group[] = [];
   for (const [px, pz, col] of [
     [106, 114, 0xe11d48],
     [106, 148, 0xf59e0b],
@@ -1034,6 +1036,7 @@ export function buildLeonidaWorld(
     crane.position.set(px, 0, pz);
     crane.rotation.y = -Math.PI / 2;
     scene.add(crane);
+    portCranes.push(crane);
     colliders.push(
       { minX: px - 4.2, maxX: px + 4.2, minZ: pz - 5.2, maxZ: pz - 3.2, label: 'Port Crane Leg' },
       { minX: px - 4.2, maxX: px + 4.2, minZ: pz + 3.2, maxZ: pz + 5.2, label: 'Port Crane Leg' },
@@ -5650,6 +5653,7 @@ export function buildLeonidaWorld(
     basketballProp,
     benches,
     carWashRollers,
+    portCranes,
     getDistrictAt,
     getSurfaceHeight,
     queryColliders,

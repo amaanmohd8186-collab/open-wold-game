@@ -332,7 +332,16 @@ export type AirportFlightPhase =
   | 'landing'
   | 'deboarding';
 
-export type PlaneViewMode = 'cabin' | 'cockpit' | 'outside';
+export type PlaneViewMode = 'cabin' | 'wing' | 'cockpit' | 'outside';
+
+export type PlaneControlAction =
+  | 'gear'
+  | 'flaps'
+  | 'lights'
+  | 'seatbelt'
+  | 'door'
+  | 'throttle'
+  | 'announce';
 
 export interface AirportFlightHudState {
   flightNumber: string;
@@ -361,6 +370,15 @@ export interface AirportFlightHudState {
   isInsideView: boolean;
   isInspectingParked: boolean;
   canToggleView: boolean;
+  speedKts?: number;
+  altitudeFt?: number;
+  gearDown?: boolean;
+  flapsDeg?: 0 | 15 | 30;
+  spoilersUp?: boolean;
+  seatbeltOn?: boolean;
+  lightsOn?: boolean;
+  doorOpen?: boolean;
+  throttleLevel?: 0 | 1 | 2;
 }
 
 export type RailwayJourneyPhase =
@@ -372,7 +390,16 @@ export type RailwayJourneyPhase =
   | 'arriving'
   | 'deboarding';
 
-export type TrainViewMode = 'cabin' | 'cab' | 'outside';
+export type TrainViewMode = 'cabin' | 'window' | 'cab' | 'outside';
+
+export type TrainControlAction =
+  | 'horn'
+  | 'throttle'
+  | 'wipers'
+  | 'lights'
+  | 'panto'
+  | 'doors'
+  | 'announce';
 
 export interface RailwayJourneyHudState {
   trainNumber: string;
@@ -402,9 +429,23 @@ export interface RailwayJourneyHudState {
   isInsideView: boolean;
   isInspectingParked: boolean;
   canToggleView: boolean;
+  speedKmh?: number;
+  signalAspect?: 'red' | 'yellow' | 'green';
+  doorsOpen?: boolean;
+  pantoUp?: boolean;
+  wipersOn?: boolean;
+  lightsOn?: boolean;
+  crossingClosed?: boolean;
+  throttleLevel?: 0 | 1 | 2;
 }
 
 export type TransitMode = 'bus' | 'cruise';
+
+export type TransitViewMode = 'cabin' | 'window' | 'helm' | 'outside';
+
+export type TransitControlAction = 'horn' | 'throttle' | 'lights' | 'doors' | 'wipers' | 'special' | 'announce';
+
+export type MetroViewMode = 'cabin' | 'cab' | 'outside';
 
 export type TransitJourneyPhase =
   | 'going_to_hub'
@@ -441,6 +482,16 @@ export interface TransitJourneyHudState {
   canAutoToHub: boolean;
   canCancel: boolean;
   fadeAlpha: number;
+  viewMode?: TransitViewMode;
+  isInsideView?: boolean;
+  canToggleView?: boolean;
+  speedKmh?: number;
+  speedKnots?: number;
+  throttleLevel?: 0 | 1 | 2;
+  lightsOn?: boolean;
+  wipersOn?: boolean;
+  doorsOpen?: boolean;
+  specialOn?: boolean;
 }
 
 export type Gta6InteriorId =
@@ -1078,6 +1129,11 @@ export interface HudSnapshot {
   selectedEnding: FinaleChoice | null;
   outcomeOverlay: { kind: 'wasted' | 'busted'; subtitle: string } | null;
   isRidingMetro: boolean;
+  metroViewMode?: MetroViewMode;
+  metroNextStation?: string;
+  metroStopped?: boolean;
+  isClimbingLadder?: boolean;
+  isSliding?: boolean;
   vehicleSteerAngle: number;
   activeBoxingMatch: {
     opponentName: string;
