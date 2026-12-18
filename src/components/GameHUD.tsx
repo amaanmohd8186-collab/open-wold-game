@@ -3580,7 +3580,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       {/* Vande Bharat Express Live Boarding & Journey Status Strip */}
       {hud.railwayJourney && !hud.airportFlight && (
-        <div className="pointer-events-auto fixed left-1/2 top-16 z-40 w-[min(92vw,440px)] -translate-x-1/2 rounded-xl border border-[#facc15]/35 bg-[#0b101a]/95 px-4 py-2.5 text-[#f8fafc] shadow-2xl">
+        <div className="pointer-events-auto fixed left-1/2 top-14 z-40 w-[min(90vw,340px)] -translate-x-1/2 rounded-xl border border-[#facc15]/35 bg-[#0b101a]/95 px-3 py-2 text-[#f8fafc] shadow-2xl">
           <div className="flex items-center justify-between gap-2 text-[11px] font-bold tracking-wider">
             <div className="flex items-center gap-1.5 text-[#facc15]">
               <TrainFront className="h-3.5 w-3.5 shrink-0" />
