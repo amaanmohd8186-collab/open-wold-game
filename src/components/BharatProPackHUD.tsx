@@ -5,9 +5,11 @@ import {
   CloudLightning,
   Film,
   Flag,
+  Flame,
   Sparkles,
   TrafficCone,
   Users,
+  Wind,
   X,
 } from 'lucide-react';
 import type { LeonidaEngine } from '../game/engine';
@@ -17,28 +19,31 @@ import {
   BHARAT_WRAPS,
   type ProPackUiState,
 } from '../game/bharatUpgradesSystem';
+import type { DesiEmoteId, Ultra3DUiState } from '../game/ultra3DAnimations';
 
 interface BharatProPackHUDProps {
   visible: boolean;
   getEngine: () => LeonidaEngine | null;
 }
 
-type DrawerTab = 'tune' | 'business' | 'race' | 'fx';
+type DrawerTab = 'tune' | 'business' | 'race' | 'fx' | 'ultra';
 
 export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<DrawerTab>('tune');
   const [state, setState] = useState<ProPackUiState | null>(null);
+  const [ultra, setUltra] = useState<Ultra3DUiState | null>(null);
   const [plateDraft, setPlateDraft] = useState('MH 01 VI 2026');
 
   useEffect(() => {
     if (!visible) return;
     const id = window.setInterval(() => {
-      const next = getEngine()?.getProPackState?.() ?? null;
-      if (next) {
-        setState(next);
-      }
-    }, 150);
+      const eng = getEngine();
+      const next = eng?.getProPackState?.() ?? null;
+      if (next) setState(next);
+      const uNext = eng?.getUltra3DState?.() ?? null;
+      if (uNext) setUltra(uNext);
+    }, 100);
     return () => window.clearInterval(id);
   }, [visible, getEngine]);
 
@@ -53,6 +58,22 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
 
   return (
     <>
+      {/* Animated Radial Nitro Speed-Lines Overlay */}
+      {ultra && ultra.speedLinesIntensity > 0.05 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-20 overflow-hidden transition-opacity duration-150"
+          style={{
+            opacity: Math.min(0.85, ultra.speedLinesIntensity),
+            background:
+              'repeating-conic-gradient(from 0deg at 50% 50%, rgba(34,211,238,0.22) 0deg 1.4deg, transparent 1.4deg 11deg)',
+            WebkitMaskImage:
+              'radial-gradient(circle at 50% 50%, transparent 46%, rgba(0,0,0,0.95) 84%)',
+            maskImage:
+              'radial-gradient(circle at 50% 50%, transparent 46%, rgba(0,0,0,0.95) 84%)',
+          }}
+        />
+      )}
+
       {/* Cinematic Hindi Voice Cutscene Letterbox Bars + Subtitle */}
       {state?.cutsceneActive && (
         <div className="pointer-events-none fixed inset-0 z-40 flex flex-col justify-between">
@@ -140,21 +161,22 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
             </button>
           </div>
 
-          {/* 4 Tabs */}
-          <div className="mb-3 grid grid-cols-4 gap-1 rounded-lg bg-white/5 p-1 text-[10px] font-bold">
+          {/* 5 Tabs */}
+          <div className="mb-3 grid grid-cols-5 gap-1 rounded-lg bg-white/5 p-1 text-[9.5px] font-bold">
             {(
               [
                 ['tune', 'Tune', Car],
                 ['business', 'Biz', Building2],
                 ['race', 'Race', Flag],
                 ['fx', 'FX', CloudLightning],
+                ['ultra', 'Ultra', Wind],
               ] as const
             ).map(([id, label, Icon]) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`flex cursor-pointer items-center justify-center gap-1 rounded-md py-1.5 transition-all ${
+                className={`flex cursor-pointer items-center justify-center gap-0.5 rounded-md py-1.5 transition-all ${
                   tab === id
                     ? 'bg-[#f5b851] text-[#0b101b] shadow-sm'
                     : 'text-white/70 hover:bg-white/10 hover:text-white'
@@ -378,6 +400,107 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
               >
                 <Film className="h-4 w-4" />
                 <span>Play Hindi Voice Cutscene</span>
+              </button>
+            </div>
+          )}
+
+          {/* Tab 5: Ultra 3D Code Animations & Desi Hero Emotes */}
+          {tab === 'ultra' && (
+            <div className="space-y-2 text-[10px]">
+              <div>
+                <div className="mb-1 text-[9.5px] font-bold tracking-wider text-white/55 uppercase">
+                  Desi Hero Emotes (Procedural 3D)
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      ['namaste', 'Namaste'],
+                      ['bhangra', 'Bhangra'],
+                      ['salute', 'Salute'],
+                      ['selfie', 'Selfie'],
+                    ] as Array<[DesiEmoteId, string]>
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => getEngine()?.triggerUltraEmote(id)}
+                      className={`cursor-pointer rounded-md border py-1.5 font-bold transition-all ${
+                        ultra?.activeEmote === id
+                          ? 'border-[#22d3ee] bg-[#22d3ee]/25 text-[#67e8f9]'
+                          : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => getEngine()?.triggerUltraPataka()}
+                className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#f97316] to-[#ef4444] py-2 font-extrabold text-white shadow-md transition-all hover:brightness-110"
+              >
+                <Flame className="h-3.5 w-3.5" />
+                <span>Pataka Backfire + Shockwave ({ultra?.patakaCount ?? 0})</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.toggleUltraFireworks()}
+                  className={`cursor-pointer rounded-md border py-1.5 font-bold ${
+                    ultra?.fireworksActive
+                      ? 'border-[#f5b851] bg-[#f5b851]/20 text-[#fde68a]'
+                      : 'border-white/15 bg-white/5 text-white/75'
+                  }`}
+                >
+                  Fireworks: {ultra?.fireworksActive ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.toggleUltraLanterns()}
+                  className={`cursor-pointer rounded-md border py-1.5 font-bold ${
+                    ultra?.lanternsActive
+                      ? 'border-[#f97316] bg-[#f97316]/20 text-[#fdba74]'
+                      : 'border-white/15 bg-white/5 text-white/75'
+                  }`}
+                >
+                  Lanterns: {ultra?.lanternsActive ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.toggleUltraSnow()}
+                  className={`cursor-pointer rounded-md border py-1.5 font-bold ${
+                    ultra?.snowActive
+                      ? 'border-[#7dd3fc] bg-[#0ea5e9]/20 text-[#bae6fd]'
+                      : 'border-white/15 bg-white/5 text-white/75'
+                  }`}
+                >
+                  3D Snow: {ultra?.snowActive ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.toggleUltraBirds()}
+                  className={`cursor-pointer rounded-md border py-1.5 font-bold ${
+                    ultra?.birdsEnabled
+                      ? 'border-[#34d399] bg-[#10b981]/20 text-[#6ee7b7]'
+                      : 'border-white/15 bg-white/5 text-white/75'
+                  }`}
+                >
+                  Birds: {ultra?.birdsEnabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => getEngine()?.toggleUltraOcean()}
+                className={`w-full cursor-pointer rounded-md border py-1.5 font-bold ${
+                  ultra?.oceanWavesEnabled
+                    ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-[#67e8f9]'
+                    : 'border-white/15 bg-white/5 text-white/75'
+                }`}
+              >
+                GLSL Ocean Waves: {ultra?.oceanWavesEnabled ? 'ON' : 'OFF'}
               </button>
             </div>
           )}

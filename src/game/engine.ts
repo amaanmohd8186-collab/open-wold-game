@@ -105,6 +105,11 @@ import { IndiaLife3DPack } from './indiaLife3DPack';
 import { SpaceMoonSystem } from './spaceMoonSystem';
 import { BharatUpgradesSystem, type ProPackUiState } from './bharatUpgradesSystem';
 import {
+  Ultra3DAnimationsSystem,
+  type DesiEmoteId,
+  type Ultra3DUiState,
+} from './ultra3DAnimations';
+import {
   buildChapterCutscene,
   buildStateArrivalCutscene,
   buildStateMissionCutscene,
@@ -1126,6 +1131,7 @@ export class LeonidaEngine {
   private pbrPolish = new PBRPolishSystem();
   private indiaLifePack: IndiaLife3DPack | null = null;
   private bharatProPack: BharatUpgradesSystem | null = null;
+  private ultra3DAnim: Ultra3DAnimationsSystem | null = null;
   private spaceSystem = new SpaceMoonSystem();
   private musicalHornIdx = 0;
   private postcardCount = 0;
@@ -2210,6 +2216,9 @@ export class LeonidaEngine {
       onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
       onForceStorm: () => this.setWeather('storm'),
     });
+    this.ultra3DAnim = new Ultra3DAnimationsSystem(this.mainWorldGroup, (x, z) =>
+      this.world.getSurfaceHeight(x, z),
+    );
     try {
       const saved = JSON.parse(localStorage.getItem('bharat_postcards') || '[]');
       this.postcardCount = Array.isArray(saved) ? saved.length : 0;
@@ -12585,6 +12594,26 @@ export class LeonidaEngine {
         veh ?? null,
         this.world.vehicles,
       );
+      const isSnowRegion = Boolean(this.stateWorlds.active?.isCold);
+      const isVehBraking = Boolean(
+        veh &&
+          (((this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown')) && veh.speed > 1.5) ||
+            this.heldKeys.has('Space') ||
+            this.virtualInput.brake),
+      );
+      this.ultra3DAnim?.update({
+        dt,
+        playerX: apX,
+        playerY: veh ? veh.y : ngGround + this.playerY,
+        playerZ: apZ,
+        gameTimeHours: this.gameTimeHours,
+        weather: this.weather,
+        isSnowRegion,
+        activeVehicle: veh ?? null,
+        isBraking: isVehBraking,
+        nitroActive: Boolean(this.nitroActive),
+        playerRig: this.activeRig ?? null,
+      });
       this.gta4World?.update({
         dt,
         elapsed: this.elapsed,
@@ -22559,6 +22588,7 @@ export class LeonidaEngine {
     this.pbrPolish.dispose();
     this.indiaLifePack?.dispose();
     this.bharatProPack?.dispose();
+    this.ultra3DAnim?.dispose();
     this.spaceSystem.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
@@ -25388,5 +25418,46 @@ export class LeonidaEngine {
 
   public stopProCutscene(): void {
     this.bharatProPack?.stopCutscene();
+  }
+
+  public getUltra3DState(): Ultra3DUiState | null {
+    return this.ultra3DAnim?.getUiState() ?? null;
+  }
+
+  public triggerUltraPataka(): void {
+    this.ultra3DAnim?.triggerPatakaBurst(this.currentVehicle ?? this.findNearestDrivableVehicle(10));
+    gameAudio.playCheckpoint();
+    this.showBanner('Pataka Exhaust Pop!', 'Backfire flame + shockwave ring fired!', 'sunset');
+  }
+
+  public triggerUltraEmote(emote: DesiEmoteId): void {
+    this.ultra3DAnim?.triggerDesiEmote(emote);
+    const labelMap: Record<DesiEmoteId, string> = {
+      namaste: 'Namaste India',
+      bhangra: 'Bhangra Beat Dance',
+      salute: 'Jai Hind Salute',
+      selfie: 'Golden Hour Selfie',
+    };
+    this.showBanner('Desi Emote', labelMap[emote], 'neon');
+  }
+
+  public toggleUltraLanterns(): void {
+    this.ultra3DAnim?.toggleLanterns();
+  }
+
+  public toggleUltraFireworks(): void {
+    this.ultra3DAnim?.toggleFireworks();
+  }
+
+  public toggleUltraSnow(): void {
+    this.ultra3DAnim?.toggleSnow();
+  }
+
+  public toggleUltraBirds(): void {
+    this.ultra3DAnim?.toggleBirds();
+  }
+
+  public toggleUltraOcean(): void {
+    this.ultra3DAnim?.toggleOceanWaves();
   }
 }
