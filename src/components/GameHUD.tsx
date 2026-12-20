@@ -374,7 +374,7 @@ const ProtagonistPortrait: React.FC<{
       {portraitSrc ? (
         <img
           src={portraitSrc}
-          alt={who === 'lucia' ? 'Lucia' : 'Jason'}
+          alt={who === 'lucia' ? 'Kavya' : 'Arjun'}
           draggable={false}
           className="h-full w-full scale-110 object-cover object-top drop-shadow-[0_3px_6px_rgba(0,0,0,0.85)]"
         />
@@ -615,6 +615,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [transitHudCollapsed, setTransitHudCollapsed] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [gymMenuOpen, setGymMenuOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
@@ -800,7 +801,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const radioLabel = radioLabels[hud.radioStation];
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-4 sm:py-3 lg:p-5">
+    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between pl-[max(0.4rem,env(safe-area-inset-left))] pr-[max(0.4rem,env(safe-area-inset-right))] pt-[max(0.35rem,env(safe-area-inset-top))] pb-1.5 sm:px-4 sm:py-3 lg:p-5 [@media(max-height:500px)]:pt-[max(0.25rem,env(safe-area-inset-top))] [@media(max-height:500px)]:pb-1">
       {/* Nitro Active Edge Speed Glow */}
       {hud.nitroActive && hud.mode === 'driving' && !hud.outcomeOverlay && (
         <div
@@ -1241,12 +1242,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       {/* TOP BAR ROW (GTA San Andreas Compact Layout) */}
       <div
-        className={`relative z-10 flex items-start justify-between gap-2 sm:gap-4 ${
+        className={`relative z-10 flex items-start justify-between gap-1 sm:gap-2 lg:gap-4 ${
           hud.hudMinimal ? 'hidden' : ''
         }`}
       >
         {touchMode ? (
-          <div className="flex flex-col items-start gap-1">
+          <div className="flex shrink-0 flex-col items-start gap-0.5">
             <Minimap
               playerX={hud.playerX}
               playerZ={hud.playerZ}
@@ -1259,77 +1260,77 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               onOpenWorldMap={() => setMapOpen(true)}
             />
             {hud.gpsTurnHint && (
-              <div className="flex max-w-[140px] items-center gap-1 rounded border border-[#22d3ee]/45 bg-[#0b101a]/95 px-1.5 py-0.5 text-[10px] font-bold text-[#67e8f9]">
-                <Compass className="h-3 w-3 shrink-0" />
+              <div className="flex max-w-[88px] items-center gap-1 rounded border border-[#22d3ee]/45 bg-[#0b101a]/95 px-1 py-0.5 text-[9px] font-bold text-[#67e8f9] sm:max-w-[132px] sm:px-1.5 sm:text-[10px]">
+                <Compass className="h-2.5 w-2.5 shrink-0 sm:h-3 sm:w-3" />
                 <span className="truncate">{hud.gpsTurnHint}</span>
               </div>
             )}
           </div>
         ) : (
-          <div className="w-[140px] shrink-0" />
+          <div className="hidden w-[120px] shrink-0 sm:block lg:w-[140px]" />
         )}
 
-        {/* Top-Center: Free Fire Quick Bar + Story Dialogue Banner */}
-        <div className="flex max-w-[260px] flex-1 flex-col items-center gap-1.5 sm:max-w-md">
+        {/* Top-Center: Compact Mobile Quick Bar + Story Dialogue Banner */}
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-1 sm:max-w-md sm:gap-1.5">
           {touchMode && (
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
+            <div className="pointer-events-auto flex max-w-full flex-nowrap items-center justify-center gap-1 overflow-x-auto pb-0.5">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen((v) => !v)}
                 aria-label="Open story and settings menu"
-                className="flex h-10 min-w-[44px] items-center justify-center gap-1 rounded-xl border border-[#f43f5e]/40 bg-[#0b101a]/88 px-2.5 text-xs font-medium text-[#f8fafc]"
+                className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#f43f5e]/40 bg-[#0b101a]/90 px-1.5 text-[10px] font-medium text-[#f8fafc] sm:h-9 sm:px-2.5 sm:text-xs"
               >
-                <SlidersHorizontal className="h-4 w-4 text-[#22d3ee]" />
-                <span>Menu</span>
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[#22d3ee]" />
+                <span className="hidden min-[520px]:inline">Menu</span>
               </button>
               <button
                 type="button"
                 onClick={() => onSwitchProtagonist()}
-                aria-label="Switch Jason or Lucia"
-                className="flex h-10 items-center justify-center gap-1 rounded-xl border border-white/15 bg-[#0b101a]/88 px-2.5 text-[11px] font-semibold text-[#f8fafc]"
+                aria-label="Switch Arjun or Kavya"
+                className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-white/15 bg-[#0b101a]/90 px-1.5 text-[10px] font-semibold text-[#f8fafc] sm:h-9 sm:px-2 sm:text-[11px]"
               >
                 <Users className="h-3.5 w-3.5 text-[#f43f5e]" />
-                <span>{hud.protagonist === 'jason' ? 'Jason' : 'Lucia'}</span>
+                <span className="hidden min-[580px]:inline">{hud.protagonist === 'jason' ? 'Arjun' : 'Kavya'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setMapOpen(true)}
                 aria-label="Open World Map"
-                className="flex h-10 items-center justify-center gap-1 rounded-xl border border-[#facc15]/45 bg-[#0b101a]/88 px-2.5 text-[11px] font-semibold text-[#facc15]"
+                className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#facc15]/45 bg-[#0b101a]/90 px-1.5 text-[10px] font-semibold text-[#facc15] sm:h-9 sm:px-2 sm:text-[11px]"
               >
                 <MapIcon className="h-3.5 w-3.5" />
-                <span>Map</span>
+                <span className="hidden min-[520px]:inline">Map</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPhoneOpen(true)}
                 aria-label="Open smartphone"
-                className="flex h-10 items-center justify-center gap-1 rounded-xl border border-[#22d3ee]/45 bg-[#0b101a]/88 px-2.5 text-[11px] font-semibold text-[#22d3ee]"
+                className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#22d3ee]/45 bg-[#0b101a]/90 px-1.5 text-[10px] font-semibold text-[#22d3ee] sm:h-9 sm:px-2 sm:text-[11px]"
               >
                 <Smartphone className="h-3.5 w-3.5" />
-                <span>Phone</span>
+                <span className="hidden min-[580px]:inline">Phone</span>
               </button>
               <button
                 type="button"
                 onClick={onRequestLandscapeFullscreen}
                 aria-label="Fullscreen landscape mode"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#22d3ee]/40 bg-[#0b101a]/88 text-[#22d3ee]"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#22d3ee]/40 bg-[#0b101a]/90 text-[#22d3ee] sm:h-9 sm:w-9"
               >
-                <Maximize2 className="h-4 w-4" />
+                <Maximize2 className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
                 onClick={onPause}
                 aria-label="Pause game"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-[#0b101a]/88 text-[#f8fafc]"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-[#0b101a]/90 text-[#f8fafc] sm:h-9 sm:w-9"
               >
-                <Pause className="h-4 w-4" />
+                <Pause className="h-3.5 w-3.5" />
               </button>
             </div>
           )}
 
           {touchMode && mobileMenuOpen && (
-            <div className="pointer-events-auto flex w-[264px] flex-col gap-2 rounded-xl border border-[#f43f5e]/45 bg-[#0b101a]/95 p-3 shadow-2xl">
+            <div className="pointer-events-auto flex max-h-[68vh] w-[min(92vw,264px)] flex-col gap-2 overflow-y-auto rounded-xl border border-[#f43f5e]/45 bg-[#0b101a]/96 p-2.5 shadow-2xl">
               <div className="flex items-center justify-between text-[11px] text-[#cbd5e1]">
                 <span className="flex items-center gap-1 font-mono-num font-semibold text-[#fbbf24]">
                   <Clock className="h-3.5 w-3.5" />
@@ -1868,61 +1869,63 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
 
         {/* Top-Right Compact GTA San Andreas Cluster */}
-        <div className="flex flex-col items-end gap-1.5">
-          <div className="w-[184px] rounded-xl border border-white/15 bg-[#0b101a]/88 px-2.5 py-2 text-right shadow-lg sm:w-[206px]">
-            <div className="flex items-center justify-between gap-1.5">
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <div className="w-[138px] max-w-[42vw] rounded-xl border border-white/15 bg-[#0b101a]/90 px-1.5 py-1 text-right shadow-lg sm:w-[196px] sm:max-w-none sm:px-2.5 sm:py-2 [@media(max-height:500px)]:w-[164px] [@media(max-height:500px)]:py-1">
+            <div className="flex items-center justify-between gap-1 sm:gap-1.5">
               {/* SA Weapon Square Icon */}
               <button
                 type="button"
                 onClick={onCycleWeapon}
                 title="Cycle Weapon (Q / Wheel)"
-                className="pointer-events-auto flex h-10 min-w-[66px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/20 bg-[#141c2b] px-1.5 hover:border-[#22d3ee]"
+                className="pointer-events-auto flex h-8 min-w-[44px] cursor-pointer items-center justify-center gap-0.5 rounded-lg border border-white/20 bg-[#141c2b] px-1 hover:border-[#22d3ee] sm:h-10 sm:min-w-[66px] sm:gap-1 sm:px-1.5"
               >
                 {activeWeapon && (
                   <Item3dThumb id={activeWeapon.id} icons={itemIcons} label={activeWeapon.shortName} size="xs" />
                 )}
-                <span className="flex flex-col items-center leading-tight">
-                  <span className="max-w-[44px] truncate text-[9px] font-bold tracking-wide text-[#fbbf24] uppercase">
+                <span className="hidden flex-col items-center leading-tight min-[420px]:flex">
+                  <span className="max-w-[40px] truncate text-[8px] font-bold tracking-wide text-[#fbbf24] uppercase sm:max-w-[44px] sm:text-[9px]">
                     {activeWeapon?.shortName ?? 'Fist'}
                   </span>
-                  <span className="font-mono-num text-[8px] text-[#cbd5e1]">
+                  <span className="font-mono-num text-[7px] text-[#cbd5e1] sm:text-[8px]">
                     {activeWeapon?.isMelee
                       ? 'MELEE'
                       : hud.reloading
-                        ? 'RELOAD'
+                        ? 'REL'
                         : `${activeWeapon?.ammo ?? 0}/${activeWeapon?.reserveAmmo ?? 0}`}
                   </span>
                 </span>
               </button>
 
-              <div className="flex items-center gap-1.5">
-                <div className="text-right">
-                  <div className="flex items-center justify-end gap-1 text-[10px] font-semibold">
-                    <span className="font-mono-num text-[#fbbf24]">
+              <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
+                <div className="min-w-0 text-right">
+                  <div className="flex items-center justify-end gap-1 text-[9px] font-semibold sm:text-[10px]">
+                    <span className="hidden font-mono-num text-[#fbbf24] min-[460px]:inline">
                       {hud.gameTimeFormatted}
                     </span>
                     <button
                       type="button"
                       onClick={() => onSwitchProtagonist()}
                       title="Switch Character"
-                      className="pointer-events-auto cursor-pointer text-[#22d3ee] uppercase hover:underline"
+                      className="pointer-events-auto cursor-pointer truncate text-[#22d3ee] uppercase hover:underline"
                     >
-                      {hud.protagonist === 'jason' ? 'Jason' : 'Lucia'}
+                      {hud.protagonist === 'jason' ? 'Arjun' : 'Kavya'}
                     </button>
                   </div>
-                  <div className="font-mono-num text-base font-extrabold leading-tight tracking-tight text-[#22c55e] sm:text-lg">
+                  <div className="font-mono-num truncate text-xs font-extrabold leading-tight tracking-tight text-[#22c55e] sm:text-lg [@media(max-height:500px)]:text-sm">
                     ${hud.cash.toLocaleString()}
                   </div>
                 </div>
-                <ProtagonistPortrait
-                  who={hud.protagonist}
-                  outfit={hud.activeOutfit[hud.protagonist]}
-                  hair={hud.activeHair[hud.protagonist]}
-                  sunglasses={hud.sunglassesOn[hud.protagonist]}
-                  mask={hud.maskOn[hud.protagonist]}
-                  wanted={hud.wantedStars}
-                  icons={itemIcons}
-                />
+                <div className="hidden min-[480px]:block [@media(max-height:500px)]:hidden">
+                  <ProtagonistPortrait
+                    who={hud.protagonist}
+                    outfit={hud.activeOutfit[hud.protagonist]}
+                    hair={hud.activeHair[hud.protagonist]}
+                    sunglasses={hud.sunglassesOn[hud.protagonist]}
+                    mask={hud.maskOn[hud.protagonist]}
+                    wanted={hud.wantedStars}
+                    icons={itemIcons}
+                  />
+                </div>
               </div>
             </div>
 
@@ -1930,37 +1933,37 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <button
                 type="button"
                 onClick={onDetonateC4}
-                className="pointer-events-auto mt-1 w-full cursor-pointer rounded border border-[#fda4af] bg-[#e11d48] py-0.5 text-[10px] font-bold tracking-wider text-white uppercase hover:bg-[#be123c]"
+                className="pointer-events-auto mt-1 w-full cursor-pointer rounded border border-[#fda4af] bg-[#e11d48] py-0.5 text-[9px] font-bold tracking-wider text-white uppercase hover:bg-[#be123c] sm:text-[10px]"
               >
                 [R] Detonate C4 ×{hud.plantedC4Count}
               </button>
             )}
 
             {/* Slim GTA SA Vital Bars */}
-            <div className="mt-1.5 space-y-1">
-              <div className="flex items-center justify-end gap-1.5">
-                <span className="font-mono-num text-[9px] font-bold text-rose-300">
+            <div className="mt-1 space-y-0.5 sm:mt-1.5 sm:space-y-1">
+              <div className="flex items-center justify-end gap-1 sm:gap-1.5">
+                <span className="font-mono-num text-[8px] font-bold text-rose-300 sm:text-[9px]">
                   HP {Math.round(hud.health)}
                 </span>
-                <div className="h-1.5 w-24 overflow-hidden rounded-sm bg-white/15">
+                <div className="h-1.5 w-14 overflow-hidden rounded-sm bg-white/15 sm:w-24">
                   <div
                     className="h-full bg-[#ef4444] transition-[width] duration-100"
                     style={{ width: `${Math.min(100, (hud.health / Math.max(100, hud.maxHealth)) * 100)}%` }}
                   />
                 </div>
               </div>
-              <div className="flex items-center justify-end gap-1.5">
-                <span className="font-mono-num text-[9px] font-bold text-[#cbd5e1]">
+              <div className="flex items-center justify-end gap-1 sm:gap-1.5">
+                <span className="font-mono-num text-[8px] font-bold text-[#cbd5e1] sm:text-[9px]">
                   ARM {Math.round(hud.armor)}
                 </span>
-                <div className="h-1.5 w-24 overflow-hidden rounded-sm bg-white/15">
+                <div className="h-1.5 w-14 overflow-hidden rounded-sm bg-white/15 sm:w-24">
                   <div
                     className="h-full bg-[#94a3b8] transition-[width] duration-100"
                     style={{ width: `${hud.armor}%` }}
                   />
                 </div>
               </div>
-              <div className="flex items-center justify-end gap-1.5">
+              <div className="hidden items-center justify-end gap-1 sm:flex sm:gap-1.5 [@media(max-height:500px)]:hidden">
                 <span className="text-[9px] font-bold text-[#67e8f9]">STM</span>
                 <div className="h-1.5 w-24 overflow-hidden rounded-sm bg-white/15">
                   <div
@@ -1970,11 +1973,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </div>
               </div>
               {(hud.isSwimming || hud.isDiving || hud.oxygen < 99) && (
-                <div className="flex items-center justify-end gap-1.5">
-                  <span className="font-mono-num text-[9px] font-bold text-[#38bdf8]">
+                <div className="flex items-center justify-end gap-1 sm:gap-1.5">
+                  <span className="font-mono-num text-[8px] font-bold text-[#38bdf8] sm:text-[9px]">
                     O2 {hud.oxygen}%
                   </span>
-                  <div className="h-1.5 w-24 overflow-hidden rounded-sm bg-white/15">
+                  <div className="h-1.5 w-14 overflow-hidden rounded-sm bg-white/15 sm:w-24">
                     <div
                       className={`h-full transition-[width] duration-100 ${
                         hud.oxygen < 25 ? 'bg-[#f43f5e]' : 'bg-[#38bdf8]'
@@ -1986,12 +1989,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               )}
               {hud.depthMeters > 0.25 && (
                 <div className="flex items-center justify-end gap-1.5">
-                  <span className="font-mono-num text-[9px] font-bold text-[#38bdf8]">
+                  <span className="font-mono-num text-[8px] font-bold text-[#38bdf8] sm:text-[9px]">
                     DEPTH -{hud.depthMeters.toFixed(1)}m
                   </span>
                 </div>
               )}
-              <div className="flex items-center justify-between gap-1 pt-0.5 font-mono-num text-[8px] font-bold text-[#cbd5e1]/85">
+              <div className="hidden items-center justify-between gap-1 pt-0.5 font-mono-num text-[8px] font-bold text-[#cbd5e1]/85 sm:flex [@media(max-height:500px)]:hidden">
                 <span className="text-[#fb923c]">MUS {Math.round(hud.muscle)}%</span>
                 <span className="text-[#fde047]">FAT {Math.round(hud.fat)}%</span>
                 <span className="text-[#4ade80]">TAG {hud.sprayTagsPainted}/{hud.totalSprayTags}</span>
@@ -2004,7 +2007,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               type="button"
               onClick={onActivateSpecial}
               title="Trigger Signature Skill (T)"
-              className={`pointer-events-auto mt-1.5 flex w-full cursor-pointer items-center justify-between gap-1.5 rounded border px-1.5 py-0.5 text-[9px] font-bold ${
+              className={`pointer-events-auto mt-1 flex w-full cursor-pointer items-center justify-between gap-1 rounded border px-1 py-0.5 text-[8px] font-bold sm:mt-1.5 sm:px-1.5 sm:text-[9px] [@media(max-height:500px)]:hidden ${
                 hud.specialActive
                   ? 'border-[#fbbf24] bg-[#fbbf24]/25 text-[#fde68a]'
                   : hud.specialMeter >= 100
@@ -2012,18 +2015,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     : 'border-white/10 bg-[#141c2b] text-[#94a3b8]'
               }`}
             >
-              <span className="flex items-center gap-1">
-                <Zap className="h-3 w-3 text-[#fbbf24]" />
-                <span>{hud.protagonist === 'jason' ? 'WHEELMAN [T]' : 'DEADEYE [T]'}</span>
+              <span className="flex items-center gap-0.5 truncate sm:gap-1">
+                <Zap className="h-2.5 w-2.5 shrink-0 text-[#fbbf24] sm:h-3 sm:w-3" />
+                <span className="truncate">{hud.protagonist === 'jason' ? 'WHEELMAN' : 'DEADEYE'}</span>
               </span>
-              <span className="font-mono-num">
-                {hud.specialActive ? 'ACTIVE' : `${Math.round(hud.specialMeter)}%`}
+              <span className="font-mono-num shrink-0">
+                {hud.specialActive ? 'ON' : `${Math.round(hud.specialMeter)}%`}
               </span>
             </button>
 
             {/* 6 Wanted Stars Directly Below Bars */}
             <div
-              className="mt-1.5 flex items-center justify-end gap-1"
+              className="mt-1 flex items-center justify-end gap-0.5 sm:mt-1.5 sm:gap-1"
               aria-label={`Wanted level ${hud.wantedStars} of 6`}
             >
               {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -2032,7 +2035,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
 
             {(hud.wantedStars >= 6 || hud.policeChopperActive) && (
-              <div className="mt-1 flex items-center justify-end gap-1">
+              <div className="mt-0.5 flex items-center justify-end gap-1 sm:mt-1">
                 {hud.wantedStars >= 6 && (
                   <span className="rounded border border-[#f59e0b]/80 bg-[#0b101a] px-1 text-[8px] font-bold text-[#fde047] uppercase">
                     ARMY
@@ -2048,13 +2051,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           {touchMode && hud.mode === 'driving' && (
-            <div className="rounded-lg border border-[#22d3ee]/35 bg-[#0b101a]/88 px-2.5 py-1 text-right">
-              <div className="flex items-baseline justify-end gap-1.5">
-                <span className="font-mono-num text-[10px] font-extrabold text-[#fbbf24]">
+            <div className="rounded-lg border border-[#22d3ee]/35 bg-[#0b101a]/90 px-2 py-0.5 text-right sm:px-2.5 sm:py-1">
+              <div className="flex items-baseline justify-end gap-1">
+                <span className="font-mono-num text-[9px] font-extrabold text-[#fbbf24] sm:text-[10px]">
                   G{hud.vehicleGear}
                 </span>
-                <span className="font-mono-num text-sm font-bold text-[#f8fafc]">{hud.speedKmh}</span>
-                <span className="text-[10px] font-semibold text-[#22d3ee]">KM/H</span>
+                <span className="font-mono-num text-xs font-bold text-[#f8fafc] sm:text-sm">{hud.speedKmh}</span>
+                <span className="text-[9px] font-semibold text-[#22d3ee] sm:text-[10px]">KM/H</span>
               </div>
               <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-white/10">
                 <div
@@ -2932,15 +2935,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </div>
               )}
 
-              <div className="min-w-[144px] rounded-xl border border-[#f43f5e]/35 bg-[#0b101a]/88 px-3.5 py-2.5 text-right shadow-lg">
+              <div className="min-w-[116px] rounded-xl border border-[#f43f5e]/35 bg-[#0b101a]/90 px-2.5 py-1.5 text-right shadow-lg sm:min-w-[144px] sm:px-3.5 sm:py-2.5">
                 {hud.mode === 'driving' ? (
                   <>
-                    <div className="flex items-baseline justify-end gap-2">
-                      <span className="font-mono-num text-xs font-extrabold text-[#fbbf24]">
+                    <div className="flex items-baseline justify-end gap-1.5 sm:gap-2">
+                      <span className="font-mono-num text-[10px] font-extrabold text-[#fbbf24] sm:text-xs">
                         GEAR {hud.vehicleGear}
                       </span>
-                      <div className="font-mono-num text-2xl font-bold leading-none text-[#f8fafc]">
-                        {hud.speedKmh} <span className="text-xs font-medium text-[#22d3ee]">KM/H</span>
+                      <div className="font-mono-num text-lg font-bold leading-none text-[#f8fafc] sm:text-2xl">
+                        {hud.speedKmh} <span className="text-[10px] font-medium text-[#22d3ee] sm:text-xs">KM/H</span>
                       </div>
                     </div>
                     <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/10">
@@ -3357,215 +3360,221 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         />
       )}
 
-      {/* Air Bharat Live Boarding Pass & Flight Status Strip */}
+      {/* Air Bharat Live Boarding Pass & Flight Status Strip (Compact + Collapsible) */}
       {hud.airportFlight && (
-        <div className="pointer-events-auto fixed left-1/2 top-16 z-40 w-[min(92vw,440px)] -translate-x-1/2 rounded-xl border border-white/15 bg-[#0b101a]/95 px-4 py-2.5 text-[#f8fafc] shadow-2xl">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-bold tracking-wider">
-            <div className="flex items-center gap-1.5 text-[#fb923c]">
-              <Plane className="h-3.5 w-3.5" />
-              <span>AIR BHARAT {hud.airportFlight.flightNumber}</span>
+        <div className="pointer-events-auto fixed left-1/2 top-11 z-40 w-[min(92vw,312px)] -translate-x-1/2 rounded-xl border border-white/15 bg-[#0b101a]/95 px-2.5 py-1.5 text-[#f8fafc] shadow-2xl sm:top-13 sm:w-[356px] sm:px-3 sm:py-2 [@media(max-height:500px)]:top-9">
+          <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold tracking-wide">
+            <div className="flex min-w-0 items-center gap-1 text-[#fb923c]">
+              <Plane className="h-3 w-3 shrink-0" />
+              <span className="truncate">AIR {hud.airportFlight.flightNumber}</span>
             </div>
-            <div className="font-mono text-xs font-extrabold text-[#f8fafc]">
-              {hud.airportFlight.fromCode} → {hud.airportFlight.toCode}
+            <div className="shrink-0 font-mono text-[10px] font-extrabold text-[#f8fafc]">
+              {hud.airportFlight.fromCode}→{hud.airportFlight.toCode}
             </div>
-            <div className="text-[10px] text-[#94a3b8]">
-              GATE {hud.airportFlight.gate} · {hud.airportFlight.seat}
-            </div>
-          </div>
-
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-semibold text-[#e2e8f0]">
-              {hud.airportFlight.statusText}
-            </span>
-            <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-[#38bdf8]">
+            <span className="shrink-0 font-mono text-[9px] font-bold tabular-nums text-[#38bdf8]">
               {hud.airportFlight.phase === 'going_to_airport'
-                ? `${hud.airportFlight.distanceToAirportM}m to Gate`
+                ? `${hud.airportFlight.distanceToAirportM}m`
                 : hud.airportFlight.phase === 'checkin_queue' || hud.airportFlight.phase === 'boarding_tarmac'
                   ? hud.airportFlight.isInspectingParked
-                    ? 'PARKED · GATE 1'
-                    : `${hud.airportFlight.boardedCount}/${hud.airportFlight.totalPassengers} boarded`
+                    ? `G${hud.airportFlight.gate}`
+                    : `${hud.airportFlight.boardedCount}/${hud.airportFlight.totalPassengers}`
                   : hud.airportFlight.speedKts !== undefined && hud.airportFlight.altitudeFt !== undefined
-                    ? `${hud.airportFlight.speedKts} KT · ${
+                    ? `${hud.airportFlight.speedKts}KT·${
                         hud.airportFlight.altitudeFt >= 10000
                           ? `FL${Math.round(hud.airportFlight.altitudeFt / 100)}`
-                          : `${hud.airportFlight.altitudeFt} FT`
+                          : `${hud.airportFlight.altitudeFt}FT`
                       }`
                     : `${hud.airportFlight.progressPct}%`}
             </span>
+            <button
+              type="button"
+              onClick={() => setTransitHudCollapsed((v) => !v)}
+              aria-label={transitHudCollapsed ? 'Expand flight panel' : 'Collapse flight panel'}
+              className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border border-white/15 bg-[#141c2b] text-[#cbd5e1] hover:border-white/40"
+            >
+              {transitHudCollapsed ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+            </button>
           </div>
 
-          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/10">
             <div
               className="h-full bg-[#f97316] transition-all duration-200"
               style={{ width: `${hud.airportFlight.progressPct}%` }}
             />
           </div>
 
-          {hud.airportFlight.announcement ? (
-            <p className="mt-1 truncate text-[10px] text-[#94a3b8]">
-              {hud.airportFlight.announcement}
-            </p>
-          ) : hud.airportFlight.canToggleView && hud.airportFlight.isInsideView ? (
-            <p className="mt-1 truncate text-[10px] text-[#7dd3fc]">
-              Drag screen to look inside &amp; out the window
-            </p>
-          ) : null}
-
-          {onAirportControl &&
-            hud.airportFlight.speedKts !== undefined &&
-            (hud.airportFlight.canToggleView || hud.airportFlight.isInspectingParked) && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
-                <button
-                  type="button"
-                  onClick={() => onAirportControl('gear')}
-                  className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                    hud.airportFlight.gearDown
-                      ? 'border-emerald-400/60 bg-emerald-950/80 text-emerald-200'
-                      : 'border-amber-400/60 bg-amber-950/80 text-amber-200'
-                  }`}
-                >
-                  <ArrowDown className="h-3 w-3" />
-                  <span>Gear {hud.airportFlight.gearDown ? 'DN' : 'UP'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onAirportControl('flaps')}
-                  className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                    (hud.airportFlight.flapsDeg ?? 0) > 0
-                      ? 'border-sky-400/60 bg-sky-950/80 text-sky-200'
-                      : 'border-white/15 bg-[#141c2b] text-[#cbd5e1]'
-                  }`}
-                >
-                  <SlidersHorizontal className="h-3 w-3" />
-                  <span>Flaps {hud.airportFlight.flapsDeg ?? 0}°</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onAirportControl('lights')}
-                  className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                    hud.airportFlight.lightsOn
-                      ? 'border-yellow-300/60 bg-yellow-950/70 text-yellow-100'
-                      : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
-                  }`}
-                >
-                  <Sun className="h-3 w-3" />
-                  <span>Lights</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onAirportControl('seatbelt')}
-                  className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                    hud.airportFlight.seatbeltOn
-                      ? 'border-amber-400/70 bg-amber-950/80 text-amber-200'
-                      : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
-                  }`}
-                >
-                  <Shield className="h-3 w-3" />
-                  <span>Belt</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onAirportControl('throttle')}
-                  className="flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-orange-400/50 bg-[#141c2b] px-2 text-[10px] font-bold whitespace-nowrap text-orange-200 hover:bg-[#1e293b]"
-                >
-                  <Zap className="h-3 w-3" />
-                  <span>
-                    {hud.airportFlight.throttleLevel === 0
-                      ? 'Eco'
-                      : hud.airportFlight.throttleLevel === 2
-                        ? 'Max'
-                        : '1.0x'}
-                  </span>
-                </button>
-                {hud.airportFlight.isInspectingParked && (
-                  <button
-                    type="button"
-                    onClick={() => onAirportControl('door')}
-                    className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                      hud.airportFlight.doorOpen
-                        ? 'border-sky-400/60 bg-sky-950/80 text-sky-200'
-                        : 'border-white/15 bg-[#141c2b] text-[#cbd5e1]'
-                    }`}
-                  >
-                    <DoorOpen className="h-3 w-3" />
-                    <span>Door</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onAirportControl('announce')}
-                  className="flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-white/20 bg-[#141c2b] px-2 text-[10px] font-bold whitespace-nowrap text-[#f8fafc] hover:bg-[#1e293b]"
-                >
-                  <Volume2 className="h-3 w-3 text-[#38bdf8]" />
-                  <span>PA</span>
-                </button>
+          {!transitHudCollapsed && (
+            <>
+              <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+                <span className="truncate font-semibold text-[#e2e8f0]">{hud.airportFlight.statusText}</span>
+                <span className="shrink-0 text-[9px] text-[#94a3b8]">
+                  G{hud.airportFlight.gate}·{hud.airportFlight.seat}
+                </span>
               </div>
-            )}
 
-          {(hud.airportFlight.canCabToAirport ||
-            hud.airportFlight.canSkip ||
-            hud.airportFlight.canToggleView ||
-            hud.airportFlight.isInspectingParked) && (
-            <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-              {hud.airportFlight.canToggleView && onCycleAirportView && (
-                <button
-                  type="button"
-                  onClick={onCycleAirportView}
-                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#38bdf8]/60 bg-[#141c2b] px-3 text-[11px] font-bold whitespace-nowrap text-[#e0f2fe] hover:bg-[#1e293b]"
-                >
-                  <Eye className="h-3.5 w-3.5 text-[#38bdf8]" />
-                  <span>
-                    {hud.airportFlight.viewMode === 'cabin'
-                      ? 'View: Window Seat'
-                      : hud.airportFlight.viewMode === 'wing'
-                        ? 'View: Wing View'
-                        : hud.airportFlight.viewMode === 'cockpit'
-                          ? 'View: Cockpit'
-                          : 'View: Outside'}
-                  </span>
-                </button>
+              {(hud.airportFlight.announcement ||
+                (hud.airportFlight.canToggleView && hud.airportFlight.isInsideView)) && (
+                <p className="mt-0.5 hidden truncate text-[9px] text-[#94a3b8] sm:block [@media(max-height:500px)]:hidden">
+                  {hud.airportFlight.announcement || 'Drag screen to look around inside'}
+                </p>
               )}
-              {hud.airportFlight.isInspectingParked && onExitParkedPlane && (
-                <button
-                  type="button"
-                  onClick={onExitParkedPlane}
-                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#f97316] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#fb923c]"
-                >
-                  <DoorOpen className="h-3.5 w-3.5" />
-                  <span>Exit Plane</span>
-                </button>
+
+              {(onAirportControl ||
+                hud.airportFlight.canCabToAirport ||
+                hud.airportFlight.canSkip ||
+                hud.airportFlight.canToggleView ||
+                hud.airportFlight.isInspectingParked) && (
+                <div className="mt-1.5 flex flex-nowrap items-center gap-1 overflow-x-auto border-t border-white/10 pt-1.5">
+                  {hud.airportFlight.canToggleView && onCycleAirportView && (
+                    <button
+                      type="button"
+                      onClick={onCycleAirportView}
+                      className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#38bdf8]/60 bg-[#141c2b] px-2 text-[9px] font-bold whitespace-nowrap text-[#e0f2fe]"
+                    >
+                      <Eye className="h-2.5 w-2.5 text-[#38bdf8]" />
+                      <span>
+                        {hud.airportFlight.viewMode === 'cabin'
+                          ? 'Seat'
+                          : hud.airportFlight.viewMode === 'wing'
+                            ? 'Wing'
+                            : hud.airportFlight.viewMode === 'cockpit'
+                              ? 'Cockpit'
+                              : 'Outside'}
+                      </span>
+                    </button>
+                  )}
+                  {onAirportControl &&
+                    hud.airportFlight.speedKts !== undefined &&
+                    (hud.airportFlight.canToggleView || hud.airportFlight.isInspectingParked) && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onAirportControl('gear')}
+                          className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                            hud.airportFlight.gearDown
+                              ? 'border-emerald-400/60 bg-emerald-950/80 text-emerald-200'
+                              : 'border-amber-400/60 bg-amber-950/80 text-amber-200'
+                          }`}
+                        >
+                          <ArrowDown className="h-2.5 w-2.5" />
+                          <span>G{hud.airportFlight.gearDown ? 'DN' : 'UP'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAirportControl('flaps')}
+                          className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                            (hud.airportFlight.flapsDeg ?? 0) > 0
+                              ? 'border-sky-400/60 bg-sky-950/80 text-sky-200'
+                              : 'border-white/15 bg-[#141c2b] text-[#cbd5e1]'
+                          }`}
+                        >
+                          <span>F{hud.airportFlight.flapsDeg ?? 0}°</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAirportControl('lights')}
+                          className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                            hud.airportFlight.lightsOn
+                              ? 'border-yellow-300/60 bg-yellow-950/70 text-yellow-100'
+                              : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
+                          }`}
+                        >
+                          <Sun className="h-2.5 w-2.5" />
+                          <span>Lt</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAirportControl('seatbelt')}
+                          className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                            hud.airportFlight.seatbeltOn
+                              ? 'border-amber-400/70 bg-amber-950/80 text-amber-200'
+                              : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
+                          }`}
+                        >
+                          <Shield className="h-2.5 w-2.5" />
+                          <span>Belt</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAirportControl('throttle')}
+                          className="flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-orange-400/50 bg-[#141c2b] px-1.5 text-[9px] font-bold whitespace-nowrap text-orange-200"
+                        >
+                          <Zap className="h-2.5 w-2.5" />
+                          <span>
+                            {hud.airportFlight.throttleLevel === 0
+                              ? 'Eco'
+                              : hud.airportFlight.throttleLevel === 2
+                                ? 'Max'
+                                : '1.0x'}
+                          </span>
+                        </button>
+                        {hud.airportFlight.isInspectingParked && (
+                          <button
+                            type="button"
+                            onClick={() => onAirportControl('door')}
+                            className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                              hud.airportFlight.doorOpen
+                                ? 'border-sky-400/60 bg-sky-950/80 text-sky-200'
+                                : 'border-white/15 bg-[#141c2b] text-[#cbd5e1]'
+                            }`}
+                          >
+                            <DoorOpen className="h-2.5 w-2.5" />
+                            <span>Door</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onAirportControl('announce')}
+                          className="flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-white/20 bg-[#141c2b] px-1.5 text-[9px] font-bold whitespace-nowrap text-[#f8fafc]"
+                        >
+                          <Volume2 className="h-2.5 w-2.5 text-[#38bdf8]" />
+                          <span>PA</span>
+                        </button>
+                      </>
+                    )}
+                  {hud.airportFlight.isInspectingParked && onExitParkedPlane && (
+                    <button
+                      type="button"
+                      onClick={onExitParkedPlane}
+                      className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[#f97316] px-2 text-[9px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                    >
+                      <DoorOpen className="h-2.5 w-2.5" />
+                      <span>Exit</span>
+                    </button>
+                  )}
+                  {hud.airportFlight.canCabToAirport && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={onCancelAirportFlight}
+                        className="flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-white/15 bg-[#141c2b] px-1.5 text-[9px] font-semibold whitespace-nowrap text-[#cbd5e1]"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                        <span>Cancel</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onCabToAirportGate}
+                        className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[#38bdf8] px-2 text-[9px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                      >
+                        <Car className="h-2.5 w-2.5" />
+                        <span>Cab</span>
+                      </button>
+                    </>
+                  )}
+                  {hud.airportFlight.canSkip && (
+                    <button
+                      type="button"
+                      onClick={onSkipAirportFlight}
+                      className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[#f97316] px-2 text-[9px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                    >
+                      <FastForward className="h-2.5 w-2.5" />
+                      <span>Skip</span>
+                    </button>
+                  )}
+                </div>
               )}
-              {hud.airportFlight.canCabToAirport && (
-                <>
-                  <button
-                    type="button"
-                    onClick={onCancelAirportFlight}
-                    className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-[#141c2b] px-2.5 text-[11px] font-semibold text-[#cbd5e1] hover:bg-white/10"
-                  >
-                    <X className="h-3 w-3" />
-                    <span>Cancel</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onCabToAirportGate}
-                    className="flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#38bdf8] px-3 text-[11px] font-extrabold text-[#0b101a] hover:bg-[#7dd3fc]"
-                  >
-                    <Car className="h-3.5 w-3.5" />
-                    <span>Cab to Airport Gate</span>
-                  </button>
-                </>
-              )}
-              {hud.airportFlight.canSkip && (
-                <button
-                  type="button"
-                  onClick={onSkipAirportFlight}
-                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#f97316] px-3 text-[11px] font-extrabold text-[#0b101a] hover:bg-[#fb923c]"
-                >
-                  <FastForward className="h-3.5 w-3.5" />
-                  <span>Skip to Landing</span>
-                </button>
-              )}
-            </div>
+            </>
           )}
         </div>
       )}
@@ -3578,211 +3587,220 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         />
       )}
 
-      {/* Vande Bharat Express Live Boarding & Journey Status Strip */}
+      {/* Vande Bharat Express Compact Train Cab & Journey Strip */}
       {hud.railwayJourney && !hud.airportFlight && (
-        <div className="pointer-events-auto fixed left-1/2 top-14 z-40 w-[min(90vw,340px)] -translate-x-1/2 rounded-xl border border-[#facc15]/35 bg-[#0b101a]/95 px-3 py-2 text-[#f8fafc] shadow-2xl">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-bold tracking-wider">
-            <div className="flex items-center gap-1.5 text-[#facc15]">
-              <TrainFront className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">VANDE BHARAT {hud.railwayJourney.trainNumber}</span>
+        <div className="pointer-events-auto fixed left-1/2 top-11 z-40 w-[min(92vw,306px)] -translate-x-1/2 rounded-xl border border-[#facc15]/40 bg-[#0b101a]/95 px-2.5 py-1.5 text-[#f8fafc] shadow-2xl sm:top-13 sm:w-[340px] sm:px-3 sm:py-2 [@media(max-height:500px)]:top-9">
+          <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold tracking-wide">
+            <div className="flex min-w-0 items-center gap-1 text-[#facc15]">
+              <TrainFront className="h-3 w-3 shrink-0" />
+              <span className="truncate">VB {hud.railwayJourney.trainNumber}</span>
             </div>
-            <div className="shrink-0 font-mono text-xs font-extrabold text-[#f8fafc]">
-              {hud.railwayJourney.fromCode} → {hud.railwayJourney.toCode}
+            <div className="shrink-0 font-mono text-[10px] font-extrabold text-[#f8fafc]">
+              {hud.railwayJourney.fromCode}→{hud.railwayJourney.toCode}
             </div>
-            <div className="shrink-0 text-[10px] text-[#94a3b8]">
-              {hud.railwayJourney.platform} · {hud.railwayJourney.coachSeat}
-            </div>
-          </div>
-
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-semibold text-[#e2e8f0]">
-              {hud.railwayJourney.statusText}
-            </span>
-            <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-[#fde047]">
+            <span className="shrink-0 font-mono text-[9px] font-bold tabular-nums text-[#fde047]">
               {hud.railwayJourney.phase === 'going_to_station'
-                ? `${hud.railwayJourney.distanceToStationM}m to Stn`
+                ? `${hud.railwayJourney.distanceToStationM}m`
                 : hud.railwayJourney.phase === 'ticket_queue' ||
                     hud.railwayJourney.phase === 'boarding_platform'
                   ? hud.railwayJourney.isInspectingParked
                     ? `0 KM/H · ${(hud.railwayJourney.signalAspect ?? 'red').toUpperCase()}`
-                    : `${hud.railwayJourney.boardedCount}/${hud.railwayJourney.totalPassengers} boarded`
+                    : `${hud.railwayJourney.boardedCount}/${hud.railwayJourney.totalPassengers}`
                   : hud.railwayJourney.speedKmh !== undefined
                     ? `${hud.railwayJourney.speedKmh} KM/H · ${(hud.railwayJourney.signalAspect ?? 'green').toUpperCase()}`
                     : `${hud.railwayJourney.progressPct}%`}
             </span>
+            <button
+              type="button"
+              onClick={() => setTransitHudCollapsed((v) => !v)}
+              aria-label={transitHudCollapsed ? 'Expand train panel' : 'Collapse train panel'}
+              className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border border-[#facc15]/35 bg-[#141c2b] text-[#fde047] hover:border-[#facc15]"
+            >
+              {transitHudCollapsed ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+            </button>
           </div>
 
-          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/10">
             <div
               className="h-full bg-[#facc15] transition-all duration-200"
               style={{ width: `${hud.railwayJourney.progressPct}%` }}
             />
           </div>
 
-          {hud.railwayJourney.announcement ? (
-            <p className="mt-1 truncate text-[10px] text-[#94a3b8]">
-              {hud.railwayJourney.announcement}
-            </p>
-          ) : hud.railwayJourney.canToggleView && hud.railwayJourney.isInsideView ? (
-            <p className="mt-1 truncate text-[10px] text-[#fde047]">
-              Drag screen to look inside coach &amp; out the window
-            </p>
-          ) : null}
-
-          {onRailwayControl &&
-            hud.railwayJourney.speedKmh !== undefined &&
-            (hud.railwayJourney.canToggleView || hud.railwayJourney.isInspectingParked) && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
-                <button
-                  type="button"
-                  onClick={() => onRailwayControl('horn')}
-                  className="flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-yellow-400/60 bg-yellow-950/70 px-2 text-[10px] font-bold whitespace-nowrap text-yellow-100 hover:bg-yellow-900/70"
-                >
-                  <Radio className="h-3 w-3" />
-                  <span>Horn</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRailwayControl('throttle')}
-                  className="flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-orange-400/50 bg-[#141c2b] px-2 text-[10px] font-bold whitespace-nowrap text-orange-200 hover:bg-[#1e293b]"
-                >
-                  <Zap className="h-3 w-3" />
-                  <span>
-                    {hud.railwayJourney.throttleLevel === 0
-                      ? '110'
-                      : hud.railwayJourney.throttleLevel === 2
-                        ? '180'
-                        : '160'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRailwayControl('wipers')}
-                  className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                    hud.railwayJourney.wipersOn
-                      ? 'border-sky-400/60 bg-sky-950/80 text-sky-200'
-                      : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
-                  }`}
-                >
-                  <CloudRain className="h-3 w-3" />
-                  <span>Wipers</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRailwayControl('lights')}
-                  className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                    hud.railwayJourney.lightsOn
-                      ? 'border-yellow-300/60 bg-yellow-950/70 text-yellow-100'
-                      : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
-                  }`}
-                >
-                  <Sun className="h-3 w-3" />
-                  <span>Lights</span>
-                </button>
-                {hud.railwayJourney.isInspectingParked && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onRailwayControl('panto')}
-                      className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                        hud.railwayJourney.pantoUp
-                          ? 'border-sky-400/60 bg-sky-950/80 text-sky-200'
-                          : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
-                      }`}
-                    >
-                      <Zap className="h-3 w-3" />
-                      <span>Panto</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onRailwayControl('doors')}
-                      className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                        hud.railwayJourney.doorsOpen
-                          ? 'border-emerald-400/60 bg-emerald-950/80 text-emerald-200'
-                          : 'border-white/15 bg-[#141c2b] text-[#cbd5e1]'
-                      }`}
-                    >
-                      <DoorOpen className="h-3 w-3" />
-                      <span>Doors</span>
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onRailwayControl('announce')}
-                  className="flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-white/20 bg-[#141c2b] px-2 text-[10px] font-bold whitespace-nowrap text-[#f8fafc] hover:bg-[#1e293b]"
-                >
-                  <Volume2 className="h-3 w-3 text-[#facc15]" />
-                  <span>PA</span>
-                </button>
+          {!transitHudCollapsed && (
+            <>
+              <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+                <span className="truncate font-semibold text-[#e2e8f0]">
+                  {hud.railwayJourney.statusText}
+                </span>
+                <span className="shrink-0 text-[9px] text-[#94a3b8]">
+                  {hud.railwayJourney.platform}·{hud.railwayJourney.coachSeat}
+                </span>
               </div>
-            )}
 
-          {(hud.railwayJourney.canAutoToStation ||
-            hud.railwayJourney.canCancel ||
-            hud.railwayJourney.canSkip ||
-            hud.railwayJourney.canToggleView ||
-            hud.railwayJourney.isInspectingParked) && (
-            <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-              {hud.railwayJourney.canToggleView && onCycleRailwayView && (
-                <button
-                  type="button"
-                  onClick={onCycleRailwayView}
-                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#facc15]/60 bg-[#141c2b] px-3 text-[11px] font-bold whitespace-nowrap text-[#fef9c3] hover:bg-[#1e293b]"
-                >
-                  <Eye className="h-3.5 w-3.5 text-[#facc15]" />
-                  <span>
-                    {hud.railwayJourney.viewMode === 'cabin'
-                      ? 'View: Window Seat'
-                      : hud.railwayJourney.viewMode === 'window'
-                        ? 'View: Window View'
-                        : hud.railwayJourney.viewMode === 'cab'
-                          ? 'View: Driver Cab'
-                          : 'View: Outside'}
-                  </span>
-                </button>
+              {(hud.railwayJourney.announcement ||
+                (hud.railwayJourney.canToggleView && hud.railwayJourney.isInsideView)) && (
+                <p className="mt-0.5 hidden truncate text-[9px] text-[#94a3b8] sm:block [@media(max-height:500px)]:hidden">
+                  {hud.railwayJourney.announcement || 'Drag screen to look inside & out the window'}
+                </p>
               )}
-              {hud.railwayJourney.isInspectingParked && onExitParkedTrain && (
-                <button
-                  type="button"
-                  onClick={onExitParkedTrain}
-                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#facc15] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#fde047]"
-                >
-                  <DoorOpen className="h-3.5 w-3.5" />
-                  <span>Exit Train</span>
-                </button>
+
+              {(onRailwayControl ||
+                hud.railwayJourney.canAutoToStation ||
+                hud.railwayJourney.canCancel ||
+                hud.railwayJourney.canSkip ||
+                hud.railwayJourney.canToggleView ||
+                hud.railwayJourney.isInspectingParked) && (
+                <div className="mt-1.5 flex flex-nowrap items-center gap-1 overflow-x-auto border-t border-white/10 pt-1.5">
+                  {hud.railwayJourney.canToggleView && onCycleRailwayView && (
+                    <button
+                      type="button"
+                      onClick={onCycleRailwayView}
+                      className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#facc15]/60 bg-[#141c2b] px-2 text-[9px] font-bold whitespace-nowrap text-[#fef9c3]"
+                    >
+                      <Eye className="h-2.5 w-2.5 text-[#facc15]" />
+                      <span>
+                        {hud.railwayJourney.viewMode === 'cabin'
+                          ? 'Seat'
+                          : hud.railwayJourney.viewMode === 'window'
+                            ? 'Window'
+                            : hud.railwayJourney.viewMode === 'cab'
+                              ? 'Cab'
+                              : 'Outside'}
+                      </span>
+                    </button>
+                  )}
+                  {onRailwayControl &&
+                    hud.railwayJourney.speedKmh !== undefined &&
+                    (hud.railwayJourney.canToggleView || hud.railwayJourney.isInspectingParked) && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onRailwayControl('horn')}
+                          className="flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-yellow-400/60 bg-yellow-950/70 px-1.5 text-[9px] font-bold whitespace-nowrap text-yellow-100"
+                        >
+                          <Radio className="h-2.5 w-2.5" />
+                          <span>Horn</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRailwayControl('throttle')}
+                          className="flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-orange-400/50 bg-[#141c2b] px-1.5 text-[9px] font-bold whitespace-nowrap text-orange-200"
+                        >
+                          <Zap className="h-2.5 w-2.5" />
+                          <span>
+                            {hud.railwayJourney.throttleLevel === 0
+                              ? '110'
+                              : hud.railwayJourney.throttleLevel === 2
+                                ? '180'
+                                : '160'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRailwayControl('wipers')}
+                          className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                            hud.railwayJourney.wipersOn
+                              ? 'border-sky-400/60 bg-sky-950/80 text-sky-200'
+                              : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
+                          }`}
+                        >
+                          <CloudRain className="h-2.5 w-2.5" />
+                          <span>Wip</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRailwayControl('lights')}
+                          className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                            hud.railwayJourney.lightsOn
+                              ? 'border-yellow-300/60 bg-yellow-950/70 text-yellow-100'
+                              : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
+                          }`}
+                        >
+                          <Sun className="h-2.5 w-2.5" />
+                          <span>Lt</span>
+                        </button>
+                        {hud.railwayJourney.isInspectingParked && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onRailwayControl('panto')}
+                              className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                                hud.railwayJourney.pantoUp
+                                  ? 'border-sky-400/60 bg-sky-950/80 text-sky-200'
+                                  : 'border-white/15 bg-[#141c2b] text-[#94a3b8]'
+                              }`}
+                            >
+                              <Zap className="h-2.5 w-2.5" />
+                              <span>Pnt</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onRailwayControl('doors')}
+                              className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                                hud.railwayJourney.doorsOpen
+                                  ? 'border-emerald-400/60 bg-emerald-950/80 text-emerald-200'
+                                  : 'border-white/15 bg-[#141c2b] text-[#cbd5e1]'
+                              }`}
+                            >
+                              <DoorOpen className="h-2.5 w-2.5" />
+                              <span>Dr</span>
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onRailwayControl('announce')}
+                          className="flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-white/20 bg-[#141c2b] px-1.5 text-[9px] font-bold whitespace-nowrap text-[#f8fafc]"
+                        >
+                          <Volume2 className="h-2.5 w-2.5 text-[#facc15]" />
+                          <span>PA</span>
+                        </button>
+                      </>
+                    )}
+                  {hud.railwayJourney.isInspectingParked && onExitParkedTrain && (
+                    <button
+                      type="button"
+                      onClick={onExitParkedTrain}
+                      className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[#facc15] px-2 text-[9px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                    >
+                      <DoorOpen className="h-2.5 w-2.5" />
+                      <span>Exit</span>
+                    </button>
+                  )}
+                  {hud.railwayJourney.canCancel && (
+                    <button
+                      type="button"
+                      onClick={onCancelRailwayJourney}
+                      className="flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-white/15 bg-[#141c2b] px-1.5 text-[9px] font-semibold whitespace-nowrap text-[#cbd5e1]"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                      <span>Cancel</span>
+                    </button>
+                  )}
+                  {hud.railwayJourney.canAutoToStation && (
+                    <button
+                      type="button"
+                      onClick={onAutoToRailwayStation}
+                      className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[#38bdf8] px-2 text-[9px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                    >
+                      <Car className="h-2.5 w-2.5" />
+                      <span>Auto</span>
+                    </button>
+                  )}
+                  {hud.railwayJourney.canSkip && (
+                    <button
+                      type="button"
+                      onClick={onSkipRailwayJourney}
+                      className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[#facc15] px-2 text-[9px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                    >
+                      <FastForward className="h-2.5 w-2.5" />
+                      <span>Skip</span>
+                    </button>
+                  )}
+                </div>
               )}
-              {hud.railwayJourney.canCancel && (
-                <button
-                  type="button"
-                  onClick={onCancelRailwayJourney}
-                  className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-[#141c2b] px-2.5 text-[11px] font-semibold whitespace-nowrap text-[#cbd5e1] hover:bg-white/10"
-                >
-                  <X className="h-3 w-3" />
-                  <span>Cancel</span>
-                </button>
-              )}
-              {hud.railwayJourney.canAutoToStation && (
-                <button
-                  type="button"
-                  onClick={onAutoToRailwayStation}
-                  className="flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#38bdf8] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#7dd3fc]"
-                >
-                  <Car className="h-3.5 w-3.5" />
-                  <span>Auto to Station</span>
-                </button>
-              )}
-              {hud.railwayJourney.canSkip && (
-                <button
-                  type="button"
-                  onClick={onSkipRailwayJourney}
-                  className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#facc15] px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#fde047]"
-                >
-                  <FastForward className="h-3.5 w-3.5" />
-                  <span>Skip to Arrival</span>
-                </button>
-              )}
-            </div>
+            </>
           )}
         </div>
       )}
@@ -3792,6 +3810,78 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         <div
           className="pointer-events-none fixed inset-0 z-10 bg-[repeating-conic-gradient(from_0deg,rgba(255,255,255,0.28)_0deg_1.1deg,transparent_1.1deg_9deg)] [mask-image:radial-gradient(circle,transparent_48%,black_94%)]"
           style={{ opacity: hud.gta6.speedLineOpacity }}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Rain Droplets on Camera Lens (Outdoors in Rain/Storm) */}
+      {(hud.weather === 'rain' || hud.weather === 'storm') &&
+        !hud.activeInterior &&
+        !hud.outcomeOverlay &&
+        !hud.hudMinimal && (
+          <div
+            className="pointer-events-none fixed inset-0 z-10 overflow-hidden"
+            style={{ opacity: hud.weather === 'storm' ? 0.62 : 0.38 }}
+            aria-hidden="true"
+          >
+            <div className="absolute left-[8%] top-[14%] h-4 w-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.68),rgba(186,230,253,0.18)_62%,transparent_76%)] shadow-[0_6px_12px_rgba(14,116,144,0.22)]" />
+            <div className="absolute left-[18%] top-[6%] h-6 w-2 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.42),rgba(255,255,255,0.68))]" />
+            <div className="absolute left-[84%] top-[11%] h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.62),rgba(186,230,253,0.14)_62%,transparent_78%)]" />
+            <div className="absolute left-[91%] top-[28%] h-7 w-1.5 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.38),rgba(255,255,255,0.64))]" />
+            <div className="absolute left-[12%] top-[72%] h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.58),rgba(186,230,253,0.16)_65%,transparent_78%)]" />
+            <div className="absolute left-[86%] top-[66%] h-4 w-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.55),rgba(186,230,253,0.15)_62%,transparent_76%)]" />
+            <div className="absolute left-[26%] top-[86%] h-3.5 w-3.5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.54),rgba(186,230,253,0.12)_60%,transparent_76%)]" />
+            <div className="absolute left-[74%] top-[82%] h-6 w-2 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.36),rgba(255,255,255,0.6))]" />
+            {hud.weather === 'storm' && (
+              <>
+                <div className="absolute left-[4%] top-[44%] h-8 w-1.5 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.35),rgba(255,255,255,0.68))]" />
+                <div className="absolute left-[94%] top-[52%] h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.62),rgba(186,230,253,0.18)_62%,transparent_78%)]" />
+                <div className="absolute left-[64%] top-[9%] h-3.5 w-3.5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.58),rgba(186,230,253,0.14)_60%,transparent_78%)]" />
+              </>
+            )}
+          </div>
+        )}
+
+      {/* Subtle Underwater Caustic Shimmer Veil */}
+      {(hud.isDiving || hud.depthMeters > 0.25) && !hud.outcomeOverlay && (
+        <div
+          className="pointer-events-none fixed inset-0 z-10 bg-[radial-gradient(circle_at_50%_18%,rgba(56,189,248,0.22),rgba(2,132,199,0.12)_48%,rgba(8,47,73,0.34)_100%)]"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Rain Droplets on Camera Lens (Outdoors in Rain/Storm) */}
+      {(hud.weather === 'rain' || hud.weather === 'storm') &&
+        !hud.activeInterior &&
+        !hud.outcomeOverlay &&
+        !hud.hudMinimal && (
+          <div
+            className="pointer-events-none fixed inset-0 z-10 overflow-hidden"
+            style={{ opacity: hud.weather === 'storm' ? 0.62 : 0.38 }}
+            aria-hidden="true"
+          >
+            <div className="absolute left-[8%] top-[14%] h-4 w-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.68),rgba(186,230,253,0.18)_62%,transparent_76%)] shadow-[0_6px_12px_rgba(14,116,144,0.22)]" />
+            <div className="absolute left-[18%] top-[6%] h-6 w-2 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.42),rgba(255,255,255,0.68))]" />
+            <div className="absolute left-[84%] top-[11%] h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.62),rgba(186,230,253,0.14)_62%,transparent_78%)]" />
+            <div className="absolute left-[91%] top-[28%] h-7 w-1.5 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.38),rgba(255,255,255,0.64))]" />
+            <div className="absolute left-[12%] top-[72%] h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.58),rgba(186,230,253,0.16)_65%,transparent_78%)]" />
+            <div className="absolute left-[86%] top-[66%] h-4 w-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.55),rgba(186,230,253,0.15)_62%,transparent_76%)]" />
+            <div className="absolute left-[26%] top-[86%] h-3.5 w-3.5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.54),rgba(186,230,253,0.12)_60%,transparent_76%)]" />
+            <div className="absolute left-[74%] top-[82%] h-6 w-2 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.36),rgba(255,255,255,0.6))]" />
+            {hud.weather === 'storm' && (
+              <>
+                <div className="absolute left-[4%] top-[44%] h-8 w-1.5 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.35),rgba(255,255,255,0.68))]" />
+                <div className="absolute left-[94%] top-[52%] h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.62),rgba(186,230,253,0.18)_62%,transparent_78%)]" />
+                <div className="absolute left-[64%] top-[9%] h-3.5 w-3.5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.58),rgba(186,230,253,0.14)_60%,transparent_78%)]" />
+              </>
+            )}
+          </div>
+        )}
+
+      {/* Subtle Underwater Caustic Shimmer Veil */}
+      {(hud.isDiving || hud.depthMeters > 0.25) && !hud.outcomeOverlay && (
+        <div
+          className="pointer-events-none fixed inset-0 z-10 bg-[radial-gradient(circle_at_50%_18%,rgba(56,189,248,0.22),rgba(2,132,199,0.12)_48%,rgba(8,47,73,0.34)_100%)]"
           aria-hidden="true"
         />
       )}
@@ -3815,46 +3905,50 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         />
       )}
 
-      {/* Volvo AC Bus & Sagarika Cruise Live Boarding Strip */}
+      {/* Volvo AC Bus & Sagarika Cruise Compact Collapsible Strip */}
       {hud.transitJourney && !hud.airportFlight && !hud.railwayJourney && (
         <div
-          className={`pointer-events-auto fixed left-1/2 top-16 z-40 w-[min(92vw,440px)] -translate-x-1/2 rounded-xl border bg-[#0b101a] px-4 py-2.5 text-[#f8fafc] shadow-2xl ${
+          className={`pointer-events-auto fixed left-1/2 top-11 z-40 w-[min(92vw,312px)] -translate-x-1/2 rounded-xl border bg-[#0b101a]/95 px-2.5 py-1.5 text-[#f8fafc] shadow-2xl sm:top-13 sm:w-[356px] sm:px-3 sm:py-2 [@media(max-height:500px)]:top-9 ${
             hud.transitJourney.mode === 'cruise' ? 'border-sky-400/50' : 'border-emerald-400/50'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 text-[11px] font-bold tracking-wider">
+          <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold tracking-wide">
             <div
-              className={`flex items-center gap-1.5 ${
+              className={`flex min-w-0 items-center gap-1 ${
                 hud.transitJourney.mode === 'cruise' ? 'text-sky-300' : 'text-emerald-300'
               }`}
             >
               {hud.transitJourney.mode === 'cruise' ? (
-                <Ship className="h-3.5 w-3.5 shrink-0" />
+                <Ship className="h-3 w-3 shrink-0" />
               ) : (
-                <BusFront className="h-3.5 w-3.5 shrink-0" />
+                <BusFront className="h-3 w-3 shrink-0" />
               )}
               <span className="truncate">
-                {hud.transitJourney.mode === 'cruise' ? 'SAGARIKA CRUISE' : 'VOLVO AC BUS'} {hud.transitJourney.serviceCode}
+                {hud.transitJourney.mode === 'cruise' ? 'CRUISE' : 'BUS'} {hud.transitJourney.serviceCode}
               </span>
             </div>
-            <div className="shrink-0 font-mono text-xs font-extrabold">
-              {hud.transitJourney.fromCode} → {hud.transitJourney.toCode}
+            <div className="shrink-0 font-mono text-[10px] font-extrabold">
+              {hud.transitJourney.fromCode}→{hud.transitJourney.toCode}
             </div>
-            <div className="shrink-0 text-[10px] text-slate-400">{hud.transitJourney.bayLabel}</div>
-          </div>
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-semibold text-slate-200">{hud.transitJourney.statusText}</span>
-            <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-amber-300">
+            <span className="shrink-0 font-mono text-[9px] font-bold tabular-nums text-amber-300">
               {hud.transitJourney.phase === 'going_to_hub'
                 ? `${hud.transitJourney.distanceToHubM}m`
                 : hud.transitJourney.mode === 'cruise' && hud.transitJourney.speedKnots !== undefined
-                  ? `${hud.transitJourney.speedKnots.toFixed(1)} KT · ${hud.transitJourney.progressPct}%`
+                  ? `${hud.transitJourney.speedKnots.toFixed(1)}KT·${hud.transitJourney.progressPct}%`
                   : hud.transitJourney.speedKmh !== undefined
-                    ? `${Math.round(hud.transitJourney.speedKmh)} KM/H · ${hud.transitJourney.progressPct}%`
+                    ? `${Math.round(hud.transitJourney.speedKmh)}KM/H`
                     : `${hud.transitJourney.progressPct}%`}
             </span>
+            <button
+              type="button"
+              onClick={() => setTransitHudCollapsed((v) => !v)}
+              aria-label={transitHudCollapsed ? 'Expand transit panel' : 'Collapse transit panel'}
+              className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border border-white/15 bg-[#141c2b] text-[#cbd5e1]"
+            >
+              {transitHudCollapsed ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+            </button>
           </div>
-          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
             <div
               className={`h-full transition-all duration-200 ${
                 hud.transitJourney.mode === 'cruise' ? 'bg-sky-400' : 'bg-emerald-400'
@@ -3862,192 +3956,197 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               style={{ width: `${hud.transitJourney.progressPct}%` }}
             />
           </div>
-          {hud.transitJourney.announcement ? (
-            <p className="mt-1 truncate text-[10px] text-slate-400">{hud.transitJourney.announcement}</p>
-          ) : hud.transitJourney.canToggleView && hud.transitJourney.isInsideView ? (
-            <p
-              className={`mt-1 truncate text-[10px] ${
-                hud.transitJourney.mode === 'cruise' ? 'text-sky-300' : 'text-emerald-300'
-              }`}
-            >
-              Drag screen to look around inside · Press C to switch view
-            </p>
-          ) : null}
-          {onTransitControl &&
-            (hud.transitJourney.speedKmh !== undefined || hud.transitJourney.speedKnots !== undefined) &&
-            hud.transitJourney.canToggleView && (() => {
-              const isCruise = hud.transitJourney.mode === 'cruise';
-              const isParked =
-                hud.transitJourney.phase === 'ticket_queue' ||
-                hud.transitJourney.phase === 'boarding' ||
-                hud.transitJourney.phase === 'deboarding';
-              const lvl = hud.transitJourney.throttleLevel ?? 1;
-              return (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => onTransitControl('horn')}
-                    className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                      isCruise
-                        ? 'border-sky-400/60 bg-sky-950/70 text-sky-100 hover:bg-sky-900/70'
-                        : 'border-emerald-400/60 bg-emerald-950/70 text-emerald-100 hover:bg-emerald-900/70'
-                    }`}
-                  >
-                    <Radio className="h-3 w-3" />
-                    <span>{isCruise ? 'Foghorn' : 'Horn'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onTransitControl('throttle')}
-                    className="flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-orange-400/50 bg-[#141c2b] px-2 text-[10px] font-bold whitespace-nowrap text-orange-200 hover:bg-[#1e293b]"
-                  >
-                    <Zap className="h-3 w-3" />
-                    <span>
-                      {isCruise
-                        ? lvl === 0
-                          ? 'Half'
-                          : lvl === 2
-                            ? '28 KT'
-                            : 'Full'
-                        : lvl === 0
-                          ? '85'
-                          : lvl === 2
-                            ? '135'
-                            : '110'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onTransitControl('lights')}
-                    className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                      hud.transitJourney.lightsOn
-                        ? 'border-yellow-300/60 bg-yellow-950/70 text-yellow-100'
-                        : 'border-white/15 bg-[#141c2b] text-slate-400'
-                    }`}
-                  >
-                    <Sun className="h-3 w-3" />
-                    <span>{isCruise ? 'Search' : 'Lights'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onTransitControl('wipers')}
-                    className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                      hud.transitJourney.wipersOn
-                        ? 'border-sky-400/60 bg-sky-950/80 text-sky-200'
-                        : 'border-white/15 bg-[#141c2b] text-slate-400'
-                    }`}
-                  >
-                    {isCruise ? <Sparkles className="h-3 w-3" /> : <CloudRain className="h-3 w-3" />}
-                    <span>{isCruise ? 'Deck' : 'Wipers'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onTransitControl('special')}
-                    className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                      hud.transitJourney.specialOn
-                        ? 'border-amber-400/70 bg-amber-950/80 text-amber-200'
-                        : 'border-white/15 bg-[#141c2b] text-slate-400'
-                    }`}
-                  >
-                    {isCruise ? <Compass className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
-                    <span>{isCruise ? 'Radar' : isParked ? 'Kneel' : 'Hazard'}</span>
-                  </button>
-                  {isParked && (
-                    <button
-                      type="button"
-                      onClick={() => onTransitControl('doors')}
-                      className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold whitespace-nowrap ${
-                        hud.transitJourney.doorsOpen
-                          ? 'border-emerald-400/60 bg-emerald-950/80 text-emerald-200'
-                          : 'border-white/15 bg-[#141c2b] text-slate-300'
-                      }`}
-                    >
-                      {isCruise ? <Anchor className="h-3 w-3" /> : <DoorOpen className="h-3 w-3" />}
-                      <span>{isCruise ? 'Gangway' : 'Doors'}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onTransitControl('announce')}
-                    className="flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-white/20 bg-[#141c2b] px-2 text-[10px] font-bold whitespace-nowrap text-slate-100 hover:bg-[#1e293b]"
-                  >
-                    <Volume2 className={`h-3 w-3 ${isCruise ? 'text-sky-300' : 'text-emerald-300'}`} />
-                    <span>PA</span>
-                  </button>
-                </div>
-              );
-            })()}
-          <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-            {hud.transitJourney.canToggleView && onCycleTransitView && (
-              <button
-                type="button"
-                onClick={onCycleTransitView}
-                className={`flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border bg-[#141c2b] px-3 text-[11px] font-bold whitespace-nowrap hover:bg-[#1e293b] ${
-                  hud.transitJourney.mode === 'cruise'
-                    ? 'border-sky-400/60 text-sky-100'
-                    : 'border-emerald-400/60 text-emerald-100'
-                }`}
-              >
-                <Eye
-                  className={`h-3.5 w-3.5 ${
+          {!transitHudCollapsed && (
+            <>
+              <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+                <span className="truncate font-semibold text-slate-200">{hud.transitJourney.statusText}</span>
+                <span className="shrink-0 text-[9px] text-slate-400">{hud.transitJourney.bayLabel}</span>
+              </div>
+              {(hud.transitJourney.announcement ||
+                (hud.transitJourney.canToggleView && hud.transitJourney.isInsideView)) && (
+                <p
+                  className={`mt-0.5 hidden truncate text-[9px] sm:block [@media(max-height:500px)]:hidden ${
                     hud.transitJourney.mode === 'cruise' ? 'text-sky-300' : 'text-emerald-300'
                   }`}
-                />
-                <span>
-                  {hud.transitJourney.viewMode === 'cabin'
-                    ? hud.transitJourney.mode === 'cruise'
-                      ? 'View: Lounge'
-                      : 'View: Sleeper Cabin'
-                    : hud.transitJourney.viewMode === 'window'
-                      ? hud.transitJourney.mode === 'cruise'
-                        ? 'View: Sea Deck'
-                        : 'View: Window View'
-                      : hud.transitJourney.viewMode === 'helm'
+                >
+                  {hud.transitJourney.announcement || 'Drag screen to look around inside · Press C'}
+                </p>
+              )}
+              <div className="mt-1.5 flex flex-nowrap items-center gap-1 overflow-x-auto border-t border-white/10 pt-1.5">
+                {hud.transitJourney.canToggleView && onCycleTransitView && (
+                  <button
+                    type="button"
+                    onClick={onCycleTransitView}
+                    className={`flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border bg-[#141c2b] px-2 text-[9px] font-bold whitespace-nowrap ${
+                      hud.transitJourney.mode === 'cruise'
+                        ? 'border-sky-400/60 text-sky-100'
+                        : 'border-emerald-400/60 text-emerald-100'
+                    }`}
+                  >
+                    <Eye
+                      className={`h-2.5 w-2.5 ${
+                        hud.transitJourney.mode === 'cruise' ? 'text-sky-300' : 'text-emerald-300'
+                      }`}
+                    />
+                    <span>
+                      {hud.transitJourney.viewMode === 'cabin'
                         ? hud.transitJourney.mode === 'cruise'
-                          ? 'View: Bridge Helm'
-                          : 'View: Driver Seat'
-                        : 'View: Outside'}
-                </span>
-              </button>
-            )}
-            {hud.transitJourney.canCancel && (
-              <button
-                type="button"
-                onClick={onCancelTransitJourney}
-                className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-md border border-slate-700 bg-[#141c2b] px-2.5 text-[11px] font-semibold whitespace-nowrap text-slate-200"
-              >
-                <X className="h-3 w-3" />
-                <span>Cancel</span>
-              </button>
-            )}
-            {hud.transitJourney.canAutoToHub && (
-              <button
-                type="button"
-                onClick={onAutoToTransitHub}
-                className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-md bg-sky-400 px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
-              >
-                <Car className="h-3.5 w-3.5" />
-                <span>{hud.transitJourney.mode === 'cruise' ? 'Cab to Port' : 'Auto to Stand'}</span>
-              </button>
-            )}
-            {hud.transitJourney.canSkip && (
-              <button
-                type="button"
-                onClick={onSkipTransitJourney}
-                className="flex min-h-[36px] cursor-pointer items-center gap-1 rounded-md bg-amber-400 px-3 text-[11px] font-extrabold whitespace-nowrap text-[#0b101a]"
-              >
-                <FastForward className="h-3.5 w-3.5" />
-                <span>Skip to Arrival</span>
-              </button>
-            )}
-          </div>
+                          ? 'Lounge'
+                          : 'Cabin'
+                        : hud.transitJourney.viewMode === 'window'
+                          ? hud.transitJourney.mode === 'cruise'
+                            ? 'Deck'
+                            : 'Window'
+                          : hud.transitJourney.viewMode === 'helm'
+                            ? hud.transitJourney.mode === 'cruise'
+                              ? 'Bridge'
+                              : 'Driver'
+                            : 'Outside'}
+                    </span>
+                  </button>
+                )}
+                {onTransitControl &&
+                  (hud.transitJourney.speedKmh !== undefined || hud.transitJourney.speedKnots !== undefined) &&
+                  hud.transitJourney.canToggleView && (() => {
+                    const isCruise = hud.transitJourney.mode === 'cruise';
+                    const isParked =
+                      hud.transitJourney.phase === 'ticket_queue' ||
+                      hud.transitJourney.phase === 'boarding' ||
+                      hud.transitJourney.phase === 'deboarding';
+                    const lvl = hud.transitJourney.throttleLevel ?? 1;
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onTransitControl('horn')}
+                          className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                            isCruise
+                              ? 'border-sky-400/60 bg-sky-950/70 text-sky-100'
+                              : 'border-emerald-400/60 bg-emerald-950/70 text-emerald-100'
+                          }`}
+                        >
+                          <Radio className="h-2.5 w-2.5" />
+                          <span>{isCruise ? 'Horn' : 'Horn'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onTransitControl('throttle')}
+                          className="flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-orange-400/50 bg-[#141c2b] px-1.5 text-[9px] font-bold whitespace-nowrap text-orange-200"
+                        >
+                          <Zap className="h-2.5 w-2.5" />
+                          <span>
+                            {isCruise
+                              ? lvl === 0
+                                ? 'Half'
+                                : lvl === 2
+                                  ? '28KT'
+                                  : 'Full'
+                              : lvl === 0
+                                ? '85'
+                                : lvl === 2
+                                  ? '135'
+                                  : '110'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onTransitControl('lights')}
+                          className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                            hud.transitJourney.lightsOn
+                              ? 'border-yellow-300/60 bg-yellow-950/70 text-yellow-100'
+                              : 'border-white/15 bg-[#141c2b] text-slate-400'
+                          }`}
+                        >
+                          <Sun className="h-2.5 w-2.5" />
+                          <span>Lt</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onTransitControl('wipers')}
+                          className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                            hud.transitJourney.wipersOn
+                              ? 'border-sky-400/60 bg-sky-950/80 text-sky-200'
+                              : 'border-white/15 bg-[#141c2b] text-slate-400'
+                          }`}
+                        >
+                          {isCruise ? <Sparkles className="h-2.5 w-2.5" /> : <CloudRain className="h-2.5 w-2.5" />}
+                          <span>{isCruise ? 'Deck' : 'Wip'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onTransitControl('special')}
+                          className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                            hud.transitJourney.specialOn
+                              ? 'border-amber-400/70 bg-amber-950/80 text-amber-200'
+                              : 'border-white/15 bg-[#141c2b] text-slate-400'
+                          }`}
+                        >
+                          <span>{isCruise ? 'Rdr' : isParked ? 'Knl' : 'Hzd'}</span>
+                        </button>
+                        {isParked && (
+                          <button
+                            type="button"
+                            onClick={() => onTransitControl('doors')}
+                            className={`flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border px-1.5 text-[9px] font-bold whitespace-nowrap ${
+                              hud.transitJourney.doorsOpen
+                                ? 'border-emerald-400/60 bg-emerald-950/80 text-emerald-200'
+                                : 'border-white/15 bg-[#141c2b] text-slate-300'
+                            }`}
+                          >
+                            <span>{isCruise ? 'Gang' : 'Dr'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onTransitControl('announce')}
+                          className="flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-white/20 bg-[#141c2b] px-1.5 text-[9px] font-bold whitespace-nowrap text-slate-100"
+                        >
+                          <Volume2 className={`h-2.5 w-2.5 ${isCruise ? 'text-sky-300' : 'text-emerald-300'}`} />
+                          <span>PA</span>
+                        </button>
+                      </>
+                    );
+                  })()}
+                {hud.transitJourney.canCancel && (
+                  <button
+                    type="button"
+                    onClick={onCancelTransitJourney}
+                    className="flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-slate-700 bg-[#141c2b] px-1.5 text-[9px] font-semibold whitespace-nowrap text-slate-200"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                    <span>Cancel</span>
+                  </button>
+                )}
+                {hud.transitJourney.canAutoToHub && (
+                  <button
+                    type="button"
+                    onClick={onAutoToTransitHub}
+                    className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-sky-400 px-2 text-[9px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                  >
+                    <Car className="h-2.5 w-2.5" />
+                    <span>{hud.transitJourney.mode === 'cruise' ? 'Cab' : 'Auto'}</span>
+                  </button>
+                )}
+                {hud.transitJourney.canSkip && (
+                  <button
+                    type="button"
+                    onClick={onSkipTransitJourney}
+                    className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md bg-amber-400 px-2 text-[9px] font-extrabold whitespace-nowrap text-[#0b101a]"
+                  >
+                    <FastForward className="h-2.5 w-2.5" />
+                    <span>Skip</span>
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </div>
       )}
 
       {/* Operation Trishul RED ALERT / Restricted Area Countdown Banner */}
       {hud.redAlert && !hud.activeCutscene && (
         <div
-          className={`pointer-events-none fixed left-1/2 top-14 z-30 flex max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-xl border-2 px-4 py-2 text-xs font-extrabold tracking-wide shadow-2xl ${
+          className={`pointer-events-none fixed left-1/2 top-11 z-30 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-xl border-2 px-3 py-1.5 text-[11px] font-extrabold tracking-wide shadow-2xl sm:top-14 sm:px-4 sm:py-2 sm:text-xs [@media(max-height:500px)]:top-9 ${
             hud.redAlert.active
               ? 'border-red-500 bg-[#1f0508] text-red-100'
               : 'border-amber-400 bg-[#1c1204] text-amber-100'

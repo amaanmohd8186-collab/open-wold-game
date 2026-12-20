@@ -95,6 +95,9 @@ import {
   getHonourTitle,
   OperationTrishulSystem,
 } from './operationTrishul';
+import { NextGenRealismSystem } from './nextGenRealism';
+import { NextGenWorldFX } from './nextGenWorldFX';
+import { NextGenWorldFX } from './nextGenWorldFX';
 import {
   buildChapterCutscene,
   buildStateArrivalCutscene,
@@ -1106,6 +1109,11 @@ export class LeonidaEngine {
   private cityMotion!: CityMotionExtras;
   private worldMotionRealism!: WorldMotionRealism;
   private trishul!: OperationTrishulSystem;
+  private nextGenRealism: NextGenRealismSystem | null = null;
+  private nextGenWorldFX: NextGenWorldFX | null = null;
+  private camCornerLean = 0;
+  private nextGenWorldFX: NextGenWorldFX | null = null;
+  private camCornerLean = 0;
   private cutscenes!: CutsceneController;
   private honour = 0;
   private incomingCall: { id: string; caller: string; role: string; line: string } | null = null;
@@ -2135,6 +2143,22 @@ export class LeonidaEngine {
     );
     this.worldMotionRealism = new WorldMotionRealism(this.mainWorldGroup, this.scene, this.textures);
     this.trishul = new OperationTrishulSystem(this.mainWorldGroup, this.scene, this.textures);
+    this.nextGenRealism = new NextGenRealismSystem({
+      renderer: this.renderer,
+      scene: this.scene,
+      worldGroup: this.mainWorldGroup,
+      oceanMesh: this.world.oceanMesh,
+      isSoftwareGl: this.isSoftwareGl,
+      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+    });
+    this.nextGenWorldFX = new NextGenWorldFX({
+      worldGroup: this.mainWorldGroup,
+      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+    });
+    this.nextGenWorldFX = new NextGenWorldFX({
+      worldGroup: this.mainWorldGroup,
+      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+    });
     this.cutscenes = new CutsceneController({
       onSpeak: (text, preferHindi) => {
         this.voiceAnnouncer?.speak(text, { category: 'cutscene', priority: 'high', preferHindi, cooldownMs: 250 });
@@ -4598,6 +4622,10 @@ export class LeonidaEngine {
     this.reloadTimer = 0.85;
     this.reloadClickPlayed = false;
     gameAudio.playReload();
+    if (!this.currentVehicle) {
+      const floorY = this.activeInterior ? -40 : this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      this.nextGenRealism?.dropEmptyMagazine(this.playerX, floorY + 1.15, this.playerZ, this.playerHeading);
+    }
     this.emitHud();
   }
 
@@ -6529,8 +6557,10 @@ export class LeonidaEngine {
     const t = this.world.oceanWaveUniforms.uTime.value;
     const lx = x - 352;
     const ly = -z;
-    const wave = Math.sin(lx * 0.08 + t) * amp + Math.cos(ly * 0.065 + t * 0.85) * (amp * 0.72);
-    return Math.min(0.26, wave);
+    const baseWave = Math.sin(lx * 0.08 + t) * amp + Math.cos(ly * 0.065 + t * 0.85) * (amp * 0.72);
+    const fxWave = NextGenWorldFX.getWaveHeightAt(x, z, this.elapsed, this.weather === 'storm');
+    const maxCap = this.weather === 'storm' ? 0.52 : 0.32;
+    return THREE.MathUtils.clamp(baseWave * 0.6 + fxWave * 0.55, -maxCap, maxCap);
   }
 
   private isDirtOrSandAt(x: number, z: number): boolean {
@@ -7841,6 +7871,11 @@ export class LeonidaEngine {
     gameAudio.playExplosion();
     gameAudio.playShockwaveBoom();
     this.trishul?.spawnShockwave(x, y, z, Math.max(0.9, radius / 8.5));
+    this.nextGenRealism?.blastPropsAt(x, y, z, Math.max(7.5, radius * 1.15), 18);
+    this.nextGenWorldFX?.spawnBlastCrater(x, z, Math.max(2.6, radius * 0.45));
+    this.gunfireAlertTimer = Math.max(this.gunfireAlertTimer, 7.5);
+    this.nextGenWorldFX?.spawnBlastCrater(x, z, Math.max(2.6, radius * 0.45));
+    this.gunfireAlertTimer = Math.max(this.gunfireAlertTimer, 7.5);
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const dPlayer = Math.hypot(px - x, pz - z);
@@ -8400,6 +8435,7 @@ export class LeonidaEngine {
         aimYaw,
       );
       this.spawnBurst(startX, startY, startZ, silenced ? 2 : 4, 0xfef08a, 3.0);
+      this.nextGenRealism?.triggerWeaponShot(startX, startY, startZ, aimYaw, silenced);
     }
     this.emitHud();
   }
@@ -8870,6 +8906,21 @@ export class LeonidaEngine {
 
     v.suspVy -= Math.min(3.8, finalDmg * 0.085);
     v.deformPitch = Math.min(0.085, v.deformPitch + finalDmg * 0.0014);
+    if (finalDmg >= 7.5) {
+      const glassPieces = newRatio < 0.7 ? 5 : 2;
+      this.nextGenRealism?.spawnCrashDebris(
+        v.x + Math.sin(v.heading) * (v.spec.length * 0.35),
+        v.y + 0.55,
+        v.z + Math.cos(v.heading) * (v.spec.length * 0.35),
+        Math.min(14, Math.round(finalDmg * 0.45) + 4),
+        v.vx,
+        v.vz,
+        glassPieces,
+      );
+      if (finalDmg >= 14) {
+        this.nextGenWorldFX?.detachVehiclePart(v.x, v.y, v.z, v.vx, v.vz, false);
+      }
+    }
     if (newRatio < 0.42) {
       v.headlightBroken = true;
     }
@@ -8909,6 +8960,13 @@ export class LeonidaEngine {
     gameAudio.playExplosion();
     gameAudio.playShockwaveBoom();
     this.trishul?.spawnShockwave(v.x, v.y + 0.3, v.z, 1.35);
+    this.nextGenRealism?.blastPropsAt(v.x, v.y + 0.35, v.z, 11.5, 22);
+    this.nextGenWorldFX?.spawnBlastCrater(v.x, v.z, 4.2);
+    this.nextGenWorldFX?.detachVehiclePart(v.x, v.y, v.z, v.vx, v.vz, true);
+    this.gunfireAlertTimer = Math.max(this.gunfireAlertTimer, 8.0);
+    this.nextGenWorldFX?.spawnBlastCrater(v.x, v.z, 4.2);
+    this.nextGenWorldFX?.detachVehiclePart(v.x, v.y, v.z, v.vx, v.vz, true);
+    this.gunfireAlertTimer = Math.max(this.gunfireAlertTimer, 8.0);
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const distToPlayer = Math.hypot(v.x - px, v.z - pz);
@@ -12310,6 +12368,111 @@ export class LeonidaEngine {
         onSirenPulse: () => gameAudio.playRedAlertSiren(),
       });
     }
+    if (this.nextGenRealism) {
+      const ngMain = isMainOutdoor && !this.customMapSystem?.isReplacingCity();
+      const ngIndoors =
+        this.activeInterior !== null ||
+        (this.activeGta6Interior !== null &&
+          this.activeGta6Interior !== 'penthouse' &&
+          this.activeGta6Interior !== 'stadium');
+      const ngGround = this.world.getSurfaceHeight(apX, apZ);
+      const vk = veh?.spec.kind;
+      const ngAir = Boolean(vk && (vk === 'helicopter' || vk === 'seaplane' || vk === 'fighter_jet' || vk === 'jetpack'));
+      const ngWater = Boolean(vk && (vk === 'boat' || vk === 'jetski' || vk === 'airboat' || vk === 'submarine'));
+      const ngAlt = veh ? Math.max(0, veh.y - Math.max(0, this.world.getSurfaceHeight(veh.x, veh.z))) : 0;
+      this.nextGenRealism.update({
+        dt,
+        elapsed: this.elapsed,
+        isMainOutdoor: ngMain,
+        isIndoors: ngIndoors,
+        gameTimeHours: this.gameTimeHours,
+        weather: this.weather,
+        playerX: apX,
+        playerY: veh ? veh.y : ngGround + this.playerY,
+        playerZ: apZ,
+        playerHeading: veh ? veh.heading : this.playerHeading,
+        playerSpeed: veh ? Math.abs(veh.speed) : Math.hypot(this.playerVx, this.playerVz),
+        playerGrounded: veh ? ngAlt < 0.75 : this.playerGrounded,
+        playerRagdollActive: this.playerRagdollTimer > 0,
+        playerRig: this.activeRig,
+        vehicle: veh
+          ? {
+              x: veh.x,
+              y: veh.y,
+              z: veh.z,
+              vx: veh.vx,
+              vz: veh.vz,
+              heading: veh.heading,
+              speed: veh.speed,
+              steerAngle: veh.steerAngle,
+              isBraking: Boolean(
+                ((this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown')) && veh.speed > 1.5) ||
+                  this.heldKeys.has('Space') ||
+                  this.virtualInput.brake,
+              ),
+              isAirCraft: ngAir,
+              isWaterCraft: ngWater,
+              isAirborne: ngAlt > 0.75,
+              isHelicopter: vk === 'helicopter',
+              altitude: ngAlt,
+              width: veh.spec.width,
+              length: veh.spec.length,
+              rig: veh.rig,
+            }
+          : null,
+        getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+      });
+      this.nextGenWorldFX?.update({
+        dt,
+        elapsed: this.elapsed,
+        isMainOutdoor: ngMain,
+        isIndoors: ngIndoors,
+        gameTimeHours: this.gameTimeHours,
+        weather: this.weather,
+        playerX: apX,
+        playerZ: apZ,
+        hemiLight: this.hemiLight,
+        vehicle: veh
+          ? {
+              x: veh.x,
+              y: veh.y,
+              z: veh.z,
+              speed: veh.speed,
+              steerAngle: veh.steerAngle,
+              hpRatio: veh.hp / Math.max(1, veh.maxHp),
+              isAirCraft: ngAir,
+              isWaterCraft: ngWater,
+              rig: veh.rig,
+            }
+          : null,
+        getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+      });
+      this.nextGenWorldFX?.update({
+        dt,
+        elapsed: this.elapsed,
+        isMainOutdoor: ngMain,
+        isIndoors: ngIndoors,
+        gameTimeHours: this.gameTimeHours,
+        weather: this.weather,
+        playerX: apX,
+        playerZ: apZ,
+        hemiLight: this.hemiLight,
+        vehicle: veh
+          ? {
+              x: veh.x,
+              y: veh.y,
+              z: veh.z,
+              speed: veh.speed,
+              steerAngle: veh.steerAngle,
+              hpRatio: veh.hp / Math.max(1, veh.maxHp),
+              isAirCraft: ngAir,
+              isWaterCraft: ngWater,
+              rig: veh.rig,
+            }
+          : null,
+        getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+      });
+    }
     if (this.incomingCallTimer > 0) {
       this.incomingCallTimer = Math.max(0, this.incomingCallTimer - dt);
       if (this.incomingCallTimer <= 0) {
@@ -13052,6 +13215,7 @@ export class LeonidaEngine {
             if (v === this.currentVehicle) continue;
             if (Math.hypot(v.x - b.x, v.z - b.z) < 1.85) {
               this.spawnBurst(b.x, b.y, b.z, 6, 0xfbbf24, 4.2);
+              this.nextGenWorldFX?.spawnBulletMark(b.x, b.z);
               gameAudio.playImpact(0.35);
               this.damageVehicle(v, b.damage * 0.68, true);
               hitSomething = true;
@@ -13096,6 +13260,7 @@ export class LeonidaEngine {
             this.damagePlayer(b.damage, b.x - b.vx, b.z - b.vz);
           }
           this.spawnBurst(b.x, b.y, b.z, 6, 0xf43f5e, 3.8);
+          this.nextGenWorldFX?.spawnBulletMark(b.x, b.z);
           b.active = false;
           _dummyScale.set(0, 0, 0);
           _dummyPos.set(0, -50, 0);
@@ -18118,9 +18283,14 @@ export class LeonidaEngine {
         const awayX = npc.x - px;
         const awayZ = npc.z - pz;
         const awayDist = Math.hypot(awayX, awayZ) || 1;
+        const nx = awayX / awayDist;
+        const nz = awayZ / awayDist;
+        const panicWeave = Math.sin(this.elapsed * 4.5 + npc.walkCycle * 0.35) * 0.42;
+        const moveX = nx - nz * panicWeave;
+        const moveZ = nz + nx * panicWeave;
         const col = this.resolveCollisions(
-          npc.x + (awayX / awayDist) * 5.6 * dt,
-          npc.z + (awayZ / awayDist) * 5.6 * dt,
+          npc.x + moveX * 6.4 * dt,
+          npc.z + moveZ * 6.4 * dt,
           0.65,
           this.world.colliders,
         );
@@ -19658,6 +19828,18 @@ export class LeonidaEngine {
         this.camera.updateProjectionMatrix();
       }
       this.camera.lookAt(_camTarget);
+    const targetLean =
+      this.currentVehicle && !wantCockpit
+        ? THREE.MathUtils.clamp(
+            -this.currentVehicle.steerAngle * Math.min(1, Math.abs(this.currentVehicle.speed) / 22) * 0.045,
+            -0.042,
+            0.042,
+          )
+        : 0;
+    this.camCornerLean += (targetLean - this.camCornerLean) * (1 - Math.exp(-8.5 * dt));
+    if (Math.abs(this.camCornerLean) > 0.0005) {
+      this.camera.rotation.z += this.camCornerLean;
+    }
       return;
     }
 
@@ -20157,6 +20339,18 @@ export class LeonidaEngine {
     }
 
     this.camera.lookAt(_camTarget);
+    const targetLean =
+      this.currentVehicle && !wantCockpit
+        ? THREE.MathUtils.clamp(
+            -this.currentVehicle.steerAngle * Math.min(1, Math.abs(this.currentVehicle.speed) / 22) * 0.045,
+            -0.042,
+            0.042,
+          )
+        : 0;
+    this.camCornerLean += (targetLean - this.camCornerLean) * (1 - Math.exp(-8.5 * dt));
+    if (Math.abs(this.camCornerLean) > 0.0005) {
+      this.camera.rotation.z += this.camCornerLean;
+    }
 
     if (wantCockpit && this.currentVehicle && this.vehicleCockpit) {
       const cv = this.currentVehicle;
@@ -21976,6 +22170,9 @@ export class LeonidaEngine {
     this.cityMotion?.dispose();
     this.worldMotionRealism?.dispose();
     this.trishul?.dispose();
+    this.nextGenRealism?.dispose();
+    this.nextGenWorldFX?.dispose();
+    this.nextGenWorldFX?.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
     this.voiceAnnouncer?.dispose();

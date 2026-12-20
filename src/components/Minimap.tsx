@@ -142,7 +142,7 @@ export const Minimap: React.FC<MinimapProps> = ({
           }
         }}
         title="Open Full Leonida World Map (M)"
-        className="pointer-events-auto relative h-[86px] w-[112px] cursor-pointer overflow-hidden rounded-xl border-2 border-[#38bdf8]/45 bg-[#072638] shadow-[0_8px_22px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors hover:border-[#22d3ee] [perspective:280px] sm:h-[96px] sm:w-[128px] lg:h-[112px] lg:w-[152px]"
+        className="pointer-events-auto relative h-[62px] w-[82px] cursor-pointer overflow-hidden rounded-xl border-2 border-[#38bdf8]/45 bg-[#072638] shadow-[0_8px_22px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors hover:border-[#22d3ee] [perspective:280px] sm:h-[82px] sm:w-[108px] lg:h-[112px] lg:w-[152px] [@media(max-height:500px)]:h-[56px] [@media(max-height:500px)]:w-[76px]"
       >
         <div
           className={`h-full w-full transition-transform duration-300 ${
@@ -593,7 +593,7 @@ export const Minimap: React.FC<MinimapProps> = ({
           M
         </span>
       </div>
-      <div className="max-w-[118px] truncate px-0.5 text-[10px] font-semibold tracking-wide text-[#f8fafc]/90 lg:max-w-[152px]">
+      <div className="max-w-[82px] truncate px-0.5 text-[9px] font-semibold tracking-wide text-[#f8fafc]/90 sm:max-w-[114px] sm:text-[10px] lg:max-w-[152px] [@media(max-height:500px)]:hidden">
         {district}
       </div>
     </div>

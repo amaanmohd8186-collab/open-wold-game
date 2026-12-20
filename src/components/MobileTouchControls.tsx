@@ -166,7 +166,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   const lastLookPos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [bagOpen, setBagOpen] = useState(false);
-  const maxRadius = 38;
+  const maxRadius = 32;
 
   const activeWeapon = weapons.find((w) => w.id === equippedWeapon);
   const quickHealItem =
@@ -276,9 +276,9 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
         aria-hidden="true"
       />
 
-      <div className="pointer-events-none relative z-10 flex w-full items-end justify-between px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+      <div className="pointer-events-none relative z-10 flex w-full items-end justify-between gap-1 pl-[max(0.35rem,env(safe-area-inset-left))] pr-[max(0.35rem,env(safe-area-inset-right))] pb-[max(0.25rem,env(safe-area-inset-bottom))]">
         {/* Left Thumb Zone: Analog Joystick + Quick Bag */}
-        <div className="pointer-events-auto flex items-end gap-2">
+        <div className="pointer-events-auto flex items-end gap-1.5">
           <div
             ref={padRef}
             onPointerDown={handleStickDown}
@@ -288,11 +288,11 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
             onLostPointerCapture={resetStick}
             role="application"
             aria-label={mode === 'driving' ? 'Steering stick' : 'Movement stick'}
-            className="relative flex h-[108px] w-[108px] touch-none items-center justify-center rounded-full border-2 border-[#f43f5e]/45 bg-[#0b101a]/65 shadow-xl"
+            className="relative flex h-[84px] w-[84px] touch-none items-center justify-center rounded-full border-2 border-[#f43f5e]/45 bg-[#0b101a]/65 shadow-xl sm:h-[96px] sm:w-[96px] [@media(max-height:500px)]:h-[82px] [@media(max-height:500px)]:w-[82px]"
           >
-            <div className="pointer-events-none absolute inset-3 rounded-full border border-white/15" />
+            <div className="pointer-events-none absolute inset-2.5 rounded-full border border-white/15" />
             <div
-              className="pointer-events-none h-11 w-11 rounded-full border border-white/60 bg-[#f43f5e] shadow-md transition-transform duration-75"
+              className="pointer-events-none h-9 w-9 rounded-full border border-white/60 bg-[#f43f5e] shadow-md transition-transform duration-75 sm:h-10 sm:w-10"
               style={{
                 transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)`,
               }}
@@ -337,26 +337,26 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
               type="button"
               onClick={onOpenPhone}
               aria-label="Open smartphone"
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-[#22d3ee]/60 bg-[#0b101a]/88 text-[#22d3ee] shadow active:scale-95"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#22d3ee]/60 bg-[#0b101a]/88 text-[#22d3ee] shadow active:scale-95 sm:h-10 sm:w-10"
             >
-              <Smartphone className="h-4 w-4" />
+              <Smartphone className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </button>
             {quickHealItem && (
               <button
                 type="button"
                 onClick={() => onUseItem(quickHealItem.id)}
                 aria-label={`Use ${quickHealItem.shortName}`}
-                className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-[#34d399]/60 bg-[#0b101a]/88 text-[#34d399] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(0,0,0,0.55)] active:scale-95"
+                className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-[#34d399]/60 bg-[#0b101a]/88 text-[#34d399] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(0,0,0,0.55)] active:scale-95 sm:h-10 sm:w-10"
               >
                 {itemIcons?.[quickHealItem.id] ? (
                   <img
                     src={itemIcons[quickHealItem.id]}
                     alt={quickHealItem.shortName}
                     draggable={false}
-                    className="h-8 w-8 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
+                    className="h-6 w-6 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] sm:h-7 sm:w-7"
                   />
                 ) : (
-                  <HeartPulse className="h-4 w-4" />
+                  <HeartPulse className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 )}
               </button>
             )}
@@ -364,10 +364,10 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
               type="button"
               onClick={() => setBagOpen((v) => !v)}
               aria-label="Open inventory bag"
-              className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[#22d3ee]/50 bg-[#0b101a]/82 text-[#f8fafc] shadow active:scale-95"
+              className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[#22d3ee]/50 bg-[#0b101a]/82 text-[#f8fafc] shadow active:scale-95 sm:h-10 sm:w-10"
             >
-              <Backpack className="h-4 w-4 text-[#22d3ee]" />
-              <span className="font-mono-num absolute -top-1 -right-1 rounded-full bg-[#f43f5e] px-1.5 text-[9px] font-bold text-white">
+              <Backpack className="h-3.5 w-3.5 text-[#22d3ee] sm:h-4 sm:w-4" />
+              <span className="font-mono-num absolute -top-1 -right-1 rounded-full bg-[#f43f5e] px-1 text-[8px] font-bold text-white sm:px-1.5 sm:text-[9px]">
                 {totalBagCount}
               </span>
             </button>
@@ -380,7 +380,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
           !droneActive &&
           !funExtras?.balloonActive &&
           !funExtras?.ropewayActive && (
-          <div className="pointer-events-auto flex items-center gap-1.5">
+          <div className="pointer-events-auto hidden items-center gap-1.5 min-[540px]:flex">
             <button
               type="button"
               onClick={onCycleWeapon}
@@ -426,7 +426,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
         )}
 
         {/* Right Thumb Zone: Free Fire Combat & Action Cluster */}
-        <div className="pointer-events-auto flex touch-none flex-col items-end gap-2">
+        <div className="pointer-events-auto flex max-w-[66vw] touch-none flex-col items-end gap-1.5 sm:max-w-none sm:gap-2">
           {nearbySpot && !workoutActive && (
             <button
               type="button"
@@ -644,7 +644,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
             </div>
           ) : mode === 'driving' ? (
             <>
-              <div className="flex items-center gap-1.5">
+              <div className="flex max-w-full flex-wrap items-center justify-end gap-1 sm:gap-1.5">
                 {onWheelieControl &&
                   (vehicleKind === 'bike' ||
                     vehicleKind === 'superbike' ||
@@ -764,7 +764,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                   <span>Exit</span>
                 </button>
               </div>
-              <div className="flex items-end gap-2">
+              <div className="flex items-end gap-1.5 sm:gap-2">
                 {vehicleKind === 'helicopter' ||
                 vehicleKind === 'seaplane' ||
                 vehicleKind === 'fighter_jet' ||
@@ -774,14 +774,14 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                     <button
                       type="button"
                       {...bindFlight('descend')}
-                      className="flex h-12 min-w-[48px] items-center justify-center rounded-full border border-rose-400/60 bg-[#0b101a]/88 px-2 text-[10px] font-bold tracking-wide text-rose-300 active:scale-95 active:bg-rose-500 active:text-white"
+                      className="flex h-10 min-w-[44px] items-center justify-center rounded-full border border-rose-400/60 bg-[#0b101a]/88 px-2 text-[9px] font-bold tracking-wide text-rose-300 active:scale-95 active:bg-rose-500 active:text-white sm:h-11 sm:min-w-[48px] sm:text-[10px]"
                     >
                       {vehicleKind === 'submarine' ? 'DIVE' : 'DOWN'}
                     </button>
                     <button
                       type="button"
                       {...bindFlight('ascend')}
-                      className="flex h-12 min-w-[48px] items-center justify-center rounded-full border border-[#22d3ee]/70 bg-[#0b101a]/88 px-2 text-[10px] font-bold tracking-wide text-[#22d3ee] active:scale-95 active:bg-[#22d3ee] active:text-[#0b101a]"
+                      className="flex h-10 min-w-[44px] items-center justify-center rounded-full border border-[#22d3ee]/70 bg-[#0b101a]/88 px-2 text-[9px] font-bold tracking-wide text-[#22d3ee] active:scale-95 active:bg-[#22d3ee] active:text-[#0b101a] sm:h-11 sm:min-w-[48px] sm:text-[10px]"
                     >
                       {vehicleKind === 'submarine' ? 'RISE' : 'UP'}
                     </button>
@@ -803,7 +803,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                       onPointerCancel={() => onNitroControl(false)}
                       onLostPointerCapture={() => onNitroControl(false)}
                       aria-label="Activate Nitro boost"
-                      className={`flex h-12 w-12 flex-col items-center justify-center rounded-full border text-[10px] font-bold tracking-wide active:scale-95 ${
+                      className={`flex h-10 w-10 flex-col items-center justify-center rounded-full border text-[9px] font-bold tracking-wide active:scale-95 sm:h-11 sm:w-11 sm:text-[10px] ${
                         nitroActive
                           ? 'border-[#22d3ee] bg-[#22d3ee] text-[#082f49]'
                           : nitroFuel > 10
@@ -811,13 +811,13 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                             : 'border-white/15 bg-[#0b101a]/70 text-[#64748b]'
                       }`}
                     >
-                      <Flame className="h-3.5 w-3.5" />
+                      <Flame className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                       <span>NOS</span>
                     </button>
                     <button
                       type="button"
                       {...bindHold('action')}
-                      className="flex h-12 w-12 items-center justify-center rounded-full border border-[#f59e0b]/60 bg-[#0b101a]/80 text-[10px] font-bold tracking-wide text-[#fbbf24] active:scale-95 active:bg-[#f59e0b] active:text-[#0b101a]"
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-[#f59e0b]/60 bg-[#0b101a]/80 text-[9px] font-bold tracking-wide text-[#fbbf24] active:scale-95 active:bg-[#f59e0b] active:text-[#0b101a] sm:h-11 sm:w-11 sm:text-[10px]"
                     >
                       DRIFT
                     </button>
@@ -826,14 +826,14 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 <button
                   type="button"
                   {...bindHold('brake')}
-                  className="flex h-13 w-13 items-center justify-center rounded-full border border-rose-400/60 bg-[#0b101a]/80 text-[11px] font-bold tracking-wide text-rose-300 active:scale-95 active:bg-rose-500 active:text-white"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-400/60 bg-[#0b101a]/80 text-[10px] font-bold tracking-wide text-rose-300 active:scale-95 active:bg-rose-500 active:text-white sm:h-12 sm:w-12 sm:text-[11px]"
                 >
                   REV
                 </button>
                 <button
                   type="button"
                   {...bindHold('gas')}
-                  className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#10b981] bg-[#10b981]/90 text-xs font-bold tracking-wider text-[#062016] shadow-lg active:scale-95 active:bg-[#34d399]"
+                  className="flex h-13 w-13 items-center justify-center rounded-full border-2 border-[#10b981] bg-[#10b981]/90 text-[11px] font-bold tracking-wider text-[#062016] shadow-lg active:scale-95 active:bg-[#34d399] sm:h-15 sm:w-15 sm:text-xs"
                 >
                   {vehicleKind === 'helicopter' ||
                   vehicleKind === 'seaplane' ||
@@ -911,19 +911,19 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                   )}
                 </div>
               )}
-              <div className="flex items-center gap-1.5">
+              <div className="flex max-w-full flex-wrap items-center justify-end gap-1 sm:gap-1.5">
                 <button
                   type="button"
                   onClick={onTogglePartnerMode}
-                  className="flex h-10 items-center gap-1 rounded-full border border-[#34d399]/60 bg-[#0b101a]/88 px-2.5 text-[10px] font-bold text-[#6ee7b7] active:scale-95"
+                  className="flex h-8 items-center gap-1 rounded-full border border-[#34d399]/60 bg-[#0b101a]/88 px-2 text-[9px] font-bold text-[#6ee7b7] active:scale-95 sm:h-9 sm:px-2.5 sm:text-[10px]"
                 >
-                  <Users className="h-3.5 w-3.5" />
+                  <Users className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                   <span>{partnerMode === 'follow' ? 'ALLY' : 'HOLD'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={onToggleCrouch}
-                  className={`flex h-10 items-center justify-center rounded-full border px-2.5 text-[10px] font-bold active:scale-95 ${
+                  className={`flex h-8 items-center justify-center rounded-full border px-2 text-[9px] font-bold active:scale-95 sm:h-9 sm:px-2.5 sm:text-[10px] ${
                     isCrouching
                       ? 'border-[#22d3ee] bg-[#22d3ee] text-[#082f49]'
                       : 'border-white/25 bg-[#0b101a]/88 text-[#e2e8f0]'
@@ -934,7 +934,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 <button
                   type="button"
                   onClick={onDodgeRoll}
-                  className="flex h-10 items-center justify-center rounded-full border border-[#fbbf24]/60 bg-[#0b101a]/88 px-2.5 text-[10px] font-bold text-[#fde68a] active:scale-95"
+                  className="flex h-8 items-center justify-center rounded-full border border-[#fbbf24]/60 bg-[#0b101a]/88 px-2 text-[9px] font-bold text-[#fde68a] active:scale-95 sm:h-9 sm:px-2.5 sm:text-[10px]"
                 >
                   ROLL
                 </button>
@@ -942,7 +942,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                   <button
                     type="button"
                     onClick={onToggleCover}
-                    className={`flex h-10 items-center justify-center gap-1 rounded-full border px-2.5 text-[10px] font-bold active:scale-95 ${
+                    className={`flex h-8 items-center justify-center gap-1 rounded-full border px-2 text-[9px] font-bold active:scale-95 sm:h-9 sm:px-2.5 sm:text-[10px] ${
                       isInCover
                         ? 'border-[#38bdf8] bg-[#38bdf8] text-[#082f49]'
                         : 'border-white/25 bg-[#0b101a]/88 text-[#e2e8f0]'
@@ -955,7 +955,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 <button
                   type="button"
                   onClick={() => onSetAiming(!isAiming)}
-                  className={`flex h-10 items-center justify-center rounded-full border px-3 text-[10px] font-bold active:scale-95 ${
+                  className={`flex h-8 items-center justify-center rounded-full border px-2.5 text-[9px] font-bold active:scale-95 sm:h-9 sm:px-3 sm:text-[10px] ${
                     isAiming
                       ? 'border-[#f43f5e] bg-[#f43f5e] text-white'
                       : 'border-white/30 bg-[#0b101a]/88 text-[#f8fafc]'
@@ -964,7 +964,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                   {equippedWeapon === 'sniper' ? 'SCOPE' : 'AIM'}
                 </button>
               </div>
-              <div className="flex items-end gap-2">
+              <div className="flex items-end gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onPointerDown={(e) => {
@@ -972,7 +972,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                     e.stopPropagation();
                     onJump();
                   }}
-                  className={`flex h-12 w-12 items-center justify-center rounded-full border text-[10px] font-bold tracking-wide active:scale-95 ${
+                  className={`flex h-10 w-10 items-center justify-center rounded-full border text-[9px] font-bold tracking-wide active:scale-95 sm:h-11 sm:w-11 sm:text-[10px] ${
                     isParachuting && !parachuteOpen
                       ? 'border-[#22d3ee] bg-[#22d3ee] text-[#082f49]'
                       : 'border-white/30 bg-[#0b101a]/80 text-[#f8fafc]'
@@ -983,7 +983,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 <button
                   type="button"
                   {...bindHold('action')}
-                  className="flex h-12 w-12 items-center justify-center rounded-full border border-[#22d3ee]/55 bg-[#0b101a]/80 text-[10px] font-bold tracking-wide text-[#ecfeff] active:scale-95 active:bg-[#22d3ee] active:text-[#0b101a]"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-[#22d3ee]/55 bg-[#0b101a]/80 text-[9px] font-bold tracking-wide text-[#ecfeff] active:scale-95 active:bg-[#22d3ee] active:text-[#0b101a] sm:h-11 sm:w-11 sm:text-[10px]"
                 >
                   RUN
                 </button>
@@ -1002,16 +1002,16 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                   onPointerCancel={() => onFire(false)}
                   onLostPointerCapture={() => onFire(false)}
                   aria-label="Fire weapon or punch"
-                  className={`flex h-16 w-16 flex-col items-center justify-center rounded-full border-2 text-[10px] font-bold tracking-wider shadow-lg active:scale-95 ${
+                  className={`flex h-13 w-13 flex-col items-center justify-center rounded-full border-2 text-[9px] font-bold tracking-wider shadow-lg active:scale-95 sm:h-15 sm:w-15 sm:text-[10px] ${
                     aimTargetHostile
                       ? 'border-[#fda4af] bg-[#e11d48] text-white'
                       : 'border-[#f43f5e] bg-[#f43f5e]/90 text-white'
                   }`}
                 >
                   {activeWeapon?.isMelee ? (
-                    <Swords className="h-5 w-5" />
+                    <Swords className="h-4 w-4 sm:h-5 sm:w-5" />
                   ) : (
-                    <Crosshair className="h-5 w-5" />
+                    <Crosshair className="h-4 w-4 sm:h-5 sm:w-5" />
                   )}
                   <span>{activeWeapon?.isMelee ? 'HIT' : 'FIRE'}</span>
                 </button>
