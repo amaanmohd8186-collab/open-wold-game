@@ -1370,4 +1370,13 @@ export interface HudSnapshot {
     refNo: string;
     status: 'scanning' | 'paid';
   } | null;
+  spaceState?: {
+    mode: 'none' | 'launch' | 'solar_system' | 'moon';
+    focusBody: string;
+    bodyTitle: string;
+    bodyFact: string;
+    flagPlanted: boolean;
+    launchProgress: number;
+  } | null;
+  postcardCount?: number;
 }

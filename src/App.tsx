@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Smartphone } from 'lucide-react';
 import { FinaleModal } from './components/FinaleModal';
 import { GameHUD } from './components/GameHUD';
+import { SpacePostcardHUD } from './components/SpacePostcardHUD';
 import { PauseModal } from './components/PauseModal';
 import { PHOTO_FILTER_CSS, PhotoModeOverlay } from './components/PhotoModeOverlay';
 import { StatsModal } from './components/StatsModal';
@@ -559,7 +560,7 @@ export default function App() {
         />
       )}
 
-      {hud.phase === 'playing' && (
+      {hud.phase === 'playing' && (!hud.spaceState || hud.spaceState.mode === 'none') && (
         <GameHUD
           hud={hud}
           itemIcons={itemIcons}
@@ -813,6 +814,20 @@ export default function App() {
           onCancelPlannedHeist={() => engineRef.current?.cancelPlannedHeist()}
         />
       )}
+
+      <SpacePostcardHUD
+        hud={hud}
+        onLaunchToSpace={() => (engineRef.current as LeonidaEngine | null)?.launchToSpace?.()}
+        onEnterSolarSystem={() => (engineRef.current as LeonidaEngine | null)?.enterSolarSystem?.()}
+        onLandOnMoon={() => (engineRef.current as LeonidaEngine | null)?.landOnMoon?.()}
+        onFocusBody={(id) => (engineRef.current as LeonidaEngine | null)?.focusSpaceBody?.(id)}
+        onPlantFlag={() => (engineRef.current as LeonidaEngine | null)?.plantMoonFlag?.()}
+        onReturnToEarth={() => (engineRef.current as LeonidaEngine | null)?.returnFromSpaceToEarth?.()}
+        onOrbitSpace={(dx, dy) => (engineRef.current as LeonidaEngine | null)?.orbitSpaceCamera?.(dx, dy)}
+        onZoomSpace={(deltaY) => (engineRef.current as LeonidaEngine | null)?.zoomSpaceCamera?.(deltaY)}
+        onCycleMusicalHorn={() => (engineRef.current as LeonidaEngine | null)?.cycleMusicalHorn?.()}
+        onTakePostcard={() => (engineRef.current as LeonidaEngine | null)?.takeMonumentPostcard?.()}
+      />
 
       {hud.photoMode.active && (
         <PhotoModeOverlay

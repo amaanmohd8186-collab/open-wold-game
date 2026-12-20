@@ -2150,6 +2150,80 @@ class GameAudioEngine {
     });
   }
 
+  public playDesiMusicalHorn(index: number): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const tunes: number[][][] = [
+      // Nagin-style brass
+      [[440, 0], [493.88, 0.09], [523.25, 0.18], [493.88, 0.27], [440, 0.36], [392, 0.45], [440, 0.54]],
+      // Dhoom-style airhorn riff
+      [[329.63, 0], [392, 0.11], [440, 0.22], [392, 0.33], [523.25, 0.46]],
+      // Baraat dholki double-blast pressure horn
+      [[261.63, 0], [329.63, 0.07], [392, 0.14], [523.25, 0.24], [392, 0.36], [523.25, 0.46]],
+      // Heavy highway dual pressure truck horn
+      [[174.61, 0], [220, 0], [174.61, 0.22], [220, 0.22]],
+    ];
+    const seq = tunes[Math.abs(index) % tunes.length];
+    seq.forEach(([f, t]) => this.playTone(f, 0.14, 'sawtooth', 0.1, t));
+  }
+
+  public playSpaceRocketLiftoff(): void {
+    this.init();
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.muted) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(160, now);
+    filter.frequency.exponentialRampToValueAtTime(520, now + 2.8);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.01, now);
+    g.gain.linearRampToValueAtTime(0.32, now + 0.4);
+    g.gain.exponentialRampToValueAtTime(0.01, now + 4.4);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + 4.5);
+    this.playTone(58, 2.2, 'sawtooth', 0.12, 0);
+  }
+
+  public playMoonFootstep(): void {
+    this.init();
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.muted) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(280, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + 0.16);
+  }
+
+  public playFlagPlant(): void {
+    this.init();
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    [392, 493.88, 587.33, 783.99].forEach((f, idx) => {
+      this.playTone(f, 0.36, 'triangle', 0.12, idx * 0.09);
+    });
+  }
+
+  public playPunctureRepair(): void {
+    this.init();
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    this.playTone(620, 0.11, 'square', 0.08, 0);
+    this.playTone(760, 0.11, 'square', 0.08, 0.16);
+    this.playTone(900, 0.14, 'square', 0.08, 0.32);
+  }
+
   public dispose(): void {
     try {
       this.clearCustomPlaylist();

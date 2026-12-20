@@ -101,6 +101,8 @@ import { CharacterGTA4Motion } from './characterGTA4';
 import { GTA4WorldPack } from './gta4WorldPack';
 import { MapLifePack } from './mapLifePack';
 import { PBRPolishSystem } from './pbrPolish';
+import { IndiaLife3DPack } from './indiaLife3DPack';
+import { SpaceMoonSystem } from './spaceMoonSystem';
 import {
   buildChapterCutscene,
   buildStateArrivalCutscene,
@@ -1119,6 +1121,10 @@ export class LeonidaEngine {
   private gta4World: GTA4WorldPack | null = null;
   private mapLifePack: MapLifePack | null = null;
   private pbrPolish = new PBRPolishSystem();
+  private indiaLifePack: IndiaLife3DPack | null = null;
+  private spaceSystem = new SpaceMoonSystem();
+  private musicalHornIdx = 0;
+  private postcardCount = 0;
   private upiPayment: HudSnapshot['upiPayment'] = null;
   private upiTimer = 0;
   private cutscenes!: CutsceneController;
@@ -2170,6 +2176,16 @@ export class LeonidaEngine {
       worldGroup: this.mainWorldGroup,
       getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
     });
+    this.indiaLifePack = new IndiaLife3DPack({
+      worldGroup: this.mainWorldGroup,
+      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+    });
+    try {
+      const saved = JSON.parse(localStorage.getItem('bharat_postcards') || '[]');
+      this.postcardCount = Array.isArray(saved) ? saved.length : 0;
+    } catch {
+      this.postcardCount = 0;
+    }
     this.cutscenes = new CutsceneController({
       onSpeak: (text, preferHindi) => {
         this.voiceAnnouncer?.speak(text, { category: 'cutscene', priority: 'high', preferHindi, cooldownMs: 250 });
@@ -12605,6 +12621,85 @@ export class LeonidaEngine {
           });
         },
       });
+      this.indiaLifePack?.update({
+        dt,
+        elapsed: this.elapsed,
+        isMainOutdoor: ngMain,
+        isIndoors: ngIndoors,
+        isNight: this.gameTimeHours >= 19.6 || this.gameTimeHours < 5.0,
+        weather: this.weather,
+        playerX: apX,
+        playerY: veh ? veh.y : this.playerY,
+        playerZ: apZ,
+        vehicleSpeed: veh ? veh.speed : 0,
+        inVehicle: Boolean(veh),
+        isPunctured: this.vehiclePuncturedTimer > 0,
+        getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+        onWaterSplash: (sx, sy, sz) => {
+          this.spawnBurst(sx, sy, sz, 10, 0xbae6fd, 3.6);
+        },
+        onNakabandiFine: (fine) => {
+          if (this.cash >= fine) this.cash -= fine;
+          gameAudio.playUpiSuccess();
+          this.triggerUpiPayment('Bharat Traffic Police', 'Nakabandi Clearance Fine', fine);
+          this.showBanner('Nakabandi Clear!', `Checking Done · -₹${fine} BharatUPI`, 'neon');
+          this.voiceAnnouncer?.speak('Checking complete. Bharat UPI se fine clear ho gaya.', {
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 4000,
+          });
+        },
+        onNakabandiSmash: (sx, sy, sz) => {
+          this.spawnBurst(sx, sy, sz, 16, 0xf97316, 5.4);
+          gameAudio.playMetalCrunch(0.95);
+          this.cameraShake = Math.max(this.cameraShake, 0.45);
+          this.raiseWanted(1);
+          this.showBanner('NAKABANDI BROKEN!', 'Police Chase Started (+1 Wanted Star)', 'alert');
+          this.voiceAnnouncer?.speak('Arey! Nakabandi tod di! Police peeche lag gayi hai!', {
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 4000,
+          });
+        },
+        onPunctureRepair: (cost) => {
+          if (this.vehiclePuncturedTimer > 0 || this.currentVehicle) {
+            this.vehiclePuncturedTimer = 0;
+            if (this.currentVehicle) {
+              this.currentVehicle.hp = Math.min(this.currentVehicle.maxHp, this.currentVehicle.hp + 35);
+            }
+            if (this.cash >= cost) this.cash -= cost;
+            gameAudio.playPunctureRepair();
+            this.triggerUpiPayment('Raju Tyre Puncture', 'Jack Repair & Air Fill', cost);
+            this.showBanner('Tyre Repaired!', `Jack Service Complete · -₹${cost} UPI`, 'sunset');
+            this.voiceAnnouncer?.speak('Puncture ban gaya bhai! Gaadi ready hai.', {
+              priority: 'high',
+              preferHindi: true,
+              cooldownMs: 4000,
+            });
+          }
+        },
+        onChaiBreak: (cost) => {
+          this.health = Math.min(this.maxHealth, this.health + 20);
+          if (this.cash >= cost) this.cash -= cost;
+          this.sipTimer = 2.4;
+          gameAudio.playUpiSuccess();
+          this.triggerUpiPayment('Sharma Chai Tapri', 'Cutting Chai Break', cost);
+          this.showBanner('Garam Cutting Chai!', '+20 HP Restored · -₹20 BharatUPI', 'sunset');
+          this.voiceAnnouncer?.speak('Wah! Garam cutting chai pi kar maza aa gaya!', {
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 4000,
+          });
+        },
+        onEnterLaunchpad: () => {
+          this.showBanner('VIKRAM-VI LAUNCHPAD', 'Click Rocket button to launch to Moon & Solar System!', 'neon');
+          this.voiceAnnouncer?.speak('Vikram six launchpad ready hai! Rocket dabakar chaand par jayein.', {
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 5000,
+          });
+        },
+      });
     }
     if (this.incomingCallTimer > 0) {
       this.incomingCallTimer = Math.max(0, this.incomingCallTimer - dt);
@@ -15832,7 +15927,8 @@ export class LeonidaEngine {
     const jasonWheelmanActive = this.specialActiveTimer > 0 && this.protagonist === 'jason';
     const drivingSkillMul = 1 + (this.skills.driving / 100) * 0.12;
     const accelMul = (v.turbo ? 1.28 : 1.0) * (this.nitroActive ? 1.55 : 1.0) * (punctured ? 0.65 : 1.0) * (jasonWheelmanActive ? 1.22 : 1.0) * drivingSkillMul * fuelMul;
-    const maxSpd = spec.maxSpeed * (v.turbo ? 1.25 : 1.0) * (this.nitroActive ? 1.28 : 1.0) * (punctured ? 0.56 : 1.0) * (jasonWheelmanActive ? 1.15 : 1.0) * fuelMul;
+    const waterDrag = !isAirCraft && !isWaterCraft ? (this.indiaLifePack?.getWaterDragFactor() ?? 1.0) : 1.0;
+    const maxSpd = spec.maxSpeed * (v.turbo ? 1.25 : 1.0) * (this.nitroActive ? 1.28 : 1.0) * (punctured ? 0.56 : 1.0) * (jasonWheelmanActive ? 1.15 : 1.0) * fuelMul * waterDrag;
 
     const isWheelieBike = isBike || spec.kind === 'pizza_boy';
     const shiftHeld = this.heldKeys.has('ShiftLeft') || this.heldKeys.has('ShiftRight') || this.virtualWheelie;
@@ -22164,6 +22260,8 @@ export class LeonidaEngine {
           }
         : null,
       upiPayment: this.upiPayment,
+      spaceState: this.spaceSystem.getHudState(),
+      postcardCount: this.postcardCount,
     });
   }
 
@@ -22265,6 +22363,37 @@ export class LeonidaEngine {
             : specialSlowMo;
     const dt = rawClampedDt * timeScale;
 
+    if (this.spaceSystem.isActive()) {
+      const fwd =
+        (this.heldKeys.has('KeyW') || this.heldKeys.has('ArrowUp') || this.virtualInput.gas ? 1 : 0) -
+        (this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown') || this.virtualInput.brake ? 1 : 0);
+      const right =
+        (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight') || this.virtualInput.stickX > 0.25 ? 1 : 0) -
+        (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft') || this.virtualInput.stickX < -0.25 ? 1 : 0);
+      const jump = this.heldKeys.has('Space');
+      this.spaceSystem.update(
+        rawClampedDt,
+        { fwd, right, jump },
+        () => {
+          this.voiceAnnouncer?.speak('Hum antariksh mein pahunch gaye! Poora Solar System dekhein ya chaand par land karein.', {
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 1500,
+          });
+          this.emitHud();
+        },
+        () => gameAudio.playMoonFootstep(),
+      );
+      this.spaceSystem.render(this.renderer);
+      this.hudEmitTimer += rawClampedDt;
+      if (this.hudEmitTimer >= 0.11) {
+        this.hudEmitTimer = 0;
+        this.emitHud();
+      }
+      this.scheduleNextFrame();
+      return;
+    }
+
     if (this.photoMode.active) {
       this.updateCamera(rawClampedDt);
     } else {
@@ -22349,6 +22478,8 @@ export class LeonidaEngine {
     this.gta4World?.dispose();
     this.mapLifePack?.dispose();
     this.pbrPolish.dispose();
+    this.indiaLifePack?.dispose();
+    this.spaceSystem.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
     this.voiceAnnouncer?.dispose();
@@ -24856,5 +24987,138 @@ export class LeonidaEngine {
       canAutoStage: h.stage === 'stage_1_getaway',
       canTriggerBreach: h.stage === 'stage_2_breach' && !h.hacking && d <= 12,
     };
+  }
+
+  public launchToSpace(): void {
+    gameAudio.init();
+    gameAudio.playSpaceRocketLiftoff();
+    this.activeModal = null;
+    this.spaceSystem.startLaunch();
+    this.showBanner('VIKRAM-VI LIFTOFF!', '3... 2... 1... Blast Off into Space!', 'neon');
+    this.voiceAnnouncer?.speak('Three, two, one... Liftoff! Rocket antariksh ki taraf badh raha hai!', {
+      priority: 'high',
+      preferHindi: true,
+      cooldownMs: 1200,
+    });
+    this.emitHud();
+  }
+
+  public enterSolarSystem(): void {
+    this.spaceSystem.enterSolarSystem();
+    this.emitHud();
+  }
+
+  public landOnMoon(): void {
+    gameAudio.init();
+    gameAudio.playSpaceRocketLiftoff();
+    this.spaceSystem.landOnMoon();
+    this.showBanner('TOUCHDOWN ON CHAAND!', 'Explore craters in low gravity (0.16g)!', 'neon');
+    this.voiceAnnouncer?.speak('Mubarak ho! Hum chaand par land kar chuke hain!', {
+      priority: 'high',
+      preferHindi: true,
+      cooldownMs: 1200,
+    });
+    this.emitHud();
+  }
+
+  public focusSpaceBody(id: string): void {
+    this.spaceSystem.focusBodyById(id);
+    this.emitHud();
+  }
+
+  public plantMoonFlag(): void {
+    if (this.spaceSystem.plantFlag()) {
+      gameAudio.playFlagPlant();
+      this.respect += 100;
+      this.showBanner('TIRANGA ON THE MOON!', 'Jai Hind · +100 Respect', 'sunset');
+      this.voiceAnnouncer?.speak('Chaand par Bharat ka Tiranga lehra gaya! Jai Hind!', {
+        priority: 'high',
+        preferHindi: true,
+        cooldownMs: 1200,
+      });
+      this.emitHud();
+    }
+  }
+
+  public returnFromSpaceToEarth(): void {
+    this.spaceSystem.exitToEarth();
+    this.showBanner('Welcome Back to Bharat!', 'Safe re-entry from space mission.', 'neon');
+    this.voiceAnnouncer?.speak('Bharat mein wapsi mubarak ho!', {
+      priority: 'high',
+      preferHindi: true,
+      cooldownMs: 1500,
+    });
+    this.emitHud();
+  }
+
+  public orbitSpaceCamera(dx: number, dy: number): void {
+    this.spaceSystem.dragOrbit(dx, dy);
+  }
+
+  public zoomSpaceCamera(deltaY: number): void {
+    this.spaceSystem.zoomOrbit(deltaY);
+  }
+
+  public cycleMusicalHorn(): void {
+    gameAudio.init();
+    const names = ['Nagin Brass Horn', 'Dhoom Airhorn', 'Baraat Dholki Horn', 'Highway Pressure Horn'];
+    gameAudio.playDesiMusicalHorn(this.musicalHornIdx);
+    this.showBanner(names[this.musicalHornIdx % names.length], 'Desi Pressure Horn Active', 'sunset');
+    this.musicalHornIdx = (this.musicalHornIdx + 1) % names.length;
+  }
+
+  public takeMonumentPostcard(): void {
+    gameAudio.init();
+    try {
+      if (this.spaceSystem.isActive()) {
+        this.spaceSystem.render(this.renderer);
+      } else if (this.composer && this.bloomPass?.enabled) {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
+      const glCanvas = this.renderer.domElement;
+      const out = document.createElement('canvas');
+      out.width = 640;
+      out.height = 380;
+      const ctx = out.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(glCanvas, 0, 0, out.width, out.height - 56);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, out.height - 56, out.width, 56);
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, out.width - 6, out.height - 6);
+        const spaceNow = this.spaceSystem.getHudState();
+        const title = spaceNow
+          ? spaceNow.bodyTitle
+          : this.activeIndianStateOverride?.name || 'Bharat Grand Open-World VI';
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '900 22px system-ui, -apple-system, sans-serif';
+        ctx.fillText(`POSTCARD · ${title.toUpperCase()}`, 18, out.height - 22, out.width - 170);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '700 14px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(new Date().toLocaleDateString('en-IN'), out.width - 18, out.height - 22);
+        const dataUrl = out.toDataURL('image/jpeg', 0.78);
+        const existing = JSON.parse(localStorage.getItem('bharat_postcards') || '[]');
+        const list = Array.isArray(existing) ? existing : [];
+        list.unshift({ id: Date.now(), title, url: dataUrl, date: new Date().toLocaleDateString('en-IN') });
+        const trimmed = list.slice(0, 8);
+        localStorage.setItem('bharat_postcards', JSON.stringify(trimmed));
+        this.postcardCount = trimmed.length;
+      }
+      this.echallanFlashAlpha = 0.75;
+      gameAudio.playUpiSuccess();
+      this.showBanner('Postcard Saved!', 'Added to your local Postcard Album', 'neon');
+      this.voiceAnnouncer?.speak('Shandar selfie! Postcard album mein save ho gayi hai.', {
+        priority: 'high',
+        preferHindi: true,
+        cooldownMs: 2000,
+      });
+      this.emitHud();
+    } catch {
+      this.showBanner('Postcard Error', 'Could not capture frame right now.', 'alert');
+    }
   }
 }
