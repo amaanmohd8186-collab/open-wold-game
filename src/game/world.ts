@@ -829,8 +829,9 @@ export function buildLeonidaWorld(
       normalMap: nTex,
       normalScale: new THREE.Vector2(0.58, 0.58),
       roughnessMap: rTex,
-      roughness: 0.86,
-      metalness: 0.08,
+      roughness: 0.64,
+      metalness: 0.16,
+      envMapIntensity: 1.18,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -5187,6 +5188,41 @@ export function buildLeonidaWorld(
   const celestialMat = new THREE.MeshBasicMaterial({ color: 0xffe4a0, fog: false });
   const celestialOrb = new THREE.Mesh(new THREE.SphereGeometry(14, 18, 16), celestialMat);
   celestialOrb.position.set(220, 72, -80);
+  const flareCanvas = document.createElement('canvas');
+  flareCanvas.width = 256;
+  flareCanvas.height = 256;
+  const fCtx = flareCanvas.getContext('2d');
+  if (fCtx) {
+    const g = fCtx.createRadialGradient(128, 128, 6, 128, 128, 128);
+    g.addColorStop(0, 'rgba(255, 251, 235, 0.96)');
+    g.addColorStop(0.18, 'rgba(253, 224, 148, 0.72)');
+    g.addColorStop(0.45, 'rgba(251, 146, 60, 0.28)');
+    g.addColorStop(1, 'rgba(251, 146, 60, 0)');
+    fCtx.fillStyle = g;
+    fCtx.fillRect(0, 0, 256, 256);
+    // Subtle anamorphic golden sun-streak crossbar
+    const ag = fCtx.createLinearGradient(0, 128, 256, 128);
+    ag.addColorStop(0, 'rgba(253, 230, 138, 0)');
+    ag.addColorStop(0.5, 'rgba(254, 243, 199, 0.45)');
+    ag.addColorStop(1, 'rgba(253, 230, 138, 0)');
+    fCtx.fillStyle = ag;
+    fCtx.fillRect(0, 120, 256, 16);
+  }
+  const flareTex = new THREE.CanvasTexture(flareCanvas);
+  flareTex.colorSpace = THREE.SRGBColorSpace;
+  const sunHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: flareTex,
+      color: 0xffd79a,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    }),
+  );
+  sunHalo.scale.set(118, 118, 1);
+  celestialOrb.add(sunHalo);
   scene.add(celestialOrb);
 
   // Part 4 + Part 6 + Vice Mall: Underground Enterable Interiors Studio (y = -40, hidden when outdoors!)

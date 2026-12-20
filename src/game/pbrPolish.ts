@@ -122,24 +122,24 @@ export class PBRPolishSystem {
       this.patched.add(rig.paintMat);
       if (!rig.paintMat.bumpMap) {
         rig.paintMat.bumpMap = this.flakeBumpTex;
-        rig.paintMat.bumpScale = 0.0025;
+        rig.paintMat.bumpScale = 0.0022;
       }
-      rig.paintMat.metalness = Math.max(rig.paintMat.metalness, 0.58);
-      rig.paintMat.roughness = Math.min(rig.paintMat.roughness, 0.24);
-      rig.paintMat.envMapIntensity = Math.max(rig.paintMat.envMapIntensity ?? 1, 1.42);
+      rig.paintMat.metalness = Math.max(rig.paintMat.metalness, 0.72);
+      rig.paintMat.roughness = Math.min(rig.paintMat.roughness, 0.18);
+      rig.paintMat.envMapIntensity = Math.max(rig.paintMat.envMapIntensity ?? 1, 1.88);
       rig.paintMat.needsUpdate = true;
     }
     if (rig.rimMat && !this.patched.has(rig.rimMat)) {
       this.patched.add(rig.rimMat);
-      rig.rimMat.metalness = Math.max(rig.rimMat.metalness, 0.88);
-      rig.rimMat.roughness = Math.min(rig.rimMat.roughness, 0.22);
-      rig.rimMat.envMapIntensity = Math.max(rig.rimMat.envMapIntensity ?? 1, 1.38);
+      rig.rimMat.metalness = Math.max(rig.rimMat.metalness, 0.9);
+      rig.rimMat.roughness = Math.min(rig.rimMat.roughness, 0.18);
+      rig.rimMat.envMapIntensity = Math.max(rig.rimMat.envMapIntensity ?? 1, 1.62);
       rig.rimMat.needsUpdate = true;
     }
     if (rig.glassMat && !this.patched.has(rig.glassMat)) {
       this.patched.add(rig.glassMat);
-      rig.glassMat.roughness = Math.min(rig.glassMat.roughness, 0.08);
-      rig.glassMat.envMapIntensity = Math.max(rig.glassMat.envMapIntensity ?? 1, 1.65);
+      rig.glassMat.roughness = Math.min(rig.glassMat.roughness, 0.06);
+      rig.glassMat.envMapIntensity = Math.max(rig.glassMat.envMapIntensity ?? 1, 2.15);
       rig.glassMat.needsUpdate = true;
     }
   }

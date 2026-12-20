@@ -1688,7 +1688,7 @@ export class LeonidaEngine {
 
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    this.renderer.toneMappingExposure = 1.04;
     this.renderer.setPixelRatio(this.computeTargetDpr());
     this.renderer.setSize(
       container.clientWidth || window.innerWidth,
@@ -1710,7 +1710,7 @@ export class LeonidaEngine {
     try {
       const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
       this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-      this.scene.environmentIntensity = 0.34;
+      this.scene.environmentIntensity = 0.56;
       pmremGenerator.dispose();
     } catch {
       // Skip PMREM environment lighting on constrained WebGL2 drivers
@@ -7509,10 +7509,10 @@ export class LeonidaEngine {
     const hNight = h >= 19.5 || h < 5.5 ? 1 : 0;
     if (this.scene.environmentIntensity !== undefined) {
       const qualityEnvScale =
-        this.graphicsQuality === 'ultra_8k' ? 1.0 : this.graphicsQuality === 'high' ? 0.85 : 0.65;
-      const baseEnv = THREE.MathUtils.lerp(0.24, 0.145, hNight) * qualityEnvScale;
+        this.graphicsQuality === 'ultra_8k' ? 1.0 : this.graphicsQuality === 'high' ? 0.88 : 0.7;
+      const baseEnv = THREE.MathUtils.lerp(0.54, 0.3, hNight) * qualityEnvScale;
       this.scene.environmentIntensity =
-        this.activeInterior !== null ? 0.08 : baseEnv + this.wetness * 0.16;
+        this.activeInterior !== null ? 0.08 : baseEnv + this.wetness * 0.24;
     }
 
     this.keyLight.color.copy(_keyColor);
@@ -7607,8 +7607,13 @@ export class LeonidaEngine {
     this.world.celestialMat.color.setHex(
       isDayArc ? (h < 8 || h > 16.5 ? 0xfdba74 : 0xfff3c4) : 0xdbeafe,
     );
-    const orbScale = isDayArc ? 1.15 : 0.85;
+    const orbScale = isDayArc ? (h < 8 || h > 16.2 ? 1.38 : 1.15) : 0.85;
     this.world.celestialOrb.scale.setScalar(orbScale);
+    const flareChild = this.world.celestialOrb.children[0] as THREE.Sprite | undefined;
+    if (flareChild && flareChild.material instanceof THREE.SpriteMaterial) {
+      flareChild.material.color.setHex(isDayArc ? (h < 8 || h > 16.2 ? 0xfbbf24 : 0xfff3c4) : 0x93c5fd);
+      flareChild.material.opacity = isDayArc ? (h < 8 || h > 16.2 ? 0.92 : 0.72) : 0.36;
+    }
 
     const emissivePower = THREE.MathUtils.lerp(kfA.emissivePower, kfB.emissivePower, t);
     const bulbPower = THREE.MathUtils.lerp(kfA.bulbPower, kfB.bulbPower, t);
@@ -7716,7 +7721,10 @@ export class LeonidaEngine {
       }
     }
     if (this.bloomPass) {
-      this.bloomPass.strength = 0.14 + nightWeight * 0.12 + this.wetness * 0.04;
+      const goldenHourWeight =
+        (h >= 16.0 && h <= 19.2) || (h >= 5.5 && h <= 8.2) ? 1 : 0;
+      this.bloomPass.strength =
+        0.2 + goldenHourWeight * 0.14 + nightWeight * 0.16 + this.wetness * 0.08;
     }
   }
 
@@ -11588,9 +11596,9 @@ export class LeonidaEngine {
     if (Math.abs(this.wetness - targetWet) > 0.002) {
       const rate = targetWet > this.wetness ? 0.42 : 0.22;
       this.wetness = THREE.MathUtils.lerp(this.wetness, targetWet, Math.min(1, dt * rate));
-      const roadRough = THREE.MathUtils.lerp(0.85, 0.16, this.wetness);
-      const roadMetal = THREE.MathUtils.lerp(0.06, 0.56, this.wetness);
-      const roadEnv = 1.0 + this.wetness * 1.15;
+      const roadRough = THREE.MathUtils.lerp(0.62, 0.12, this.wetness);
+      const roadMetal = THREE.MathUtils.lerp(0.16, 0.64, this.wetness);
+      const roadEnv = 1.2 + this.wetness * 1.4;
       for (const rm of this.world.roadMaterials) {
         rm.roughness = roadRough;
         rm.metalness = roadMetal;
@@ -16367,7 +16375,8 @@ export class LeonidaEngine {
               2.8,
             );
           }
-          this.spawnBurst(res.x, curGroundY + 0.8, res.z, 8, 0xfbbf24, 5.5);
+          this.spawnBurst(res.x, curGroundY + 0.8, res.z, 12, 0xfef08a, 6.2);
+          this.nextGenRealism?.spawnSparks(res.x, curGroundY + 0.72, res.z, Math.min(20, Math.round(impactSpd * 0.9) + 6), v.vx * 0.35, v.vz * 0.35);
           this.damageVehicle(v, impactSpd * (this.seatbeltOn ? 0.63 : 1.15));
           if ((isBike || isQuad || spec.kind === 'pizza_boy') && impactSpd > 20) {
             this.triggerBikeEjection(v, impactSpd);
@@ -16463,13 +16472,15 @@ export class LeonidaEngine {
             this.cameraShake = 0.48;
             gameAudio.playImpact(0.95);
             v.speed *= 0.92;
-            this.spawnBurst(other.x, other.y + 0.9, other.z, 8, 0xfbbf24, 4.8);
+            this.spawnBurst(other.x, other.y + 0.9, other.z, 12, 0xfef08a, 5.4);
+            this.nextGenRealism?.spawnSparks((res.x + other.x) * 0.5, other.y + 0.68, (res.z + other.z) * 0.5, 18, v.vx * 0.35, v.vz * 0.35);
             this.raiseWanted(1);
             this.damageVehicle(other, 165, true);
           } else if (impactSpd > 13.5) {
             this.cameraShake = 0.45;
             gameAudio.playImpact(0.8);
-            this.spawnBurst(other.x, other.y + 0.8, other.z, 6, 0xfbbf24, 4.2);
+            this.spawnBurst(other.x, other.y + 0.8, other.z, 10, 0xfef08a, 5.0);
+            this.nextGenRealism?.spawnSparks((res.x + other.x) * 0.5, other.y + 0.65, (res.z + other.z) * 0.5, 16, v.vx * 0.35, v.vz * 0.35);
             if (impactSpd > 14) {
               v.hoodPopped = Math.min(1, (v.hoodPopped ?? 0) + 0.75);
               other.hoodPopped = Math.min(1, (other.hoodPopped ?? 0) + 0.65);
@@ -16512,6 +16523,9 @@ export class LeonidaEngine {
               return;
             }
           } else {
+            if (impactSpd > 5.2) {
+              this.nextGenRealism?.spawnSparks((res.x + other.x) * 0.5, curGroundY + 0.55, (res.z + other.z) * 0.5, 9, v.vx * 0.35, v.vz * 0.35);
+            }
             v.speed *= THREE.MathUtils.clamp(0.94 - shareA * 0.35, 0.55, 0.96);
           }
         }
@@ -16836,16 +16850,37 @@ export class LeonidaEngine {
     }
     const rearX = v.x - Math.sin(v.heading) * (spec.length * 0.48);
     const rearZ = v.z - Math.cos(v.heading) * (spec.length * 0.48);
-    if (this.nitroActive && Math.random() < 0.45 && !isAirCraft) {
-      this.spawnBurst(rearX, v.y + 0.35, rearZ, 1, 0x38bdf8, 2.6);
+    const rwOff = spec.width * 0.36;
+    const cosR = Math.cos(v.heading);
+    const sinR = Math.sin(v.heading);
+    const isColdBiome = Boolean(this.stateWorlds?.active?.isCold);
+    if (this.nitroActive && Math.random() < 0.55 && !isAirCraft) {
+      this.spawnBurst(rearX, v.y + 0.35, rearZ, 2, 0x38bdf8, 3.0);
     }
-    if (isWaterCraft && !isSubmarine && Math.abs(v.speed) > 8 && Math.random() < 0.55) {
-      this.spawnBurst(rearX, 0.15, rearZ, 2, 0xe0f2fe, 2.2);
-    } else if (!isAirCraft && !isWaterCraft && !isAirborne && Math.abs(v.speed) > 9) {
-      if (onDirtOrSand && Math.random() < 0.46) {
-        this.spawnBurst(rearX, v.y + 0.18, rearZ, 2, 0xd6b07a, 2.4);
-      } else if (this.weather !== 'clear' && Math.abs(v.speed) > 12 && Math.random() < 0.52) {
-        this.spawnBurst(rearX, v.y + 0.22, rearZ, 2, 0xcbd5e1, 2.4);
+    if (isWaterCraft && !isSubmarine && Math.abs(v.speed) > 8 && Math.random() < 0.65) {
+      this.spawnBurst(rearX, 0.15, rearZ, 3, 0xe0f2fe, 2.6);
+    } else if (!isAirCraft && !isWaterCraft && !isAirborne && Math.abs(v.speed) > 5) {
+      const heavyDrift = this.isBurnout || (rawSpace && Math.abs(v.speed) > 4.5) || (Math.abs(steerInput) > 0.45 && Math.abs(v.speed) > 10);
+      if (isColdBiome && Math.abs(v.speed) > 6 && Math.random() < 0.82) {
+        // Thick icy snow spray kick-up from both rear tires
+        this.spawnBurst(rearX - cosR * rwOff, v.y + 0.25, rearZ + sinR * rwOff, 2, 0xf8fafc, 3.2);
+        this.spawnBurst(rearX + cosR * rwOff, v.y + 0.25, rearZ - sinR * rwOff, 2, 0xe2e8f0, 3.2);
+        this.nextGenRealism?.spawnTireSmoke(rearX - cosR * rwOff, v.y, rearZ + sinR * rwOff, -v.vx * 0.18, 1.35, -v.vz * 0.18, true);
+        this.nextGenRealism?.spawnTireSmoke(rearX + cosR * rwOff, v.y, rearZ - sinR * rwOff, -v.vx * 0.18, 1.35, -v.vz * 0.18, true);
+      } else if (heavyDrift && Math.random() < 0.78) {
+        // Dramatic drifting & burnout tire smoke from both rear wheels
+        this.spawnBurst(rearX - cosR * rwOff, v.y + 0.2, rearZ + sinR * rwOff, 2, 0xe2e8f0, 2.4);
+        this.spawnBurst(rearX + cosR * rwOff, v.y + 0.2, rearZ - sinR * rwOff, 2, 0xe2e8f0, 2.4);
+        this.nextGenRealism?.spawnTireSmoke(rearX - cosR * rwOff, v.y, rearZ + sinR * rwOff, -v.vx * 0.12, 0.95, -v.vz * 0.12, true);
+        this.nextGenRealism?.spawnTireSmoke(rearX + cosR * rwOff, v.y, rearZ - sinR * rwOff, -v.vx * 0.12, 0.95, -v.vz * 0.12, true);
+      } else if (onDirtOrSand && Math.abs(v.speed) > 9 && Math.random() < 0.52) {
+        this.spawnBurst(rearX, v.y + 0.18, rearZ, 2, 0xd6b07a, 2.5);
+      } else if (this.weather !== 'clear' && Math.abs(v.speed) > 10 && Math.random() < 0.65) {
+        this.spawnBurst(rearX - cosR * rwOff, v.y + 0.22, rearZ + sinR * rwOff, 1, 0xcbd5e1, 2.6);
+        this.spawnBurst(rearX + cosR * rwOff, v.y + 0.22, rearZ - sinR * rwOff, 1, 0xcbd5e1, 2.6);
+      } else if (Math.abs(v.speed) > 14 && Math.random() < 0.36) {
+        this.nextGenRealism?.spawnTireSmoke(rearX - cosR * rwOff, v.y, rearZ + sinR * rwOff, -v.vx * 0.08, 0.48, -v.vz * 0.08, false);
+        this.nextGenRealism?.spawnTireSmoke(rearX + cosR * rwOff, v.y, rearZ - sinR * rwOff, -v.vx * 0.08, 0.48, -v.vz * 0.08, false);
       }
     }
     if (
@@ -16854,9 +16889,6 @@ export class LeonidaEngine {
       !isAirborne &&
       (this.isBurnout || (rawSpace && Math.abs(v.speed) > 4.5) || (Math.abs(steerInput) > 0.55 && Math.abs(v.speed) > 14))
     ) {
-      const rwOff = spec.width * 0.36;
-      const cosR = Math.cos(v.heading);
-      const sinR = Math.sin(v.heading);
       this.gta4World?.spawnSkidmark(rearX - cosR * rwOff, rearZ + sinR * rwOff, v.heading, 0.9 + Math.min(1.1, Math.abs(v.speed) * 0.04));
       this.gta4World?.spawnSkidmark(rearX + cosR * rwOff, rearZ - sinR * rwOff, v.heading, 0.9 + Math.min(1.1, Math.abs(v.speed) * 0.04));
     }
