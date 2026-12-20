@@ -384,8 +384,8 @@ export class CityLifeExtrasController {
 
     // RC Drone container
     this.droneRoot.visible = false;
-    const empRingGeo = this.trackGeo(new THREE.RingGeometry(0.4, 0.9, 32));
-    empRingGeo.rotateX(-Math.PI / 2);
+    const empRingGeo = this.trackGeo(new THREE.TorusGeometry(0.65, 0.14, 8, 28));
+    empRingGeo.rotateX(Math.PI / 2);
     this.droneEmpMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x22d3ee,
@@ -1279,8 +1279,8 @@ export class CityLifeExtrasController {
     bobber.add(bTop, bBot);
     this.fishRoot.add(bobber);
 
-    const rippleGeo = this.trackGeo(new THREE.RingGeometry(0.16, 0.28, 18));
-    rippleGeo.rotateX(-Math.PI / 2);
+    const rippleGeo = this.trackGeo(new THREE.TorusGeometry(0.22, 0.032, 6, 18));
+    rippleGeo.rotateX(Math.PI / 2);
     const ripple = new THREE.Mesh(
       rippleGeo,
       this.trackMat(new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.65, depthWrite: false })),

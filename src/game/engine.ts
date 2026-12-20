@@ -128,6 +128,7 @@ import {
   TATTOO_STYLES,
   VEHICLE_SPECS,
 } from './data';
+import { findRegionalItemById } from './indiaRegionalCatalog';
 import {
   CharacterRig,
   createDynamicSpikeStripRig,
@@ -182,6 +183,7 @@ import {
   PlayerSkills,
   ProtagonistId,
   RadioStationId,
+  RegionalBagEntry,
   RideableKind,
   RimStyleId,
   SideJobKind,
@@ -1125,6 +1127,9 @@ export class LeonidaEngine {
   private spaceSystem = new SpaceMoonSystem();
   private musicalHornIdx = 0;
   private postcardCount = 0;
+  private regionalBag: RegionalBagEntry[] = [];
+  private regionalCollectedIds = new Set<string>();
+  private currentCityName: string | null = null;
   private upiPayment: HudSnapshot['upiPayment'] = null;
   private upiTimer = 0;
   private cutscenes!: CutsceneController;
@@ -2185,6 +2190,16 @@ export class LeonidaEngine {
       this.postcardCount = Array.isArray(saved) ? saved.length : 0;
     } catch {
       this.postcardCount = 0;
+    }
+    try {
+      const savedBag = JSON.parse(localStorage.getItem('bharat_regional_jhola') || '[]');
+      if (Array.isArray(savedBag)) this.regionalBag = savedBag;
+      const savedIds = JSON.parse(localStorage.getItem('bharat_regional_collected') || '[]');
+      if (Array.isArray(savedIds)) {
+        for (const id of savedIds) if (typeof id === 'string') this.regionalCollectedIds.add(id);
+      }
+    } catch {
+      // ignore storage errors
     }
     this.cutscenes = new CutsceneController({
       onSpeak: (text, preferHindi) => {
@@ -5726,6 +5741,7 @@ export class LeonidaEngine {
     this.carriedNpc = null;
     this.carWashTimer = 0;
     this.carWashVehicle = null;
+    this.currentCityName = null;
     this.updateDayNightLighting();
   }
 
@@ -9643,6 +9659,13 @@ export class LeonidaEngine {
       this.emitHud();
       return;
     }
+    if (spot.kind === 'regional_shop') {
+      this.spotCooldown = 0.9;
+      if (spot.regionalItemId) {
+        this.buyRegionalItem(spot.regionalItemId);
+      }
+      return;
+    }
     if (spot.kind === 'biome_gondola') {
       if (this.currentVehicle) {
         this.currentVehicle.speed = 0;
@@ -12100,6 +12123,23 @@ export class LeonidaEngine {
         this.wantedStars,
         () => this.triggerOutcome('busted', 'State Highway Patrol apprehended you ($500 Bail)'),
       );
+      const activeCity = this.stateWorlds.getCityAt(bpx, bpz);
+      if (activeCity && activeCity.name !== this.currentCityName) {
+        this.currentCityName = activeCity.name;
+        this.showBanner(
+          `${activeCity.name} · ${this.stateWorlds.active?.stateInfo.shortName ?? ''}`,
+          `${activeCity.tagline} · ${activeCity.specialty}`,
+          'sunset',
+        );
+        this.voiceAnnouncer?.speak(
+          `${activeCity.name} mein swagat hai! Yahan ka ${activeCity.specialty} zaroor dekhein.`,
+          { priority: 'normal', preferHindi: true, cooldownMs: 5500 },
+        );
+        this.emitHud();
+      } else if (!activeCity && this.currentCityName) {
+        this.currentCityName = null;
+        this.emitHud();
+      }
     }
     this.updateBullets(dt);
     this.updateExplosiveProjectilesAndHazards(dt);
@@ -22177,7 +22217,7 @@ export class LeonidaEngine {
       totalSpeedTraps: this.world.speedTraps.length,
       customWaypoint: this.customWaypoint ? { ...this.customWaypoint } : null,
       blips,
-      landmarks: this.world.landmarks,
+      landmarks: this.stateWorlds?.active ? this.stateWorlds.active.extras.landmarks : this.world.landmarks,
       gameTimeHours: this.gameTimeHours,
       gameTimeFormatted: this.formatGameClock(),
       dayCycleAuto: this.dayCycleAuto,
@@ -22262,6 +22302,9 @@ export class LeonidaEngine {
       upiPayment: this.upiPayment,
       spaceState: this.spaceSystem.getHudState(),
       postcardCount: this.postcardCount,
+      currentCityName: this.currentCityName,
+      regionalBag: this.regionalBag.map((e) => ({ ...e })),
+      regionalCollectedIds: Array.from(this.regionalCollectedIds),
     });
   }
 
@@ -25120,5 +25163,137 @@ export class LeonidaEngine {
     } catch {
       this.showBanner('Postcard Error', 'Could not capture frame right now.', 'alert');
     }
+  }
+
+  private saveRegionalInventory(): void {
+    try {
+      localStorage.setItem('bharat_regional_jhola', JSON.stringify(this.regionalBag));
+      localStorage.setItem(
+        'bharat_regional_collected',
+        JSON.stringify(Array.from(this.regionalCollectedIds)),
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  public buyRegionalItem(itemId: string): void {
+    const found = findRegionalItemById(itemId);
+    if (!found) return;
+    const { profile, item } = found;
+    if (this.cash < item.price) {
+      this.showBanner('Balance Low!', `Need ₹${item.price.toLocaleString()} for ${item.name}`, 'alert');
+      return;
+    }
+    this.cash -= item.price;
+    const firstTime = !this.regionalCollectedIds.has(item.id);
+    this.regionalCollectedIds.add(item.id);
+    const existing = this.regionalBag.find((b) => b.itemId === item.id);
+    if (existing) {
+      existing.qty += 1;
+    } else {
+      this.regionalBag.unshift({
+        itemId: item.id,
+        stateId: profile.stateId,
+        name: item.name,
+        city: item.city,
+        category: item.category,
+        effectLabel: item.effectLabel,
+        qty: 1,
+      });
+    }
+    this.respect += firstTime ? 160 : 75;
+    if (item.category === 'food') {
+      this.health = Math.min(this.maxHealth, this.health + 40);
+      this.stamina = Math.min(100, this.stamina + 45);
+      this.hunger = Math.min(100, this.hunger + 50);
+      if (!this.currentVehicle) {
+        this.sipTimer = 1.8;
+        gameAudio.playSipDrink();
+      }
+    } else if (item.category === 'apparel') {
+      this.armor = Math.min(100, this.armor + 35);
+    }
+    this.triggerUpiPayment(`${item.city} Haat`, item.name, item.price);
+    gameAudio.playStashPickup();
+    this.spawnBurst(this.playerX, this.world.getSurfaceHeight(this.playerX, this.playerZ) + 1.4, this.playerZ, 16, item.colorHex, 4.5);
+    this.showBanner(
+      `${item.name} Bought!`,
+      `${item.city} · ${item.effectLabel}${firstTime ? ' · NEW GI ITEM!' : ''}`,
+      'sunset',
+    );
+    this.voiceAnnouncer?.speak(`${item.city} ka asli ${item.name} Bharat UPI se kharid liya gaya!`, {
+      priority: 'normal',
+      preferHindi: true,
+      cooldownMs: 2500,
+    });
+    this.saveRegionalInventory();
+    this.saveCareer();
+    this.emitHud();
+  }
+
+  public useRegionalItem(itemId: string): void {
+    const idx = this.regionalBag.findIndex((b) => b.itemId === itemId);
+    if (idx < 0) return;
+    const entry = this.regionalBag[idx];
+    const found = findRegionalItemById(itemId);
+    if (entry.category === 'food') {
+      this.health = this.maxHealth;
+      this.stamina = 100;
+      this.hunger = 100;
+      if (!this.currentVehicle) this.sipTimer = 2.1;
+      gameAudio.playSipDrink();
+      this.pushPopup(`Enjoyed ${entry.name}! Full HP, Stamina & Hunger`, 'gold');
+      entry.qty -= 1;
+      if (entry.qty <= 0) this.regionalBag.splice(idx, 1);
+    } else if (entry.category === 'apparel') {
+      this.armor = Math.min(100, this.armor + 45);
+      this.respect += 100;
+      gameAudio.playUpiSuccess();
+      this.showBanner(`Equipped ${entry.name}`, `${entry.city} Heritage Wear · +45 Armor`, 'sunset');
+    } else {
+      this.respect += 120;
+      gameAudio.playStashPickup();
+      this.showBanner(
+        entry.name,
+        found ? found.item.description : `${entry.city} Collector Piece`,
+        'neon',
+      );
+    }
+    this.saveRegionalInventory();
+    this.emitHud();
+  }
+
+  public goToStateCity(cityX: number, cityZ: number, cityName: string): void {
+    if (!this.stateWorlds.active) {
+      this.setCustomWaypoint(cityX, cityZ);
+      this.showBanner(`GPS Pinned: ${cityName}`, 'Travel to this state via Atlas to drive into the city!', 'neon');
+      this.emitHud();
+      return;
+    }
+    const zone = this.stateWorlds.active.multiCity?.cityZones.find((c) => c.name === cityName);
+    const tx = zone ? zone.x : cityX;
+    const tz = zone ? zone.z : cityZ;
+    // Place just inside the approach side of the city plaza
+    const len = Math.max(1, Math.hypot(tx, tz));
+    const arriveX = tx - (tx / len) * 11;
+    const arriveZ = tz - (tz / len) * 11;
+    const gy = Math.max(0.05, this.world.getSurfaceHeight(arriveX, arriveZ));
+    if (this.currentVehicle) {
+      this.currentVehicle.x = arriveX;
+      this.currentVehicle.y = gy;
+      this.currentVehicle.z = arriveZ;
+      this.currentVehicle.speed = 0;
+      this.currentVehicle.rig.group.position.set(arriveX, gy, arriveZ);
+    } else {
+      this.playerX = arriveX;
+      this.playerY = 0;
+      this.playerZ = arriveZ;
+      this.activeRig.group.position.set(arriveX, gy, arriveZ);
+    }
+    this.currentCityName = cityName;
+    gameAudio.playCheckpoint();
+    this.showBanner(`Arrived in ${cityName}`, zone ? `${zone.tagline} · ${zone.specialty}` : 'Explore local stalls!', 'sunset');
+    this.emitHud();
   }
 }

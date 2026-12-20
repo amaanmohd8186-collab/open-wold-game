@@ -27,15 +27,15 @@ export interface SpaceHudState {
 }
 
 export const SOLAR_BODIES: SpaceBodyInfo[] = [
-  { id: 'sun', title: 'Surya (Sun)', fact: 'Solar System ka powerhouse — 15M°C core temp, sabhi planets iske chakkar lagate hain.', radius: 9.2, orbitDist: 0, orbitSpeed: 0, rotSpeed: 0.08 },
+  { id: 'sun', title: 'Surya (Sun)', fact: 'Solar System ka powerhouse — 15M°C core temp, 3D plasma flares aur sabhi planets iske chakkar lagate hain.', radius: 9.2, orbitDist: 0, orbitSpeed: 0, rotSpeed: 0.08 },
   { id: 'mercury', title: 'Budh (Mercury)', fact: 'Sabse chhota aur tez planet — din mein 430°C aur raat mein -180°C.', radius: 1.4, orbitDist: 17, orbitSpeed: 0.65, rotSpeed: 0.16 },
   { id: 'venus', title: 'Shukra (Venus)', fact: 'Sabse garam planet — sone ke badal aur ulta rotation.', radius: 2.1, orbitDist: 25, orbitSpeed: 0.45, rotSpeed: -0.1 },
-  { id: 'earth', title: 'Prithvi (Earth)', fact: 'Hamara Bharat aur neela grah — jeevan wala eklauta planet!', radius: 2.35, orbitDist: 34, orbitSpeed: 0.34, rotSpeed: 0.48 },
-  { id: 'moon', title: 'Chaand (Moon)', fact: 'Land karne ke liye neeche "Land on Moon" dabao! Gravity sirf 0.16g hai.', radius: 0.72, orbitDist: 4.5, orbitSpeed: 1.35, rotSpeed: 0.12 },
+  { id: 'earth', title: 'Prithvi (Earth)', fact: 'Hamara Bharat aur neela grah — 3D clouds aur jeevan wala eklauta planet!', radius: 2.35, orbitDist: 34, orbitSpeed: 0.34, rotSpeed: 0.48 },
+  { id: 'moon', title: 'Chaand (Moon)', fact: 'Chandrayaan-3 Shiv Shakti region — land karne ke liye neeche "Land on Moon" dabao!', radius: 0.72, orbitDist: 4.5, orbitSpeed: 1.35, rotSpeed: 0.12 },
   { id: 'mars', title: 'Mangal (Mars)', fact: 'Lal grah — ISRO Mangalyaan yahan pehle hi pahunch chuka hai!', radius: 1.75, orbitDist: 45, orbitSpeed: 0.25, rotSpeed: 0.44 },
   { id: 'jupiter', title: 'Brihaspati (Jupiter)', fact: 'Sabse bada gas giant — Great Red Spot toofan 300 saal se chal raha hai.', radius: 4.6, orbitDist: 62, orbitSpeed: 0.14, rotSpeed: 0.78 },
-  { id: 'saturn', title: 'Shani (Saturn)', fact: 'Barf aur chattanon ke khoobsurat 3D rings wala rajkumar planet.', radius: 3.9, orbitDist: 82, orbitSpeed: 0.1, rotSpeed: 0.72, hasRing: true, ringInner: 5.0, ringOuter: 8.8, ringColor: '#d6c3a5', tilt: 0.46 },
-  { id: 'uranus', title: 'Arun (Uranus)', fact: 'Sideways ghoomne wala icy cyan grah aur halke vertical rings.', radius: 2.8, orbitDist: 100, orbitSpeed: 0.072, rotSpeed: -0.5, hasRing: true, ringInner: 3.6, ringOuter: 4.6, ringColor: '#99f6e4', tilt: 1.48 },
+  { id: 'saturn', title: 'Shani (Saturn)', fact: 'Barf aur chattanon ke multi-band 3D torus rings aur orbiting moonlets wala rajkumar planet.', radius: 3.9, orbitDist: 82, orbitSpeed: 0.1, rotSpeed: 0.72, hasRing: true, ringInner: 5.0, ringOuter: 8.8, ringColor: '#d6c3a5', tilt: 0.46 },
+  { id: 'uranus', title: 'Arun (Uranus)', fact: 'Sideways ghoomne wala icy cyan grah aur solid 3D vertical ring belts.', radius: 2.8, orbitDist: 100, orbitSpeed: 0.072, rotSpeed: -0.5, hasRing: true, ringInner: 3.6, ringOuter: 4.6, ringColor: '#99f6e4', tilt: 1.48 },
   { id: 'neptune', title: 'Varun (Neptune)', fact: 'Sabse door ka toofani neela grah — 2,100 KM/H ki tez hawayein!', radius: 2.7, orbitDist: 116, orbitSpeed: 0.055, rotSpeed: 0.55 },
 ];
 
@@ -62,7 +62,6 @@ function makePlanetTexture(id: string, owned: THREE.Texture[]): THREE.CanvasText
       ctx.fillStyle = '#0284c7';
       ctx.fillRect(0, 0, 512, 256);
       ctx.fillStyle = '#15803d';
-      // Stylised continents including triangular India
       const blobs = [[110, 95, 58, 42], [170, 145, 36, 48], [265, 92, 54, 40], [320, 128, 22, 34], [385, 95, 64, 46], [420, 178, 34, 24]];
       for (const [bx, by, rx, ry] of blobs) {
         ctx.beginPath();
@@ -81,15 +80,15 @@ function makePlanetTexture(id: string, owned: THREE.Texture[]): THREE.CanvasText
     } else if (id === 'moon' || id === 'mercury') {
       ctx.fillStyle = id === 'moon' ? '#cbd5e1' : '#94a3b8';
       ctx.fillRect(0, 0, 512, 256);
-      for (let i = 0; i < 65; i++) {
+      for (let i = 0; i < 95; i++) {
         const cx = (i * 89) % 512;
         const cy = (i * 57) % 256;
-        const r = 6 + (i % 20);
-        ctx.fillStyle = 'rgba(51,65,85,0.38)';
+        const r = 5 + (i % 18);
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(30,41,59,0.34)' : 'rgba(51,65,85,0.38)';
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(248,250,252,0.26)';
+        ctx.strokeStyle = 'rgba(248,250,252,0.28)';
         ctx.lineWidth = 2;
         ctx.stroke();
       }
@@ -157,6 +156,32 @@ function makePlanetTexture(id: string, owned: THREE.Texture[]): THREE.CanvasText
   return tex;
 }
 
+function makeMoonRegolithBump(owned: THREE.Texture[]): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 420; i++) {
+      const x = (i * 59) % 256;
+      const y = (i * 97) % 256;
+      const r = 2 + (i % 9);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(40,40,40,0.42)' : 'rgba(215,215,215,0.34)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(18, 18);
+  owned.push(tex);
+  return tex;
+}
+
 const _tmpVec = new THREE.Vector3();
 const _tmpTarget = new THREE.Vector3();
 const _tmpMat = new THREE.Matrix4();
@@ -166,14 +191,15 @@ const _tmpQuat = new THREE.Quaternion();
 const _tmpScale = new THREE.Vector3();
 
 /**
- * Full 3D Space Rocket Launch -> Interactive Solar System -> Playable Low-Gravity Moon Surface.
- * Completely self-contained Three.js scene so city fog, shadows & NPCs never interfere.
+ * 100% Solid 3D Space Rocket Launch -> Interactive Solar System (3D Torus Rings & Moonlets)
+ * -> Full Multi-Kilometer Chandrayaan-3 3D Moon Region (Shiv Shakti Base, South Pole Ice Basin,
+ *    Lunar Lava Tube Arch, ISRO Deep-Space Relay & Solar Array).
  */
 export class SpaceMoonSystem {
   private readonly solarScene = new THREE.Scene();
   private readonly moonScene = new THREE.Scene();
   private readonly launchScene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.2, 2200);
+  private readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.2, 2400);
 
   private readonly ownedGeos: THREE.BufferGeometry[] = [];
   private readonly ownedMats: THREE.Material[] = [];
@@ -197,13 +223,16 @@ export class SpaceMoonSystem {
   private camCurPos = new THREE.Vector3(24, 18, 52);
   private camCurLook = new THREE.Vector3(0, 0, 0);
 
-  // Playable Moon surface
+  // Playable Kilometre-Scale 3D Moon Region
   private readonly astroGroup = new THREE.Group();
   private readonly astroLeftLeg: THREE.Mesh;
   private readonly astroRightLeg: THREE.Mesh;
   private readonly astroFlame: THREE.Mesh;
   private readonly roverGroup = new THREE.Group();
   private readonly flagGroup = new THREE.Group();
+  private readonly moonRelayDish: THREE.Group;
+  private readonly moonDustMesh: THREE.InstancedMesh;
+  private readonly moonDusts: Array<{ x: number; y: number; z: number; phase: number }> = [];
   private flagPlanted = false;
   private moonX = 0;
   private moonY = 0;
@@ -223,15 +252,15 @@ export class SpaceMoonSystem {
   };
 
   constructor() {
-    // Shared space starfields
     this.solarScene.background = new THREE.Color(0x020617);
-    this.solarScene.add(this.buildStarfield(1400, 420));
+    this.solarScene.add(this.buildStarfield(1600, 460));
 
     this.moonScene.background = new THREE.Color(0x030712);
-    this.moonScene.add(this.buildStarfield(1000, 320));
+    this.moonScene.fog = new THREE.FogExp2(0x030712, 0.0022);
+    this.moonScene.add(this.buildStarfield(1400, 420));
 
     this.launchScene.background = new THREE.Color(0x0f172a);
-    this.launchScene.add(this.buildStarfield(900, 280));
+    this.launchScene.add(this.buildStarfield(950, 300));
 
     // ---- LAUNCH CINEMATIC SCENE ----
     const lSun = new THREE.DirectionalLight(0xfffbeb, 2.2);
@@ -276,10 +305,10 @@ export class SpaceMoonSystem {
     this.rocketGroup.add(core, bandS, bandG, fairing, this.rocketPlume);
     this.launchScene.add(this.rocketGroup);
 
-    // ---- SOLAR SYSTEM SCENE ----
-    const sunLight = new THREE.PointLight(0xfff7ed, 3.6, 520, 0.45);
+    // ---- 100% 3D SOLAR SYSTEM SCENE ----
+    const sunLight = new THREE.PointLight(0xfff7ed, 3.8, 560, 0.42);
     sunLight.position.set(0, 0, 0);
-    const spaceAmbient = new THREE.HemisphereLight(0x94a3b8, 0x0f172a, 0.72);
+    const spaceAmbient = new THREE.HemisphereLight(0x94a3b8, 0x0f172a, 0.78);
     this.solarScene.add(sunLight, spaceAmbient);
 
     for (let i = 0; i < SOLAR_BODIES.length; i++) {
@@ -289,7 +318,7 @@ export class SpaceMoonSystem {
         info.id === 'sun'
           ? this.trackMat(new THREE.MeshBasicMaterial({ map: tex }))
           : this.trackMat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.08 }));
-      const mesh = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(info.radius, 28, 22)), mat);
+      const mesh = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(info.radius, 30, 22)), mat);
       const pivot = new THREE.Group();
       if (info.tilt) mesh.rotation.z = info.tilt;
       pivot.add(mesh);
@@ -300,34 +329,71 @@ export class SpaceMoonSystem {
           this.trackMat(new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.24, depthWrite: false })),
         );
         pivot.add(corona);
+        // 3D Solar Prominence Plasma Loops
+        const loopMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.62 }));
+        for (let f = 0; f < 3; f++) {
+          const loop = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(2.4, 0.24, 6, 18, Math.PI)), loopMat);
+          const ang = (f * Math.PI * 2) / 3;
+          loop.position.set(Math.cos(ang) * info.radius, (f - 1) * 2.2, Math.sin(ang) * info.radius);
+          loop.rotation.y = -ang;
+          pivot.add(loop);
+        }
       }
 
       if (info.id === 'earth') {
         const atmo = new THREE.Mesh(
-          this.trackGeo(new THREE.SphereGeometry(info.radius * 1.1, 20, 16)),
+          this.trackGeo(new THREE.SphereGeometry(info.radius * 1.1, 22, 16)),
           this.trackMat(new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, depthWrite: false })),
         );
         pivot.add(atmo);
       }
 
+      // Solid 3D Multi-Band Torus Rings + 3D Ice Moonlets (zero flat RingGeometry!)
       if (info.hasRing && info.ringInner && info.ringOuter) {
-        const rGeo = this.trackGeo(new THREE.RingGeometry(info.ringInner, info.ringOuter, 48));
-        rGeo.rotateX(Math.PI / 2);
-        const rMat = this.trackMat(
-          new THREE.MeshBasicMaterial({
-            color: info.ringColor || '#d6c3a5',
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.76,
-          }),
-        );
-        const ring = new THREE.Mesh(rGeo, rMat);
-        if (info.tilt) ring.rotation.z = info.tilt;
-        pivot.add(ring);
+        const ringGroup = new THREE.Group();
+        const span = info.ringOuter - info.ringInner;
+        const bands = 4;
+        for (let b = 0; b < bands; b++) {
+          const rMid = info.ringInner + ((b + 0.5) / bands) * span;
+          const tubeR = (span / bands) * 0.38;
+          const bandGeo = this.trackGeo(new THREE.TorusGeometry(rMid, tubeR, 8, 56));
+          bandGeo.rotateX(Math.PI / 2);
+          const bandMat = this.trackMat(
+            new THREE.MeshStandardMaterial({
+              color: info.ringColor || '#d6c3a5',
+              roughness: b % 2 === 0 ? 0.65 : 0.42,
+              metalness: 0.12,
+              transparent: true,
+              opacity: b % 2 === 0 ? 0.85 : 0.55,
+            }),
+          );
+          const ringMesh = new THREE.Mesh(bandGeo, bandMat);
+          ringMesh.scale.set(1, 0.28, 1); // sculpted thick 3D pancake ring band
+          ringGroup.add(ringMesh);
+        }
+        // 32 orbiting 3D icy rock moonlets embedded inside the ring
+        const chunkGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.16, 0));
+        const chunkMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 }));
+        const chunks = new THREE.InstancedMesh(chunkGeo, chunkMat, 32);
+        for (let c = 0; c < 32; c++) {
+          const a = (c / 32) * Math.PI * 2 + (c % 3) * 0.14;
+          const r = info.ringInner + ((c * 17) % 100) / 100 * span;
+          _tmpPos.set(Math.cos(a) * r, ((c % 3) - 1) * 0.12, Math.sin(a) * r);
+          _tmpEuler.set(c * 0.4, c * 0.8, 0);
+          _tmpQuat.setFromEuler(_tmpEuler);
+          const s = 0.65 + (c % 4) * 0.3;
+          _tmpScale.set(s, s * 0.8, s);
+          _tmpMat.compose(_tmpPos, _tmpQuat, _tmpScale);
+          chunks.setMatrixAt(c, _tmpMat);
+        }
+        chunks.instanceMatrix.needsUpdate = true;
+        ringGroup.add(chunks);
+        if (info.tilt) ringGroup.rotation.z = info.tilt;
+        pivot.add(ringGroup);
       }
 
       if (info.id !== 'sun' && info.id !== 'moon') {
-        const orbitGeo = this.trackGeo(new THREE.TorusGeometry(info.orbitDist, 0.09, 6, 96));
+        const orbitGeo = this.trackGeo(new THREE.TorusGeometry(info.orbitDist, 0.1, 6, 96));
         orbitGeo.rotateX(Math.PI / 2);
         const orbitMat = this.trackMat(
           new THREE.MeshBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.36 }),
@@ -345,17 +411,17 @@ export class SpaceMoonSystem {
       this.bodyMeshes.set(info.id, { pivot, mesh, info, angle: startAngle });
     }
 
-    // 180-rock InstancedMesh Asteroid Belt between Mars & Jupiter
+    // 220-rock InstancedMesh Asteroid Belt
     const astGeo = this.trackGeo(new THREE.IcosahedronGeometry(0.45, 0));
     const astMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92 }));
-    this.asteroidMesh = new THREE.InstancedMesh(astGeo, astMat, 180);
-    for (let i = 0; i < 180; i++) {
-      const a = (i / 180) * Math.PI * 2 + (i % 7) * 0.09;
+    this.asteroidMesh = new THREE.InstancedMesh(astGeo, astMat, 220);
+    for (let i = 0; i < 220; i++) {
+      const a = (i / 220) * Math.PI * 2 + (i % 7) * 0.09;
       const dist = 51 + (i % 9) * 0.85;
-      _tmpPos.set(Math.cos(a) * dist, ((i % 5) - 2) * 0.85, Math.sin(a) * dist);
+      _tmpPos.set(Math.cos(a) * dist, ((i % 5) - 2) * 0.9, Math.sin(a) * dist);
       _tmpEuler.set(i * 0.5, i * 0.7, i * 0.3);
       _tmpQuat.setFromEuler(_tmpEuler);
-      const s = 0.5 + (i % 6) * 0.22;
+      const s = 0.5 + (i % 6) * 0.24;
       _tmpScale.set(s, s * 0.78, s * 1.12);
       _tmpMat.compose(_tmpPos, _tmpQuat, _tmpScale);
       this.asteroidMesh.setMatrixAt(i, _tmpMat);
@@ -363,17 +429,18 @@ export class SpaceMoonSystem {
     this.asteroidMesh.instanceMatrix.needsUpdate = true;
     this.solarScene.add(this.asteroidMesh);
 
-    // ---- PLAYABLE 3D MOON SURFACE (CHAAND) ----
-    const moonSun = new THREE.DirectionalLight(0xf8fafc, 2.35);
-    moonSun.position.set(55, 68, -45);
-    const moonFill = new THREE.HemisphereLight(0x64748b, 0x0f172a, 0.58);
+    // ---- KILOMETRE-SCALE CHANDRAYAAN-3 3D MOON REGION (600x600) ----
+    const moonSun = new THREE.DirectionalLight(0xf8fafc, 2.45);
+    moonSun.position.set(110, 95, -85);
+    const moonFill = new THREE.HemisphereLight(0x94a3b8, 0x0f172a, 0.58);
     this.moonScene.add(moonSun, moonFill);
 
     const moonTex = makePlanetTexture('moon', this.ownedTexs);
     moonTex.wrapS = THREE.RepeatWrapping;
     moonTex.wrapT = THREE.RepeatWrapping;
-    moonTex.repeat.set(6, 6);
-    const terrainGeo = this.trackGeo(new THREE.PlaneGeometry(180, 180, 64, 64));
+    moonTex.repeat.set(14, 14);
+    const moonBump = makeMoonRegolithBump(this.ownedTexs);
+    const terrainGeo = this.trackGeo(new THREE.PlaneGeometry(600, 600, 110, 110));
     terrainGeo.rotateX(-Math.PI / 2);
     const pos = terrainGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
@@ -382,84 +449,212 @@ export class SpaceMoonSystem {
     terrainGeo.computeVertexNormals();
     const moonGround = new THREE.Mesh(
       terrainGeo,
-      this.trackMat(new THREE.MeshStandardMaterial({ map: moonTex, roughness: 0.96, metalness: 0.04 })),
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          map: moonTex,
+          bumpMap: moonBump,
+          bumpScale: 0.42,
+          roughness: 0.95,
+          metalness: 0.05,
+        }),
+      ),
     );
     this.moonScene.add(moonGround);
 
-    // Instanced lunar rocks / boulders
-    const rockGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.65, 0));
+    // 180 Instanced 3D Lunar Boulders & Crater Rim Rocks across the km-scale region
+    const rockGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.75, 0));
     const rockMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.94 }));
-    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, 70);
-    for (let i = 0; i < 70; i++) {
+    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, 180);
+    for (let i = 0; i < 180; i++) {
       const a = i * 2.39996;
-      const d = 12 + (i % 14) * 4.4;
+      const d = 14 + (i % 38) * 6.4;
       const rx = Math.cos(a) * d;
       const rz = Math.sin(a) * d;
-      _tmpPos.set(rx, this.getMoonHeight(rx, rz) + 0.25, rz);
+      _tmpPos.set(rx, this.getMoonHeight(rx, rz) + 0.3, rz);
       _tmpEuler.set(i * 0.4, i * 1.1, i * 0.6);
       _tmpQuat.setFromEuler(_tmpEuler);
-      const s = 0.45 + (i % 5) * 0.36;
-      _tmpScale.set(s * 1.15, s * 0.72, s);
+      const s = 0.55 + (i % 7) * 0.42;
+      _tmpScale.set(s * 1.25, s * 0.72, s);
       _tmpMat.compose(_tmpPos, _tmpQuat, _tmpScale);
       rocks.setMatrixAt(i, _tmpMat);
     }
     rocks.instanceMatrix.needsUpdate = true;
     this.moonScene.add(rocks);
 
-    // Glowing Blue Earth hanging majestically on the Moon horizon
+    // 3D Raised Pragyan Rover Wheel Tracks across regolith
+    const trackGeo = this.trackGeo(new THREE.BoxGeometry(0.28, 0.08, 1.35));
+    const trackMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.96 }));
+    const tracks = new THREE.InstancedMesh(trackGeo, trackMat, 72);
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      for (const side of [-1, 1]) {
+        const idx = i * 2 + (side > 0 ? 1 : 0);
+        const r = 8.5 + side * 0.55;
+        const tx = Math.cos(a) * r;
+        const tz = Math.sin(a) * r;
+        _tmpPos.set(tx, this.getMoonHeight(tx, tz) + 0.03, tz);
+        _tmpEuler.set(0, -a, 0);
+        _tmpQuat.setFromEuler(_tmpEuler);
+        _tmpScale.set(1, 1, 1);
+        _tmpMat.compose(_tmpPos, _tmpQuat, _tmpScale);
+        tracks.setMatrixAt(idx, _tmpMat);
+      }
+    }
+    tracks.instanceMatrix.needsUpdate = true;
+    this.moonScene.add(tracks);
+
+    // Glowing Blue 3D Earth hanging high in lunar sky
     const earthTex = makePlanetTexture('earth', this.ownedTexs);
     const horizonEarth = new THREE.Mesh(
-      this.trackGeo(new THREE.SphereGeometry(14, 30, 22)),
-      this.trackMat(new THREE.MeshStandardMaterial({ map: earthTex, roughness: 0.6, emissive: 0x0c4a6e, emissiveIntensity: 0.32 })),
+      this.trackGeo(new THREE.SphereGeometry(22, 32, 24)),
+      this.trackMat(new THREE.MeshStandardMaterial({ map: earthTex, roughness: 0.58, emissive: 0x0c4a6e, emissiveIntensity: 0.34 })),
     );
-    horizonEarth.position.set(-28, 38, -110);
+    horizonEarth.position.set(-55, 72, -230);
     this.moonScene.add(horizonEarth);
 
-    // Landed 3D Vikram Lunar Lander (gold foil octagon + 4 legs + dish antenna)
+    // 1. Shiv Shakti Point — High-Detail 3D Chandrayaan-3 Vikram Lander (0, 0)
     const lander = new THREE.Group();
-    const foilMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.85, roughness: 0.26 }));
-    const lBody = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.65, 1.9, 2.2, 8)), foilMat);
-    lBody.position.y = 2.6;
-    const lTop = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.1, 1.45, 0.9, 8)), whiteMat);
-    lTop.position.y = 4.1;
-    const dish = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.75, 0.3, 12)), whiteMat);
-    dish.position.set(0.8, 4.9, 0.3);
+    const foilMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.88, roughness: 0.24 }));
+    const lBody = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.75, 2.05, 2.35, 8)), foilMat);
+    lBody.position.y = 2.7;
+    const lTop = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.2, 1.55, 1.0, 8)), whiteMat);
+    lTop.position.y = 4.35;
+    const solarPanel = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(2.2, 1.6, 0.08)),
+      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.72, roughness: 0.2 })),
+    );
+    solarPanel.position.set(0, 3.0, 2.05);
+    const dish = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.82, 0.32, 14)), whiteMat);
+    dish.position.set(0.85, 5.15, 0.32);
     dish.rotation.x = 0.6;
-    const legGeo = this.trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 3.0, 6));
-    const padGeo = this.trackGeo(new THREE.CylinderGeometry(0.5, 0.55, 0.14, 10));
+    const ramp = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.25, 0.1, 3.8)), foilMat);
+    ramp.position.set(0, 0.92, 2.95);
+    ramp.rotation.x = 0.44;
+    const legGeo = this.trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 3.1, 7));
+    const padGeo = this.trackGeo(new THREE.CylinderGeometry(0.55, 0.6, 0.16, 10));
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2 + Math.PI / 4;
       const leg = new THREE.Mesh(legGeo, darkMat);
-      leg.position.set(Math.cos(a) * 2.1, 1.35, Math.sin(a) * 2.1);
+      leg.position.set(Math.cos(a) * 2.15, 1.4, Math.sin(a) * 2.15);
       leg.rotation.z = -Math.cos(a) * 0.45;
       leg.rotation.x = Math.sin(a) * 0.45;
       const foot = new THREE.Mesh(padGeo, foilMat);
-      foot.position.set(Math.cos(a) * 2.85, 0.08, Math.sin(a) * 2.85);
+      foot.position.set(Math.cos(a) * 2.95, 0.08, Math.sin(a) * 2.95);
       lander.add(leg, foot);
     }
-    lander.add(lBody, lTop, dish);
+    lander.add(lBody, lTop, solarPanel, dish, ramp);
     lander.position.set(0, this.getMoonHeight(0, 0), 0);
     this.moonScene.add(lander);
 
-    // Pragyan 6-Wheel Rover slowly cruising near lander
-    const rDeck = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.5, 0.45, 1.0)), foilMat);
-    rDeck.position.y = 0.62;
-    const rPanel = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.4, 0.06, 0.95)), this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.7, roughness: 0.2 })));
-    rPanel.position.set(0, 0.95, 0);
+    // Pragyan 6-Wheel Rover
+    const rDeck = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.6, 0.48, 1.05)), foilMat);
+    rDeck.position.y = 0.64;
+    const rPanel = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(1.48, 0.08, 1.0)),
+      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.72, roughness: 0.2 })),
+    );
+    rPanel.position.set(0, 0.98, 0);
     rPanel.rotation.x = 0.22;
-    const wheelGeo = this.trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.18, 10));
+    const mast = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 0.7, 6)), whiteMat);
+    mast.position.set(0.42, 1.25, 0.22);
+    const camHead = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.28, 0.16, 0.2)), darkMat);
+    camHead.position.set(0.42, 1.62, 0.24);
+    const wheelGeo = this.trackGeo(new THREE.CylinderGeometry(0.25, 0.25, 0.2, 12));
     wheelGeo.rotateX(Math.PI / 2);
-    for (const wx of [-0.58, 0, 0.58]) {
-      for (const wz of [-0.56, 0.56]) {
+    for (const wx of [-0.6, 0, 0.6]) {
+      for (const wz of [-0.58, 0.58]) {
         const w = new THREE.Mesh(wheelGeo, darkMat);
         w.position.set(wx, 0.25, wz);
         this.roverGroup.add(w);
       }
     }
-    this.roverGroup.add(rDeck, rPanel);
+    this.roverGroup.add(rDeck, rPanel, mast, camHead);
     this.moonScene.add(this.roverGroup);
 
-    // Indian Tricolor Flag (revealed on Plant Flag!)
+    // 2. South Pole Water-Ice Crystal Crater & Probe (68, -54)
+    const iceSite = new THREE.Group();
+    const ix = 68;
+    const iz = -54;
+    iceSite.position.set(ix, this.getMoonHeight(ix, iz), iz);
+    const iceMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x67e8f9,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 0.45,
+        roughness: 0.14,
+        metalness: 0.35,
+      }),
+    );
+    for (let c = 0; c < 14; c++) {
+      const a = (c / 14) * Math.PI * 2;
+      const d = 1.5 + (c % 4) * 1.4;
+      const crys = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.45 + (c % 3) * 0.25, 1.6 + (c % 4) * 0.6, 5)), iceMat);
+      crys.position.set(Math.cos(a) * d, 0.7, Math.sin(a) * d);
+      crys.rotation.set(((c % 3) - 1) * 0.24, a, ((c % 2) - 0.5) * 0.28);
+      iceSite.add(crys);
+    }
+    const probeBeacon = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.42, 10, 8)), this.trackMat(new THREE.MeshBasicMaterial({ color: 0x22d3ee })));
+    probeBeacon.position.y = 4.2;
+    const probeMast = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.12, 0.22, 4.1, 8)), foilMat);
+    probeMast.position.y = 2.05;
+    iceSite.add(probeMast, probeBeacon);
+    this.moonScene.add(iceSite);
+
+    // 3. Lunar Basalt Lava Tube Arch Landmark (-82, 58)
+    const archSite = new THREE.Group();
+    const ax = -82;
+    const az = 58;
+    archSite.position.set(ax, this.getMoonHeight(ax, az), az);
+    const basaltMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.94 }));
+    const archRing = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(9.5, 2.2, 8, 18, Math.PI)), basaltMat);
+    archRing.position.y = 0.2;
+    archRing.rotation.y = 0.48;
+    archSite.add(archRing);
+    this.moonScene.add(archSite);
+
+    // 4. ISRO Deep-Space Telemetry Relay Tower & Solar Array (-62, -78)
+    const relaySite = new THREE.Group();
+    const rx = -62;
+    const rz = -78;
+    relaySite.position.set(rx, this.getMoonHeight(rx, rz), rz);
+    const towerShaft = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.5, 1.1, 10.5, 8)), whiteMat);
+    towerShaft.position.y = 5.25;
+    this.moonRelayDish = new THREE.Group();
+    this.moonRelayDish.position.set(0, 10.8, 0);
+    const bigDish = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(3.2, 1.2, 16)), whiteMat);
+    bigDish.rotation.x = Math.PI * 0.65;
+    const feed = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 2.4, 6)), saffronMat);
+    feed.rotation.x = -Math.PI * 0.35;
+    feed.position.set(0, 0.6, 0.9);
+    this.moonRelayDish.add(bigDish, feed);
+    const solarBlue = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.72, roughness: 0.22 }));
+    for (const sx of [-4.5, 4.5]) {
+      const wing = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.6, 0.14, 5.2)), solarBlue);
+      wing.position.set(sx, 2.2, 0);
+      wing.rotation.x = 0.42;
+      const st = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 2.2, 6)), darkMat);
+      st.position.set(sx, 1.1, 0);
+      relaySite.add(wing, st);
+    }
+    relaySite.add(towerShaft, this.moonRelayDish);
+    this.moonScene.add(relaySite);
+
+    // Floating Low-Gravity 3D Regolith Dust Motes
+    const dustGeo = this.trackGeo(new THREE.IcosahedronGeometry(0.14, 0));
+    const dustMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.42 }));
+    this.moonDustMesh = new THREE.InstancedMesh(dustGeo, dustMat, 48);
+    this.moonDustMesh.frustumCulled = false;
+    for (let i = 0; i < 48; i++) {
+      this.moonDusts.push({
+        x: ((i * 53) % 120) - 60,
+        y: 1.5 + (i % 7) * 0.9,
+        z: ((i * 79) % 120) - 60,
+        phase: i * 0.6,
+      });
+    }
+    this.moonScene.add(this.moonDustMesh);
+
+    // Indian Tricolor Flag
     const fPole = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.06, 0.06, 4.2, 8)), whiteMat);
     fPole.position.y = 2.1;
     const fSaf = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.9, 0.38, 0.06)), saffronMat);
@@ -507,23 +702,28 @@ export class SpaceMoonSystem {
       const v = ((i * 291.3) % 1000) / 1000;
       const theta = u * Math.PI * 2;
       const phi = Math.acos(2 * v - 1);
-      const r = radius + (i % 5) * 18;
+      const r = radius + (i % 5) * 24;
       arr[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      arr[i * 3 + 1] = Math.abs(r * Math.cos(phi)) * (radius === 320 ? 0.9 : 1) * (i % 2 === 0 ? 1 : -1);
+      arr[i * 3 + 1] = Math.abs(r * Math.cos(phi)) * (radius === 420 ? 0.9 : 1) * (i % 2 === 0 ? 1 : -1);
       arr[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
     }
     const geo = this.trackGeo(new THREE.BufferGeometry());
     geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    const mat = this.trackMat(new THREE.PointsMaterial({ color: 0xf8fafc, size: 1.45, sizeAttenuation: true }));
+    const mat = this.trackMat(new THREE.PointsMaterial({ color: 0xf8fafc, size: 1.55, sizeAttenuation: true }));
     return new THREE.Points(geo, mat);
   }
 
   private getMoonHeight(x: number, z: number): number {
-    const wave = Math.sin(x * 0.055) * Math.cos(z * 0.052) * 1.15;
-    const crater1 = Math.max(0, 1 - Math.hypot(x - 16, z + 14) / 12);
-    const crater2 = Math.max(0, 1 - Math.hypot(x + 22, z - 12) / 15);
-    const flatCenter = Math.min(1, Math.hypot(x, z) / 10);
-    return (wave - crater1 * 2.2 - crater2 * 2.6 + Math.pow(crater1, 0.4) * 0.5) * flatCenter;
+    const wave = Math.sin(x * 0.032) * Math.cos(z * 0.03) * 2.1 + Math.sin(x * 0.09 + z * 0.07) * 0.55;
+    const crater1 = Math.max(0, 1 - Math.hypot(x - 24, z + 20) / 18);
+    const crater2 = Math.max(0, 1 - Math.hypot(x + 32, z - 18) / 22);
+    const southIceBasin = Math.max(0, 1 - Math.hypot(x - 68, z + 54) / 26);
+    const rimMountain = Math.max(0, (Math.hypot(x, z) - 210) * 0.18);
+    const flatCenter = Math.min(1, Math.hypot(x, z) / 12);
+    return (
+      (wave - crater1 * 3.1 - crater2 * 3.6 - southIceBasin * 4.4 + Math.pow(southIceBasin, 0.35) * 1.4 + rimMountain) *
+      flatCenter
+    );
   }
 
   public isActive(): boolean {
@@ -540,8 +740,13 @@ export class SpaceMoonSystem {
     return {
       mode: this.mode,
       focusBody: this.focusBody,
-      bodyTitle: this.mode === 'launch' ? 'Vikram-VI Liftoff!' : this.mode === 'moon' ? 'Chaand (Moon Surface)' : info.title,
-      bodyFact: this.mode === 'launch' ? 'Antariksh ki taraf badh rahe hain...' : this.mode === 'moon' ? 'Low Gravity 0.16g · WASD chalne ke liye, Space jump!' : info.fact,
+      bodyTitle: this.mode === 'launch' ? 'Vikram-VI Liftoff!' : this.mode === 'moon' ? 'Chaand · Shiv Shakti Region' : info.title,
+      bodyFact:
+        this.mode === 'launch'
+          ? 'Antariksh ki taraf badh rahe hain...'
+          : this.mode === 'moon'
+            ? 'Km-scale Lunar Region (0.16g) · Explore South Pole Ice, Lava Arch & ISRO Relay!'
+            : info.fact,
       flagPlanted: this.flagPlanted,
       launchProgress: this.launchProgress,
     };
@@ -577,7 +782,11 @@ export class SpaceMoonSystem {
 
   public plantFlag(): boolean {
     if (this.mode !== 'moon') return false;
-    this.flagGroup.position.set(this.moonX + Math.sin(this.moonYaw) * 1.4, this.getMoonHeight(this.moonX, this.moonZ), this.moonZ + Math.cos(this.moonYaw) * 1.4);
+    this.flagGroup.position.set(
+      this.moonX + Math.sin(this.moonYaw) * 1.4,
+      this.getMoonHeight(this.moonX, this.moonZ),
+      this.moonZ + Math.cos(this.moonYaw) * 1.4,
+    );
     this.flagGroup.visible = true;
     this.flagPlanted = true;
     return true;
@@ -596,7 +805,7 @@ export class SpaceMoonSystem {
 
   public zoomOrbit(deltaY: number): void {
     if (this.mode !== 'solar_system') return;
-    this.orbitDist = Math.max(6, Math.min(175, this.orbitDist + deltaY * 0.06));
+    this.orbitDist = Math.max(6, Math.min(185, this.orbitDist + deltaY * 0.06));
   }
 
   public update(
@@ -643,9 +852,8 @@ export class SpaceMoonSystem {
       });
       this.asteroidMesh.rotation.y += dt * 0.035;
 
-      // Subtle keyboard orbit controls
       this.orbitYaw -= input.right * dt * 1.45;
-      this.orbitDist = Math.max(6, Math.min(180, this.orbitDist - input.fwd * dt * 28));
+      this.orbitDist = Math.max(6, Math.min(185, this.orbitDist - input.fwd * dt * 28));
 
       const focusEntry = this.bodyMeshes.get(this.focusBody) ?? this.bodyMeshes.get('sun')!;
       focusEntry.mesh.getWorldPosition(_tmpTarget);
@@ -665,17 +873,17 @@ export class SpaceMoonSystem {
       return;
     }
 
-    // Playable Low-Gravity 3D Moon Surface
-    const moveSpeed = 6.2;
+    // Playable Kilometre-Scale Low-Gravity 3D Moon Region (±265 bounds)
+    const moveSpeed = 11.5;
     this.moonYaw -= input.right * dt * 2.2;
     const vx = Math.sin(this.moonYaw) * input.fwd * moveSpeed;
     const vz = Math.cos(this.moonYaw) * input.fwd * moveSpeed;
-    this.moonX = Math.max(-72, Math.min(72, this.moonX + vx * dt));
-    this.moonZ = Math.max(-72, Math.min(72, this.moonZ + vz * dt));
+    this.moonX = Math.max(-265, Math.min(265, this.moonX + vx * dt));
+    this.moonZ = Math.max(-265, Math.min(265, this.moonZ + vz * dt));
     const groundY = this.getMoonHeight(this.moonX, this.moonZ);
     const grounded = this.moonY <= groundY + 0.05;
     if (grounded && input.jump) {
-      this.moonVy = 6.2; // floaty 0.16g moon hop!
+      this.moonVy = 7.4; // floaty 0.16g moon leap
       onMoonStep();
     }
     this.moonVy -= 3.8 * dt;
@@ -687,9 +895,9 @@ export class SpaceMoonSystem {
     }
     const moving = Math.abs(input.fwd) > 0.1;
     if (moving && grounded) {
-      this.moonWalkPhase += dt * 7.5;
+      this.moonWalkPhase += dt * 7.8;
       this.moonStepAccum += dt;
-      if (this.moonStepAccum > 0.48) {
+      if (this.moonStepAccum > 0.46) {
         this.moonStepAccum = 0;
         onMoonStep();
       }
@@ -706,15 +914,31 @@ export class SpaceMoonSystem {
     const rz = Math.sin(rAng) * 8.5;
     this.roverGroup.position.set(rx, this.getMoonHeight(rx, rz), rz);
     this.roverGroup.rotation.y = -rAng;
+    this.moonRelayDish.rotation.y += dt * 0.45;
+
+    for (let i = 0; i < this.moonDusts.length; i++) {
+      const d = this.moonDusts[i];
+      _tmpPos.set(
+        this.moonX + d.x + Math.sin(this.elapsed * 0.5 + d.phase) * 2.5,
+        this.moonY + d.y + Math.cos(this.elapsed * 0.7 + d.phase) * 0.6,
+        this.moonZ + d.z + Math.cos(this.elapsed * 0.4 + d.phase) * 2.5,
+      );
+      _tmpEuler.set(0, this.elapsed + d.phase, 0);
+      _tmpQuat.setFromEuler(_tmpEuler);
+      _tmpScale.set(1, 1, 1);
+      _tmpMat.compose(_tmpPos, _tmpQuat, _tmpScale);
+      this.moonDustMesh.setMatrixAt(i, _tmpMat);
+    }
+    this.moonDustMesh.instanceMatrix.needsUpdate = true;
 
     if (this.flagGroup.visible) {
       this.flagGroup.rotation.y = Math.sin(this.elapsed * 2.2) * 0.04;
     }
 
-    const camBack = 7.8;
+    const camBack = 8.4;
     const desiredCamX = this.moonX - Math.sin(this.moonYaw) * camBack;
     const desiredCamZ = this.moonZ - Math.cos(this.moonYaw) * camBack;
-    const desiredCamY = this.moonY + 3.6 + Math.sin(this.orbitPitch) * 1.4;
+    const desiredCamY = this.moonY + 3.8 + Math.sin(this.orbitPitch) * 1.4;
     this.camera.position.set(
       THREE.MathUtils.damp(this.camera.position.x, desiredCamX, 5.2, dt),
       THREE.MathUtils.damp(this.camera.position.y, desiredCamY, 5.2, dt),

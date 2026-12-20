@@ -137,7 +137,7 @@ export class WorldMotionRealism {
   private readonly mists: MistPuff[] = [];
 
   private readonly leafMesh: THREE.InstancedMesh;
-  private readonly leafMat: THREE.MeshBasicMaterial;
+  private readonly leafMat: THREE.MeshStandardMaterial;
   private readonly leafData: Array<{ x: number; y: number; z: number; phase: number; speed: number }> = [];
 
   constructor(mainWorldGroup: THREE.Group, scene: THREE.Scene, textures: ProceduralTextureSet) {
@@ -159,7 +159,11 @@ export class WorldMotionRealism {
       p.position.set(sx, 2.3, 4.2);
       mandi.add(p);
     }
-    const signBoard = new THREE.Mesh(track(new THREE.PlaneGeometry(18.5, 1.8)), track(new THREE.MeshBasicMaterial({ map: mandiTex, side: THREE.DoubleSide })));
+    const mandiFaceMat = track(new THREE.MeshBasicMaterial({ map: mandiTex }));
+    const signBoard = new THREE.Mesh(
+      track(new THREE.BoxGeometry(18.5, 1.8, 0.34)),
+      [archMat, archMat, archMat, archMat, mandiFaceMat, mandiFaceMat],
+    );
     signBoard.position.set(0, 4.4, 4.2);
     mandi.add(signBoard);
 
@@ -229,7 +233,11 @@ export class WorldMotionRealism {
       }
     }
     const promTex = track(makeSimpleSign('BHARAT RIVERFRONT', 'SUNSET PROMENADE', '#0f172a', '#38bdf8', '#facc15'));
-    const pSign = new THREE.Mesh(track(new THREE.PlaneGeometry(7.2, 1.35)), track(new THREE.MeshBasicMaterial({ map: promTex, side: THREE.DoubleSide })));
+    const pFaceMat = track(new THREE.MeshBasicMaterial({ map: promTex }));
+    const pSign = new THREE.Mesh(
+      track(new THREE.BoxGeometry(7.2, 1.35, 0.28)),
+      [ironMat, ironMat, ironMat, ironMat, pFaceMat, pFaceMat],
+    );
     pSign.position.set(0, 4.4, -16.8);
     prom.add(pSign);
     for (const sx of [-2.1, 2.1]) {
@@ -283,8 +291,11 @@ export class WorldMotionRealism {
     const tunTex = track(makeSimpleSign('SOUTH BAY UNDERPASS', 'CLEARANCE 5.0M · DIP HEADLIGHTS', '#0f172a', '#facc15', '#38bdf8'));
     const tunSignMat = track(new THREE.MeshBasicMaterial({ map: tunTex }));
     for (const dir of [-1, 1]) {
-      const ts = new THREE.Mesh(track(new THREE.PlaneGeometry(11.6, 1.35)), tunSignMat);
-      ts.position.set(dir * 10.08, 5.65, 0);
+      const ts = new THREE.Mesh(
+        track(new THREE.BoxGeometry(11.6, 1.35, 0.24)),
+        [concMat, concMat, concMat, concMat, tunSignMat, tunSignMat],
+      );
+      ts.position.set(dir * 10.16, 5.65, 0);
       ts.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       tun.add(ts);
     }
@@ -393,10 +404,9 @@ export class WorldMotionRealism {
       this.clouds.push({ group: cg, x: cx, y: cy, z: cz, speed: 1.8 + (i % 5) * 0.65 });
     }
 
-    // 7. Pooled Footprints & Tire Tracks (84 instanced flat decals)
-    const trackGeo = track(new THREE.PlaneGeometry(0.32, 0.68));
-    trackGeo.rotateX(-Math.PI / 2);
-    const trackMat = track(new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.42, depthWrite: false }));
+    // 7. Pooled 3D Footprints & Tire Tracks (84 instanced thin 3D tread blocks)
+    const trackGeo = track(new THREE.BoxGeometry(0.32, 0.036, 0.68));
+    const trackMat = track(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92, transparent: true, opacity: 0.48, depthWrite: false }));
     this.trackMesh = new THREE.InstancedMesh(trackGeo, trackMat, 84);
     this.trackMesh.frustumCulled = false;
     _dummy.scale.setScalar(0.0001);
@@ -428,9 +438,9 @@ export class WorldMotionRealism {
     }
     this.fxGroup.add(this.mistMesh);
 
-    // 9. Pooled Drifting Leaves / Horizontal Cold Snow Gusts (42)
-    const leafGeo = track(new THREE.PlaneGeometry(0.28, 0.16));
-    this.leafMat = track(new THREE.MeshBasicMaterial({ color: 0xd97706, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false }));
+    // 9. Pooled 3D Drifting Leaves / Horizontal Cold Snow Gusts (42)
+    const leafGeo = track(new THREE.BoxGeometry(0.28, 0.035, 0.16));
+    this.leafMat = track(new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.78, transparent: true, opacity: 0.85 }));
     this.leafMesh = new THREE.InstancedMesh(leafGeo, this.leafMat, 42);
     this.leafMesh.frustumCulled = false;
     for (let i = 0; i < 42; i++) {

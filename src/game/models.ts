@@ -4342,18 +4342,18 @@ export function createVehicleMesh(
     frontUpWin.position.set(0, 2.88, len * 0.452);
     const bestTex = textures.createShopSignTexture('BEST · 101 AC', 'MARINE DRIVE — GATEWAY', '#991b1b', '#facc15');
     const destBoard = new THREE.Mesh(
-      new THREE.PlaneGeometry(w * 0.78, 0.34),
+      new THREE.BoxGeometry(w * 0.78, 0.34, 0.05),
       new THREE.MeshBasicMaterial({ map: bestTex }),
     );
-    destBoard.position.set(0, 2.28, len * 0.478);
+    destBoard.position.set(0, 2.28, len * 0.482);
     const sideBannerL = new THREE.Mesh(
-      new THREE.PlaneGeometry(len * 0.56, 0.42),
+      new THREE.BoxGeometry(len * 0.56, 0.42, 0.05),
       new THREE.MeshBasicMaterial({ map: bestTex }),
     );
-    sideBannerL.position.set(-w * 0.5, 2.24, 0);
+    sideBannerL.position.set(-w * 0.505, 2.24, 0);
     sideBannerL.rotation.y = -Math.PI / 2;
     const sideBannerR = sideBannerL.clone();
-    sideBannerR.position.x = w * 0.5;
+    sideBannerR.position.x = w * 0.505;
     sideBannerR.rotation.y = Math.PI / 2;
     bodyTilt.add(frontLowWin, frontUpWin, destBoard, sideBannerL, sideBannerR);
   } else if (spec.kind === 'lowrider') {
@@ -4393,18 +4393,17 @@ export function createVehicleMesh(
   }
   const hornOkMiniTex = textures.createShopSignTexture('HORN OK', 'PLEASE · DESI EDITION', '#9a3412', '#fde047');
   const hornOkMini = new THREE.Mesh(
-    new THREE.PlaneGeometry(Math.min(w * 0.58, 1.15), 0.28),
+    new THREE.BoxGeometry(Math.min(w * 0.58, 1.15), 0.28, 0.05),
     new THREE.MeshBasicMaterial({ map: hornOkMiniTex }),
   );
-  hornOkMini.position.set(0, isTruck ? 0.88 : 0.68, -halfL - 0.08);
+  hornOkMini.position.set(0, isTruck ? 0.88 : 0.68, -halfL - 0.1);
   hornOkMini.rotation.y = Math.PI;
   truckArtGroup.add(hornOkMini);
   truckArtGroup.visible = false;
   bodyTilt.add(truckArtGroup);
 
-  // Toggleable Neon Underglow for Mod Garage
-  neonStrip = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.18, len * 0.92), neonMat);
-  neonStrip.rotation.x = -Math.PI / 2;
+  // Toggleable 3D Neon Underglow for Mod Garage
+  neonStrip = new THREE.Mesh(new THREE.BoxGeometry(w * 1.18, 0.035, len * 0.92), neonMat);
   neonStrip.position.set(0, 0.035, 0);
   neonStrip.visible = false;
   group.add(neonStrip);
@@ -4808,10 +4807,11 @@ export function createGymBuilding(
     group.add(plate);
   }
 
-  // Glowing Workout Marker Ring
-  const pad = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 24), accentMat);
-  pad.rotation.x = -Math.PI / 2;
-  pad.position.set(2.8, 0.04, 8.3);
+  // Glowing 3D Torus Workout Marker Ring
+  const padGeo = new THREE.TorusGeometry(1.28, 0.18, 8, 24);
+  padGeo.rotateX(Math.PI / 2);
+  const pad = new THREE.Mesh(padGeo, accentMat);
+  pad.position.set(2.8, 0.08, 8.3);
   group.add(pad);
 
   return group;
@@ -4983,10 +4983,10 @@ export function createChaiTapri(
   );
   signBack.position.set(0, 2.4, 1.62);
   const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.68, 0.76),
+    new THREE.BoxGeometry(3.68, 0.76, 0.08),
     new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.55 }),
   );
-  sign.position.set(0, 2.4, 1.7);
+  sign.position.set(0, 2.4, 1.71);
   group.add(signBack, sign);
 
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), bulbMat);
@@ -6461,10 +6461,10 @@ export function createStreetBillboard(
     emissiveIntensity: 0.75,
     roughness: 0.3,
   });
-  const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 3.8), faceMat);
-  frontFace.position.set(0, 8.4, 0.25);
-  const backFace = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 3.8), faceMat);
-  backFace.position.set(0, 8.4, -0.25);
+  const frontFace = new THREE.Mesh(new THREE.BoxGeometry(8.8, 3.8, 0.08), faceMat);
+  frontFace.position.set(0, 8.4, 0.27);
+  const backFace = new THREE.Mesh(new THREE.BoxGeometry(8.8, 3.8, 0.08), faceMat);
+  backFace.position.set(0, 8.4, -0.27);
   backFace.rotation.y = Math.PI;
 
   group.add(post, collar, frame, frontFace, backFace);
@@ -6674,10 +6674,10 @@ export function createMalibuClubInterior(textures: ProceduralTextureSet): Malibu
   speakerR.position.set(3.6, 2.2, -9.2);
   const signTex = textures.createShopSignTexture('MALIBU CLUB', 'LIVE SYNTHWAVE · DJ VICE', '#1e1b4b', '#22d3ee');
   const stageBackdrop = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.6, 2.6),
+    new THREE.BoxGeometry(7.6, 2.6, 0.16),
     new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.8 }),
   );
-  stageBackdrop.position.set(0, 4.0, -11.65);
+  stageBackdrop.position.set(0, 4.0, -11.62);
   group.add(stage, djDesk, deskTrim, speakerL, speakerR, stageBackdrop);
 
   // Neon Cocktail Bar Counter (East Side)
@@ -6712,10 +6712,10 @@ export function createMalibuClubInterior(textures: ProceduralTextureSet): Malibu
   // Exit Portal Frame (South Wall)
   const exitTex = textures.createShopSignTexture('EXIT DOOR', 'PRESS E · STARFISH STREET', '#0f172a', '#f43f5e');
   const exitSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 1.1),
+    new THREE.BoxGeometry(3.4, 1.1, 0.14),
     new THREE.MeshStandardMaterial({ map: exitTex, emissive: 0xffffff, emissiveMap: exitTex, emissiveIntensity: 0.9 }),
   );
-  exitSign.position.set(0, 3.3, 11.68);
+  exitSign.position.set(0, 3.3, 11.65);
   exitSign.rotation.y = Math.PI;
   const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.7, 0.2), neonPinkMat);
   exitDoor.position.set(0, 1.35, 11.75);
@@ -6852,16 +6852,16 @@ export function createBankVaultInterior(textures: ProceduralTextureSet): BankInt
   // Bank Banner + Exit Door
   const bankTex = textures.createShopSignTexture('VICE RESERVE VAULT', 'HIGH SECURITY TITANIUM', '#064e3b', '#34d399');
   const bankSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.2, 1.8),
+    new THREE.BoxGeometry(7.2, 1.8, 0.16),
     new THREE.MeshStandardMaterial({ map: bankTex, emissive: 0xffffff, emissiveMap: bankTex, emissiveIntensity: 0.75 }),
   );
-  bankSign.position.set(0, 6.2, -9.28);
+  bankSign.position.set(0, 6.2, -9.24);
   const exitTex = textures.createShopSignTexture('EXIT DOOR', 'PRESS E · DOWNTOWN STREET', '#0f172a', '#34d399');
   const exitSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 1.1),
+    new THREE.BoxGeometry(3.4, 1.1, 0.14),
     new THREE.MeshStandardMaterial({ map: exitTex, emissive: 0xffffff, emissiveMap: exitTex, emissiveIntensity: 0.85 }),
   );
-  exitSign.position.set(0, 3.3, 13.68);
+  exitSign.position.set(0, 3.3, 13.65);
   exitSign.rotation.y = Math.PI;
   const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.7, 0.2), emeraldGlowMat);
   exitDoor.position.set(0, 1.35, 13.75);
@@ -6982,10 +6982,10 @@ export function createMansionInterior(textures: ProceduralTextureSet): MansionIn
   trophy.position.set(0.9, 1.32, -8.1);
   const signTex = textures.createShopSignTexture('VERCETTI ESTATE', 'STARFISH ISLAND · THE WORLD IS YOURS', '#450a0a', '#fbbf24');
   const crestSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.2, 2.2),
+    new THREE.BoxGeometry(7.2, 2.2, 0.16),
     new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.72 }),
   );
-  crestSign.position.set(0, 6.4, -12.68);
+  crestSign.position.set(0, 6.4, -12.64);
   group.add(desk, trophy, crestSign);
 
   // Espresso & Cigar Bar (East) + Leather VIP Lounge (West)
@@ -7022,10 +7022,10 @@ export function createMansionInterior(textures: ProceduralTextureSet): MansionIn
 
   const exitTex = textures.createShopSignTexture('EXIT DOOR', 'PRESS E · STARFISH MANSION STEPS', '#0f172a', '#fbbf24');
   const exitSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.6, 1.1),
+    new THREE.BoxGeometry(3.6, 1.1, 0.14),
     new THREE.MeshStandardMaterial({ map: exitTex, emissive: 0xffffff, emissiveMap: exitTex, emissiveIntensity: 0.85 }),
   );
-  exitSign.position.set(0, 3.3, 12.68);
+  exitSign.position.set(0, 3.3, 12.65);
   exitSign.rotation.y = Math.PI;
   const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.7, 0.2), goldMat);
   exitDoor.position.set(0, 1.35, 12.75);
@@ -7235,18 +7235,17 @@ export function createPayNSprayArch(textures: ProceduralTextureSet): THREE.Group
     roughness: 0.3,
   });
   for (const sz of [-1.32, 1.32]) {
-    const signBoard = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 1.15), signMat);
+    const signBoard = new THREE.Mesh(new THREE.BoxGeometry(8.8, 1.15, 0.14), signMat);
     signBoard.position.set(0, 5.42, sz);
     if (sz < 0) signBoard.rotation.y = Math.PI;
     group.add(signBoard);
   }
 
   const bayStrip = new THREE.Mesh(
-    new THREE.PlaneGeometry(10.8, 3.2),
-    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.16, side: THREE.DoubleSide }),
+    new THREE.BoxGeometry(10.8, 0.04, 3.2),
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.2 }),
   );
-  bayStrip.rotation.x = -Math.PI / 2;
-  bayStrip.position.set(0, 0.032, 0);
+  bayStrip.position.set(0, 0.025, 0);
   group.add(bayStrip);
 
   return group;
@@ -7304,23 +7303,22 @@ export function createRaceStartArch(textures: ProceduralTextureSet): THREE.Group
     roughness: 0.25,
   });
   for (const sz of [-0.47, 0.47]) {
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 1.22), raceMat);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1.22, 0.12), raceMat);
     banner.position.set(0, 5.5, sz);
     if (sz < 0) banner.rotation.y = Math.PI;
     group.add(banner);
   }
 
-  // Painted Checkered Start Line across Ocean Drive
-  const checkWhite = new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide });
-  const checkBlack = new THREE.MeshBasicMaterial({ color: 0x090d16, side: THREE.DoubleSide });
+  // Solid 3D Checkered Start Line across Ocean Drive
+  const checkWhite = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const checkBlack = new THREE.MeshBasicMaterial({ color: 0x090d16 });
   for (let i = 0; i < 12; i++) {
     for (let r = 0; r < 2; r++) {
       const sq = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.95, 0.95),
+        new THREE.BoxGeometry(0.95, 0.035, 0.95),
         (i + r) % 2 === 0 ? checkWhite : checkBlack,
       );
-      sq.rotation.x = -Math.PI / 2;
-      sq.position.set(-5.2 + i * 0.95, 0.034, -0.5 + r * 0.95);
+      sq.position.set(-5.2 + i * 0.95, 0.025, -0.5 + r * 0.95);
       group.add(sq);
     }
   }
@@ -7555,10 +7553,10 @@ export function createEscobarTowerAndHangar(textures: ProceduralTextureSet): {
   bayInterior.position.set(0, 2.7, 7.6);
   const signTex = textures.createShopSignTexture('ESCOBAR INTL', 'AIRPORT & SEAPLANE TERMINAL', '#0f172a', '#22d3ee');
   const signBoard = new THREE.Mesh(
-    new THREE.PlaneGeometry(11.5, 1.45),
+    new THREE.BoxGeometry(11.5, 1.45, 0.16),
     new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.75 }),
   );
-  signBoard.position.set(0, 6.2, 8.08);
+  signBoard.position.set(0, 6.2, 8.12);
   group.add(hangarBody, hangarRoof, bayInterior, signBoard);
 
   // ATC Control Tower beside Hangar
@@ -7667,10 +7665,10 @@ export function createGatorShack(textures: ProceduralTextureSet): THREE.Group {
 
   const signTex = textures.createShopSignTexture('GRASSRIVERS', 'AIRBOAT & GATOR TOURS', '#14532d', '#a3e635');
   const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.6, 1.2),
+    new THREE.BoxGeometry(5.6, 1.2, 0.16),
     new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.72 }),
   );
-  sign.position.set(0, 3.9, 2.08);
+  sign.position.set(0, 3.9, 2.12);
   group.add(cabin, roof, sign);
   return group;
 }
@@ -7795,10 +7793,10 @@ export function createSouthKeysLighthouseAndTiki(textures: ProceduralTextureSet)
 
   const signTex = textures.createShopSignTexture('SOUTH KEYS', 'TIKI BAY & LIGHTHOUSE', '#0c4a6e', '#fde047');
   const tikiSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.4, 1.05),
+    new THREE.BoxGeometry(5.4, 1.05, 0.16),
     new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.72 }),
   );
-  tikiSign.position.set(-14, 3.25, 9.2);
+  tikiSign.position.set(-14, 3.25, 9.25);
 
   group.add(base, mid, top, gallery, lampOrb, cap, beaconBeam, tikiDeck, tikiRoof, tikiSign);
   return { group, beaconBeam };
@@ -7837,7 +7835,7 @@ export function createWynwoodNeonArch(textures: ProceduralTextureSet): THREE.Gro
     emissiveIntensity: 0.85,
   });
   for (const sz of [-0.4, 0.4]) {
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(9.8, 1.15), signMat);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(9.8, 1.15, 0.14), signMat);
     board.position.set(0, 5.7, sz);
     if (sz < 0) board.rotation.y = Math.PI;
     group.add(board);
@@ -7873,7 +7871,7 @@ export function createHighwaySignGantry(
   const boardBack = new THREE.Mesh(new THREE.BoxGeometry(10.2, 1.85, 0.24), galvMat);
   boardBack.position.set(0, 5.65, 0);
   for (const sz of [-0.14, 0.14]) {
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(9.9, 1.65), boardMat);
+    const face = new THREE.Mesh(new THREE.BoxGeometry(9.9, 1.65, 0.08), boardMat);
     face.position.set(0, 5.65, sz);
     if (sz < 0) face.rotation.y = Math.PI;
     group.add(face);
@@ -7952,7 +7950,7 @@ export function createGasStation(
     emissiveIntensity: 0.85,
   });
   for (const sz of [-4.28, 4.28]) {
-    const fascia = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 0.95), signMat);
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.95, 0.14), signMat);
     fascia.position.set(0, 4.85, sz);
     if (sz < 0) fascia.rotation.y = Math.PI;
     group.add(fascia);
@@ -8102,10 +8100,10 @@ export function createMountainTunnelShell(textures: ProceduralTextureSet): THREE
     portal.position.set(dir * 48, 1.2, -98);
     const signTex = textures.createShopSignTexture('VICEWOOD TUNNEL', 'I-95 EXPRESS BYPASS', '#064e3b', '#fde047');
     const board = new THREE.Mesh(
-      new THREE.PlaneGeometry(8.5, 1.35),
+      new THREE.BoxGeometry(8.5, 1.35, 0.14),
       new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.7 }),
     );
-    board.position.set(dir * 48.8, 3.9, -98);
+    board.position.set(dir * 48.85, 3.9, -98);
     board.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
     group.add(portal, board);
   }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Smartphone } from 'lucide-react';
 import { FinaleModal } from './components/FinaleModal';
 import { GameHUD } from './components/GameHUD';
+import { RegionalBazaarHUD } from './components/RegionalBazaarHUD';
 import { SpacePostcardHUD } from './components/SpacePostcardHUD';
 import { PauseModal } from './components/PauseModal';
 import { PHOTO_FILTER_CSS, PhotoModeOverlay } from './components/PhotoModeOverlay';
@@ -331,6 +332,7 @@ export default function App() {
   const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(checkPortraitMobile);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [bazaarOpen, setBazaarOpen] = useState(false);
 
   const requestLandscapeFullscreen = useCallback(async () => {
     try {
@@ -827,6 +829,17 @@ export default function App() {
         onZoomSpace={(deltaY) => (engineRef.current as LeonidaEngine | null)?.zoomSpaceCamera?.(deltaY)}
         onCycleMusicalHorn={() => (engineRef.current as LeonidaEngine | null)?.cycleMusicalHorn?.()}
         onTakePostcard={() => (engineRef.current as LeonidaEngine | null)?.takeMonumentPostcard?.()}
+        onOpenBazaar={() => setBazaarOpen(true)}
+      />
+
+      <RegionalBazaarHUD
+        hud={hud}
+        open={bazaarOpen}
+        onClose={() => setBazaarOpen(false)}
+        onBuyItem={(itemId) => (engineRef.current as LeonidaEngine | null)?.buyRegionalItem?.(itemId)}
+        onUseItem={(itemId) => (engineRef.current as LeonidaEngine | null)?.useRegionalItem?.(itemId)}
+        onGoToCity={(x, z, name) => (engineRef.current as LeonidaEngine | null)?.goToStateCity?.(x, z, name)}
+        onPinCityGps={(x, z) => engineRef.current?.setCustomWaypoint(x, z)}
       />
 
       {hud.photoMode.active && (

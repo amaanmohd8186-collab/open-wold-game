@@ -9,6 +9,7 @@ import {
   Moon,
   Music,
   Rocket,
+  Store,
   Trash2,
   X,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ interface SpacePostcardHUDProps {
   onZoomSpace: (deltaY: number) => void;
   onCycleMusicalHorn: () => void;
   onTakePostcard: () => void;
+  onOpenBazaar?: () => void;
 }
 
 function loadPostcards(): PostcardItem[] {
@@ -57,6 +59,7 @@ export const SpacePostcardHUD: React.FC<SpacePostcardHUDProps> = ({
   onZoomSpace,
   onCycleMusicalHorn,
   onTakePostcard,
+  onOpenBazaar,
 }) => {
   const [albumOpen, setAlbumOpen] = useState(false);
   const [postcards, setPostcards] = useState<PostcardItem[]>([]);
@@ -134,6 +137,17 @@ export const SpacePostcardHUD: React.FC<SpacePostcardHUDProps> = ({
             <Music className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Horn</span>
           </button>
+          {onOpenBazaar && (
+            <button
+              type="button"
+              onClick={onOpenBazaar}
+              title="Open State Cities & Authentic GI Items Bazaar"
+              className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 transition hover:bg-amber-400 active:scale-95"
+            >
+              <Store className="h-3.5 w-3.5" />
+              <span>{hud.currentCityName ? hud.currentCityName.split(' ')[0] : 'Cities'}</span>
+            </button>
+          )}
         </div>
 
         {albumOpen && (

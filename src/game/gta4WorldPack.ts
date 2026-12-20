@@ -185,17 +185,14 @@ export class GTA4WorldPack {
     this.root.name = 'gta4_world_pack';
     opts.worldGroup.add(this.root);
 
-    // 1. Persistent Tire Skidmarks (180)
-    const skidGeo = new THREE.PlaneGeometry(0.28, 1);
-    skidGeo.rotateX(-Math.PI / 2);
-    const skidMat = new THREE.MeshBasicMaterial({
+    // 1. Persistent 3D Tire Skidmarks (180)
+    const skidGeo = new THREE.BoxGeometry(0.28, 0.026, 1);
+    const skidMat = new THREE.MeshStandardMaterial({
       color: 0x0b0d11,
+      roughness: 0.92,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.58,
       depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
     });
     this.skidMesh = new THREE.InstancedMesh(skidGeo, skidMat, 180);
     this.skidMesh.frustumCulled = false;
@@ -207,19 +204,16 @@ export class GTA4WorldPack {
     }
     this.root.add(this.skidMesh);
 
-    // 2. Rain Puddle Ripple Splashes (36)
+    // 2. 3D Torus Rain Puddle Ripple Splashes (36)
     const ripTex = createRippleTexture();
     this.textures.push(ripTex);
-    const ripGeo = new THREE.PlaneGeometry(0.9, 0.9);
-    ripGeo.rotateX(-Math.PI / 2);
+    const ripGeo = new THREE.TorusGeometry(0.4, 0.036, 6, 14);
+    ripGeo.rotateX(Math.PI / 2);
     const ripMat = new THREE.MeshBasicMaterial({
-      map: ripTex,
+      color: 0xbae6fd,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.48,
       depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
     });
     this.rippleMesh = new THREE.InstancedMesh(ripGeo, ripMat, 36);
     this.rippleMesh.frustumCulled = false;

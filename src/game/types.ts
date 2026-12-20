@@ -903,6 +903,7 @@ export interface InteractiveSpot {
     | 'gta6_police_hq'
     | 'transit_bus'
     | 'transit_cruise'
+    | 'regional_shop'
     | 'interior_exit';
   name: string;
   actionLabel: string;
@@ -911,6 +912,63 @@ export interface InteractiveSpot {
   cost: number;
   rewardRespect: number;
   staminaBoost: number;
+  cityName?: string;
+  regionalItemId?: string;
+  stateId?: string;
+}
+
+export type RegionalItemCategory = 'food' | 'craft' | 'apparel' | 'souvenir';
+
+export type RegionalArchStyle =
+  | 'rajput'
+  | 'mughal'
+  | 'temple'
+  | 'colonial'
+  | 'himalayan'
+  | 'bamboo'
+  | 'coastal'
+  | 'modern';
+
+export interface RegionalCityDef {
+  id: string;
+  name: string;
+  tagline: string;
+  specialty: string;
+  archStyle: RegionalArchStyle;
+  accentHex: number;
+  x: number;
+  z: number;
+}
+
+export interface RegionalItemDef {
+  id: string;
+  name: string;
+  city: string;
+  category: RegionalItemCategory;
+  price: number;
+  effectLabel: string;
+  description: string;
+  colorHex: number;
+}
+
+export interface StateRegionalProfile {
+  stateId: string;
+  areaKm2: number;
+  highwayCode: string;
+  language: string;
+  knownFor: string;
+  cities: [RegionalCityDef, RegionalCityDef, RegionalCityDef, RegionalCityDef];
+  items: RegionalItemDef[];
+}
+
+export interface RegionalBagEntry {
+  itemId: string;
+  stateId: string;
+  name: string;
+  city: string;
+  category: RegionalItemCategory;
+  effectLabel: string;
+  qty: number;
 }
 
 export interface TurfZoneState {
@@ -1379,4 +1437,7 @@ export interface HudSnapshot {
     launchProgress: number;
   } | null;
   postcardCount?: number;
+  currentCityName?: string | null;
+  regionalBag?: RegionalBagEntry[];
+  regionalCollectedIds?: string[];
 }

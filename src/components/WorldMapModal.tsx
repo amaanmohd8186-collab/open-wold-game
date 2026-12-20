@@ -20,6 +20,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { INDIA_STATES_DATA } from '../game/data';
+import { getStateRegionalProfile } from '../game/indiaRegionalCatalog';
 import { BIOME_LABELS, getStateTravelMeta, getStationMeta, isCoastalState } from '../game/uiMeta';
 import {
   CustomMapSettings,
@@ -712,6 +713,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 const curMeta = getStateTravelMeta(hud.activeStateId);
                 const selStn = getStationMeta(selectedState.id);
                 const curStn = getStationMeta(hud.activeStateId);
+                const regProfile = getStateRegionalProfile(selectedState.id);
                 return (
                   <div className="pointer-events-auto absolute bottom-3 left-3 right-3 flex flex-col gap-2 rounded-xl border border-white/15 bg-[#0b101a]/95 px-3.5 py-2.5 shadow-xl sm:right-auto sm:max-w-2xl">
                     <div className="min-w-0">
@@ -726,6 +728,9 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                         <span className="font-mono text-[10px] font-bold tracking-wider text-[#38bdf8]">
                           {curMeta.iata} → {selMeta.iata} · {curStn.code} → {selStn.code}
                         </span>
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                          {regProfile.areaKm2.toLocaleString()} km²
+                        </span>
                         {discoveredSet.has(selectedState.name) && (
                           <span className="text-[10px] font-bold text-[#34d399]">Visited</span>
                         )}
@@ -733,8 +738,11 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                       <p className="mt-0.5 truncate text-[11px] text-[#cbd5e1]">
                         {BIOME_LABELS[selMeta.biome]} · {selMeta.tempC}°C {selMeta.weatherLabel} · {selectedState.landmark}
                       </p>
+                      <p className="truncate text-[10px] font-semibold text-amber-200/90">
+                        Cities: {regProfile.cities.map((c) => c.name).join(' · ')}
+                      </p>
                       <p className="truncate text-[10px] text-[#94a3b8]">
-                        {selMeta.airportName} · {selStn.name}
+                        GI Items: {regProfile.items.slice(0, 3).map((it) => it.name).join(' · ')}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">

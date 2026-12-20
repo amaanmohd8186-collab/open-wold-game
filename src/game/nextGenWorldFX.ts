@@ -189,19 +189,16 @@ export class NextGenWorldFX {
     this.root.name = 'next_gen_world_fx';
     opts.worldGroup.add(this.root);
 
-    // ── Blast Scorch Craters (24) ──
+    // ── Blast Scorch Craters (24 solid 3D recessed crater discs) ──
     const craterTex = createCraterTexture();
     this.textures.push(craterTex);
-    const craterGeo = new THREE.PlaneGeometry(1, 1);
-    craterGeo.rotateX(-Math.PI / 2);
-    const craterMat = new THREE.MeshBasicMaterial({
+    const craterGeo = new THREE.CylinderGeometry(0.48, 0.36, 0.08, 16);
+    const craterMat = new THREE.MeshStandardMaterial({
       map: craterTex,
+      roughness: 0.94,
       transparent: true,
       opacity: 0.92,
       depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
     });
     this.craterMesh = new THREE.InstancedMesh(craterGeo, craterMat, 24);
     this.craterMesh.frustumCulled = false;
@@ -213,19 +210,17 @@ export class NextGenWorldFX {
     }
     this.root.add(this.craterMesh);
 
-    // ── Bullet Impact Decals (96) ──
+    // ── Bullet Impact Decals (96 3D flattened divot spheres) ──
     const bTex = createBulletMarkTexture();
     this.textures.push(bTex);
-    const bGeo = new THREE.PlaneGeometry(0.28, 0.28);
-    bGeo.rotateX(-Math.PI / 2);
-    const bMat = new THREE.MeshBasicMaterial({
+    const bGeo = new THREE.SphereGeometry(0.14, 8, 6);
+    bGeo.scale(1, 0.25, 1);
+    const bMat = new THREE.MeshStandardMaterial({
       map: bTex,
+      roughness: 0.88,
       transparent: true,
       opacity: 0.88,
       depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -5,
-      polygonOffsetUnits: -5,
     });
     this.bulletMesh = new THREE.InstancedMesh(bGeo, bMat, 96);
     this.bulletMesh.frustumCulled = false;
@@ -297,16 +292,15 @@ export class NextGenWorldFX {
     }
     this.root.add(this.cloudMesh);
 
-    // ── Low Coastal Mist Fog Bands (10 soft planes) ──
+    // ── Volumetric 3D Coastal Mist Fog Clusters (10 3D ellipsoid puffs) ──
     const mistTex = createMistTexture();
     this.textures.push(mistTex);
-    const mistGeo = new THREE.PlaneGeometry(1, 1);
+    const mistGeo = new THREE.IcosahedronGeometry(0.55, 1);
     this.mistMat = new THREE.MeshBasicMaterial({
-      map: mistTex,
+      color: 0xe2e8f0,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.14,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
     this.mistMesh = new THREE.InstancedMesh(mistGeo, this.mistMat, 10);
     this.mistMesh.frustumCulled = false;
@@ -315,9 +309,9 @@ export class NextGenWorldFX {
         x: (i - 4.5) * 42,
         y: 6.5 + (i % 3) * 2.5,
         z: 110 + (i % 4) * 28,
-        sx: 58,
-        sy: 18,
-        sz: 1,
+        sx: 46,
+        sy: 12,
+        sz: 24,
         speed: 2.2 + (i % 3) * 0.7,
         rotY: -0.25 + (i % 3) * 0.25,
       });
@@ -473,7 +467,7 @@ export class NextGenWorldFX {
       _pos.set(m.x, m.y, m.z);
       _euler.set(0, m.rotY, 0);
       _quat.setFromEuler(_euler);
-      _scale.set(m.sx, m.sy, 1);
+      _scale.set(m.sx, m.sy, m.sz);
       _mat.compose(_pos, _quat, _scale);
       this.mistMesh.setMatrixAt(i, _mat);
     }

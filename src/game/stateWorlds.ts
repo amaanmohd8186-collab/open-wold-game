@@ -18,6 +18,7 @@ import {
   type StateWorldExtrasRig,
 } from './stateWorldExtras';
 import { buildStateSignatureProps, type StateSignatureHandle } from './stateSignatureProps';
+import { buildMultiCityStateWorld, type MultiCityCityZone, type MultiCityHandle } from './stateMultiCityPack';
 export { BIOME_PLAYABLE_HALF };
 
 export interface AirportAnchor {
@@ -191,6 +192,7 @@ export interface ActiveBiomeWorld {
   weather: WeatherParticles | null;
   extras: StateWorldExtrasRig;
   signature?: StateSignatureHandle;
+  multiCity?: MultiCityHandle;
   ownedTextures: THREE.Texture[];
   ownedMaterials: Set<THREE.Material>;
   ownedGeometries: Set<THREE.BufferGeometry>;
@@ -483,37 +485,33 @@ function buildRegionalAirport(
   apron.receiveShadow = true;
   ap.add(apron);
 
-  // Asphalt runway
+  // Solid 3D Asphalt runway & link road slabs
   const runwayMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.88, metalness: 0.05 });
-  const runway = new THREE.Mesh(new THREE.PlaneGeometry(22, 152), runwayMat);
-  runway.rotation.x = -Math.PI / 2;
-  runway.position.set(-76, 0.035, 16);
+  const runway = new THREE.Mesh(new THREE.BoxGeometry(22, 0.14, 152), runwayMat);
+  runway.position.set(-76, -0.02, 16);
   runway.receiveShadow = true;
   ap.add(runway);
 
   // Exit link road heading east into the biome
-  const linkRoad = new THREE.Mesh(new THREE.PlaneGeometry(34, 11), runwayMat);
-  linkRoad.rotation.x = -Math.PI / 2;
-  linkRoad.position.set(-48, 0.03, 44);
+  const linkRoad = new THREE.Mesh(new THREE.BoxGeometry(34, 0.14, 11), runwayMat);
+  linkRoad.position.set(-48, -0.025, 44);
   linkRoad.receiveShadow = true;
   ap.add(linkRoad);
 
-  // Runway centerline dashes & thresholds
+  // Raised 3D Runway centerline dashes & thresholds
   const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
   const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-  const dashGeo = new THREE.PlaneGeometry(0.85, 4.8);
-  dashGeo.rotateX(-Math.PI / 2);
+  const dashGeo = new THREE.BoxGeometry(0.85, 0.04, 4.8);
   for (let rz = -48; rz <= 80; rz += 10) {
     const dash = new THREE.Mesh(dashGeo, whiteMat);
-    dash.position.set(-76, 0.048, rz);
+    dash.position.set(-76, 0.06, rz);
     ap.add(dash);
   }
-  const barGeo = new THREE.PlaneGeometry(1.5, 5.2);
-  barGeo.rotateX(-Math.PI / 2);
+  const barGeo = new THREE.BoxGeometry(1.5, 0.04, 5.2);
   for (const tz of [-54, 86]) {
     for (let tx = -84; tx <= -68; tx += 3.2) {
       const bar = new THREE.Mesh(barGeo, yellowMat);
-      bar.position.set(tx, 0.048, tz);
+      bar.position.set(tx, 0.06, tz);
       ap.add(bar);
     }
   }
@@ -658,11 +656,11 @@ function buildRegionalAirport(
   signCase.position.set(-90.06, 6.9, 44);
   ap.add(signCase);
   const signMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(21, 3.2),
-    new THREE.MeshBasicMaterial({ map: signTex }),
+    new THREE.BoxGeometry(21, 3.2, 0.14),
+    [signFrameMat, signFrameMat, signFrameMat, signFrameMat, new THREE.MeshBasicMaterial({ map: signTex }), signFrameMat],
   );
   signMesh.rotation.y = Math.PI / 2;
-  signMesh.position.set(-89.88, 6.9, 44);
+  signMesh.position.set(-89.84, 6.9, 44);
   ap.add(signMesh);
 
   // ATC Control Tower at (-104, 14)
@@ -711,10 +709,11 @@ function buildRegionalAirport(
   const archBeam = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.6, 14.5), frameMat);
   archBeam.position.set(-56, 7.6, 44);
   ap.add(archBeam);
+  const archFaceMat = new THREE.MeshBasicMaterial({ map: archTex });
   for (const side of [-1, 1]) {
     const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(13.2, 2.1),
-      new THREE.MeshBasicMaterial({ map: archTex }),
+      new THREE.BoxGeometry(13.2, 2.1, 0.12),
+      [frameMat, frameMat, frameMat, frameMat, archFaceMat, archFaceMat],
     );
     face.rotation.y = side * (Math.PI / 2);
     face.position.set(-56 + side * 0.68, 7.6, 44);
@@ -794,8 +793,12 @@ function addLocalStall(
   ownedTextures.push(tex);
   const signCase = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.92, 0.18), woodMat);
   signCase.position.set(0, 3.25, 0.8);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 0.72), new THREE.MeshBasicMaterial({ map: tex }));
-  sign.position.set(0, 3.25, 0.9);
+  const stallFaceMat = new THREE.MeshBasicMaterial({ map: tex });
+  const sign = new THREE.Mesh(
+    new THREE.BoxGeometry(3.1, 0.72, 0.1),
+    [woodMat, woodMat, woodMat, woodMat, stallFaceMat, woodMat],
+  );
+  sign.position.set(0, 3.25, 0.92);
   g.add(signCase, sign);
   parent.add(g);
   colliders?.push({ minX: x - 1.75, maxX: x + 1.75, minZ: z - 0.78, maxZ: z + 0.78, label: title });
@@ -824,11 +827,12 @@ function addMissionPodium(
 ): void {
   const g = new THREE.Group();
   g.position.set(x, y + 0.08, z);
+  const ringGeo = new THREE.TorusGeometry(1.82, 0.24, 8, 28);
+  ringGeo.rotateX(Math.PI / 2);
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(1.5, 2.15, 24),
-    new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.88 }),
+    ringGeo,
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 }),
   );
-  ring.rotation.x = -Math.PI / 2;
   g.add(ring);
   const beacon = new THREE.Mesh(
     new THREE.CylinderGeometry(0.18, 0.65, 5.5, 10, 1, true),
@@ -1806,8 +1810,12 @@ function buildBiomeWorld(
     ownedTextures.push(gwSignTex);
     const gwCase = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.82, 9.16), basaltDark);
     gwCase.position.set(-3.98, 15.6, 0);
-    const gwSign = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 1.5), new THREE.MeshBasicMaterial({ map: gwSignTex }));
-    gwSign.position.set(-4.13, 15.6, 0);
+    const gwFaceMat = new THREE.MeshBasicMaterial({ map: gwSignTex });
+    const gwSign = new THREE.Mesh(
+      new THREE.BoxGeometry(8.8, 1.5, 0.12),
+      [basaltDark, basaltDark, basaltDark, basaltDark, gwFaceMat, basaltDark],
+    );
+    gwSign.position.set(-4.15, 15.6, 0);
     gwSign.rotation.y = -Math.PI / 2;
     gw.add(gwCase, gwSign);
     group.add(gw);
@@ -2081,7 +2089,7 @@ function buildBiomeWorld(
       [-5.84, 0, -Math.PI / 2],
     ];
     for (const [fx, fz, ry] of faceDirs) {
-      const door = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.0), archGlowMat);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.0, 0.22), archGlowMat);
       door.position.set(fx, 1.8, fz);
       door.rotation.y = ry;
       gt.add(door);
@@ -2638,8 +2646,9 @@ function buildBiomeWorld(
       cg.position.set(cx, 11.4, cz);
       cg.rotation.y = ry;
       const rim = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.11, 10, 24), brassMat);
-      const dial = new THREE.Mesh(new THREE.CircleGeometry(1.1, 22), clockMat);
-      dial.position.z = 0.02;
+      const dial = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.08, 22), clockMat);
+      dial.rotation.x = Math.PI / 2;
+      dial.position.z = 0.03;
       const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.58, 0.06), handMat);
       hourHand.position.set(0.14, 0.2, 0.07);
       hourHand.rotation.z = -0.58;
@@ -2930,8 +2939,8 @@ function buildBiomeWorld(
         const fz = lerp(z1, z2, t);
         const fy = lerp(y1, y2, t) - Math.sin(t * Math.PI) * 0.9 - 0.35;
         const flag = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.7, 0.72),
-          new THREE.MeshStandardMaterial({ color: flagCols[f % 5], side: THREE.DoubleSide, roughness: 0.8 }),
+          new THREE.BoxGeometry(0.7, 0.72, 0.04),
+          new THREE.MeshStandardMaterial({ color: flagCols[f % 5], roughness: 0.8 }),
         );
         flag.position.set(fx, fy, fz);
         flag.rotation.y = Math.atan2(x2 - x1, z2 - z1) + Math.PI / 2;
@@ -3500,7 +3509,7 @@ function buildBiomeWorld(
     const poolRim = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.28, 36), marbleMat);
     poolRim.position.set(-16, 0.24, -6);
     const poolWater = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.2, 34.8),
+      new THREE.BoxGeometry(5.2, 0.14, 34.8),
       new THREE.MeshStandardMaterial({
         color: 0x38bdf8,
         emissive: 0x0c4a6e,
@@ -3509,8 +3518,7 @@ function buildBiomeWorld(
         metalness: 0.45,
       }),
     );
-    poolWater.rotation.x = -Math.PI / 2;
-    poolWater.position.set(-16, 0.4, -6);
+    poolWater.position.set(-16, 0.34, -6);
     group.add(poolRim, poolWater);
     const walkway = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.14, 38), sandstoneMat);
     walkway.position.set(-16, 0.18, -6);
@@ -3914,13 +3922,28 @@ function buildBiomeWorld(
     ownedTextures,
   });
 
+  const multiCityMaterials: THREE.Material[] = [];
+  const multiCityGeometries: THREE.BufferGeometry[] = [];
+  const multiCity = buildMultiCityStateWorld({
+    group,
+    stateInfo,
+    getHeight,
+    isWater,
+    colliders,
+    spots,
+    landmarks: extras.landmarks,
+    ownedTextures,
+    ownedMaterials: multiCityMaterials,
+    ownedGeometries: multiCityGeometries,
+  });
+
   for (const v of vehicles) {
     group.add(v.rig.group);
   }
 
   // Collect owned GPU resources for clean disposal on world swap
-  const ownedGeometries = new Set<THREE.BufferGeometry>();
-  const ownedMaterials = new Set<THREE.Material>();
+  const ownedGeometries = new Set<THREE.BufferGeometry>(multiCityGeometries);
+  const ownedMaterials = new Set<THREE.Material>(multiCityMaterials);
   group.traverse((obj) => {
     if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
       if (obj.geometry) ownedGeometries.add(obj.geometry);
@@ -3964,6 +3987,7 @@ function buildBiomeWorld(
     weather,
     extras,
     signature,
+    multiCity,
     ownedTextures,
     ownedMaterials,
     ownedGeometries,
@@ -4180,6 +4204,7 @@ export class StateWorldManager {
 
     const extraOut = world.extras.update(dt, this.elapsed, px, pz, isNight, wantedStars);
     world.signature?.update(dt, this.elapsed);
+    world.multiCity?.update(this.elapsed);
     if (extraOut.policeCaught) {
       onPoliceCaught?.();
     }
@@ -4375,6 +4400,18 @@ export class StateWorldManager {
         }
       }
     }
+  }
+
+  public getCityAt(x: number, z: number): MultiCityCityZone | null {
+    const zones = this.active?.multiCity?.cityZones;
+    if (!zones) return null;
+    for (let i = 0; i < zones.length; i++) {
+      const c = zones[i];
+      if (Math.hypot(x - c.x, z - c.z) <= c.radius) {
+        return c;
+      }
+    }
+    return null;
   }
 
   public disposeActiveBiome(): void {

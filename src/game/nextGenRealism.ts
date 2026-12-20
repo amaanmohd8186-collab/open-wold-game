@@ -427,8 +427,7 @@ export class NextGenRealismSystem {
       'rgba(15,23,42,0)',
     );
     this.sharedTextures.push(puddleTex);
-    const puddleGeo = new THREE.PlaneGeometry(1, 1);
-    puddleGeo.rotateX(-Math.PI / 2);
+    const puddleGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.036, 16);
     this.puddleMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
       alphaMap: puddleTex,
@@ -438,9 +437,6 @@ export class NextGenRealismSystem {
       roughness: 0.06,
       envMapIntensity: 2.1,
       depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
     });
     const puddleSpots: Array<[number, number, number, number]> = [];
     const roadCoords = [-76, -38, 0, 38, 76];
@@ -541,13 +537,12 @@ export class NextGenRealismSystem {
       'rgba(148,163,184,0)',
     );
     this.sharedTextures.push(smokeTex);
-    const smokeGeo = new THREE.PlaneGeometry(0.32, 0.32);
+    const smokeGeo = new THREE.IcosahedronGeometry(0.18, 1);
     const smokeMat = new THREE.MeshBasicMaterial({
-      map: smokeTex,
+      color: 0xe2e8f0,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.42,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
     this.smokeInstanced = new THREE.InstancedMesh(smokeGeo, smokeMat, 28);
     this.smokeInstanced.frustumCulled = false;
@@ -573,7 +568,7 @@ export class NextGenRealismSystem {
       side: THREE.DoubleSide,
     });
     this.godRaysGroup = new THREE.Group();
-    const rayGeo = new THREE.PlaneGeometry(9.5, 42);
+    const rayGeo = new THREE.ConeGeometry(4.2, 42, 12, 1, true);
     for (let i = 0; i < 4; i++) {
       const m = new THREE.Mesh(rayGeo, this.godRayMat);
       m.position.set((i - 1.5) * 14, 16, (i % 2 === 0 ? -1 : 1) * 10);
@@ -591,16 +586,12 @@ export class NextGenRealismSystem {
       'rgba(2,6,23,0)',
     );
     this.sharedTextures.push(shadowTex);
-    const vShadowGeo = new THREE.PlaneGeometry(1, 1);
-    vShadowGeo.rotateX(-Math.PI / 2);
+    const vShadowGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.025, 18);
     const vShadowMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
       opacity: 0.78,
       depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
     });
     this.vehicleShadow = new THREE.Mesh(vShadowGeo, vShadowMat);
     this.vehicleShadow.visible = false;
@@ -613,13 +604,12 @@ export class NextGenRealismSystem {
       'rgba(180,152,112,0)',
     );
     this.sharedTextures.push(vortexTex);
-    const vortexGeo = new THREE.PlaneGeometry(1, 1);
+    const vortexGeo = new THREE.TorusGeometry(0.42, 0.16, 7, 14);
     const vortexMat = new THREE.MeshBasicMaterial({
-      map: vortexTex,
+      color: 0xd6bc8e,
       transparent: true,
-      opacity: 0.58,
+      opacity: 0.45,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
     this.vortexInstanced = new THREE.InstancedMesh(vortexGeo, vortexMat, 56);
     this.vortexInstanced.frustumCulled = false;
