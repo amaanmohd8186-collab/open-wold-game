@@ -1750,10 +1750,34 @@ export function createProtagonistCharacter(
   buckle.position.set(0, 0.1, 0.13);
   hipGroup.add(buckle);
 
+  // Sculpted leather belt loops around waist for crisp rear/side silhouette
+  const beltLoopMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.72 });
+  for (const ang of [-2.4, -1.57, -0.7, 0.7, 1.57, 2.4]) {
+    const loop = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.044, 0.022), beltLoopMat);
+    loop.position.set(Math.sin(ang) * (isJason ? 0.188 : 0.168), 0.1, Math.cos(ang) * (isJason ? 0.132 : 0.118));
+    loop.rotation.y = ang;
+    hipGroup.add(loop);
+  }
+
+  // Subtle metallic necklace chain / pendant accent on neckline
+  const chainMesh = new THREE.Mesh(
+    new THREE.TorusGeometry(0.082, 0.0055, 6, 18, Math.PI * 1.15),
+    metalAccentMat,
+  );
+  chainMesh.position.set(0, 0.635, 0.048);
+  chainMesh.rotation.set(Math.PI * 0.42, 0, Math.PI * 0.92);
+  hipGroup.add(chainMesh);
+
   const watch = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.008, 6, 14), metalAccentMat);
   watch.rotation.x = Math.PI / 2;
   watch.position.set(0, -0.22, 0);
-  leftArm.forearmPivot.add(watch);
+  const watchDial = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.017, 0.017, 0.008, 12),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.72, roughness: 0.18 }),
+  );
+  watchDial.rotation.z = Math.PI / 2;
+  watchDial.position.set(-0.042, -0.22, 0);
+  leftArm.forearmPivot.add(watch, watchDial);
 
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.68, 0.01);
@@ -1778,13 +1802,44 @@ export function createProtagonistCharacter(
 
   const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.088, 16, 12), skinMat);
   jaw.position.set(0, 0.145, 0.025);
-  jaw.scale.set(0.84, 0.92, 0.92);
+  jaw.scale.set(isJason ? 0.88 : 0.82, 0.92, 0.94);
   headGroup.add(jaw);
 
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.052, 8), skinMat);
-  nose.rotation.x = Math.PI * 0.36;
-  nose.position.set(0, 0.19, 0.115);
-  headGroup.add(nose);
+  // Sculpted 3D Ears with inner hollow shadow
+  const earInnerMat = new THREE.MeshStandardMaterial({ color: isJason ? 0x925f46 : 0x8b563e, roughness: 0.72 });
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), skinMat);
+    ear.position.set(sx * 0.104, 0.198, -0.004);
+    ear.scale.set(0.45, 1.15, 0.82);
+    ear.rotation.z = sx * -0.14;
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), earInnerMat);
+    inner.position.set(sx * 0.109, 0.198, 0.001);
+    inner.scale.set(0.35, 0.95, 0.65);
+    headGroup.add(ear, inner);
+  }
+
+  // Sculpted Cheekbone & Brow Ridge contours
+  for (const sx of [-0.056, 0.056]) {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), skinMat);
+    cheek.position.set(sx, 0.172, 0.072);
+    cheek.scale.set(1.15, 0.72, 0.85);
+    headGroup.add(cheek);
+  }
+  const browRidge = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.016, 0.028), skinMat);
+  browRidge.position.set(0, 0.228, 0.098);
+  headGroup.add(browRidge);
+
+  // Sculpted Nose Bridge + Rounded Tip + Nostril Base (replacing plain cone)
+  const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.044, 0.026), skinMat);
+  noseBridge.position.set(0, 0.198, 0.112);
+  noseBridge.rotation.x = 0.24;
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), skinMat);
+  noseTip.position.set(0, 0.174, 0.126);
+  noseTip.scale.set(1.05, 0.82, 1.0);
+  const noseWing = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), skinMat);
+  noseWing.position.set(0, 0.17, 0.116);
+  noseWing.scale.set(1.5, 0.56, 0.85);
+  headGroup.add(noseBridge, noseTip, noseWing);
 
   // Lips, Expressive Eyebrows & Animated Blinking Eyelids
   const lipMat = new THREE.MeshStandardMaterial({
@@ -1893,6 +1948,21 @@ export function createProtagonistCharacter(
     hairCap.position.set(0, 0.215, -0.01);
     hairCap.scale.set(0.92, 1.05, 1.0);
     headGroup.add(hairCap);
+    // Layered textured crown tufts & clean sideburn fade
+    for (let i = 0; i < 4; i++) {
+      const tuft = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.065, 4, 8), hairMat);
+      tuft.position.set((i - 1.5) * 0.036, 0.305 - Math.abs(i - 1.5) * 0.008, 0.035 - i * 0.008);
+      tuft.rotation.set(0.92, (i - 1.5) * 0.14, (i - 1.5) * 0.12);
+      headGroup.add(tuft);
+    }
+    const napeTaper = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.075, 0.032), hairMat);
+    napeTaper.position.set(0, 0.165, -0.095);
+    headGroup.add(napeTaper);
+    for (const sx of [-0.098, 0.098]) {
+      const sideburn = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.065, 0.024), hairMat);
+      sideburn.position.set(sx, 0.192, 0.032);
+      headGroup.add(sideburn);
+    }
   } else {
     const hairCap = new THREE.Mesh(
       new THREE.SphereGeometry(0.125, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.64),
@@ -1901,6 +1971,13 @@ export function createProtagonistCharacter(
     hairCap.position.set(0, 0.216, -0.012);
     hairCap.scale.set(0.94, 1.06, 1.02);
     headGroup.add(hairCap);
+    // Sculpted side-part crown wave for Kavya
+    for (const sx of [-0.048, 0.042]) {
+      const wave = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.088, 5, 10), hairMat);
+      wave.position.set(sx, 0.302, 0.032);
+      wave.rotation.set(1.05, sx < 0 ? 0.32 : -0.28, sx < 0 ? -0.32 : 0.24);
+      headGroup.add(wave);
+    }
 
     // Face-framing hair strands for Lucia
     for (const sx of [-0.092, 0.092]) {

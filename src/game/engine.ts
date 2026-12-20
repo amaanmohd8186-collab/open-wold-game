@@ -97,7 +97,10 @@ import {
 } from './operationTrishul';
 import { NextGenRealismSystem } from './nextGenRealism';
 import { NextGenWorldFX } from './nextGenWorldFX';
-import { NextGenWorldFX } from './nextGenWorldFX';
+import { CharacterGTA4Motion } from './characterGTA4';
+import { GTA4WorldPack } from './gta4WorldPack';
+import { MapLifePack } from './mapLifePack';
+import { PBRPolishSystem } from './pbrPolish';
 import {
   buildChapterCutscene,
   buildStateArrivalCutscene,
@@ -1112,8 +1115,12 @@ export class LeonidaEngine {
   private nextGenRealism: NextGenRealismSystem | null = null;
   private nextGenWorldFX: NextGenWorldFX | null = null;
   private camCornerLean = 0;
-  private nextGenWorldFX: NextGenWorldFX | null = null;
-  private camCornerLean = 0;
+  private characterGTA4 = new CharacterGTA4Motion();
+  private gta4World: GTA4WorldPack | null = null;
+  private mapLifePack: MapLifePack | null = null;
+  private pbrPolish = new PBRPolishSystem();
+  private upiPayment: HudSnapshot['upiPayment'] = null;
+  private upiTimer = 0;
   private cutscenes!: CutsceneController;
   private honour = 0;
   private incomingCall: { id: string; caller: string; role: string; line: string } | null = null;
@@ -2155,7 +2162,11 @@ export class LeonidaEngine {
       worldGroup: this.mainWorldGroup,
       getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
     });
-    this.nextGenWorldFX = new NextGenWorldFX({
+    this.gta4World = new GTA4WorldPack({
+      worldGroup: this.mainWorldGroup,
+      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+    });
+    this.mapLifePack = new MapLifePack({
       worldGroup: this.mainWorldGroup,
       getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
     });
@@ -4441,6 +4452,7 @@ export class LeonidaEngine {
     this.syncEquippedWeaponMesh();
     this.saveCareer();
     gameAudio.playCheckpoint();
+    this.triggerUpiPayment('Bhai Arms & Armor', w.name, cost);
     this.spawnBurst(this.playerX, 1.3, this.playerZ, 12, 0xf43f5e, 4.4);
     this.showBanner('Bhai Arms & Armor', `${w.name} Ready (-$${cost.toLocaleString()})`, 'neon');
     this.emitHud();
@@ -4505,6 +4517,7 @@ export class LeonidaEngine {
     }
     this.syncEquippedWeaponMesh();
     gameAudio.playStashPickup();
+    this.triggerUpiPayment('Bhai Arms & Armor', pack === 'armor' ? 'Kevlar Armor Vest' : 'First Aid Medkit', cost);
     this.emitHud();
   }
 
@@ -7358,6 +7371,7 @@ export class LeonidaEngine {
     this.lastHornTimer = 2.8;
     this.stateWorlds?.active?.extras.notifyHorn(v.x, v.z);
     this.cityExtras?.scarePigeonsNear(v.x, v.z, 22);
+    this.gta4World?.scatterBirdsAt(v.x, v.z, 28);
     const hornLines = [
       'Arre bhai side toh dekh ke chala!',
       'Oye! Horn baja diya toh kya road kharid li?',
@@ -7874,8 +7888,7 @@ export class LeonidaEngine {
     this.nextGenRealism?.blastPropsAt(x, y, z, Math.max(7.5, radius * 1.15), 18);
     this.nextGenWorldFX?.spawnBlastCrater(x, z, Math.max(2.6, radius * 0.45));
     this.gunfireAlertTimer = Math.max(this.gunfireAlertTimer, 7.5);
-    this.nextGenWorldFX?.spawnBlastCrater(x, z, Math.max(2.6, radius * 0.45));
-    this.gunfireAlertTimer = Math.max(this.gunfireAlertTimer, 7.5);
+    this.gta4World?.scatterBirdsAt(x, z, 42);
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
     const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const dPlayer = Math.hypot(px - x, pz - z);
@@ -8436,6 +8449,9 @@ export class LeonidaEngine {
       );
       this.spawnBurst(startX, startY, startZ, silenced ? 2 : 4, 0xfef08a, 3.0);
       this.nextGenRealism?.triggerWeaponShot(startX, startY, startZ, aimYaw, silenced);
+      this.gta4World?.scatterBirdsAt(startX, startZ, 34);
+      gameAudio.playCityGunEcho(silenced);
+      gameAudio.playShellClink();
     }
     this.emitHud();
   }
@@ -8854,6 +8870,16 @@ export class LeonidaEngine {
     this.health = Math.max(0, this.health - remaining);
     this.cameraShake = Math.max(this.cameraShake, 0.32);
     this.hitFlashTimer = 0.28;
+    if (!this.currentVehicle && !this.isSwimming) {
+      this.characterGTA4.triggerHitImpulse(
+        this.playerHeading,
+        sourceX,
+        sourceZ,
+        this.playerX,
+        this.playerZ,
+        Math.min(1.8, Math.max(0.55, amount / 14)),
+      );
+    }
     if (!this.currentVehicle && amount >= 22 && this.playerRagdollTimer <= 0 && !this.isSwimming) {
       this.playerRagdollTimer = 1.15;
       const dx = sourceX !== undefined ? this.playerX - sourceX : -Math.sin(this.playerHeading);
@@ -8919,6 +8945,15 @@ export class LeonidaEngine {
       );
       if (finalDmg >= 14) {
         this.nextGenWorldFX?.detachVehiclePart(v.x, v.y, v.z, v.vx, v.vz, false);
+        gameAudio.playMetalCrunch(Math.min(1, finalDmg / 28));
+      }
+      if (finalDmg >= 12) {
+        gameAudio.playGlassShatter(Math.min(1, finalDmg / 26));
+      }
+      if (v === this.currentVehicle && finalDmg >= 20 && Math.abs(v.speed) > 18) {
+        this.cameraShake = Math.max(this.cameraShake, 0.72);
+        v.steerAngle += (Math.random() > 0.5 ? 1 : -1) * 0.28;
+        this.damagePlayer(Math.min(18, finalDmg * 0.36), v.x + Math.sin(v.heading) * 3, v.z + Math.cos(v.heading) * 3);
       }
     }
     if (newRatio < 0.42) {
@@ -8961,9 +8996,6 @@ export class LeonidaEngine {
     gameAudio.playShockwaveBoom();
     this.trishul?.spawnShockwave(v.x, v.y + 0.3, v.z, 1.35);
     this.nextGenRealism?.blastPropsAt(v.x, v.y + 0.35, v.z, 11.5, 22);
-    this.nextGenWorldFX?.spawnBlastCrater(v.x, v.z, 4.2);
-    this.nextGenWorldFX?.detachVehiclePart(v.x, v.y, v.z, v.vx, v.vz, true);
-    this.gunfireAlertTimer = Math.max(this.gunfireAlertTimer, 8.0);
     this.nextGenWorldFX?.spawnBlastCrater(v.x, v.z, 4.2);
     this.nextGenWorldFX?.detachVehiclePart(v.x, v.y, v.z, v.vx, v.vz, true);
     this.gunfireAlertTimer = Math.max(this.gunfireAlertTimer, 8.0);
@@ -9580,6 +9612,7 @@ export class LeonidaEngine {
       this.hunger = 100;
       this.respect += spot.rewardRespect;
       gameAudio.playStashPickup();
+      this.triggerUpiPayment(spot.name, 'Local Special Refreshment', Math.max(40, spot.cost || 40));
       if (!this.currentVehicle) {
         this.sipTimer = 2.1;
         gameAudio.playSipDrink();
@@ -10061,6 +10094,9 @@ export class LeonidaEngine {
     this.cash -= spot.cost;
     this.respect += spot.rewardRespect;
     this.stamina = Math.min(100, this.stamina + spot.staminaBoost);
+    if (spot.cost > 0 && (spot.kind === 'chai' || spot.kind === 'kirana' || spot.kind === 'dhaba' || spot.kind === 'medical')) {
+      this.triggerUpiPayment(sk ? sk.name : spot.name, spot.kind === 'chai' ? 'Masala Chai & Snacks' : spot.kind === 'medical' ? 'First Aid Medkit' : 'Thandi Lassi & Food', spot.cost);
+    }
 
     if (sk) {
       sk.interactTimer = 1.5;
@@ -11633,6 +11669,17 @@ export class LeonidaEngine {
     if (this.crashFlashAlpha > 0) {
       this.crashFlashAlpha = Math.max(0, this.crashFlashAlpha - dt * 1.15);
     }
+    if (this.upiTimer > 0 && this.upiPayment) {
+      this.upiTimer = Math.max(0, this.upiTimer - dt);
+      if (this.upiPayment.status === 'scanning' && this.upiTimer <= 1.75) {
+        this.upiPayment = { ...this.upiPayment, status: 'paid' };
+        gameAudio.playUpiSuccess();
+        this.emitHud();
+      } else if (this.upiTimer <= 0) {
+        this.upiPayment = null;
+        this.emitHud();
+      }
+    }
     if (this.sipTimer > 0) {
       this.sipTimer = Math.max(0, this.sipTimer - dt);
       if (!this.currentVehicle && Math.random() < 0.08) {
@@ -12447,7 +12494,7 @@ export class LeonidaEngine {
           : null,
         getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
       });
-      this.nextGenWorldFX?.update({
+      this.gta4World?.update({
         dt,
         elapsed: this.elapsed,
         isMainOutdoor: ngMain,
@@ -12456,21 +12503,107 @@ export class LeonidaEngine {
         weather: this.weather,
         playerX: apX,
         playerZ: apZ,
-        hemiLight: this.hemiLight,
-        vehicle: veh
-          ? {
-              x: veh.x,
-              y: veh.y,
-              z: veh.z,
-              speed: veh.speed,
-              steerAngle: veh.steerAngle,
-              hpRatio: veh.hp / Math.max(1, veh.maxHp),
-              isAirCraft: ngAir,
-              isWaterCraft: ngWater,
-              rig: veh.rig,
-            }
-          : null,
+        scene: this.scene,
+        renderer: this.renderer,
         getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+      });
+      this.pbrPolish.applyToCharacter(this.activeRig);
+      if (veh) this.pbrPolish.applyToVehicle(veh.rig);
+      this.mapLifePack?.update({
+        dt,
+        elapsed: this.elapsed,
+        isMainOutdoor: ngMain,
+        isIndoors: ngIndoors,
+        isNight: this.gameTimeHours >= 19.6 || this.gameTimeHours < 5.0,
+        playerX: apX,
+        playerY: veh ? veh.y : this.playerY,
+        playerZ: apZ,
+        vehicleSpeed: veh ? veh.speed : 0,
+        inVehicle: Boolean(veh),
+        getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+        onSpark: (sx, sy, sz) => {
+          this.spawnBurst(sx, sy, sz, 14, 0xfef08a, 5.2);
+          gameAudio.playMetalCrunch(0.7);
+          this.cameraShake = Math.max(this.cameraShake, 0.35);
+        },
+        onCarWash: () => {
+          if (this.currentVehicle) {
+            this.currentVehicle.hp = Math.min(this.currentVehicle.maxHp, this.currentVehicle.hp + 25);
+          }
+          gameAudio.playCarWashSpray();
+          this.spawnBurst(apX, (veh ? veh.y : 0) + 1.4, apZ, 18, 0xbae6fd, 3.8);
+          this.showBanner('Sparkle Car Wash!', 'Vehicle Cleaned & Shine Restored (+25 HP)', 'neon');
+          this.voiceAnnouncer?.speak('Gaadi bilkul chamak gayi hai! Safe drive karein.', {
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 3500,
+          });
+        },
+        onTreasure: (amount, label) => {
+          this.cash += amount;
+          this.respect += 30;
+          gameAudio.playStashPickup();
+          this.spawnBurst(apX, this.world.getSurfaceHeight(apX, apZ) + 1.1, apZ, 16, 0xfacc15, 4.8);
+          this.showBanner(label, `+$${amount.toLocaleString()} · +30 Respect`, 'sunset');
+          this.voiceAnnouncer?.speak('Shabash! Chhupa hua khazana mil gaya!', {
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 2500,
+          });
+        },
+        onAtmWithdraw: (amount) => {
+          this.cash += amount;
+          gameAudio.playUpiSuccess();
+          this.spawnBurst(apX, this.world.getSurfaceHeight(apX, apZ) + 1.3, apZ, 12, 0x38bdf8, 3.8);
+          this.triggerUpiPayment('Bharat Bank ATM', 'Instant Cash Withdrawal', amount);
+          this.showBanner('ATM Cash Withdrawn!', `+₹${amount} added to your wallet`, 'neon');
+          this.voiceAnnouncer?.speak('ATM se paanch sau rupaye nikal gaye.', {
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 2500,
+          });
+          try {
+            const key = 'bharat_daily_atm';
+            const count = Number(localStorage.getItem(key) || '0') + 1;
+            localStorage.setItem(key, String(count));
+          } catch {
+            // ignore storage quota errors
+          }
+        },
+        onDeliveryBonus: (amount) => {
+          this.cash += amount;
+          this.respect += 20;
+          gameAudio.playUpiSuccess();
+          this.spawnBurst(apX, this.world.getSurfaceHeight(apX, apZ) + 1.2, apZ, 14, 0xfb923c, 4.2);
+          this.triggerUpiPayment('BharatExpress Delivery', 'Parcel Pickup & Tip Bonus', amount);
+          this.showBanner('Rapid Delivery Bonus!', `+₹${amount} earned · +20 Respect`, 'sunset');
+          this.voiceAnnouncer?.speak('Delivery complete! Bharat UPI par tip aa gayi.', {
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 2500,
+          });
+          try {
+            const key = 'bharat_daily_deliveries';
+            const count = Number(localStorage.getItem(key) || '0') + 1;
+            localStorage.setItem(key, String(count));
+          } catch {
+            // ignore storage quota errors
+          }
+        },
+        onSpeedCameraFlash: (sx, sy, sz, speedVal) => {
+          const kmh = Math.round(speedVal * 4.4);
+          this.echallanFlashAlpha = 0.85;
+          this.echallanCooldown = Math.max(this.echallanCooldown, 14);
+          this.spawnBurst(sx, sy, sz, 10, 0xffffff, 4.6);
+          if (this.cash >= 100) this.cash -= 100;
+          gameAudio.playCheckpoint();
+          this.showBanner('SPEED CAMERA FLASH!', `E-Challan Issued · ${kmh} KM/H (-₹100)`, 'alert');
+          this.voiceAnnouncer?.speak('Dhyan se! Speed camera se E-Challan kat gaya hai.', {
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 4000,
+          });
+        },
       });
     }
     if (this.incomingCallTimer > 0) {
@@ -13217,6 +13350,7 @@ export class LeonidaEngine {
               this.spawnBurst(b.x, b.y, b.z, 6, 0xfbbf24, 4.2);
               this.nextGenWorldFX?.spawnBulletMark(b.x, b.z);
               gameAudio.playImpact(0.35);
+              gameAudio.playRicochet();
               this.damageVehicle(v, b.damage * 0.68, true);
               hitSomething = true;
               break;
@@ -14578,6 +14712,7 @@ export class LeonidaEngine {
         const isCold = Boolean(this.stateWorlds?.active?.isCold);
         const onDirt = this.isDirtOrSandAt(this.playerX, this.playerZ) || this.stateWorlds?.active?.biome === 'rajasthan' || this.stateWorlds?.active?.biome === 'goa';
         const wetRain = !this.stateWorlds?.active && this.weather !== 'clear';
+        gameAudio.playSurfaceFootstep(wetRain ? 'water' : onDirt ? 'dirt' : 'asphalt');
         if (isCold || onDirt || wetRain) {
           const tint = isCold ? 0x94a3b8 : onDirt ? 0x6b4f35 : 0x334155;
           this.realismAnim.spawnFootprint(
@@ -14969,6 +15104,41 @@ export class LeonidaEngine {
       }
     } else {
       rig.hipGroup.rotation.z = THREE.MathUtils.damp(rig.hipGroup.rotation.z, 0, 12, dt);
+    }
+
+    // GTA 4 Weighty Motion Physics (momentum lean, stop dip, injured limp, hit stagger, breathing, rain hunch)
+    this.characterGTA4.update({
+      dt,
+      elapsed: this.elapsed,
+      rig,
+      heading: this.playerHeading,
+      speed: actualSpeed,
+      maxRunSpeed: 11.2,
+      moving,
+      grounded: this.playerGrounded,
+      swimming: this.isSwimming,
+      sitting: this.isSitting,
+      crouching: this.isCrouching,
+      aiming: this.isAiming,
+      holdingGun,
+      ragdollActive: this.playerRagdollTimer > 0,
+      emoteActive: Boolean(this.activeEmote || this.danceMiniGame),
+      healthRatio: THREE.MathUtils.clamp(this.health / 100, 0, 1),
+      staminaRatio: THREE.MathUtils.clamp(this.stamina / 100, 0, 1),
+      weather: this.weather,
+      indoors: this.activeInterior !== null || this.activeGta6Interior !== null,
+      walkCycle: this.walkCycle,
+    });
+
+    // Realistic 3D Eating / Drinking Animation (raises cup/item repeatedly to mouth with head tilt)
+    if (this.sipTimer > 0 && !this.isSwimming && !this.isSitting) {
+      if (rig.drinkCupMesh) rig.drinkCupMesh.visible = true;
+      const sipWave = Math.max(0, Math.sin(this.elapsed * 5.2));
+      rig.rightShoulder.rotation.set(-1.38 - sipWave * 0.28, -0.22, -0.18);
+      rig.rightForearm.rotation.set(-1.05 - sipWave * 0.32, 0, 0);
+      rig.headGroup.rotation.x = -0.06 - sipWave * 0.2;
+    } else if (rig.drinkCupMesh && rig.drinkCupMesh.visible) {
+      rig.drinkCupMesh.visible = false;
     }
 
     // Subtle natural head-turn toward nearest NPC or moving vehicle when free on foot
@@ -16448,7 +16618,7 @@ export class LeonidaEngine {
     const targetRoll =
       (isAirCraft
         ? -steerInput * (isJet ? 0.42 : 0.24)
-        : -steerInput * Math.min(isBike || isJetski || spec.kind === 'pizza_boy' ? 0.34 : 0.11, Math.abs(v.speed) * (isBike || isJetski || spec.kind === 'pizza_boy' ? 0.011 : 0.0034)) +
+        : -steerInput * Math.min(isBike || isJetski || spec.kind === 'pizza_boy' ? 0.36 : 0.165, Math.abs(v.speed) * (isBike || isJetski || spec.kind === 'pizza_boy' ? 0.012 : 0.0052)) +
           (punctured ? Math.sin(this.elapsed * 26) * 0.05 : 0)) +
       hydRoll +
       waveRoll +
@@ -16484,7 +16654,7 @@ export class LeonidaEngine {
         : isWheelieBike && this.nitroActive && Math.abs(v.speed) > 10
           ? -0.24
           : 0;
-    const brakeDive = !isAirCraft && !isWaterCraft && accelInput < -0.05 && v.speed > 2.5 ? 0.052 : 0;
+    const brakeDive = !isAirCraft && !isWaterCraft && accelInput < -0.05 && v.speed > 2.5 ? 0.095 : 0;
     const sinkPitch = v.waterSinkProgress > 0 ? v.waterSinkProgress * 0.28 : 0;
     const targetPitch =
       (isHeli
@@ -16497,7 +16667,7 @@ export class LeonidaEngine {
               ? THREE.MathUtils.clamp(-v.vy * 0.036, -0.32, 0.26)
               : wheeliePitch !== 0
                 ? wheeliePitch
-                : -accelInput * (isWaterCraft ? 0.06 : 0.032) + brakeDive) +
+                : -accelInput * (isWaterCraft ? 0.068 : 0.052) + brakeDive) +
       v.deformPitch +
       hydPitch +
       wavePitch +
@@ -16538,9 +16708,21 @@ export class LeonidaEngine {
     } else if (!isAirCraft && !isWaterCraft && !isAirborne && Math.abs(v.speed) > 9) {
       if (onDirtOrSand && Math.random() < 0.46) {
         this.spawnBurst(rearX, v.y + 0.18, rearZ, 2, 0xd6b07a, 2.4);
-      } else if (this.weather !== 'clear' && Math.abs(v.speed) > 15 && Math.random() < 0.34) {
-        this.spawnBurst(rearX, v.y + 0.2, rearZ, 1, 0xcbd5e1, 2.0);
+      } else if (this.weather !== 'clear' && Math.abs(v.speed) > 12 && Math.random() < 0.52) {
+        this.spawnBurst(rearX, v.y + 0.22, rearZ, 2, 0xcbd5e1, 2.4);
       }
+    }
+    if (
+      !isAirCraft &&
+      !isWaterCraft &&
+      !isAirborne &&
+      (this.isBurnout || (rawSpace && Math.abs(v.speed) > 4.5) || (Math.abs(steerInput) > 0.55 && Math.abs(v.speed) > 14))
+    ) {
+      const rwOff = spec.width * 0.36;
+      const cosR = Math.cos(v.heading);
+      const sinR = Math.sin(v.heading);
+      this.gta4World?.spawnSkidmark(rearX - cosR * rwOff, rearZ + sinR * rwOff, v.heading, 0.9 + Math.min(1.1, Math.abs(v.speed) * 0.04));
+      this.gta4World?.spawnSkidmark(rearX + cosR * rwOff, rearZ - sinR * rwOff, v.heading, 0.9 + Math.min(1.1, Math.abs(v.speed) * 0.04));
     }
     if (!isAirCraft && !isWaterCraft && !isAirborne && Math.abs(v.speed) > 2.5) {
       const isCold = Boolean(this.stateWorlds?.active?.isCold);
@@ -17108,6 +17290,9 @@ export class LeonidaEngine {
               }
             }
           }
+        }
+        if (!blocked && this.gta4World?.isRedSignalAhead(v.x, v.z, v.heading)) {
+          blocked = true;
         }
         if (!blocked) {
           for (const other of this.world.vehicles) {
@@ -19828,18 +20013,6 @@ export class LeonidaEngine {
         this.camera.updateProjectionMatrix();
       }
       this.camera.lookAt(_camTarget);
-    const targetLean =
-      this.currentVehicle && !wantCockpit
-        ? THREE.MathUtils.clamp(
-            -this.currentVehicle.steerAngle * Math.min(1, Math.abs(this.currentVehicle.speed) / 22) * 0.045,
-            -0.042,
-            0.042,
-          )
-        : 0;
-    this.camCornerLean += (targetLean - this.camCornerLean) * (1 - Math.exp(-8.5 * dt));
-    if (Math.abs(this.camCornerLean) > 0.0005) {
-      this.camera.rotation.z += this.camCornerLean;
-    }
       return;
     }
 
@@ -21990,6 +22163,7 @@ export class LeonidaEngine {
             beatProgress: Math.min(1, this.danceMiniGame.beatTimer / this.danceMiniGame.beatPeriod),
           }
         : null,
+      upiPayment: this.upiPayment,
     });
   }
 
@@ -22172,7 +22346,9 @@ export class LeonidaEngine {
     this.trishul?.dispose();
     this.nextGenRealism?.dispose();
     this.nextGenWorldFX?.dispose();
-    this.nextGenWorldFX?.dispose();
+    this.gta4World?.dispose();
+    this.mapLifePack?.dispose();
+    this.pbrPolish.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
     this.voiceAnnouncer?.dispose();
@@ -23528,7 +23704,23 @@ export class LeonidaEngine {
     this.muscle = Math.min(100, this.muscle + 3);
     this.applyBodyMorph();
     gameAudio.playSipDrink();
+    this.triggerUpiPayment('Iron Gym Bar', 'Whey Protein Shake', cost);
+    if (!this.currentVehicle) this.sipTimer = 2.1;
     this.pushPopup('Whey Protein Shake! +25 HP · +3 Muscle', 'gold');
+    this.emitHud();
+  }
+
+  private triggerUpiPayment(merchant: string, item: string, amount: number): void {
+    const cleanId = merchant.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'bharat';
+    this.upiPayment = {
+      merchant,
+      upiId: `${cleanId}@bharatupi`,
+      amount: Math.max(10, Math.round(amount)),
+      item,
+      refNo: String(Math.floor(100000 + Math.random() * 899999)),
+      status: 'scanning',
+    };
+    this.upiTimer = 2.45;
     this.emitHud();
   }
 
@@ -24459,6 +24651,11 @@ export class LeonidaEngine {
     }
     this.transitSystem?.setWorldContext(!this.stateWorlds?.active, false);
     this.showBanner(`Welcome to ${meta.cityLabel}!`, `${state.landmark} · ${meta.tempC}°C ${meta.weatherLabel}`, 'neon');
+    this.voiceAnnouncer?.speak(`${meta.cityLabel} mein aapka swagat hai!`, {
+      priority: 'high',
+      preferHindi: true,
+      cooldownMs: 3000,
+    });
     this.emitHud();
   }
 

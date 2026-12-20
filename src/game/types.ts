@@ -1362,4 +1362,12 @@ export interface HudSnapshot {
     line: string;
   } | null;
   tacticalChoice?: ChapterTacticalChoice | null;
+  upiPayment?: {
+    merchant: string;
+    upiId: string;
+    amount: number;
+    item: string;
+    refNo: string;
+    status: 'scanning' | 'paid';
+  } | null;
 }

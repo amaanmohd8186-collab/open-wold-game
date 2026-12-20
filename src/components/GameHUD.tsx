@@ -3850,40 +3850,63 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         />
       )}
 
-      {/* Rain Droplets on Camera Lens (Outdoors in Rain/Storm) */}
-      {(hud.weather === 'rain' || hud.weather === 'storm') &&
-        !hud.activeInterior &&
-        !hud.outcomeOverlay &&
-        !hud.hudMinimal && (
-          <div
-            className="pointer-events-none fixed inset-0 z-10 overflow-hidden"
-            style={{ opacity: hud.weather === 'storm' ? 0.62 : 0.38 }}
-            aria-hidden="true"
-          >
-            <div className="absolute left-[8%] top-[14%] h-4 w-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.68),rgba(186,230,253,0.18)_62%,transparent_76%)] shadow-[0_6px_12px_rgba(14,116,144,0.22)]" />
-            <div className="absolute left-[18%] top-[6%] h-6 w-2 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.42),rgba(255,255,255,0.68))]" />
-            <div className="absolute left-[84%] top-[11%] h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.62),rgba(186,230,253,0.14)_62%,transparent_78%)]" />
-            <div className="absolute left-[91%] top-[28%] h-7 w-1.5 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.38),rgba(255,255,255,0.64))]" />
-            <div className="absolute left-[12%] top-[72%] h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.58),rgba(186,230,253,0.16)_65%,transparent_78%)]" />
-            <div className="absolute left-[86%] top-[66%] h-4 w-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.55),rgba(186,230,253,0.15)_62%,transparent_76%)]" />
-            <div className="absolute left-[26%] top-[86%] h-3.5 w-3.5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.54),rgba(186,230,253,0.12)_60%,transparent_76%)]" />
-            <div className="absolute left-[74%] top-[82%] h-6 w-2 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.36),rgba(255,255,255,0.6))]" />
-            {hud.weather === 'storm' && (
-              <>
-                <div className="absolute left-[4%] top-[44%] h-8 w-1.5 rounded-full bg-[linear-gradient(180deg,transparent,rgba(224,242,254,0.35),rgba(255,255,255,0.68))]" />
-                <div className="absolute left-[94%] top-[52%] h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.62),rgba(186,230,253,0.18)_62%,transparent_78%)]" />
-                <div className="absolute left-[64%] top-[9%] h-3.5 w-3.5 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.58),rgba(186,230,253,0.14)_60%,transparent_78%)]" />
-              </>
-            )}
-          </div>
-        )}
-
-      {/* Subtle Underwater Caustic Shimmer Veil */}
-      {(hud.isDiving || hud.depthMeters > 0.25) && !hud.outcomeOverlay && (
+      {/* Realistic BharatUPI Payment Popup (In-Game Wallet Only) */}
+      {hud.upiPayment && (
         <div
-          className="pointer-events-none fixed inset-0 z-10 bg-[radial-gradient(circle_at_50%_18%,rgba(56,189,248,0.22),rgba(2,132,199,0.12)_48%,rgba(8,47,73,0.34)_100%)]"
-          aria-hidden="true"
-        />
+          className="pointer-events-none fixed bottom-24 left-1/2 z-50 w-[min(90vw,286px)] -translate-x-1/2 rounded-2xl border border-emerald-400/50 bg-[#0b1120] p-3 text-[#f8fafc] shadow-2xl sm:bottom-28"
+          aria-live="polite"
+        >
+          <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
+            <div className="flex items-center gap-1.5">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-emerald-500 text-[10px] font-black text-white">
+                ₹
+              </span>
+              <span className="text-[11px] font-black tracking-wide text-emerald-300">
+                BharatUPI
+              </span>
+            </div>
+            <span
+              className={`text-[10px] font-bold uppercase tracking-wider ${
+                hud.upiPayment.status === 'paid' ? 'text-emerald-400' : 'text-amber-300'
+              }`}
+            >
+              {hud.upiPayment.status === 'paid' ? 'Paid ✓' : 'Processing...'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {hud.upiPayment.status === 'scanning' ? (
+              <div className="grid h-12 w-12 shrink-0 grid-cols-4 gap-0.5 rounded-lg bg-white p-1">
+                {[1,1,0,1, 1,0,1,0, 0,1,1,1, 1,0,1,1].map((bit, idx) => (
+                  <div key={idx} className={bit ? 'bg-[#0f172a]' : 'bg-white'} />
+                ))}
+              </div>
+            ) : (
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-2xl font-black text-white">
+                ✓
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-extrabold text-white">
+                {hud.upiPayment.merchant}
+              </div>
+              <div className="truncate text-[10px] text-slate-400">
+                {hud.upiPayment.upiId}
+              </div>
+              <div className="mt-0.5 truncate text-[10px] font-semibold text-amber-200">
+                {hud.upiPayment.item}
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-sm font-black text-emerald-300">
+                ₹{hud.upiPayment.amount.toLocaleString()}
+              </div>
+              <div className="text-[9px] text-slate-400">
+                #{hud.upiPayment.refNo}
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Volvo Bus / Sagarika Cruise Transition Veil */}

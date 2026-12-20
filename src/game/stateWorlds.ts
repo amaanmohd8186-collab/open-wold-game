@@ -17,6 +17,7 @@ import {
   createStateGroundTexture,
   type StateWorldExtrasRig,
 } from './stateWorldExtras';
+import { buildStateSignatureProps, type StateSignatureHandle } from './stateSignatureProps';
 export { BIOME_PLAYABLE_HALF };
 
 export interface AirportAnchor {
@@ -189,6 +190,7 @@ export interface ActiveBiomeWorld {
   } | null;
   weather: WeatherParticles | null;
   extras: StateWorldExtrasRig;
+  signature?: StateSignatureHandle;
   ownedTextures: THREE.Texture[];
   ownedMaterials: Set<THREE.Material>;
   ownedGeometries: Set<THREE.BufferGeometry>;
@@ -3904,6 +3906,14 @@ function buildBiomeWorld(
   });
   extrasDeckFn = extras.getDeckHeight;
 
+  const signature = buildStateSignatureProps({
+    group,
+    biome,
+    stateInfo,
+    getHeight,
+    ownedTextures,
+  });
+
   for (const v of vehicles) {
     group.add(v.rig.group);
   }
@@ -3953,6 +3963,7 @@ function buildBiomeWorld(
     floatingDiyas,
     weather,
     extras,
+    signature,
     ownedTextures,
     ownedMaterials,
     ownedGeometries,
@@ -4168,6 +4179,7 @@ export class StateWorldManager {
     }
 
     const extraOut = world.extras.update(dt, this.elapsed, px, pz, isNight, wantedStars);
+    world.signature?.update(dt, this.elapsed);
     if (extraOut.policeCaught) {
       onPoliceCaught?.();
     }
