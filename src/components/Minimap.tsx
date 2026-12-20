@@ -141,22 +141,17 @@ export const Minimap: React.FC<MinimapProps> = ({
             onOpenWorldMap?.();
           }
         }}
-        title="Open Full Bharat & World Atlas Map (M)"
-        className="pointer-events-auto relative h-[72px] w-[72px] cursor-pointer overflow-hidden rounded-full border-[2.5px] border-[#22d3ee]/85 bg-[#091322] shadow-[0_0_20px_rgba(34,211,238,0.34),0_8px_22px_rgba(0,0,0,0.72),inset_0_0_16px_rgba(34,211,238,0.2)] transition-colors hover:border-[#67e8f9] [perspective:280px] sm:h-[94px] sm:w-[94px] lg:h-[118px] lg:w-[118px] [@media(max-height:500px)]:h-[64px] [@media(max-height:500px)]:w-[64px]"
+        title="Open Full Leonida World Map (M)"
+        className="pointer-events-auto relative h-[62px] w-[82px] cursor-pointer overflow-hidden rounded-xl border-2 border-[#38bdf8]/45 bg-[#072638] shadow-[0_8px_22px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors hover:border-[#22d3ee] [perspective:280px] sm:h-[82px] sm:w-[108px] lg:h-[112px] lg:w-[152px] [@media(max-height:500px)]:h-[56px] [@media(max-height:500px)]:w-[76px]"
       >
         <div
           className={`h-full w-full transition-transform duration-300 ${
             tilt3d
-              ? 'origin-[50%_68%] [transform:rotateX(40deg)_scale(1.32)]'
+              ? 'origin-[50%_70%] [transform:rotateX(44deg)_scale(1.34)]'
               : 'origin-center [transform:rotateX(0deg)_scale(1)]'
           }`}
         >
-          <svg
-            viewBox={`0 0 ${viewW} ${viewH}`}
-            preserveAspectRatio="xMidYMid slice"
-            className="block h-full w-full"
-            aria-hidden="true"
-          >
+          <svg viewBox={`0 0 ${viewW} ${viewH}`} className="block h-full w-full" aria-hidden="true">
             <defs>
               <radialGradient id="mmOceanGrad" cx="50%" cy="55%" r="72%">
                 <stop offset="0%" stopColor="#0f7490" />
@@ -572,15 +567,14 @@ export const Minimap: React.FC<MinimapProps> = ({
           </svg>
         </div>
 
-        {/* Horizon atmospheric depth vignette & subtle inner radar ring */}
+        {/* Horizon atmospheric depth vignette for 3D GPS visor feel */}
         <div
-          className={`pointer-events-none absolute inset-0 rounded-full ${
+          className={`pointer-events-none absolute inset-0 ${
             tilt3d
-              ? 'bg-[radial-gradient(circle_at_50%_55%,transparent_48%,rgba(4,17,29,0.72)_100%)]'
-              : 'bg-[radial-gradient(circle_at_50%_50%,transparent_58%,rgba(4,17,29,0.5)_100%)]'
+              ? 'bg-gradient-to-b from-[#04111d]/82 via-transparent to-[#04111d]/45'
+              : 'bg-gradient-to-b from-[#04111d]/22 via-transparent to-[#04111d]/25'
           }`}
         />
-        <div className="pointer-events-none absolute inset-1.5 rounded-full border border-[#22d3ee]/25" />
 
         {/* Compact 3D / 2D Projection Toggle */}
         <button
@@ -590,16 +584,16 @@ export const Minimap: React.FC<MinimapProps> = ({
             setTilt3d((v) => !v);
           }}
           aria-label={tilt3d ? 'Switch minimap to full 2D view' : 'Switch minimap to 3D GPS view'}
-          className="absolute bottom-2 left-2 rounded-full border border-[#38bdf8]/60 bg-[#07101d]/95 px-1.5 py-[1px] text-[7px] font-extrabold tracking-wider text-[#67e8f9] uppercase hover:border-[#22d3ee] sm:text-[8px]"
+          className="absolute top-1 left-1 rounded border border-[#38bdf8]/50 bg-[#07101d]/92 px-1 py-[1px] text-[8px] font-extrabold tracking-wider text-[#67e8f9] uppercase hover:border-[#22d3ee]"
         >
           {tilt3d ? '3D' : '2D'}
         </button>
 
-        <span className="pointer-events-none absolute right-2 bottom-2 rounded-full bg-[#07101d]/92 px-1.5 py-[1px] text-[7px] font-bold tracking-wider text-[#22d3ee] uppercase sm:text-[8px]">
+        <span className="pointer-events-none absolute right-1 bottom-0.5 rounded bg-[#07101d]/90 px-1 text-[8px] font-bold tracking-wider text-[#22d3ee] uppercase">
           M
         </span>
       </div>
-      <div className="max-w-[92px] truncate px-0.5 text-center text-[9px] font-semibold tracking-wide text-[#f8fafc]/90 sm:max-w-[114px] sm:text-[10px] lg:max-w-[126px] [@media(max-height:500px)]:hidden">
+      <div className="max-w-[82px] truncate px-0.5 text-[9px] font-semibold tracking-wide text-[#f8fafc]/90 sm:max-w-[114px] sm:text-[10px] lg:max-w-[152px] [@media(max-height:500px)]:hidden">
         {district}
       </div>
     </div>

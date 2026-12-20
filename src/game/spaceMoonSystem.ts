@@ -211,9 +211,6 @@ export class SpaceMoonSystem {
   // Launch cinematic
   private readonly rocketGroup = new THREE.Group();
   private readonly rocketPlume: THREE.Mesh;
-  private readonly rocketCorePlume: THREE.Mesh;
-  private readonly launchSmokeMesh: THREE.InstancedMesh;
-  private readonly launchSmokes: Array<{ x: number; y: number; z: number; vx: number; vy: number; vz: number; baseS: number; phase: number }> = [];
   private launchProgress = 0;
 
   // Solar system
@@ -278,35 +275,10 @@ export class SpaceMoonSystem {
     earthDisk.position.set(0, -225, 0);
     this.launchScene.add(earthDisk);
 
-    const padSlab = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(36, 1.4, 24)),
-      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78, metalness: 0.25 })),
-    );
-    padSlab.position.set(0, -1.2, 0);
-    this.launchScene.add(padSlab);
-
-    // Twin Steel Launch Gantry Towers + Floodlight Beacons
-    const towerMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.42 }));
-    const floodMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
-    for (const side of [-1, 1]) {
-      const gantry = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.4, 24, 2.4)), towerMat);
-      gantry.position.set(side * 8.8, 11.5, -2.5);
-      const arm = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.6, 0.8, 1.0)), towerMat);
-      arm.position.set(side * 5.6, 13.5, -2.5);
-      const lightHead = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.6, 0.7, 0.7)), floodMat);
-      lightHead.position.set(side * 13.5, 16.5, 6);
-      const pole = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.24, 0.34, 17, 6)), towerMat);
-      pole.position.set(side * 13.5, 8.2, 6);
-      this.launchScene.add(gantry, arm, lightHead, pole);
-    }
-    const exhaustGlowLight = new THREE.PointLight(0xfb923c, 16, 75, 1.2);
-    exhaustGlowLight.position.set(0, 2.5, 4);
-    this.launchScene.add(exhaustGlowLight);
-
-    const whiteMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.42, roughness: 0.24 }));
-    const saffronMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.38 }));
-    const greenMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.38 }));
-    const darkMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.32 }));
+    const whiteMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.35, roughness: 0.28 }));
+    const saffronMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 }));
+    const greenMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.4 }));
+    const darkMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.35 }));
 
     const core = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.3, 1.5, 14, 14)), whiteMat);
     core.position.y = 7;
@@ -325,50 +297,13 @@ export class SpaceMoonSystem {
       this.rocketGroup.add(b, noz);
     }
     this.rocketPlume = new THREE.Mesh(
-      this.trackGeo(new THREE.ConeGeometry(2.7, 17, 14)),
-      this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.85 })),
+      this.trackGeo(new THREE.ConeGeometry(2.1, 14, 12)),
+      this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.88 })),
     );
     this.rocketPlume.rotation.x = Math.PI;
-    this.rocketPlume.position.y = -8.2;
-    this.rocketCorePlume = new THREE.Mesh(
-      this.trackGeo(new THREE.ConeGeometry(1.4, 12.5, 12)),
-      this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfef9c3, transparent: true, opacity: 0.96 })),
-    );
-    this.rocketCorePlume.rotation.x = Math.PI;
-    this.rocketCorePlume.position.y = -5.8;
-    this.rocketGroup.add(core, bandS, bandG, fairing, this.rocketPlume, this.rocketCorePlume);
+    this.rocketPlume.position.y = -7.0;
+    this.rocketGroup.add(core, bandS, bandG, fairing, this.rocketPlume);
     this.launchScene.add(this.rocketGroup);
-
-    // 72 Volumetric Lit Exhaust Smoke Clouds billowing left & right across pad
-    const launchSmokeGeo = this.trackGeo(new THREE.IcosahedronGeometry(1.45, 1));
-    const launchSmokeMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xfde68a,
-        emissive: 0xd97706,
-        emissiveIntensity: 0.38,
-        roughness: 0.9,
-        transparent: true,
-        opacity: 0.82,
-      }),
-    );
-    this.launchSmokeMesh = new THREE.InstancedMesh(launchSmokeGeo, launchSmokeMat, 72);
-    this.launchSmokeMesh.frustumCulled = false;
-    for (let i = 0; i < 72; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const spread = 2 + (i % 12) * 1.45;
-      const zSpread = ((i % 7) - 3) * 1.5;
-      this.launchSmokes.push({
-        x: side * (1.2 + (i % 5) * 0.6),
-        y: 0.6 + (i % 4) * 0.7,
-        z: zSpread,
-        vx: side * (4.5 + spread * 0.65),
-        vy: 1.6 + (i % 5) * 0.85,
-        vz: ((i % 5) - 2) * 1.35,
-        baseS: 1.2 + (i % 6) * 0.48,
-        phase: (i / 72) * Math.PI * 2,
-      });
-    }
-    this.launchScene.add(this.launchSmokeMesh);
 
     // ---- 100% 3D SOLAR SYSTEM SCENE ----
     const sunLight = new THREE.PointLight(0xfff7ed, 3.8, 560, 0.42);
@@ -579,15 +514,7 @@ export class SpaceMoonSystem {
 
     // 1. Shiv Shakti Point — High-Detail 3D Chandrayaan-3 Vikram Lander (0, 0)
     const lander = new THREE.Group();
-    const foilMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xfacc15,
-        metalness: 0.92,
-        roughness: 0.16,
-        emissive: 0x713f12,
-        emissiveIntensity: 0.14,
-      }),
-    );
+    const foilMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.88, roughness: 0.24 }));
     const lBody = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.75, 2.05, 2.35, 8)), foilMat);
     lBody.position.y = 2.7;
     const lTop = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.2, 1.55, 1.0, 8)), whiteMat);
@@ -895,31 +822,8 @@ export class SpaceMoonSystem {
       const liftY = Math.pow(this.launchProgress, 2.15) * 165;
       this.rocketGroup.position.y = liftY;
       this.rocketGroup.rotation.z = Math.sin(this.elapsed * 9) * 0.014;
-      const flicker = 0.88 + Math.sin(this.elapsed * 34) * 0.24;
-      this.rocketPlume.scale.set(flicker, 0.95 + this.launchProgress * 0.78, flicker);
-      this.rocketCorePlume.scale.set(flicker * 0.94, 0.95 + this.launchProgress * 0.72, flicker * 0.94);
-
-      for (let i = 0; i < this.launchSmokes.length; i++) {
-        const ls = this.launchSmokes[i];
-        const age = (this.elapsed * 0.85 + ls.phase) % 1.4;
-        const padBound = i < 46;
-        const px = padBound
-          ? ls.x + ls.vx * age
-          : (Math.sin(i * 1.9) * 2.2) + Math.sin(this.elapsed * 8 + ls.phase) * 0.9;
-        const py = padBound
-          ? ls.y + ls.vy * age * 0.8
-          : Math.max(0.5, liftY - 6 - age * 14);
-        const pz = padBound ? ls.z + ls.vz * age : Math.cos(i * 2.1) * 1.8;
-        const scale = padBound ? ls.baseS * (0.7 + age * 1.35) : ls.baseS * (0.55 + age * 0.95);
-        _tmpPos.set(px, py, pz);
-        _tmpEuler.set(age * 0.8, ls.phase + age, 0);
-        _tmpQuat.setFromEuler(_tmpEuler);
-        _tmpScale.set(scale, scale * 0.88, scale);
-        _tmpMat.compose(_tmpPos, _tmpQuat, _tmpScale);
-        this.launchSmokeMesh.setMatrixAt(i, _tmpMat);
-      }
-      this.launchSmokeMesh.instanceMatrix.needsUpdate = true;
-
+      const flicker = 0.85 + Math.sin(this.elapsed * 32) * 0.22;
+      this.rocketPlume.scale.set(flicker, 0.9 + this.launchProgress * 0.7, flicker);
       const shake = (1 - this.launchProgress * 0.5) * 0.35;
       this.camera.position.set(
         22 + Math.sin(this.elapsed * 28) * shake,

@@ -1912,7 +1912,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     </button>
                   </div>
                   <div className="font-mono-num truncate text-xs font-extrabold leading-tight tracking-tight text-[#22c55e] sm:text-lg [@media(max-height:500px)]:text-sm">
-                    ₹{hud.cash.toLocaleString()}
+                    ${hud.cash.toLocaleString()}
                   </div>
                 </div>
                 <div className="hidden min-[480px]:block [@media(max-height:500px)]:hidden">
@@ -2935,98 +2935,42 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </div>
               )}
 
-              {hud.mode === 'driving' ? (
-                <div className="flex flex-col items-end gap-1.5">
-                  {/* Illuminated Circular Trailer Speedometer Dial */}
-                  <div className="relative flex h-[106px] w-[106px] items-center justify-center rounded-full border-2 border-[#22d3ee]/45 bg-[#091322]/95 shadow-[0_0_24px_rgba(34,211,238,0.24),0_8px_20px_rgba(0,0,0,0.7)] sm:h-[126px] sm:w-[126px]">
-                    {(() => {
-                      const pct = Math.max(0, Math.min(1, hud.speedKmh / 210));
-                      const r = 44;
-                      const circ = 2 * Math.PI * r;
-                      const arcLen = circ * 0.72; // 260-degree sweep
-                      const filled = arcLen * pct;
-                      return (
-                        <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-                          <defs>
-                            <linearGradient id="speedArcGrad" x1="0" y1="1" x2="1" y2="0">
-                              <stop offset="0%" stopColor="#22d3ee" />
-                              <stop offset="65%" stopColor="#facc15" />
-                              <stop offset="100%" stopColor="#f97316" />
-                            </linearGradient>
-                          </defs>
-                          {/* Track arc */}
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r={r}
-                            fill="none"
-                            stroke="#1e293b"
-                            strokeWidth="6"
-                            strokeLinecap="round"
-                            strokeDasharray={`${arcLen} ${circ}`}
-                            transform="rotate(140 50 50)"
-                          />
-                          {/* Active speed sweep */}
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r={r}
-                            fill="none"
-                            stroke="url(#speedArcGrad)"
-                            strokeWidth="6"
-                            strokeLinecap="round"
-                            strokeDasharray={`${filled} ${circ}`}
-                            transform="rotate(140 50 50)"
-                          />
-                          {/* Subtle inner RPM accent ring */}
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="36"
-                            fill="none"
-                            stroke={hud.vehicleRpm > 0.85 ? '#f43f5e' : '#38bdf8'}
-                            strokeOpacity="0.35"
-                            strokeWidth="2"
-                            strokeDasharray={`${(2 * Math.PI * 36 * 0.68) * Math.min(1, hud.vehicleRpm)} ${2 * Math.PI * 36}`}
-                            transform="rotate(145 50 50)"
-                          />
-                        </svg>
-                      );
-                    })()}
-                    <div className="relative z-10 flex flex-col items-center text-center leading-none">
-                      <span className="font-mono-num text-xl font-black tracking-tight text-[#f8fafc] sm:text-[26px]">
-                        {hud.speedKmh}
-                      </span>
-                      <span className="mt-0.5 text-[8px] font-bold tracking-widest text-[#67e8f9] uppercase sm:text-[9px]">
-                        KM/H
-                      </span>
-                      <span className="mt-1 rounded bg-[#142033] px-1.5 py-[1px] font-mono-num text-[9px] font-extrabold text-[#fbbf24] sm:text-[10px]">
+              <div className="min-w-[116px] rounded-xl border border-[#f43f5e]/35 bg-[#0b101a]/90 px-2.5 py-1.5 text-right shadow-lg sm:min-w-[144px] sm:px-3.5 sm:py-2.5">
+                {hud.mode === 'driving' ? (
+                  <>
+                    <div className="flex items-baseline justify-end gap-1.5 sm:gap-2">
+                      <span className="font-mono-num text-[10px] font-extrabold text-[#fbbf24] sm:text-xs">
                         GEAR {hud.vehicleGear}
                       </span>
+                      <div className="font-mono-num text-lg font-bold leading-none text-[#f8fafc] sm:text-2xl">
+                        {hud.speedKmh} <span className="text-[10px] font-medium text-[#22d3ee] sm:text-xs">KM/H</span>
+                      </div>
                     </div>
-                  </div>
-
-                  {/* Compact Vehicle Telemetry & Radio Pill Row */}
-                  <div className="min-w-[128px] rounded-xl border border-[#22d3ee]/30 bg-[#091322]/92 px-2.5 py-1.5 text-right shadow-lg sm:min-w-[152px]">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <span className="max-w-[92px] truncate text-[10px] font-semibold text-[#cbd5e1]/90">
-                        {hud.vehicleName}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={onCycleRadio}
-                        className="pointer-events-auto inline-flex cursor-pointer items-center gap-1 rounded border border-[#f43f5e]/45 bg-[#141c2b] px-1.5 py-0.5 text-[9px] font-semibold text-[#fda4af] hover:border-[#f43f5e]"
-                      >
-                        <Radio className="h-2.5 w-2.5" />
-                        <span>{radioLabel}</span>
-                      </button>
+                    <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className={`h-full transition-[width] duration-75 ${
+                          hud.vehicleRpm > 0.85 ? 'bg-[#f43f5e]' : 'bg-[#22d3ee]'
+                        }`}
+                        style={{ width: `${Math.round(hud.vehicleRpm * 100)}%` }}
+                      />
                     </div>
+                    <div className="mt-1 truncate text-[11px] font-medium text-[#cbd5e1]/85">
+                      {hud.vehicleName}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onCycleRadio}
+                      className="pointer-events-auto mt-1 inline-flex cursor-pointer items-center gap-1 rounded border border-[#f43f5e]/45 bg-[#141c2b] px-1.5 py-0.5 text-[10px] font-semibold text-[#fda4af] hover:border-[#f43f5e]"
+                    >
+                      <Radio className="h-3 w-3" />
+                      <span>{radioLabel}</span>
+                    </button>
                     {hud.vehicleHp !== null && (
-                      <div className="mt-1 flex items-center justify-end gap-1.5">
-                        <span className="font-mono-num text-[9px] font-semibold text-[#94a3b8]">
+                      <div className="mt-1.5 flex items-center justify-end gap-1.5">
+                        <span className="font-mono-num text-[10px] font-semibold text-[#94a3b8]">
                           HULL {hud.vehicleHp}%
                         </span>
-                        <div className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10">
                           <div
                             className={`h-full rounded-full transition-[width] duration-100 ${
                               hud.vehicleHp > 60
@@ -3041,10 +2985,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       </div>
                     )}
                     <div className="mt-1 flex items-center justify-end gap-1.5">
-                      <span className="font-mono-num text-[9px] font-semibold text-[#22d3ee]">
+                      <span className="font-mono-num text-[10px] font-semibold text-[#22d3ee]">
                         NOS [N] {Math.round(hud.nitroFuel)}%
                       </span>
-                      <div className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
+                      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10">
                         <div
                           className={`h-full rounded-full transition-[width] duration-100 ${
                             hud.nitroActive ? 'bg-[#67e8f9]' : 'bg-[#0284c7]'
@@ -3056,13 +3000,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     {hud.vehicleFuel !== null && (
                       <div className="mt-1 flex items-center justify-end gap-1.5">
                         <span
-                          className={`font-mono-num text-[9px] font-semibold ${
+                          className={`font-mono-num text-[10px] font-semibold ${
                             hud.vehicleFuel < 20 ? 'text-[#fb7185]' : 'text-[#fbbf24]'
                           }`}
                         >
                           FUEL {Math.round(hud.vehicleFuel)}%
                         </span>
-                        <div className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10">
                           <div
                             className={`h-full rounded-full transition-[width] duration-100 ${
                               hud.vehicleFuel < 20 ? 'bg-[#ef4444]' : 'bg-[#f59e0b]'
@@ -3073,102 +3017,102 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       </div>
                     )}
                     {hud.vehiclePunctured && (
-                      <div className="mt-1 text-[9px] font-bold tracking-wider text-[#fb7185] uppercase">
+                      <div className="mt-1 text-[10px] font-bold tracking-wider text-[#fb7185] uppercase">
                         TIRES PUNCTURED · Speed Halved
                       </div>
                     )}
                     {hud.vehicleHp !== null && hud.vehicleHp < 28 && (
-                      <div className="mt-0.5 text-[9px] font-bold tracking-wider text-[#ef4444] uppercase">
+                      <div className="mt-0.5 text-[10px] font-bold tracking-wider text-[#ef4444] uppercase">
                         CRITICAL HULL · REPAIR SOON
                       </div>
                     )}
                     {hud.vehicleFuel !== null && hud.vehicleFuel < 18 && (
-                      <div className="mt-0.5 text-[9px] font-bold tracking-wider text-[#fbbf24] uppercase">
+                      <div className="mt-0.5 text-[10px] font-bold tracking-wider text-[#fbbf24] uppercase">
                         LOW FUEL · VISIT RON PUMP
                       </div>
                     )}
                     {hud.vehicleKind === 'helicopter' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#22d3ee]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#22d3ee]">
                         Space Climb · Shift Descend · F Skydive
                       </div>
                     )}
                     {hud.vehicleKind === 'seaplane' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#22d3ee]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#22d3ee]">
                         Space Climb · Shift Dive · F Skydive
                       </div>
                     )}
                     {hud.vehicleKind === 'fighter_jet' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#22d3ee]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#22d3ee]">
                         Space Climb · Shift Dive · LMB Missiles · F Skydive
                       </div>
                     )}
                     {hud.vehicleKind === 'submarine' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#38bdf8]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#38bdf8]">
                         Space Rise · Shift Dive · Depth -{hud.depthMeters.toFixed(1)}m
                       </div>
                     )}
                     {hud.vehicleKind === 'monster_truck' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#fb923c]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#fb923c]">
                         4×4 Monster · Crushes Traffic on Impact
                       </div>
                     )}
                     {hud.vehicleKind === 'mafia_suv' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#94a3b8]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#94a3b8]">
                         Armored Mafia SUV · 68% Plating
                       </div>
                     )}
                     {hud.vehicleKind === 'superbike' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#fde047]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#fde047]">
                         Superbike · High-Speed Wheelie
                       </div>
                     )}
                     {hud.vehicleKind === 'rhino' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#facc15]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#facc15]">
                         LMB Fire 120mm Cannon · Crush Traffic
                       </div>
                     )}
                     {hud.vehicleKind === 'firetruck' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#38bdf8]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#38bdf8]">
                         LMB Water Cannon · Douse Street Fires
                       </div>
                     )}
                     {hud.vehicleKind === 'ambulance' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#34d399]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#34d399]">
                         Phone -&gt; Paramedic Job (+Max HP)
                       </div>
                     )}
                     {hud.vehicleKind === 'airboat' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#5eead4]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#5eead4]">
                         Swamp &amp; Bay Airboat · Rear Prop Fan
                       </div>
                     )}
                     {hud.vehicleKind === 'jetpack' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#22d3ee]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#22d3ee]">
                         Space Ascend · Shift Descend · F Dismount
                       </div>
                     )}
                     {hud.vehicleKind === 'bmx' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#4ade80]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#4ade80]">
                         Space Bunny-Hop · Stunt Ramp Ready
                       </div>
                     )}
                     {hud.vehicleKind === 'lowrider' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#c084fc]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#c084fc]">
                         [L] Hydraulics Bounce · Grove Street Cruiser
                       </div>
                     )}
                     {hud.vehicleKind === 'harvester' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#fbbf24]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#fbbf24]">
                         Swades Combine Harvester · Heavy Torque
                       </div>
                     )}
                     {hud.vehicleKind === 'quad_bike' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#fb923c]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#fb923c]">
                         Mount Chiliad 4×4 ATV · Trail Climber
                       </div>
                     )}
                     {hud.vehicleKind === 'freight_train' && (
-                      <div className="mt-0.5 text-[9px] font-semibold text-[#facc15]">
+                      <div className="mt-0.5 text-[10px] font-semibold text-[#facc15]">
                         Heavy Diesel Freight · W/S Throttle
                       </div>
                     )}
@@ -3182,15 +3126,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         hud.equippedWeapon === 'grenade' ||
                         hud.equippedWeapon === 'sticky_c4' ||
                         hud.equippedWeapon === 'molotov') && (
-                        <div className="mt-0.5 text-[9px] font-semibold text-[#fda4af]">
+                        <div className="mt-0.5 text-[10px] font-semibold text-[#fda4af]">
                           LMB Drive-By: {activeWeapon?.shortName}
                         </div>
                       )}
-                  </div>
-                </div>
-              ) : (
-                <div className="min-w-[116px] rounded-xl border border-[#f43f5e]/35 bg-[#0b101a]/90 px-2.5 py-1.5 text-right shadow-lg sm:min-w-[144px] sm:px-3.5 sm:py-2.5">
-                  {hud.isRidingMetro ? (
+                  </>
+                ) : hud.isRidingMetro ? (
                   <>
                     <div className="flex items-center justify-between gap-2">
                       <div className="font-display text-sm font-bold tracking-wide text-[#22d3ee]">
@@ -3288,8 +3229,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     </div>
                   </>
                 )}
-                </div>
-              )}
+              </div>
             </div>
           </div>
         )}
@@ -3910,52 +3850,60 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         />
       )}
 
-      {/* Realistic BharatUPI Payment Popup (Trailer Verified Shield Style) */}
+      {/* Realistic BharatUPI Payment Popup (In-Game Wallet Only) */}
       {hud.upiPayment && (
         <div
-          className="pointer-events-none fixed bottom-24 left-1/2 z-50 w-[min(92vw,310px)] -translate-x-1/2 rounded-2xl border-2 border-emerald-400/70 bg-[#0b1322] p-3.5 text-[#f8fafc] shadow-[0_14px_38px_rgba(0,0,0,0.75)] sm:bottom-28"
+          className="pointer-events-none fixed bottom-24 left-1/2 z-50 w-[min(90vw,286px)] -translate-x-1/2 rounded-2xl border border-emerald-400/50 bg-[#0b1120] p-3 text-[#f8fafc] shadow-2xl sm:bottom-28"
           aria-live="polite"
         >
-          <div className="mb-2.5 flex items-center justify-between border-b border-white/12 pb-2">
-            <div className="flex items-center gap-2">
-              {hud.upiPayment.status === 'scanning' ? (
-                <div className="grid h-9 w-9 shrink-0 grid-cols-4 gap-0.5 rounded-lg bg-white p-1">
-                  {[1,1,0,1, 1,0,1,0, 0,1,1,1, 1,0,1,1].map((bit, idx) => (
-                    <div key={idx} className={bit ? 'bg-[#0f172a]' : 'bg-white'} />
-                  ))}
-                </div>
-              ) : (
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-[0_0_16px_rgba(16,185,129,0.65)]">
-                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M5 13l4 4L19 7" />
-                  </svg>
-                </div>
-              )}
-              <div>
-                <div className="text-xs font-black tracking-wide text-white uppercase">
-                  BHARAT UPI · {hud.upiPayment.status === 'paid' ? 'PAID' : 'PAYING'}
-                </div>
-                <div className="font-mono-num text-base font-black leading-tight text-emerald-400">
-                  ₹{hud.upiPayment.amount.toLocaleString()}
-                </div>
-              </div>
+          <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
+            <div className="flex items-center gap-1.5">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-emerald-500 text-[10px] font-black text-white">
+                ₹
+              </span>
+              <span className="text-[11px] font-black tracking-wide text-emerald-300">
+                BharatUPI
+              </span>
             </div>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/50 bg-emerald-500/20 text-emerald-300">
-              <Shield className="h-5 w-5" />
-            </div>
+            <span
+              className={`text-[10px] font-bold uppercase tracking-wider ${
+                hud.upiPayment.status === 'paid' ? 'text-emerald-400' : 'text-amber-300'
+              }`}
+            >
+              {hud.upiPayment.status === 'paid' ? 'Paid ✓' : 'Processing...'}
+            </span>
           </div>
 
-          <div className="flex items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-3">
+            {hud.upiPayment.status === 'scanning' ? (
+              <div className="grid h-12 w-12 shrink-0 grid-cols-4 gap-0.5 rounded-lg bg-white p-1">
+                {[1,1,0,1, 1,0,1,0, 0,1,1,1, 1,0,1,1].map((bit, idx) => (
+                  <div key={idx} className={bit ? 'bg-[#0f172a]' : 'bg-white'} />
+                ))}
+              </div>
+            ) : (
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-2xl font-black text-white">
+                ✓
+              </div>
+            )}
             <div className="min-w-0 flex-1">
-              <div className="truncate font-bold text-white">
+              <div className="truncate text-xs font-extrabold text-white">
                 {hud.upiPayment.merchant}
               </div>
               <div className="truncate text-[10px] text-slate-400">
                 {hud.upiPayment.upiId}
               </div>
+              <div className="mt-0.5 truncate text-[10px] font-semibold text-amber-200">
+                {hud.upiPayment.item}
+              </div>
             </div>
-            <div className="max-w-[130px] truncate text-right text-[10px] font-semibold text-amber-200">
-              {hud.upiPayment.item}
+            <div className="text-right">
+              <div className="text-sm font-black text-emerald-300">
+                ₹{hud.upiPayment.amount.toLocaleString()}
+              </div>
+              <div className="text-[9px] text-slate-400">
+                #{hud.upiPayment.refNo}
+              </div>
             </div>
           </div>
         </div>

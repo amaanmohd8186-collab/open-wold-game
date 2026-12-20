@@ -537,17 +537,17 @@ export class NextGenRealismSystem {
       'rgba(148,163,184,0)',
     );
     this.sharedTextures.push(smokeTex);
-    const smokeGeo = new THREE.IcosahedronGeometry(0.24, 1);
+    const smokeGeo = new THREE.IcosahedronGeometry(0.18, 1);
     const smokeMat = new THREE.MeshBasicMaterial({
       color: 0xe2e8f0,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.42,
       depthWrite: false,
     });
-    this.smokeInstanced = new THREE.InstancedMesh(smokeGeo, smokeMat, 72);
+    this.smokeInstanced = new THREE.InstancedMesh(smokeGeo, smokeMat, 28);
     this.smokeInstanced.frustumCulled = false;
     this.smokeInstanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    for (let i = 0; i < 72; i++) {
+    for (let i = 0; i < 28; i++) {
       this.smokePool.push({
         active: false, x: 0, y: -60, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1,
       });
@@ -778,12 +778,10 @@ export class NextGenRealismSystem {
       if (mat.transparent || mat.bumpMap || mat.normalMap) return;
       // Dark asphalt/road materials benefit immediately from crisp procedural micro-bump & specular relief
       const lum = (mat.color.r + mat.color.g + mat.color.b) / 3;
-      if (lum > 0.06 && lum < 0.28 && mat.roughness > 0.45) {
+      if (lum > 0.06 && lum < 0.26 && mat.roughness > 0.55) {
         mat.bumpMap = this.asphaltBumpTex;
         mat.bumpScale = 0.045;
-        mat.roughness = Math.min(mat.roughness, 0.64);
-        mat.metalness = Math.max(mat.metalness, 0.16);
-        mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.2);
+        mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 0.85);
         mat.needsUpdate = true;
       }
     });
@@ -869,31 +867,6 @@ export class NextGenRealismSystem {
     w.maxLife = w.life;
   }
 
-  public spawnTireSmoke(
-    x: number,
-    y: number,
-    z: number,
-    vx: number,
-    vy: number,
-    vz: number,
-    heavy = false,
-  ): void {
-    const count = heavy ? 2 : 1;
-    for (let i = 0; i < count; i++) {
-      const w = this.smokePool[this.smokeCursor];
-      this.smokeCursor = (this.smokeCursor + 1) % this.smokePool.length;
-      w.active = true;
-      w.x = x + (Math.random() - 0.5) * 0.42;
-      w.y = y + 0.14 + Math.random() * 0.18;
-      w.z = z + (Math.random() - 0.5) * 0.42;
-      w.vx = vx + (Math.random() - 0.5) * 1.4;
-      w.vy = vy + Math.random() * 0.85;
-      w.vz = vz + (Math.random() - 0.5) * 1.4;
-      w.life = heavy ? 0.85 + Math.random() * 0.4 : 0.55 + Math.random() * 0.28;
-      w.maxLife = w.life;
-    }
-  }
-
   public dropEmptyMagazine(x: number, y: number, z: number, heading: number): void {
     const m = this.magPool[this.magCursor];
     this.magCursor = (this.magCursor + 1) % this.magPool.length;
@@ -975,12 +948,12 @@ export class NextGenRealismSystem {
     }
     const wetTarget = isIndoors ? 0 : weather === 'storm' ? 1.0 : weather === 'rain' ? 0.72 : 0;
     this.wetness += (wetTarget - this.wetness) * (1 - Math.exp(-0.9 * dt));
-    const baseEnv = bucket === 'night' ? 0.6 : bucket === 'sunset' ? 0.74 : bucket === 'dawn' ? 0.64 : 0.56;
-    this.scene.environmentIntensity = baseEnv + this.wetness * 0.28;
+    const baseEnv = bucket === 'night' ? 0.56 : bucket === 'sunset' ? 0.64 : bucket === 'dawn' ? 0.54 : 0.46;
+    this.scene.environmentIntensity = baseEnv + this.wetness * 0.24;
 
     // Wet puddles fade in smoothly during monsoon rain
     this.puddleMesh.visible = isMainOutdoor && !isIndoors && this.wetness > 0.03;
-    this.puddleMat.opacity = this.wetness * 0.76;
+    this.puddleMat.opacity = this.wetness * 0.72;
 
     // 2. Animated Ocean Ripples
     this.waterRippleTex.offset.x = (elapsed * 0.022) % 1;
@@ -991,13 +964,13 @@ export class NextGenRealismSystem {
       !isMainOutdoor || isIndoors || weather === 'storm'
         ? 0
         : bucket === 'sunset'
-          ? 0.68
+          ? 0.52
           : bucket === 'dawn'
-            ? 0.54
-            : 0.14;
+            ? 0.42
+            : 0;
     this.godRaysGroup.visible = rayIntensity > 0.02;
     if (this.godRaysGroup.visible) {
-      this.godRayMat.opacity = rayIntensity * (0.88 + Math.sin(elapsed * 0.7) * 0.12);
+      this.godRayMat.opacity = rayIntensity * (0.85 + Math.sin(elapsed * 0.7) * 0.15);
       this.godRaysGroup.position.set(input.playerX, 0, input.playerZ);
       this.godRaysGroup.rotation.y = bucket === 'dawn' ? -0.65 : 0.72;
     }
@@ -1055,21 +1028,13 @@ export class NextGenRealismSystem {
       const airScale = Math.max(0.45, 1 - Math.max(0, v.y - groundY) * 0.06);
       this.vehicleShadow.scale.set(v.width * 1.38 * airScale, 1, v.length * 1.24 * airScale);
 
-      // Wheel dust & billowing tire smoke during drifts, speed, or hard braking
+      // Wheel dust vortex at high speed or sharp turns
       this.vortexSpawnAccum += dt;
-      if (
-        !v.isAirborne &&
-        ((Math.abs(v.speed) > 13 && Math.abs(v.steerAngle) > 0.1) || (v.isBraking && Math.abs(v.speed) > 8)) &&
-        this.vortexSpawnAccum > 0.048
-      ) {
+      if (!v.isAirborne && Math.abs(v.speed) > 18 && Math.abs(v.steerAngle) > 0.14 && this.vortexSpawnAccum > 0.07) {
         this.vortexSpawnAccum = 0;
-        const backX = v.x - Math.sin(v.heading) * (v.length * 0.44);
-        const backZ = v.z - Math.cos(v.heading) * (v.length * 0.44);
-        const latX = Math.cos(v.heading) * (v.width * 0.36);
-        const latZ = -Math.sin(v.heading) * (v.width * 0.36);
-        this.spawnVortexPuff(backX, v.y + 0.25, backZ, -v.vx * 0.15, 0.85, -v.vz * 0.15, 0.65, 2.4);
-        this.spawnTireSmoke(backX - latX, v.y, backZ + latZ, -v.vx * 0.12, 0.7, -v.vz * 0.12, v.isBraking);
-        this.spawnTireSmoke(backX + latX, v.y, backZ - latZ, -v.vx * 0.12, 0.7, -v.vz * 0.12, v.isBraking);
+        const backX = v.x - Math.sin(v.heading) * (v.length * 0.45);
+        const backZ = v.z - Math.cos(v.heading) * (v.length * 0.45);
+        this.spawnVortexPuff(backX, v.y + 0.25, backZ, -v.vx * 0.15, 0.8, -v.vz * 0.15, 0.55, 2.2);
       }
       this.prevVehSpeed = v.speed;
     } else if (v && v.isHelicopter && v.altitude < 16 && !isIndoors) {
