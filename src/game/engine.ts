@@ -122,6 +122,11 @@ import {
   type GymEventId,
 } from './asiaAndGymSystem';
 import {
+  ISRO_OFFICE_ANCHOR,
+  ISROOfficeSystem,
+  type ISROOfficeUiState,
+} from './isroOfficeSystem';
+import {
   buildChapterCutscene,
   buildStateArrivalCutscene,
   buildStateMissionCutscene,
@@ -1146,6 +1151,7 @@ export class LeonidaEngine {
   private ultra3DAnim: Ultra3DAnimationsSystem | null = null;
   private soukMosqueFx: SoukAndMosqueFX | null = null;
   private asiaGym: AsiaAndGymSystem | null = null;
+  private isroOffice: ISROOfficeSystem | null = null;
   private spaceSystem = new SpaceMoonSystem();
   private musicalHornIdx = 0;
   private postcardCount = 0;
@@ -2261,6 +2267,10 @@ export class LeonidaEngine {
           this.emitHud();
         },
       },
+    );
+    this.isroOffice = new ISROOfficeSystem(
+      this.mainWorldGroup,
+      (x, z) => this.world.getSurfaceHeight(x, z),
     );
     try {
       const saved = JSON.parse(localStorage.getItem('bharat_postcards') || '[]');
@@ -12669,6 +12679,10 @@ export class LeonidaEngine {
         playerZ: apZ,
         isMainOutdoor: ngMain,
       });
+      this.isroOffice?.update({
+        dt,
+        isMainOutdoor: ngMain,
+      });
       this.gta4World?.update({
         dt,
         elapsed: this.elapsed,
@@ -22646,6 +22660,7 @@ export class LeonidaEngine {
     this.ultra3DAnim?.dispose();
     this.soukMosqueFx?.dispose();
     this.asiaGym?.dispose();
+    this.isroOffice?.dispose();
     this.spaceSystem.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
@@ -25587,5 +25602,50 @@ export class LeonidaEngine {
   public stopAsiaEvent(): void {
     this.asiaGym?.stopAsiaEvent();
     this.emitHud();
+  }
+
+  public getIsroOfficeState(): ISROOfficeUiState | null {
+    return this.isroOffice?.getUiState() ?? null;
+  }
+
+  public visitIsroOffice(): void {
+    const { x, z, yaw } = ISRO_OFFICE_ANCHOR;
+    const targetZ = z + 10.5;
+    const gy = this.world.getSurfaceHeight(x, targetZ);
+    if (this.currentVehicle) {
+      this.currentVehicle.x = x;
+      this.currentVehicle.y = gy;
+      this.currentVehicle.z = targetZ;
+      this.currentVehicle.heading = yaw;
+      this.currentVehicle.speed = 0;
+      this.currentVehicle.rig.group.position.set(x, gy, targetZ);
+    } else {
+      this.playerX = x;
+      this.playerY = 0;
+      this.playerZ = targetZ;
+      this.playerHeading = Math.PI;
+      this.activeRig.group.position.set(x, gy, targetZ);
+    }
+    this.showBanner('ISRO HQ — Antariksh Bhavan', 'Mission Control Office & 3D Astronaut Lab', 'neon');
+    this.emitHud();
+  }
+
+  public togglePlayerAstronautSuit(): boolean {
+    const active = this.isroOffice?.togglePlayerAstronautSuit(this.activeRig?.group ?? null) ?? false;
+    this.showBanner(
+      active ? '3D Astronaut Suit ON' : 'Normal Outfit Restored',
+      active ? 'Walking in full Gaganyaan 3D spacesuit' : 'Switched back from astronaut suit',
+      'neon',
+    );
+    this.emitHud();
+    return active;
+  }
+
+  public toggleIsroZeroGPause(): void {
+    this.isroOffice?.toggleZeroGPause();
+  }
+
+  public cycleIsroControlMode(): void {
+    this.isroOffice?.cycleControlMode();
   }
 }

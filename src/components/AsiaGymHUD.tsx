@@ -3,6 +3,7 @@ import {
   Dumbbell,
   Flag,
   MapPin,
+  Orbit,
   Trophy,
   X,
   Zap,
@@ -14,26 +15,31 @@ import {
   type AsiaGymUiState,
   type GymDifficulty,
 } from '../game/asiaAndGymSystem';
+import type { ISROOfficeUiState } from '../game/isroOfficeSystem';
 
 interface AsiaGymHUDProps {
   visible: boolean;
   getEngine: () => LeonidaEngine | null;
 }
 
-type PanelTab = 'gym' | 'asia' | 'trophies';
+type PanelTab = 'gym' | 'asia' | 'isro' | 'trophies';
 
 export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<PanelTab>('gym');
   const [difficulty, setDifficulty] = useState<GymDifficulty>('pehalwan');
   const [state, setState] = useState<AsiaGymUiState | null>(null);
+  const [isro, setIsro] = useState<ISROOfficeUiState | null>(null);
 
   useEffect(() => {
     if (!visible) return;
     const id = window.setInterval(() => {
-      const next = getEngine()?.getAsiaGymState?.() ?? null;
+      const eng = getEngine();
+      const next = eng?.getAsiaGymState?.() ?? null;
       if (next) setState(next);
-    }, 60);
+      const nextIsro = eng?.getIsroOfficeState?.() ?? null;
+      if (nextIsro) setIsro(nextIsro);
+    }, 80);
     return () => window.clearInterval(id);
   }, [visible, getEngine]);
 
@@ -240,13 +246,14 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
             </button>
           </div>
 
-          {/* 3 Clean Tabs */}
-          <div className="mb-2.5 grid grid-cols-3 gap-1 rounded-lg bg-white/5 p-1 text-[10px] font-bold">
+          {/* 4 Clean Tabs */}
+          <div className="mb-2.5 grid grid-cols-4 gap-1 rounded-lg bg-white/5 p-1 text-[9.5px] font-bold">
             {(
               [
-                ['gym', 'Gym & Panja', Dumbbell],
-                ['asia', 'Asia Cup', Flag],
-                ['trophies', 'Trophies', Trophy],
+                ['gym', 'Gym', Dumbbell],
+                ['asia', 'Asia', Flag],
+                ['isro', 'ISRO', Orbit],
+                ['trophies', 'Cups', Trophy],
               ] as const
             ).map(([id, label, Icon]) => (
               <button
@@ -374,7 +381,63 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
             </div>
           )}
 
-          {/* Tab 3: Trophies & Rank Progress */}
+          {/* Tab 3: ISRO Office HQ & 3D Astronaut Lab */}
+          {tab === 'isro' && (
+            <div className="space-y-2 text-[10.5px]">
+              <div className="rounded-lg border border-[#38bdf8]/40 bg-[#0b1f33] p-2.5">
+                <div className="font-bold text-[#7dd3fc]">ISRO HQ — Antariksh Bhavan</div>
+                <div className="mt-0.5 text-[9.5px] text-white/75">
+                  Full glass Mission Control office with live telemetry screens, rotating Earth/Moon
+                  hologram &amp; 3D Gaganyaan astronauts (no rocket launch animation).
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  getEngine()?.visitIsroOffice?.();
+                  setOpen(false);
+                }}
+                className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#22d3ee] py-2 text-[10.5px] font-extrabold text-[#041320] hover:brightness-110"
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                <span>Enter ISRO Office Campus</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => getEngine()?.togglePlayerAstronautSuit?.()}
+                className={`flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border py-2 text-[10.5px] font-extrabold transition-colors ${
+                  isro?.astronautSuitActive
+                    ? 'border-[#34d399] bg-emerald-500/20 text-emerald-300'
+                    : 'border-[#f5b851]/60 bg-[#2a1d0c] text-[#fde68a] hover:bg-[#3a2811]'
+                }`}
+              >
+                <Orbit className="h-3.5 w-3.5" />
+                <span>
+                  {isro?.astronautSuitActive
+                    ? '3D Astronaut Suit: ON (Tap to Remove)'
+                    : 'Wear 3D Astronaut Suit'}
+                </span>
+              </button>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.toggleIsroZeroGPause?.()}
+                  className="cursor-pointer rounded-md border border-white/15 bg-white/5 py-1.5 text-[10px] font-bold text-white hover:bg-white/10"
+                >
+                  Zero-G: {isro?.zeroGRotationPaused ? 'Paused' : 'Live'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.cycleIsroControlMode?.()}
+                  className="cursor-pointer rounded-md border border-white/15 bg-white/5 py-1.5 text-[10px] font-bold text-[#7dd3fc] hover:bg-white/10"
+                >
+                  Screen: {(isro?.activeControlMode ?? 'orbit').toUpperCase()}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 4: Trophies & Rank Progress */}
           {tab === 'trophies' && (
             <div className="space-y-2.5 text-[11px]">
               <div className="rounded-xl border border-[#f5b851]/45 bg-[#1e1508] p-3 text-center">
