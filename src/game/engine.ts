@@ -110,6 +110,18 @@ import {
   type Ultra3DUiState,
 } from './ultra3DAnimations';
 import {
+  LANTERN_SOUK_ANCHOR,
+  SoukAndMosqueFX,
+} from './soukAndMosqueFX';
+import {
+  AsiaAndGymSystem,
+  GYM_ARENA_ANCHOR,
+  type AsiaEventId,
+  type AsiaGymUiState,
+  type GymDifficulty,
+  type GymEventId,
+} from './asiaAndGymSystem';
+import {
   buildChapterCutscene,
   buildStateArrivalCutscene,
   buildStateMissionCutscene,
@@ -1132,6 +1144,8 @@ export class LeonidaEngine {
   private indiaLifePack: IndiaLife3DPack | null = null;
   private bharatProPack: BharatUpgradesSystem | null = null;
   private ultra3DAnim: Ultra3DAnimationsSystem | null = null;
+  private soukMosqueFx: SoukAndMosqueFX | null = null;
+  private asiaGym: AsiaAndGymSystem | null = null;
   private spaceSystem = new SpaceMoonSystem();
   private musicalHornIdx = 0;
   private postcardCount = 0;
@@ -2218,6 +2232,35 @@ export class LeonidaEngine {
     });
     this.ultra3DAnim = new Ultra3DAnimationsSystem(this.mainWorldGroup, (x, z) =>
       this.world.getSurfaceHeight(x, z),
+    );
+    this.soukMosqueFx = new SoukAndMosqueFX(
+      this.mainWorldGroup,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      this.world.fountainWater ?? null,
+    );
+    this.asiaGym = new AsiaAndGymSystem(
+      this.mainWorldGroup,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      {
+        onAddCash: (amount) => {
+          this.cash += amount;
+          this.emitHud();
+        },
+        onSpeakHindi: (text) => {
+          this.voiceAnnouncer.speak(text, {
+            category: 'asia_gym',
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 700,
+          });
+        },
+        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+        onRewardStrength: (amount) => {
+          this.skills.strength = Math.min(100, this.skills.strength + amount);
+          this.fitnessLevel = Math.min(10, Math.floor(this.skills.strength / 10) + 1);
+          this.emitHud();
+        },
+      },
     );
     try {
       const saved = JSON.parse(localStorage.getItem('bharat_postcards') || '[]');
@@ -12614,6 +12657,18 @@ export class LeonidaEngine {
         nitroActive: Boolean(this.nitroActive),
         playerRig: this.activeRig ?? null,
       });
+      this.soukMosqueFx?.update({
+        dt,
+        gameTimeHours: this.gameTimeHours,
+        weather: this.weather,
+        isMainOutdoor: ngMain,
+      });
+      this.asiaGym?.update({
+        dt,
+        playerX: apX,
+        playerZ: apZ,
+        isMainOutdoor: ngMain,
+      });
       this.gta4World?.update({
         dt,
         elapsed: this.elapsed,
@@ -22589,6 +22644,8 @@ export class LeonidaEngine {
     this.indiaLifePack?.dispose();
     this.bharatProPack?.dispose();
     this.ultra3DAnim?.dispose();
+    this.soukMosqueFx?.dispose();
+    this.asiaGym?.dispose();
     this.spaceSystem.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
@@ -25459,5 +25516,76 @@ export class LeonidaEngine {
 
   public toggleUltraOcean(): void {
     this.ultra3DAnim?.toggleOceanWaves();
+  }
+
+  public visitLanternSouk(): void {
+    const { x, z, yaw } = LANTERN_SOUK_ANCHOR;
+    const gy = this.world.getSurfaceHeight(x, z + 11);
+    if (this.currentVehicle) {
+      this.currentVehicle.x = x;
+      this.currentVehicle.y = gy;
+      this.currentVehicle.z = z + 11;
+      this.currentVehicle.heading = yaw;
+      this.currentVehicle.speed = 0;
+      this.currentVehicle.rig.group.position.set(x, gy, z + 11);
+    } else {
+      this.playerX = x;
+      this.playerY = 0;
+      this.playerZ = z + 11;
+      this.playerHeading = yaw;
+      this.activeRig.group.position.set(x, gy, z + 11);
+    }
+    this.showBanner('Lantern Souk Alley', 'Volumetric dust motes & drifting raycast sunbeams', 'sunset');
+    this.emitHud();
+  }
+
+  public getAsiaGymState(): AsiaGymUiState | null {
+    return this.asiaGym?.getUiState() ?? null;
+  }
+
+  public visitGymArena(): void {
+    const { x, z, yaw } = GYM_ARENA_ANCHOR;
+    const targetZ = z + 8.5;
+    const gy = this.world.getSurfaceHeight(x, targetZ);
+    if (this.currentVehicle) {
+      this.currentVehicle.x = x;
+      this.currentVehicle.y = gy;
+      this.currentVehicle.z = targetZ;
+      this.currentVehicle.heading = yaw;
+      this.currentVehicle.speed = 0;
+      this.currentVehicle.rig.group.position.set(x, gy, targetZ);
+    } else {
+      this.playerX = x;
+      this.playerY = 0;
+      this.playerZ = targetZ;
+      this.playerHeading = Math.PI;
+      this.activeRig.group.position.set(x, gy, targetZ);
+    }
+    this.showBanner('Bharat Gym & Akhara Arena', 'Arm Wrestling, Bench, Deadlift, Bag & Pull-Ups!', 'sunset');
+    this.emitHud();
+  }
+
+  public startGymEvent(id: GymEventId, difficulty: GymDifficulty = 'pehalwan'): void {
+    this.asiaGym?.startGymEvent(id, difficulty);
+    this.emitHud();
+  }
+
+  public triggerGymAction(): void {
+    this.asiaGym?.triggerGymAction();
+  }
+
+  public stopGymEvent(): void {
+    this.asiaGym?.stopGymEvent();
+    this.emitHud();
+  }
+
+  public startAsiaEvent(eventId: AsiaEventId): void {
+    this.asiaGym?.startAsiaEvent(eventId);
+    this.emitHud();
+  }
+
+  public stopAsiaEvent(): void {
+    this.asiaGym?.stopAsiaEvent();
+    this.emitHud();
   }
 }

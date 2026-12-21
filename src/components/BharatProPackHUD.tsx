@@ -502,6 +502,22 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
               >
                 GLSL Ocean Waves: {ultra?.oceanWavesEnabled ? 'ON' : 'OFF'}
               </button>
+
+              <div className="border-t border-white/10 pt-2">
+                <div className="mb-1 text-[9.5px] font-bold tracking-wider text-white/55 uppercase">
+                  Visit New 3D Shader Zones
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    getEngine()?.visitLanternSouk();
+                    setOpen(false);
+                  }}
+                  className="w-full cursor-pointer rounded-md border border-[#f5b851]/60 bg-[#2a1d0c] py-1.5 font-bold text-[#fde68a] hover:bg-[#3a2810]"
+                >
+                  Lantern Souk
+                </button>
+              </div>
             </div>
           )}
         </div>

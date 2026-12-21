@@ -5,6 +5,7 @@ import { GameHUD } from './components/GameHUD';
 import { RegionalBazaarHUD } from './components/RegionalBazaarHUD';
 import { SpacePostcardHUD } from './components/SpacePostcardHUD';
 import { BharatProPackHUD } from './components/BharatProPackHUD';
+import { AsiaGymHUD } from './components/AsiaGymHUD';
 import { PauseModal } from './components/PauseModal';
 import { PHOTO_FILTER_CSS, PhotoModeOverlay } from './components/PhotoModeOverlay';
 import { StatsModal } from './components/StatsModal';
@@ -844,6 +845,11 @@ export default function App() {
       />
 
       <BharatProPackHUD
+        visible={hud.phase === 'playing' && !hud.photoMode.active}
+        getEngine={() => engineRef.current}
+      />
+
+      <AsiaGymHUD
         visible={hud.phase === 'playing' && !hud.photoMode.active}
         getEngine={() => engineRef.current}
       />
