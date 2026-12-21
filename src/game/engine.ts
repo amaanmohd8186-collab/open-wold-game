@@ -127,6 +127,24 @@ import {
   type ISROOfficeUiState,
 } from './isroOfficeSystem';
 import {
+  MELA_PARK_ANCHOR,
+  MelaJhulaPark,
+  type MelaParkUiState,
+  type MelaRideId,
+} from './melaJhulaPark';
+import {
+  INDIA_SPOTS,
+  RealIndiaAndNpcPack,
+  type IndiaSpotKey,
+  type RealIndiaUiState,
+} from './realIndiaPack';
+import {
+  REALISM_SPOTS,
+  RealIndiaRealismPack,
+  type RealismSpotKey,
+  type RealismUpgradeUiState,
+} from './realIndiaRealismPack';
+import {
   buildChapterCutscene,
   buildStateArrivalCutscene,
   buildStateMissionCutscene,
@@ -1152,6 +1170,9 @@ export class LeonidaEngine {
   private soukMosqueFx: SoukAndMosqueFX | null = null;
   private asiaGym: AsiaAndGymSystem | null = null;
   private isroOffice: ISROOfficeSystem | null = null;
+  private melaPark: MelaJhulaPark | null = null;
+  private realIndia: RealIndiaAndNpcPack | null = null;
+  private realismPack: RealIndiaRealismPack | null = null;
   private spaceSystem = new SpaceMoonSystem();
   private musicalHornIdx = 0;
   private postcardCount = 0;
@@ -2271,6 +2292,72 @@ export class LeonidaEngine {
     this.isroOffice = new ISROOfficeSystem(
       this.mainWorldGroup,
       (x, z) => this.world.getSurfaceHeight(x, z),
+    );
+    this.melaPark = new MelaJhulaPark(
+      this.mainWorldGroup,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+    );
+    this.realIndia = new RealIndiaAndNpcPack(
+      this.mainWorldGroup,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      {
+        onAddCash: (amount) => {
+          this.cash = Math.max(0, this.cash + amount);
+          this.emitHud();
+        },
+        onHealPlayer: (hp, stamina) => {
+          this.health = Math.min(this.maxHealth, this.health + hp);
+          this.stamina = Math.min(100, this.stamina + stamina);
+          this.emitHud();
+        },
+        onSpeakHindi: (text) => {
+          this.voiceAnnouncer.speak(text, {
+            category: 'real_india',
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 700,
+          });
+        },
+        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+        onRefuelActive: (maxFuel) => {
+          if (this.currentVehicle) {
+            this.currentVehicle.fuel = maxFuel;
+            this.currentVehicle.dirtLevel = 0;
+          }
+        },
+      },
+    );
+    this.realismPack = new RealIndiaRealismPack(
+      this.mainWorldGroup,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      {
+        onAddCash: (amount) => {
+          this.cash = Math.max(0, this.cash + amount);
+          this.emitHud();
+        },
+        onHealPlayer: (hp, stamina) => {
+          this.health = Math.min(this.maxHealth, this.health + hp);
+          this.stamina = Math.min(100, this.stamina + stamina);
+          this.emitHud();
+        },
+        onSpeakHindi: (text) => {
+          this.voiceAnnouncer.speak(text, {
+            category: 'real_india',
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 700,
+          });
+        },
+        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+        onRepairAndWashActive: () => {
+          if (this.currentVehicle) {
+            this.currentVehicle.hp = this.currentVehicle.maxHp;
+            this.currentVehicle.wrecked = false;
+            this.currentVehicle.dirtLevel = 0;
+            this.emitHud();
+          }
+        },
+      },
     );
     try {
       const saved = JSON.parse(localStorage.getItem('bharat_postcards') || '[]');
@@ -12683,6 +12770,28 @@ export class LeonidaEngine {
         dt,
         isMainOutdoor: ngMain,
       });
+      this.melaPark?.update({
+        dt,
+        isMainOutdoor: ngMain,
+      });
+      this.realIndia?.update({
+        dt,
+        playerX: apX,
+        playerZ: apZ,
+        activeVehicle: veh ?? null,
+        weather: this.weather,
+        gameTimeHours: this.gameTimeHours,
+        isMainOutdoor: ngMain,
+      });
+      this.realismPack?.update({
+        dt,
+        playerX: apX,
+        playerZ: apZ,
+        activeVehicle: veh ?? null,
+        weather: this.weather,
+        gameTimeHours: this.gameTimeHours,
+        isMainOutdoor: ngMain,
+      });
       this.gta4World?.update({
         dt,
         elapsed: this.elapsed,
@@ -13173,17 +13282,30 @@ export class LeonidaEngine {
       });
     } else if (this.currentVehicle) {
       this.stamina = Math.min(100, this.stamina + 24 * dt);
-      const accelInput =
+      let accelInput =
         (keyFwd ? 1 : 0) - (keyBack ? 1 : 0) !== 0
           ? (keyFwd ? 1 : 0) - (keyBack ? 1 : 0)
           : this.virtualInput.gas || this.virtualInput.brake
             ? (this.virtualInput.gas ? 1 : 0) - (this.virtualInput.brake ? 1 : 0)
             : this.virtualInput.stickY;
-      const steerInput =
+      let steerInput =
         (keyLeft ? 1 : 0) - (keyRight ? 1 : 0) !== 0
           ? (keyLeft ? 1 : 0) - (keyRight ? 1 : 0)
           : -this.virtualInput.stickX;
-      this.updateDriving(dt, accelInput, steerInput, sprintOrDrift);
+      let handbrakeInput = sprintOrDrift;
+      if (Math.abs(accelInput) < 0.05 && Math.abs(steerInput) < 0.05 && !handbrakeInput) {
+        const aiDrive = this.realIndia?.computeChauffeurInputs(
+          this.currentVehicle,
+          this.customWaypoint,
+          dt,
+        );
+        if (aiDrive) {
+          accelInput = aiDrive.accelInput;
+          steerInput = aiDrive.steerInput;
+          handbrakeInput = aiDrive.handbrake;
+        }
+      }
+      this.updateDriving(dt, accelInput, steerInput, handbrakeInput);
     } else {
       const moveFwd = this.danceMiniGame
         ? 0
@@ -22591,6 +22713,13 @@ export class LeonidaEngine {
         this.isSoftwareGl,
       );
     }
+    const metroPose = this.realismPack?.getMetroCameraPose();
+    const npcRidePose = this.realIndia?.getRidingNpcCameraPose();
+    const melaPose = metroPose ?? npcRidePose ?? this.melaPark?.getRideCameraPose();
+    if (melaPose) {
+      this.camera.position.copy(melaPose.pos);
+      this.camera.lookAt(melaPose.lookAt);
+    }
     if (this.composer && this.bloomPass?.enabled) {
       this.composer.render();
     } else {
@@ -22661,6 +22790,9 @@ export class LeonidaEngine {
     this.soukMosqueFx?.dispose();
     this.asiaGym?.dispose();
     this.isroOffice?.dispose();
+    this.melaPark?.dispose();
+    this.realIndia?.dispose();
+    this.realismPack?.dispose();
     this.spaceSystem.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
@@ -25647,5 +25779,164 @@ export class LeonidaEngine {
 
   public cycleIsroControlMode(): void {
     this.isroOffice?.cycleControlMode();
+  }
+
+  public getMelaParkState(): MelaParkUiState | null {
+    return this.melaPark?.getUiState() ?? null;
+  }
+
+  public visitMelaPark(): void {
+    const { x, z, yaw } = MELA_PARK_ANCHOR;
+    const targetZ = z + 26;
+    const gy = this.world.getSurfaceHeight(x, targetZ);
+    if (this.currentVehicle) {
+      this.currentVehicle.x = x;
+      this.currentVehicle.y = gy;
+      this.currentVehicle.z = targetZ;
+      this.currentVehicle.heading = yaw;
+      this.currentVehicle.speed = 0;
+      this.currentVehicle.rig.group.position.set(x, gy, targetZ);
+    } else {
+      this.playerX = x;
+      this.playerY = 0;
+      this.playerZ = targetZ;
+      this.playerHeading = Math.PI;
+      this.activeRig.group.position.set(x, gy, targetZ);
+    }
+    this.showBanner('Bharat Mela Jhula Park', 'Ferris Wheel, Pirate Ship, Coaster, Break Dance & Drop Tower!', 'neon');
+    this.emitHud();
+  }
+
+  public setMelaRide(ride: MelaRideId | null): void {
+    this.melaPark?.setRide(ride);
+    if (ride) {
+      this.showBanner('Mela Ride Active', 'Press Exit Ride anytime to step off!', 'sunset');
+    }
+    this.emitHud();
+  }
+
+  public cycleMelaSpeed(): void {
+    this.melaPark?.cycleSpeedMode();
+  }
+
+  public popMelaBalloon(): void {
+    const count = this.melaPark?.popNextBalloon() ?? 0;
+    this.cash += 50;
+    this.showBanner('Balloon Popped!', `+₹50 Prize • Total Pops: ${count}`, 'sunset');
+    this.emitHud();
+  }
+
+  public triggerMelaBounce(): void {
+    this.melaPark?.triggerTrampolineBounce();
+    this.playerVy = Math.max(this.playerVy, 14);
+    this.showBanner('Trampoline Jump!', 'Mega Mela Bounce Active', 'neon');
+  }
+
+  public getRealIndiaState(): RealIndiaUiState | null {
+    return this.realIndia?.getUiState() ?? null;
+  }
+
+  public toggleNpcChauffeur(): boolean {
+    const active = this.realIndia?.toggleChauffeur(this.currentVehicle ?? null) ?? false;
+    this.emitHud();
+    return active;
+  }
+
+  public cycleNpcChauffeurMode(): void {
+    this.realIndia?.cycleChauffeurMode();
+  }
+
+  public boardNearestNpcVehicle(): void {
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    this.realIndia?.boardNearestNpcVehicle(px, pz);
+    this.emitHud();
+  }
+
+  public visitIndiaSpot(key: IndiaSpotKey): void {
+    const spot = INDIA_SPOTS[key];
+    const targetZ = spot.z + 5.5;
+    const gy = this.world.getSurfaceHeight(spot.x, targetZ);
+    if (this.currentVehicle) {
+      this.currentVehicle.x = spot.x;
+      this.currentVehicle.y = gy;
+      this.currentVehicle.z = targetZ;
+      this.currentVehicle.speed = 0;
+      this.currentVehicle.rig.group.position.set(spot.x, gy, targetZ);
+    } else {
+      this.playerX = spot.x;
+      this.playerY = 0;
+      this.playerZ = targetZ;
+      this.playerHeading = Math.PI;
+      this.activeRig.group.position.set(spot.x, gy, targetZ);
+    }
+    this.showBanner(spot.name, 'Authentic Indian Landmark & Street Life', 'sunset');
+    this.emitHud();
+  }
+
+  public drinkCuttingChai(): void {
+    this.realIndia?.drinkCuttingChai();
+  }
+
+  public toggleShaadiBaraat(): void {
+    this.realIndia?.toggleBaraat();
+  }
+
+  public startlePigeons(): void {
+    this.realIndia?.triggerPigeonsStartle();
+  }
+
+  public getRealismPackState(): RealismUpgradeUiState | null {
+    return this.realismPack?.getUiState() ?? null;
+  }
+
+  public useBharatAtm(): void {
+    this.realismPack?.useAtmCash();
+    this.emitHud();
+  }
+
+  public healAtMohallaClinic(): void {
+    this.realismPack?.healAtClinic();
+    this.emitHud();
+  }
+
+  public ringMandirBell(): void {
+    this.realismPack?.ringTempleBell();
+  }
+
+  public toggleBharatMetroRide(): void {
+    this.realismPack?.toggleMetroRide();
+    this.emitHud();
+  }
+
+  public startTiffinDelivery(): void {
+    this.realismPack?.startTiffinDelivery();
+    this.emitHud();
+  }
+
+  public cancelTiffinDelivery(): void {
+    this.realismPack?.cancelTiffinDelivery();
+    this.emitHud();
+  }
+
+  public visitRealismSpot(key: RealismSpotKey): void {
+    const spot = REALISM_SPOTS[key];
+    const targetZ = spot.z + 5.5;
+    const gy = this.world.getSurfaceHeight(spot.x, targetZ);
+    if (this.currentVehicle) {
+      this.currentVehicle.x = spot.x;
+      this.currentVehicle.y = gy;
+      this.currentVehicle.z = targetZ;
+      this.currentVehicle.speed = 0;
+      this.currentVehicle.rig.group.position.set(spot.x, gy, targetZ);
+    } else {
+      this.playerX = spot.x;
+      this.playerY = 0;
+      this.playerZ = targetZ;
+      this.playerHeading = Math.PI;
+      this.activeRig.group.position.set(spot.x, gy, targetZ);
+    }
+    this.showBanner(spot.name, 'Street Realism Hub & Service Bay', 'sunset');
+    this.emitHud();
   }
 }
