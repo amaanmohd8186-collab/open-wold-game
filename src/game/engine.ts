@@ -1238,6 +1238,8 @@ export class LeonidaEngine {
   private gta4World: GTA4WorldPack | null = null;
   private mapLifePack: MapLifePack | null = null;
   private pbrPolish = new PBRPolishSystem();
+  private lastPbrRig: CharacterRig | null = null;
+  private lastPbrVehRig: WorldVehicle['rig'] | null = null;
   private indiaLifePack: IndiaLife3DPack | null = null;
   private bharatProPack: BharatUpgradesSystem | null = null;
   private ultra3DAnim: Ultra3DAnimationsSystem | null = null;
@@ -1829,6 +1831,11 @@ export class LeonidaEngine {
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    if (this.isTouchDevice && this.renderer.shadowMap.enabled) {
+      this.throttledShadows = true;
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     container.replaceChildren(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -2847,6 +2854,7 @@ export class LeonidaEngine {
       (x, z) => this.world.getSurfaceHeight(x, z),
       this.isSoftwareGl,
       this.renderer.capabilities.getMaxAnisotropy(),
+      this.isTouchDevice,
     );
     this.photoMaster.enhanceWorldVehicles(this.world.vehicles);
 
@@ -3144,10 +3152,14 @@ export class LeonidaEngine {
   private computeTargetDpr(): number {
     if (this.isSoftwareGl || this.graphicsQuality === 'low' || this.smooth60Enabled) return 1;
     const raw = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    if (this.isTouchDevice) {
+      const touchCap = this.graphicsQuality === 'high' ? 1.0 : 1.15;
+      return Math.max(0.75, Number((Math.min(raw, touchCap) * this.adaptiveDprScale).toFixed(2)));
+    }
     const base =
       this.graphicsQuality === 'high'
-        ? Math.min(raw, this.isTouchDevice ? 1.25 : 1.5)
-        : Math.min(Math.max(raw, 1.25), this.isTouchDevice ? 1.6 : 2.0);
+        ? Math.min(raw, 1.5)
+        : Math.min(Math.max(raw, 1.25), 2.0);
     return Math.max(0.72, Number((base * this.adaptiveDprScale).toFixed(2)));
   }
 
@@ -3161,7 +3173,7 @@ export class LeonidaEngine {
 
   private shouldUseBloom(): boolean {
     if (this.isSoftwareGl || this.graphicsQuality === 'low' || this.smooth60Enabled) return false;
-    if (this.isTouchDevice && this.graphicsQuality === 'high') return false;
+    if (this.isTouchDevice) return false;
     return true;
   }
 
@@ -13132,7 +13144,9 @@ export class LeonidaEngine {
         camX: this.camera.position.x,
         camZ: this.camera.position.z,
       });
-      this.photoMaster?.enhanceWorldNpcs(this.world.npcs);
+      if ((this.frameCounter & 15) === 0) {
+        this.photoMaster?.enhanceWorldNpcs(this.world.npcs);
+      }
       this.photoMaster?.update({
         dt,
         playerX: apX,
@@ -13164,8 +13178,14 @@ export class LeonidaEngine {
         renderer: this.renderer,
         getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
       });
-      this.pbrPolish.applyToCharacter(this.activeRig);
-      if (veh) this.pbrPolish.applyToVehicle(veh.rig);
+      if (this.activeRig !== this.lastPbrRig) {
+        this.lastPbrRig = this.activeRig;
+        this.pbrPolish.applyToCharacter(this.activeRig);
+      }
+      if (veh && veh.rig !== this.lastPbrVehRig) {
+        this.lastPbrVehRig = veh.rig;
+        this.pbrPolish.applyToVehicle(veh.rig);
+      }
       this.mapLifePack?.update({
         dt,
         elapsed: this.elapsed,
@@ -23156,7 +23176,7 @@ export class LeonidaEngine {
     } else {
       this.updateSimulation(dt);
     }
-    if (this.throttledShadows && this.renderer.shadowMap.enabled && (this.frameCounter & 1) === 0) {
+    if (this.throttledShadows && this.renderer.shadowMap.enabled && this.frameCounter % 3 === 0) {
       this.renderer.shadowMap.needsUpdate = true;
     }
     if (this.currentVehicle && this.cameraMode === 'cockpit' && this.vehicleCockpit?.root.visible) {
@@ -23211,7 +23231,8 @@ export class LeonidaEngine {
     }
 
     this.hudEmitTimer += rawClampedDt;
-    if (this.hudEmitTimer >= 0.11) {
+    const hudInterval = this.isTouchDevice ? 0.17 : 0.11;
+    if (this.hudEmitTimer >= hudInterval) {
       this.hudEmitTimer = 0;
       this.emitHud();
     }

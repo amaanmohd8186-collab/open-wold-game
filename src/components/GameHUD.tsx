@@ -1308,58 +1308,58 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         {/* Top-Center: Compact Mobile Quick Bar + Story Dialogue Banner */}
         <div className="flex min-w-0 flex-1 flex-col items-center gap-1 sm:max-w-md sm:gap-1.5">
           {touchMode && (
-            <div className="pointer-events-auto flex max-w-full flex-nowrap items-center justify-center gap-1 overflow-x-auto pb-0.5">
+            <div className="pointer-events-auto flex max-w-full flex-nowrap items-center justify-center gap-1 overflow-x-auto rounded-full border border-white/12 bg-black/48 px-1.5 py-0.5 backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen((v) => !v)}
                 aria-label="Open story and settings menu"
-                className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#f43f5e]/40 bg-[#0b101a]/90 px-1.5 text-[10px] font-medium text-[#f8fafc] sm:h-9 sm:px-2.5 sm:text-xs"
+                className="flex h-6 shrink-0 items-center justify-center gap-1 rounded-full px-1.5 text-[10px] font-semibold text-[#f8fafc] transition hover:bg-white/10 sm:h-7 sm:px-2 sm:text-xs"
               >
-                <SlidersHorizontal className="h-3.5 w-3.5 text-[#22d3ee]" />
-                <span className="hidden min-[520px]:inline">Menu</span>
+                <SlidersHorizontal className="h-3 w-3 text-[#22d3ee]" />
+                <span className="hidden min-[540px]:inline">Menu</span>
               </button>
               <button
                 type="button"
                 onClick={() => onSwitchProtagonist()}
                 aria-label="Switch Arjun or Kavya"
-                className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-white/15 bg-[#0b101a]/90 px-1.5 text-[10px] font-semibold text-[#f8fafc] sm:h-9 sm:px-2 sm:text-[11px]"
+                className="flex h-6 shrink-0 items-center justify-center gap-1 rounded-full px-1.5 text-[10px] font-semibold text-[#f8fafc] transition hover:bg-white/10 sm:h-7 sm:px-2 sm:text-[11px]"
               >
-                <Users className="h-3.5 w-3.5 text-[#f43f5e]" />
+                <Users className="h-3 w-3 text-[#f43f5e]" />
                 <span className="hidden min-[580px]:inline">{hud.protagonist === 'jason' ? 'Arjun' : 'Kavya'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setMapOpen(true)}
                 aria-label="Open World Map"
-                className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#facc15]/45 bg-[#0b101a]/90 px-1.5 text-[10px] font-semibold text-[#facc15] sm:h-9 sm:px-2 sm:text-[11px]"
+                className="flex h-6 shrink-0 items-center justify-center gap-1 rounded-full px-1.5 text-[10px] font-semibold text-[#facc15] transition hover:bg-white/10 sm:h-7 sm:px-2 sm:text-[11px]"
               >
-                <MapIcon className="h-3.5 w-3.5" />
-                <span className="hidden min-[520px]:inline">Map</span>
+                <MapIcon className="h-3 w-3" />
+                <span className="hidden min-[540px]:inline">Map</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPhoneOpen(true)}
                 aria-label="Open smartphone"
-                className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#22d3ee]/45 bg-[#0b101a]/90 px-1.5 text-[10px] font-semibold text-[#22d3ee] sm:h-9 sm:px-2 sm:text-[11px]"
+                className="flex h-6 shrink-0 items-center justify-center gap-1 rounded-full px-1.5 text-[10px] font-semibold text-[#22d3ee] transition hover:bg-white/10 sm:h-7 sm:px-2 sm:text-[11px]"
               >
-                <Smartphone className="h-3.5 w-3.5" />
+                <Smartphone className="h-3 w-3" />
                 <span className="hidden min-[580px]:inline">Phone</span>
               </button>
               <button
                 type="button"
                 onClick={onRequestLandscapeFullscreen}
                 aria-label="Fullscreen landscape mode"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#22d3ee]/40 bg-[#0b101a]/90 text-[#22d3ee] sm:h-9 sm:w-9"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#22d3ee] transition hover:bg-white/10 sm:h-7 sm:w-7"
               >
-                <Maximize2 className="h-3.5 w-3.5" />
+                <Maximize2 className="h-3 w-3" />
               </button>
               <button
                 type="button"
                 onClick={onPause}
                 aria-label="Pause game"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-[#0b101a]/90 text-[#f8fafc] sm:h-9 sm:w-9"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#f8fafc] transition hover:bg-white/10 sm:h-7 sm:w-7"
               >
-                <Pause className="h-3.5 w-3.5" />
+                <Pause className="h-3 w-3" />
               </button>
             </div>
           )}
@@ -1551,31 +1551,31 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           )}
 
-          {hud.storyBanner && (
+          {hud.storyBanner && !hud.hotwireState && !hud.gullyCricketState && (
             <div
-              className={`rounded-lg border px-3 py-1 text-center shadow-lg sm:px-4 sm:py-1.5 ${
+              className={`max-w-[290px] rounded-xl border px-3 py-1 text-center shadow-lg backdrop-blur-md sm:max-w-md sm:px-4 ${
                 hud.storyBanner.tone === 'neon'
-                  ? 'border-[#22d3ee]/50 bg-[#0b101a]/92 text-[#ecfeff]'
+                  ? 'border-[#22d3ee]/40 bg-black/55 text-[#ecfeff]'
                   : hud.storyBanner.tone === 'alert'
-                    ? 'border-[#f43f5e]/60 bg-[#0b101a]/92 text-[#ffe4e6]'
-                    : 'border-[#fbbf24]/50 bg-[#0b101a]/92 text-[#f8fafc]'
+                    ? 'border-[#f43f5e]/50 bg-black/55 text-[#ffe4e6]'
+                    : 'border-[#fbbf24]/40 bg-black/55 text-[#f8fafc]'
               }`}
             >
-              <div className="font-display text-xs font-bold tracking-wide sm:text-sm">
+              <div className="font-display text-[11px] font-bold tracking-wide sm:text-xs">
                 {hud.storyBanner.title}
               </div>
-              <div className="text-[10px] text-[#e2e8f0]/88 sm:text-xs">
+              <div className="truncate text-[9.5px] text-[#e2e8f0]/85 sm:text-[11px]">
                 {hud.storyBanner.subtitle}
               </div>
             </div>
           )}
 
-          {hud.npcChatter && (
-            <div className="rounded-lg border border-[#22d3ee]/40 bg-[#0b101a]/90 px-3 py-1 text-center shadow-md">
-              <span className="text-[10px] font-bold text-[#22d3ee] uppercase">
+          {hud.npcChatter && !hud.storyBanner && !hud.hotwireState && !hud.gullyCricketState && !hud.dhabaShiftState && (
+            <div className="max-w-[290px] truncate rounded-full border border-white/15 bg-black/52 px-3 py-0.5 text-center shadow-md backdrop-blur-md">
+              <span className="text-[9.5px] font-bold text-[#22d3ee] uppercase">
                 {hud.npcChatter.speaker}:{' '}
               </span>
-              <span className="text-[11px] text-[#f8fafc]">{hud.npcChatter.line}</span>
+              <span className="text-[10px] text-[#f8fafc]">{hud.npcChatter.line}</span>
             </div>
           )}
 
@@ -1903,22 +1903,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
         </div>
 
-        {/* Top-Right Compact GTA San Andreas Cluster */}
+        {/* Top-Right Sleek GTA 6 Translucent Status Cluster */}
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <div className="w-[138px] max-w-[42vw] rounded-xl border border-white/15 bg-[#0b101a]/90 px-1.5 py-1 text-right shadow-lg sm:w-[196px] sm:max-w-none sm:px-2.5 sm:py-2 [@media(max-height:500px)]:w-[164px] [@media(max-height:500px)]:py-1">
+          <div className="w-[148px] max-w-[42vw] rounded-xl border border-white/10 bg-black/48 px-2 py-1 text-right shadow-lg backdrop-blur-md sm:w-[196px] sm:max-w-none sm:px-2.5 sm:py-1.5 [@media(max-height:500px)]:w-[158px]">
             <div className="flex items-center justify-between gap-1 sm:gap-1.5">
-              {/* SA Weapon Square Icon */}
+              {/* Weapon Tile */}
               <button
                 type="button"
                 onClick={onCycleWeapon}
                 title="Cycle Weapon (Q / Wheel)"
-                className="pointer-events-auto flex h-8 min-w-[44px] cursor-pointer items-center justify-center gap-0.5 rounded-lg border border-white/20 bg-[#141c2b] px-1 hover:border-[#22d3ee] sm:h-10 sm:min-w-[66px] sm:gap-1 sm:px-1.5"
+                className="pointer-events-auto flex h-7 min-w-[42px] cursor-pointer items-center justify-center gap-0.5 rounded-lg border border-white/15 bg-white/8 px-1 hover:border-[#22d3ee] sm:h-9 sm:min-w-[64px] sm:gap-1 sm:px-1.5"
               >
                 {activeWeapon && (
                   <Item3dThumb id={activeWeapon.id} icons={itemIcons} label={activeWeapon.shortName} size="xs" />
                 )}
                 <span className="hidden flex-col items-center leading-tight min-[420px]:flex">
-                  <span className="max-w-[40px] truncate text-[8px] font-bold tracking-wide text-[#fbbf24] uppercase sm:max-w-[44px] sm:text-[9px]">
+                  <span className="max-w-[38px] truncate text-[8px] font-bold tracking-wide text-[#fbbf24] uppercase sm:max-w-[44px] sm:text-[9px]">
                     {activeWeapon?.shortName ?? 'Fist'}
                   </span>
                   <span className="font-mono-num text-[7px] text-[#cbd5e1] sm:text-[8px]">
@@ -1933,20 +1933,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
               <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
                 <div className="min-w-0 text-right">
-                  <div className="flex items-center justify-end gap-1 text-[9px] font-semibold sm:text-[10px]">
-                    <span className="hidden font-mono-num text-[#fbbf24] min-[460px]:inline">
+                  <div className="flex items-center justify-end gap-1 text-[8.5px] font-semibold sm:text-[10px]">
+                    <span className="hidden font-mono-num text-white/70 min-[460px]:inline">
                       {hud.gameTimeFormatted}
                     </span>
                     <button
                       type="button"
                       onClick={() => onSwitchProtagonist()}
                       title="Switch Character"
-                      className="pointer-events-auto cursor-pointer truncate text-[#22d3ee] uppercase hover:underline"
+                      className="pointer-events-auto cursor-pointer truncate text-[#67e8f9] uppercase hover:underline"
                     >
                       {hud.protagonist === 'jason' ? 'Arjun' : 'Kavya'}
                     </button>
                   </div>
-                  <div className="font-mono-num truncate text-xs font-extrabold leading-tight tracking-tight text-[#22c55e] sm:text-lg [@media(max-height:500px)]:text-sm">
+                  <div className="font-mono-num truncate text-xs font-black leading-tight tracking-tight text-[#4ade80] sm:text-base [@media(max-height:500px)]:text-[13px]">
                     ${hud.cash.toLocaleString()}
                   </div>
                 </div>
@@ -1974,28 +1974,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </button>
             )}
 
-            {/* Slim GTA SA Vital Bars */}
+            {/* Slim GTA 6 Side-by-Side Health & Armor Bars */}
             <div className="mt-1 space-y-0.5 sm:mt-1.5 sm:space-y-1">
-              <div className="flex items-center justify-end gap-1 sm:gap-1.5">
-                <span className="font-mono-num text-[8px] font-bold text-rose-300 sm:text-[9px]">
-                  HP {Math.round(hud.health)}
-                </span>
-                <div className="h-1.5 w-14 overflow-hidden rounded-sm bg-white/15 sm:w-24">
-                  <div
-                    className="h-full bg-[#ef4444] transition-[width] duration-100"
-                    style={{ width: `${Math.min(100, (hud.health / Math.max(100, hud.maxHealth)) * 100)}%` }}
-                  />
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="flex items-center gap-1">
+                  <span className="font-mono-num text-[7.5px] font-bold text-emerald-300">HP</span>
+                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/15">
+                    <div
+                      className={`h-full transition-[width] duration-100 ${
+                        hud.health < 30 ? 'bg-[#ef4444]' : 'bg-[#34d399]'
+                      }`}
+                      style={{ width: `${Math.min(100, (hud.health / Math.max(100, hud.maxHealth)) * 100)}%` }}
+                    />
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center justify-end gap-1 sm:gap-1.5">
-                <span className="font-mono-num text-[8px] font-bold text-[#cbd5e1] sm:text-[9px]">
-                  ARM {Math.round(hud.armor)}
-                </span>
-                <div className="h-1.5 w-14 overflow-hidden rounded-sm bg-white/15 sm:w-24">
-                  <div
-                    className="h-full bg-[#94a3b8] transition-[width] duration-100"
-                    style={{ width: `${hud.armor}%` }}
-                  />
+                <div className="flex items-center gap-1">
+                  <span className="font-mono-num text-[7.5px] font-bold text-sky-300">ARM</span>
+                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/15">
+                    <div
+                      className="h-full bg-[#38bdf8] transition-[width] duration-100"
+                      style={{ width: `${hud.armor}%` }}
+                    />
+                  </div>
                 </div>
               </div>
               <div className="hidden items-center justify-end gap-1 sm:flex sm:gap-1.5 [@media(max-height:500px)]:hidden">
@@ -2086,7 +2086,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           {touchMode && hud.mode === 'driving' && (
-            <div className="rounded-lg border border-[#22d3ee]/35 bg-[#0b101a]/90 px-2 py-0.5 text-right sm:px-2.5 sm:py-1">
+            <div className="rounded-xl border border-white/10 bg-black/48 px-2 py-1 text-right backdrop-blur-md sm:px-2.5">
               <div className="flex items-baseline justify-end gap-1">
                 <span className="font-mono-num text-[9px] font-extrabold text-[#fbbf24] sm:text-[10px]">
                   G{hud.vehicleGear}

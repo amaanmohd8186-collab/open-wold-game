@@ -83,6 +83,7 @@ export class PhotocinematicMasterPack {
   private readonly root = new THREE.Group();
   private readonly getSurfaceHeight: (x: number, z: number) => number;
   private readonly isSoftwareGl: boolean;
+  private readonly isTouchDevice: boolean;
   private readonly maxAniso: number;
 
   private readonly ownedTextures: THREE.Texture[] = [];
@@ -139,9 +140,11 @@ export class PhotocinematicMasterPack {
     getSurfaceHeight: (x: number, z: number) => number,
     isSoftwareGl: boolean,
     maxAnisotropy = 8,
+    isTouchDevice = false,
   ) {
     this.getSurfaceHeight = getSurfaceHeight;
     this.isSoftwareGl = isSoftwareGl;
+    this.isTouchDevice = isTouchDevice;
     this.maxAniso = Math.max(4, Math.min(maxAnisotropy || 8, 16));
     this.root.name = 'PhotocinematicMasterPack';
 
@@ -357,7 +360,7 @@ export class PhotocinematicMasterPack {
     const size = 44;
     const planeGeo = this.trackGeo(new THREE.PlaneGeometry(size, size));
 
-    if (!this.isSoftwareGl) {
+    if (!this.isSoftwareGl && !this.isTouchDevice) {
       try {
         const wetReflectorShader = {
           name: 'TransparentWetReflectorShader',

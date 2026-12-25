@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Building2,
   Car,
@@ -34,18 +34,45 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
   const [state, setState] = useState<ProPackUiState | null>(null);
   const [ultra, setUltra] = useState<Ultra3DUiState | null>(null);
   const [plateDraft, setPlateDraft] = useState('MH 01 VI 2026');
+  const prevRef = useRef({ pro: '', ultra: '' });
+
+  useEffect(() => {
+    const onToggle = () => {
+      setOpen((prev) => {
+        if (!prev && state?.plateText) setPlateDraft(state.plateText);
+        return !prev;
+      });
+    };
+    window.addEventListener('bharat:toggle_pro_pack', onToggle);
+    return () => window.removeEventListener('bharat:toggle_pro_pack', onToggle);
+  }, [state?.plateText]);
 
   useEffect(() => {
     if (!visible) return;
-    const id = window.setInterval(() => {
+    const poll = () => {
       const eng = getEngine();
-      const next = eng?.getProPackState?.() ?? null;
-      if (next) setState(next);
-      const uNext = eng?.getUltra3DState?.() ?? null;
-      if (uNext) setUltra(uNext);
-    }, 100);
+      if (!eng) return;
+      const next = eng.getProPackState?.() ?? null;
+      if (next) {
+        const s = JSON.stringify(next);
+        if (s !== prevRef.current.pro) {
+          prevRef.current.pro = s;
+          setState(next);
+        }
+      }
+      const uNext = eng.getUltra3DState?.() ?? null;
+      if (uNext) {
+        const s = JSON.stringify(uNext);
+        if (s !== prevRef.current.ultra) {
+          prevRef.current.ultra = s;
+          setUltra(uNext);
+        }
+      }
+    };
+    poll();
+    const id = window.setInterval(poll, open ? 180 : 340);
     return () => window.clearInterval(id);
-  }, [visible, getEngine]);
+  }, [visible, open, getEngine]);
 
   if (!visible) return null;
 
@@ -123,27 +150,9 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
         </div>
       )}
 
-      {/* Compact Floating Toggle Button */}
-      <div className="fixed right-3 bottom-[154px] z-30 flex items-center gap-2 sm:right-5 sm:bottom-[178px]">
-        <button
-          type="button"
-          onClick={() => {
-            if (!open && state?.plateText) setPlateDraft(state.plateText);
-            setOpen((v) => !v);
-          }}
-          className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#f5b851]/70 bg-[#0b1220]/90 px-2.5 py-1.5 text-[10px] font-extrabold tracking-wider text-[#fde68a] uppercase shadow-[0_0_16px_rgba(245,184,81,0.3)] backdrop-blur-md transition-all hover:scale-105 hover:border-[#fde68a]"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-[#f5b851]" />
-          <span>Pro Pack</span>
-          {state?.trafficSignalsActive && (
-            <span className={`h-2 w-2 rounded-full ${sigColor}`} title={`Traffic Signal: ${state.currentSignalPhase}`} />
-          )}
-        </button>
-      </div>
-
-      {/* Animated Glassmorphic Pro Pack Drawer */}
+      {/* Animated Glassmorphic Pro Pack Drawer (opened from sleek bottom dock) */}
       {open && (
-        <div className="fixed right-3 bottom-[194px] z-40 w-[300px] max-w-[92vw] rounded-2xl border border-[#f5b851]/45 bg-[#09111f]/95 p-3 text-white shadow-[0_20px_50px_rgba(0,0,0,0.75)] backdrop-blur-xl sm:right-5 sm:bottom-[218px] sm:w-[324px]">
+        <div className="fixed bottom-12 right-3 z-40 max-h-[78vh] w-[300px] max-w-[92vw] overflow-y-auto rounded-2xl border border-[#f5b851]/45 bg-[#09111f]/95 p-3 text-white shadow-[0_20px_50px_rgba(0,0,0,0.75)] backdrop-blur-xl sm:right-5 sm:w-[324px]">
           <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
             <div className="flex items-center gap-1.5">
               <Sparkles className="h-4 w-4 text-[#f5b851]" />

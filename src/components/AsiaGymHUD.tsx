@@ -84,6 +84,12 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
   const prevSnapshotsRef = useRef<Record<string, string>>({});
 
   useEffect(() => {
+    const onToggle = () => setOpen((v) => !v);
+    window.addEventListener('bharat:toggle_asia_gym', onToggle);
+    return () => window.removeEventListener('bharat:toggle_asia_gym', onToggle);
+  }, []);
+
+  useEffect(() => {
     if (!visible) return;
     const syncIfChanged = <T,>(
       key: string,
@@ -101,7 +107,6 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
     const poll = () => {
       const eng = getEngine();
       if (!eng) return;
-      // Always keep screen-space VFX and active overlays fresh
       syncIfChanged('vfx', eng.getUltraVfxState?.() ?? null, setVfx);
       syncIfChanged('meter', eng.getMumbaiMeterState?.() ?? null, setMeter);
       syncIfChanged('photoChar', eng.getPhotocinematicState?.() ?? null, setPhotoChar);
@@ -124,7 +129,7 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
     };
 
     poll();
-    const intervalMs = open || Boolean(state?.activeMiniGame) || Boolean(state?.activeRace) || Boolean(meter?.active) ? 120 : 250;
+    const intervalMs = open || Boolean(state?.activeMiniGame) || Boolean(state?.activeRace) || Boolean(meter?.active) ? 140 : 340;
     const id = window.setInterval(poll, intervalMs);
     return () => window.clearInterval(id);
   }, [
@@ -135,6 +140,10 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
     Boolean(meter?.active),
     getEngine,
   ]);
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('bharat:meter_active', { detail: Boolean(meter?.active) }));
+  }, [Boolean(meter?.active)]);
 
   // Allow SPACE to mash/time taps during active Gym or Patangbaazi mini-games
   useEffect(() => {
@@ -673,21 +682,9 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
         </div>
       )}
 
-      {/* Floating Button (Bottom-Right beside Pro Pack) */}
-      <div className="fixed right-[112px] bottom-[154px] z-30 sm:right-[126px] sm:bottom-[178px]">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#f97316]/80 bg-[#1a0f08]/95 px-2.5 py-1.5 text-[10px] font-extrabold tracking-wider text-[#fed7aa] uppercase shadow-[0_6px_18px_rgba(0,0,0,0.5)] transition-transform hover:scale-105 hover:border-[#f5b851]"
-        >
-          <Trophy className="h-3.5 w-3.5 text-[#f5b851]" />
-          <span>Asia &amp; Gym</span>
-        </button>
-      </div>
-
-      {/* Collapsible Competitions Drawer */}
+      {/* Collapsible Competitions & Features Drawer */}
       {open && (
-        <div className="fixed right-3 bottom-[194px] z-40 w-[316px] max-w-[94vw] rounded-2xl border border-[#f97316]/55 bg-[#0b101d]/96 p-3 text-white shadow-[0_20px_50px_rgba(0,0,0,0.82)] sm:right-5 sm:bottom-[218px] sm:w-[342px]">
+        <div className="fixed bottom-12 right-3 z-40 max-h-[80vh] w-[316px] max-w-[94vw] overflow-y-auto rounded-2xl border border-[#f97316]/55 bg-[#0b101d]/96 p-3 text-white shadow-[0_20px_50px_rgba(0,0,0,0.82)] sm:right-5 sm:w-[342px]">
           <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-2">
             <div className="flex items-center gap-1.5">
               <Trophy className="h-4 w-4 text-[#f5b851]" />

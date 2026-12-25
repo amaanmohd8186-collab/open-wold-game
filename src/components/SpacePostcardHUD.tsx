@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   ChevronDown,
@@ -9,8 +9,10 @@ import {
   Moon,
   Music,
   Rocket,
+  Sparkles,
   Store,
   Trash2,
+  Trophy,
   X,
 } from 'lucide-react';
 import type { HudSnapshot } from '../game/types';
@@ -64,7 +66,16 @@ export const SpacePostcardHUD: React.FC<SpacePostcardHUDProps> = ({
   const [albumOpen, setAlbumOpen] = useState(false);
   const [postcards, setPostcards] = useState<PostcardItem[]>([]);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [meterActive, setMeterActive] = useState(false);
   const dragRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
+
+  useEffect(() => {
+    const onMeter = (e: Event) => {
+      setMeterActive(Boolean((e as CustomEvent<boolean>).detail));
+    };
+    window.addEventListener('bharat:meter_active', onMeter);
+    return () => window.removeEventListener('bharat:meter_active', onMeter);
+  }, []);
 
   if (hud.phase !== 'playing') return null;
 
@@ -95,59 +106,91 @@ export const SpacePostcardHUD: React.FC<SpacePostcardHUDProps> = ({
     }
   };
 
-  // Normal outdoor compact action strip (bottom-center-left safe spot, zero backdrop-blur, zero pulse)
+  // Normal outdoor sleek GTA 6 bottom pill dock — auto-hides during active minigames/hotwire/jobs so zero overlaps
   if (!inSpace) {
-    if (hud.hudMinimal || hud.activeModal || hud.photoMode.active) return null;
+    const busyMinigame = Boolean(
+      meterActive ||
+        hud.hudMinimal ||
+        hud.activeModal ||
+        hud.photoMode.active ||
+        hud.hotwireState ||
+        hud.dhabaShiftState ||
+        hud.gullyCricketState ||
+        hud.danceMiniGame ||
+        hud.shootingRangeState ||
+        hud.activeBoxingMatch ||
+        hud.robberyState ||
+        hud.activeJob ||
+        hud.activeRace,
+    );
+    if (busyMinigame) return null;
     return (
       <>
-        <div className="pointer-events-auto fixed bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0f172a]/92 px-2 py-1 text-slate-100 shadow-lg sm:bottom-4">
+        <div className="pointer-events-auto fixed bottom-2 left-1/2 z-20 flex max-w-[92vw] -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-black/50 px-2 py-1 text-slate-100 shadow-lg backdrop-blur-md">
           <button
             type="button"
             onClick={onLaunchToSpace}
             title="Launch Rocket to Moon & Solar System"
-            className="flex items-center gap-1 rounded-lg bg-orange-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-orange-500 active:scale-95"
+            className="flex cursor-pointer items-center gap-1 rounded-full bg-orange-600/90 px-2 py-1 text-[10px] font-bold text-white transition hover:bg-orange-500 active:scale-95"
           >
-            <Rocket className="h-3.5 w-3.5" />
-            <span>Moon</span>
+            <Rocket className="h-3 w-3" />
+            <span className="hidden sm:inline">Moon</span>
           </button>
           <button
             type="button"
             onClick={onTakePostcard}
             title="Save State Monument Postcard Selfie"
-            className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-slate-700 active:scale-95"
+            className="flex cursor-pointer items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] font-semibold text-amber-200 transition hover:bg-white/20 active:scale-95"
           >
-            <Camera className="h-3.5 w-3.5" />
+            <Camera className="h-3 w-3" />
             <span className="hidden sm:inline">Selfie</span>
           </button>
           <button
             type="button"
             onClick={openAlbum}
             title="Open Postcard Album"
-            className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:bg-slate-700 active:scale-95"
+            className="flex cursor-pointer items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] font-semibold text-sky-200 transition hover:bg-white/20 active:scale-95"
           >
-            <ImageIcon className="h-3.5 w-3.5" />
+            <ImageIcon className="h-3 w-3" />
             <span>{hud.postcardCount ?? 0}</span>
           </button>
           <button
             type="button"
             onClick={onCycleMusicalHorn}
             title="Play Musical Desi Pressure Horn"
-            className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-slate-700 active:scale-95"
+            className="flex cursor-pointer items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] font-semibold text-emerald-200 transition hover:bg-white/20 active:scale-95"
           >
-            <Music className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Horn</span>
+            <Music className="h-3 w-3" />
           </button>
           {onOpenBazaar && (
             <button
               type="button"
               onClick={onOpenBazaar}
               title="Open State Cities & Authentic GI Items Bazaar"
-              className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 transition hover:bg-amber-400 active:scale-95"
+              className="flex cursor-pointer items-center gap-1 rounded-full bg-amber-400 px-2 py-1 text-[10px] font-black text-slate-950 transition hover:bg-amber-300 active:scale-95"
             >
-              <Store className="h-3.5 w-3.5" />
+              <Store className="h-3 w-3" />
               <span>{hud.currentCityName ? hud.currentCityName.split(' ')[0] : 'Cities'}</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('bharat:toggle_asia_gym'))}
+            title="Asia Cup, Gym, Meter Down Auto, Metro & Modes"
+            className="flex cursor-pointer items-center gap-1 rounded-full bg-orange-500/25 px-2 py-1 text-[10px] font-extrabold text-amber-200 transition hover:bg-orange-500/40 active:scale-95"
+          >
+            <Trophy className="h-3 w-3 text-amber-300" />
+            <span>Hub</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('bharat:toggle_pro_pack'))}
+            title="Bharat Pro Pack: Wraps, Business & FX"
+            className="flex cursor-pointer items-center gap-1 rounded-full bg-cyan-500/20 px-2 py-1 text-[10px] font-extrabold text-cyan-200 transition hover:bg-cyan-500/35 active:scale-95"
+          >
+            <Sparkles className="h-3 w-3 text-cyan-300" />
+            <span>Pro</span>
+          </button>
         </div>
 
         {albumOpen && (
