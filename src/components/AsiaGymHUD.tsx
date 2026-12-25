@@ -78,6 +78,8 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
   const [meter, setMeter] = useState<MeterDownUiState | null>(null);
   const [photoChar, setPhotoChar] = useState<PhotocinematicUiState | null>(null);
   const [photoWorld, setPhotoWorld] = useState<PhotocinematicWorldUiState | null>(null);
+  const [gyroOn, setGyroOn] = useState(false);
+  const [smooth60On, setSmooth60On] = useState(false);
 
   const prevSnapshotsRef = useRef<Record<string, string>>({});
 
@@ -108,6 +110,10 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
       syncIfChanged('realism', eng.getRealismPackState?.() ?? null, setRealism);
       syncIfChanged('isro', eng.getIsroOfficeState?.() ?? null, setIsro);
       syncIfChanged('mela', eng.getMelaParkState?.() ?? null, setMela);
+      const nextGyro = eng.isGyroSteerEnabled?.() ?? false;
+      setGyroOn((prev) => (prev === nextGyro ? prev : nextGyro));
+      const nextSmooth = eng.isSmooth60Enabled?.() ?? false;
+      setSmooth60On((prev) => (prev === nextSmooth ? prev : nextSmooth));
 
       if (open) {
         syncIfChanged('gtaFx', eng.getGtaRealismState?.() ?? null, setGtaFx);
@@ -211,43 +217,137 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
         />
       )}
 
+      {/* Monsoon Puddle Splash Screen-Edge Flash */}
+      {meter && meter.splashAlpha > 0.04 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-20 transition-opacity duration-150"
+          style={{
+            opacity: meter.splashAlpha,
+            boxShadow: 'inset 0 0 90px rgba(125,211,252,0.72), inset 0 -42px 80px rgba(224,242,254,0.45)',
+          }}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Cinema Reel Mode Top Frame Indicator */}
+      {meter?.reelMode && (
+        <div
+          className="pointer-events-none fixed inset-x-0 top-3 z-30 flex flex-col items-center gap-1"
+          aria-hidden="true"
+        >
+          <div className="flex items-center gap-2 rounded-full border border-amber-300/70 bg-black/75 px-3.5 py-1 font-mono text-[10px] font-black tracking-[0.18em] text-amber-200 uppercase shadow-lg">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+            <span>CINEMA MODE • {meter.reelShotLabel}</span>
+          </div>
+        </div>
+      )}
+
       {/* Active Meter Down: Heavy Driver Mumbai Auto Overlay */}
       {meter?.active && (
-        <div className="fixed bottom-4 left-1/2 z-40 flex max-w-[96vw] -translate-x-1/2 items-center gap-2.5 rounded-xl border border-amber-400/85 bg-[#120d06]/95 px-3.5 py-2 text-[10.5px] font-bold text-white shadow-[0_12px_36px_rgba(0,0,0,0.85)]">
-          <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[9px] font-black tracking-wider text-white uppercase">
-            {meter.hired ? 'HIRED' : 'STOP'}
-          </span>
-          <span className="font-mono text-sm font-black text-amber-300">
-            ₹{meter.fareRs.toFixed(2)}
-          </span>
-          <span className="font-mono text-[10px] text-cyan-300">
-            {meter.tripKm.toFixed(1)} km
-          </span>
-          <span className="hidden text-white/85 sm:inline">
-            • {meter.destName} ({meter.destDistM}m)
-          </span>
-          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-emerald-300">
-            Rides: {meter.ridesCompleted}
-          </span>
-          {meter.streakCount > 0 && (
-            <span className="hidden rounded bg-amber-400/20 px-1.5 py-0.5 text-[9px] text-amber-200 md:inline">
-              Tip +₹{meter.lastTipRs} ({meter.streakCount}x)
-            </span>
+        <div className="fixed bottom-4 left-1/2 z-40 flex max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5">
+          {(meter.passengerQuote || meter.trainPassing) && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {meter.passengerQuote && (
+                <div className="rounded-lg border border-amber-300/45 bg-[#1a1106]/90 px-2.5 py-1 text-[10px] font-semibold italic text-amber-100 shadow-lg">
+                  &ldquo;{meter.passengerQuote}&rdquo;
+                </div>
+              )}
+              {meter.trainPassing && (
+                <div className="flex items-center gap-1 rounded-lg border border-rose-400/70 bg-rose-950/90 px-2 py-1 text-[9.5px] font-black tracking-wide text-rose-200 uppercase shadow-lg">
+                  <TrainFront className="h-3 w-3" />
+                  <span>Mumbai Local Passing</span>
+                </div>
+              )}
+            </div>
           )}
-          <button
-            type="button"
-            onClick={() => getEngine()?.honkHorn?.()}
-            className="cursor-pointer rounded bg-amber-500/90 px-2 py-0.5 text-[9.5px] font-extrabold text-[#120d06] hover:bg-amber-400"
-          >
-            Horn
-          </button>
-          <button
-            type="button"
-            onClick={() => getEngine()?.stopMeterDownMumbai?.()}
-            className="cursor-pointer rounded bg-rose-500 px-2 py-0.5 text-[9.5px] font-extrabold text-white hover:bg-rose-400"
-          >
-            End Meter
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-400/85 bg-[#120d06]/95 px-3.5 py-2 text-[10.5px] font-bold text-white shadow-[0_12px_36px_rgba(0,0,0,0.85)]">
+            <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[9px] font-black tracking-wider text-white uppercase">
+              {meter.hired ? 'HIRED' : 'STOP'}
+            </span>
+            <span className="font-mono text-sm font-black text-amber-300">
+              ₹{meter.fareRs.toFixed(2)}
+            </span>
+            {meter.nightTariff && (
+              <span className="rounded bg-indigo-500/80 px-1.5 py-0.5 font-mono text-[9px] font-black text-indigo-50 uppercase">
+                NIGHT 1.5x
+              </span>
+            )}
+            <span className="font-mono text-[10px] text-cyan-300">
+              {meter.tripKm.toFixed(1)} km
+            </span>
+            <span className="rounded bg-amber-400/20 px-1.5 py-0.5 font-mono text-[9.5px] font-black text-amber-200">
+              ★ {meter.rating.toFixed(1)}
+            </span>
+            <span className="hidden text-white/85 sm:inline">
+              • {meter.destName} ({meter.destDistM}m)
+            </span>
+            <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-emerald-300">
+              Rides: {meter.ridesCompleted}
+            </span>
+            {meter.streakCount > 0 && (
+              <span className="hidden rounded bg-amber-400/20 px-1.5 py-0.5 text-[9px] text-amber-200 md:inline">
+                Tip +₹{meter.lastTipRs} ({meter.streakCount}x)
+              </span>
+            )}
+            {meter.nearChaiTapri && (
+              <button
+                type="button"
+                onClick={() => getEngine()?.buyMumbaiChaiBreak?.()}
+                className="cursor-pointer rounded bg-orange-500 px-2 py-0.5 text-[9.5px] font-extrabold text-white hover:bg-orange-400"
+              >
+                Chai ₹10
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => getEngine()?.honkHorn?.()}
+              className="cursor-pointer rounded bg-amber-500/90 px-2 py-0.5 text-[9.5px] font-extrabold text-[#120d06] hover:bg-amber-400"
+            >
+              Horn
+            </button>
+            <button
+              type="button"
+              onClick={() => getEngine()?.toggleMumbaiReelMode?.()}
+              className={`cursor-pointer rounded px-2 py-0.5 text-[9.5px] font-extrabold ${
+                meter.reelMode
+                  ? 'bg-amber-300 text-[#120d06]'
+                  : 'bg-white/15 text-white hover:bg-white/25'
+              }`}
+            >
+              Reel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void getEngine()?.toggleGyroSteer?.();
+              }}
+              className={`cursor-pointer rounded px-2 py-0.5 text-[9.5px] font-extrabold ${
+                gyroOn
+                  ? 'bg-cyan-400 text-[#061322]'
+                  : 'bg-white/15 text-white hover:bg-white/25'
+              }`}
+            >
+              Tilt
+            </button>
+            <button
+              type="button"
+              onClick={() => getEngine()?.toggleSmooth60?.()}
+              className={`cursor-pointer rounded px-2 py-0.5 text-[9.5px] font-extrabold ${
+                smooth60On
+                  ? 'bg-emerald-400 text-[#041b12]'
+                  : 'bg-white/15 text-white hover:bg-white/25'
+              }`}
+            >
+              60 FPS
+            </button>
+            <button
+              type="button"
+              onClick={() => getEngine()?.stopMeterDownMumbai?.()}
+              className="cursor-pointer rounded bg-rose-500 px-2 py-0.5 text-[9.5px] font-extrabold text-white hover:bg-rose-400"
+            >
+              End Meter
+            </button>
+          </div>
         </div>
       )}
 

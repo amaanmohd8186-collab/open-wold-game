@@ -12,16 +12,29 @@ export interface MeterDownUiState {
   totalMeterEarnings: number;
   lastTipRs: number;
   streakCount: number;
+  nightTariff: boolean;
+  passengerQuote: string;
+  rating: number;
+  nearChaiTapri: boolean;
+  reelMode: boolean;
+  reelShotLabel: string;
+  splashAlpha: number;
+  trainPassing: boolean;
 }
 
 export interface MeterDownCallbacks {
   onAddCash: (amount: number, reason: string) => void;
+  onSpendCash?: (amount: number, reason: string) => boolean;
+  onBoostPlayer?: (hpDelta: number, staminaDelta: number) => void;
   onBanner: (title: string, subtitle: string, tone: 'alert' | 'neon' | 'sunset') => void;
   onSpeakHindi: (text: string) => void;
   onPigeonScatter?: () => void;
   onCowMoo?: () => void;
   onSpeedBreaker?: () => void;
   onMeterDing?: () => void;
+  onWaterSplash?: () => void;
+  onTrainHorn?: () => void;
+  onChaiSip?: () => void;
 }
 
 interface PigeonActor {
@@ -60,6 +73,15 @@ const SUBURB_STOPS: SuburbStopDef[] = [
   { name: 'Lakshmi Vastra Chowk', x: -74, z: 22 },
   { name: 'Thane Station Drop', x: -74, z: 54 },
 ];
+
+const PASSENGER_QUOTES: string[] = [
+  'Jaldi Thane Station — double tip dunga!',
+  'Meter se chalo bhaiya, no shortcut.',
+  'Aaram se chalana, cutting chai haath mein hai.',
+  'Office late ho raha hai, heavy driver mode ON!',
+];
+
+const REEL_SHOT_LABELS = ['Street Pass', 'Golden Crane', 'Auto Hero', 'Cockpit POV'];
 
 /**
  * "METER DOWN: Heavy Driver" — Authentic Golden-Hour Mumbai Suburb Gully Corridor:
@@ -103,7 +125,24 @@ export class MumbaiMeterDownPack {
   private passengerArmR!: THREE.Mesh;
   private pigeonSoundCooldown = 0;
 
-  // Meter Down Fare & GPS State
+  // Monsoon Puddles, Tire Splash Particles & Wind-Swaying Laundry
+  private puddles: Array<{ mesh: THREE.Mesh; x: number; z: number; r: number }> = [];
+  private splashParticles: Array<{ mesh: THREE.Mesh; vx: number; vy: number; vz: number; life: number }> = [];
+  private splashCooldown = 0;
+  private splashAlpha = 0;
+  private laundryMeshes: Array<{ mesh: THREE.Mesh; phase: number }> = [];
+
+  // Mumbai Local Train Overpass Bridge
+  private trainGroup!: THREE.Group;
+  private trainX = -155;
+  private trainHornPlayed = false;
+  private trainPassing = false;
+
+  // Golden-Hour Dust Motes & Night Flickering Street Lamps
+  private dustPoints!: THREE.Points;
+  private nightLampMats: THREE.MeshBasicMaterial[] = [];
+
+  // Meter Down Fare, Rating, Night Tariff, Chai Break & Cinema Reel State
   private modeActive = false;
   private hired = true;
   private fareRs = 25.0;
@@ -116,6 +155,13 @@ export class MumbaiMeterDownPack {
   private totalMeterEarnings = 0;
   private lastTipRs = 0;
   private streakCount = 0;
+  private nightTariff = false;
+  private passengerQuote = PASSENGER_QUOTES[0];
+  private rating = 5.0;
+  private nearChaiTapri = false;
+  private reelMode = false;
+  private reelShotIdx = 0;
+  private reelShotTimer = 0;
   private stopBeacon!: THREE.Group;
   private stopRing!: THREE.Mesh;
 
@@ -396,9 +442,102 @@ export class MumbaiMeterDownPack {
           );
           cloth.position.set(laundryX, gy + 5.2, z + cl);
           this.root.add(cloth);
+          this.laundryMeshes.push({ mesh: cloth, phase: cl * 1.7 + z * 0.1 });
         }
       }
+
+      // Warm night street/shop lamp bulbs anchored under buildings
+      if (Math.abs(z) % 19 === 0) {
+        const lampMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lampMat);
+        bulb.position.set(this.laneCenterX + 8.3, gy + 4.15, z);
+        this.root.add(bulb);
+        this.nightLampMats.push(lampMat);
+      }
     }
+
+    // Monsoon reflective road puddles along the corridor
+    const puddleMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1e3a5f,
+      roughness: 0.08,
+      metalness: 0.35,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    for (const [px, pz, r] of [[-71.8, -36, 2.2], [-76.2, -4, 2.6], [-72.0, 26, 2.3]] as const) {
+      const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 18), puddleMat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(px, gy + 0.148, pz);
+      this.root.add(mesh);
+      this.puddles.push({ mesh, x: px, z: pz, r });
+    }
+
+    // Pooled 3D water splash / tire spray droplets
+    const dropMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.8 });
+    const dropGeo = new THREE.SphereGeometry(0.11, 6, 6);
+    for (let i = 0; i < 20; i++) {
+      const dm = new THREE.Mesh(dropGeo, dropMat);
+      dm.visible = false;
+      this.root.add(dm);
+      this.splashParticles.push({ mesh: dm, vx: 0, vy: 0, vz: 0, life: 0 });
+    }
+
+    // Elevated Mumbai Local Train Overpass Bridge spanning z = 59
+    const bridgeZ = 59;
+    const bridgeY = gy + 9.2;
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(46, 0.9, 6.2), concreteMat);
+    deck.position.set(this.laneCenterX, bridgeY, bridgeZ);
+    this.root.add(deck);
+    for (const px of [-14.5, 14.5]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(2.2, bridgeY - gy, 3.8), concreteMat);
+      pillar.position.set(this.laneCenterX + px, gy + (bridgeY - gy) * 0.5, bridgeZ);
+      this.root.add(pillar);
+    }
+    for (const rz of [-2.95, 2.95]) {
+      const railWall = new THREE.Mesh(new THREE.BoxGeometry(46, 1.05, 0.3), ironMat);
+      railWall.position.set(this.laneCenterX, bridgeY + 0.95, bridgeZ + rz);
+      this.root.add(railWall);
+    }
+
+    // Classic Maroon & Cream Mumbai Local EMU Train
+    this.trainGroup = new THREE.Group();
+    const emuMaroon = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.45 });
+    const emuCream = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 });
+    const emuWin = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+    for (let c = 0; c < 4; c++) {
+      const cx = (c - 1.5) * 11.4;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(10.8, 3.2, 3.4), emuMaroon);
+      body.position.set(cx, 2.1, 0);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(10.85, 0.95, 3.46), emuCream);
+      stripe.position.set(cx, 2.35, 0);
+      const winBand = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.55, 3.5), emuWin);
+      winBand.position.set(cx, 2.42, 0);
+      this.trainGroup.add(body, stripe, winBand);
+    }
+    this.trainGroup.position.set(this.trainX, bridgeY + 0.45, bridgeZ);
+    this.root.add(this.trainGroup);
+
+    // Floating Golden-Hour Dust Motes through sunbeams
+    const moteCount = 90;
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePos[i * 3] = this.laneCenterX + (Math.random() - 0.5) * 14;
+      motePos[i * 3 + 1] = gy + 0.8 + Math.random() * 8.5;
+      motePos[i * 3 + 2] = (Math.random() - 0.5) * 110;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const moteMat = new THREE.PointsMaterial({
+      color: 0xfde68a,
+      size: 0.14,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+    });
+    this.dustPoints = new THREE.Points(moteGeo, moteMat);
+    this.root.add(this.dustPoints);
 
     // Yellow-black striped Mumbai speed breakers across both lanes
     const breakerTex = this.makeSpeedBreakerTex();
@@ -439,15 +578,15 @@ export class MumbaiMeterDownPack {
 
     // Hand-pulled fruit thela cart flush on left curb
     const thela = new THREE.Group();
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 2.1), woodMat);
-    deck.position.y = 0.82;
+    const deckWood = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 2.1), woodMat);
+    deckWood.position.y = 0.82;
     const mangoPile = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 }));
     mangoPile.scale.set(1.3, 0.65, 1.4);
     mangoPile.position.set(0, 1.02, -0.3);
     const applePile = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.55 }));
     applePile.scale.set(1.2, 0.6, 1.2);
     applePile.position.set(0, 1.0, 0.45);
-    thela.add(deck, mangoPile, applePile);
+    thela.add(deckWood, mangoPile, applePile);
     for (const wx of [-0.62, 0.62]) {
       const wh = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 6, 16), ironMat);
       wh.rotation.y = Math.PI / 2;
@@ -770,11 +909,74 @@ export class MumbaiMeterDownPack {
           this.lastBreakerIdx = i;
           this.lastBreakerAt = this.elapsed;
           this.callbacks.onSpeedBreaker?.();
+          if (speed > 10 && this.modeActive) {
+            this.rating = Math.max(2.5, this.rating - 0.25);
+          }
         }
         return Math.cos((dz / 1.15) * (Math.PI / 2)) * 0.085 * Math.min(1.4, speed / 8);
       }
     }
     return 0;
+  }
+
+  public buyChaiBreak(): void {
+    if (this.disposed) return;
+    if (this.callbacks.onSpendCash && !this.callbacks.onSpendCash(10, 'Amrutulya Cutting Chai & Vada Pav')) {
+      this.callbacks.onBanner('₹10 chahiye!', 'Chutta nahi hai — pehle ek sawaari drop karo!', 'alert');
+      return;
+    }
+    this.callbacks.onChaiSip?.();
+    this.callbacks.onBoostPlayer?.(35, 50);
+    this.callbacks.onSpeakHindi('Kadak cutting chai! Ab full Josh se gaadi chalao!');
+    this.callbacks.onBanner('Cutting Chai Break! (-₹10)', '+35 HP & +50 Stamina Boost at Amrutulya Naka', 'sunset');
+  }
+
+  public toggleReelMode(): boolean {
+    this.reelMode = !this.reelMode;
+    this.reelShotIdx = 0;
+    this.reelShotTimer = 0;
+    return this.reelMode;
+  }
+
+  public isReelModeActive(): boolean {
+    return this.reelMode;
+  }
+
+  public getReelCameraPose(
+    playerX: number,
+    playerY: number,
+    playerZ: number,
+    heading: number,
+  ): { pos: THREE.Vector3; lookAt: THREE.Vector3 } | null {
+    if (!this.reelMode || this.disposed) return null;
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    const rx = Math.cos(heading);
+    const rz = -Math.sin(heading);
+    const shot = this.reelShotIdx % 4;
+    if (shot === 0) {
+      // Low dramatic street passing shot
+      return {
+        pos: new THREE.Vector3(playerX + rx * 3.4 - fx * 2.2, playerY + 0.95, playerZ + rz * 3.4 - fz * 2.2),
+        lookAt: new THREE.Vector3(playerX + fx * 3.5, playerY + 1.25, playerZ + fz * 3.5),
+      };
+    }
+    if (shot === 1) {
+      // Golden-hour sweeping crane overhead
+      const sway = Math.sin(this.elapsed * 0.8) * 2.2;
+      return {
+        pos: new THREE.Vector3(playerX + sway + rx * 5.2, playerY + 6.2, playerZ - fz * 8.5),
+        lookAt: new THREE.Vector3(playerX + fx * 6, playerY + 1.4, playerZ + fz * 6),
+      };
+    }
+    if (shot === 2) {
+      // Hero front-3/4 auto shot
+      return {
+        pos: new THREE.Vector3(playerX + fx * 5.6 + rx * 2.1, playerY + 1.45, playerZ + fz * 5.6 + rz * 2.1),
+        lookAt: new THREE.Vector3(playerX, playerY + 1.1, playerZ),
+      };
+    }
+    return null; // Shot 3 keeps crisp live cockpit POV!
   }
 
   public getUiState(playerX: number, playerZ: number): MeterDownUiState {
@@ -792,6 +994,14 @@ export class MumbaiMeterDownPack {
       totalMeterEarnings: this.totalMeterEarnings,
       lastTipRs: this.lastTipRs,
       streakCount: this.streakCount,
+      nightTariff: this.nightTariff,
+      passengerQuote: this.passengerQuote,
+      rating: Number(this.rating.toFixed(1)),
+      nearChaiTapri: this.nearChaiTapri,
+      reelMode: this.reelMode,
+      reelShotLabel: REEL_SHOT_LABELS[this.reelShotIdx % REEL_SHOT_LABELS.length],
+      splashAlpha: Number(this.splashAlpha.toFixed(2)),
+      trainPassing: this.trainPassing,
     };
   }
 
@@ -799,14 +1009,100 @@ export class MumbaiMeterDownPack {
     dt: number;
     playerX: number;
     playerZ: number;
+    playerSpeed?: number;
+    gameTimeHours?: number;
+    weather?: string;
     isMainOutdoor: boolean;
   }): void {
     if (this.disposed) return;
-    const { dt, playerX, playerZ, isMainOutdoor } = params;
+    const { dt, playerX, playerZ, playerSpeed = 0, gameTimeHours = 17.35, weather = 'clear', isMainOutdoor } = params;
     this.elapsed += dt;
     if (this.pigeonSoundCooldown > 0) this.pigeonSoundCooldown -= dt;
+    if (this.splashCooldown > 0) this.splashCooldown -= dt;
+    this.splashAlpha = Math.max(0, this.splashAlpha - dt * 1.45);
     this.root.visible = isMainOutdoor;
     if (!isMainOutdoor) return;
+
+    const h = ((gameTimeHours % 24) + 24) % 24;
+    this.nightTariff = h >= 21 || h < 5;
+    const isNightOrRain = h >= 18 || h < 6 || weather === 'rain' || weather === 'storm';
+
+    // Track Cinema Reel auto-cut timer
+    if (this.reelMode) {
+      this.reelShotTimer += dt;
+      if (this.reelShotTimer > 4.2) {
+        this.reelShotTimer = 0;
+        this.reelShotIdx = (this.reelShotIdx + 1) % 4;
+      }
+    }
+
+    // Track Chai Tapri proximity (Amrutulya at x = -66.8, z = -12)
+    this.nearChaiTapri = Math.hypot(playerX - (this.laneCenterX + 4.8), playerZ + 12) < 10.5;
+
+    // Monsoon puddle visibility, shimmer & splash bursts
+    const puddleTargetOp = weather === 'rain' || weather === 'storm' ? 0.65 : 0.28;
+    for (const pud of this.puddles) {
+      (pud.mesh.material as THREE.MeshPhysicalMaterial).opacity = puddleTargetOp;
+      if (
+        this.splashCooldown <= 0 &&
+        Math.abs(playerSpeed) > 3.5 &&
+        Math.hypot(playerX - pud.x, playerZ - pud.z) < pud.r + 1.0
+      ) {
+        this.splashCooldown = 0.85;
+        this.splashAlpha = Math.min(0.85, 0.42 + Math.abs(playerSpeed) * 0.03);
+        this.callbacks.onWaterSplash?.();
+        const gy = this.getSurfaceHeight(playerX, playerZ) + 0.25;
+        for (const sp of this.splashParticles) {
+          sp.life = 0.65 + Math.random() * 0.35;
+          sp.mesh.visible = true;
+          sp.mesh.position.set(playerX + (Math.random() - 0.5) * 1.4, gy, playerZ + (Math.random() - 0.5) * 1.4);
+          const ang = Math.random() * Math.PI * 2;
+          sp.vx = Math.cos(ang) * (1.8 + Math.random() * 3.0);
+          sp.vy = 2.6 + Math.random() * 3.2;
+          sp.vz = Math.sin(ang) * (1.8 + Math.random() * 3.0);
+        }
+      }
+    }
+    for (const sp of this.splashParticles) {
+      if (sp.life > 0) {
+        sp.life -= dt;
+        sp.mesh.position.x += sp.vx * dt;
+        sp.mesh.position.y += sp.vy * dt;
+        sp.mesh.position.z += sp.vz * dt;
+        sp.vy -= 9.2 * dt;
+        if (sp.life <= 0) sp.mesh.visible = false;
+      }
+    }
+
+    // Animate wind-swaying laundry sheets & buntings
+    for (const lm of this.laundryMeshes) {
+      lm.mesh.rotation.z = Math.sin(this.elapsed * 2.8 + lm.phase) * 0.14;
+    }
+    for (let i = 0; i < this.buntingLines.length; i++) {
+      this.buntingLines[i].rotation.x = Math.sin(this.elapsed * 2.1 + i) * 0.06;
+    }
+
+    // Night streetlamp warm flicker
+    for (let i = 0; i < this.nightLampMats.length; i++) {
+      const flicker = isNightOrRain ? (Math.sin(this.elapsed * 11 + i * 3) > -0.82 ? 0xfde047 : 0xca8a04) : 0x94a3b8;
+      this.nightLampMats[i].color.setHex(flicker);
+    }
+
+    // Golden-hour drifting dust motes
+    this.dustPoints.position.y = Math.sin(this.elapsed * 0.45) * 0.35;
+
+    // Mumbai Local Train rushing across the overpass bridge
+    this.trainX += 14.5 * dt;
+    if (this.trainX > 36) {
+      this.trainX = -190;
+      this.trainHornPlayed = false;
+    }
+    this.trainGroup.position.x = this.trainX;
+    this.trainPassing = this.trainX > -115 && this.trainX < -30;
+    if (this.trainPassing && !this.trainHornPlayed && Math.hypot(playerX - this.laneCenterX, playerZ - 59) < 88) {
+      this.trainHornPlayed = true;
+      this.callbacks.onTrainHorn?.();
+    }
 
     // 1. Animate Road Pigeons pecking and exploding into flight when player approaches
     let scatteredNow = false;
@@ -881,15 +1177,16 @@ export class MumbaiMeterDownPack {
     // Animate waving Mumbai passenger arm at current destination pickup curb
     this.passengerArmR.rotation.z = -0.35 + Math.sin(this.elapsed * 6.5) * 0.48;
 
-    // 4. Live Meter Down Fare Counting & Passenger Drop-Off + Chutta/Tip Bonus Loop
+    // 4. Live Meter Down Fare Counting (1.5x Night Tariff!) & Drop-Off + Chutta/Rating Tip
     if (this.modeActive) {
       this.stopRing.rotation.z += dt * 2.5;
       if (this.hasLastPos) {
         const stepDist = Math.hypot(playerX - this.lastX, playerZ - this.lastZ);
         if (stepDist > 0.05 && stepDist < 8) {
           const stepKm = stepDist * 0.04;
+          const mult = this.nightTariff ? 1.5 : 1.0;
           this.tripKm += stepKm;
-          this.fareRs += stepKm * 18.0;
+          this.fareRs += stepKm * 18.0 * mult;
         }
       }
       this.lastX = playerX;
@@ -899,17 +1196,18 @@ export class MumbaiMeterDownPack {
       const dest = SUBURB_STOPS[this.destIdx % SUBURB_STOPS.length];
       if (Math.hypot(playerX - dest.x, playerZ - dest.z) < 5.5) {
         this.streakCount += 1;
-        const chuttaBonus = Math.min(50, 10 + this.streakCount * 5);
+        const ratingBonus = Math.round((this.rating - 2.5) * 8);
+        const chuttaBonus = Math.min(60, 10 + this.streakCount * 5 + Math.max(0, ratingBonus));
         this.lastTipRs = chuttaBonus;
         const payout = Math.round(this.fareRs) + chuttaBonus;
         this.ridesCompleted += 1;
         this.totalMeterEarnings += payout;
         this.callbacks.onMeterDing?.();
-        this.callbacks.onAddCash(payout, `Auto Fare + ₹${chuttaBonus} Chutta Tip`);
-        this.callbacks.onSpeakHindi(`Shabaash! ${payout} rupaye aur ${chuttaBonus} chutta tip mila! Agli sawaari bula rahi hai!`);
+        this.callbacks.onAddCash(payout, `Auto Fare (${this.rating.toFixed(1)}★) + ₹${chuttaBonus} Tip`);
+        this.callbacks.onSpeakHindi(`Shabaash! ${this.rating.toFixed(1)} star rating! ${payout} rupaye aur ${chuttaBonus} tip mila!`);
         this.callbacks.onBanner(
-          `Drop-off Complete! +₹${payout}`,
-          `Included ₹${chuttaBonus} Chutta Tip • Streak ${this.streakCount}x`,
+          `Drop-off Complete! +₹${payout} (${this.rating.toFixed(1)}★)`,
+          `Tip ₹${chuttaBonus} • ${this.nightTariff ? 'Night 1.5x' : 'Day'} • Streak ${this.streakCount}x`,
           'neon',
         );
 
@@ -918,7 +1216,9 @@ export class MumbaiMeterDownPack {
         const ngy = this.getSurfaceHeight(nextStop.x, nextStop.z);
         this.stopBeacon.position.set(nextStop.x, ngy, nextStop.z);
         this.passengerGroup.position.set(this.laneCenterX + 6.4, ngy + 0.12, nextStop.z);
-        this.fareRs = 25.0;
+        this.passengerQuote = PASSENGER_QUOTES[this.ridesCompleted % PASSENGER_QUOTES.length];
+        this.rating = 5.0;
+        this.fareRs = this.nightTariff ? 37.5 : 25.0;
         this.tripKm = 0.0;
       }
     }

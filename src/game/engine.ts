@@ -124,6 +124,11 @@ import {
   type GymEventId,
 } from './asiaAndGymSystem';
 import {
+  BharatStorySystem,
+  type StoryEndingId,
+  type StoryUiState,
+} from './bharatStorySystem';
+import {
   ISRO_OFFICE_ANCHOR,
   ISROOfficeSystem,
   type ISROOfficeUiState,
@@ -1144,6 +1149,8 @@ export class LeonidaEngine {
   private dynamicLootCounter = 0;
   private gameMode: GameMode = 'story';
   private graphicsQuality: GraphicsQuality = 'ultra_8k';
+  private gyroSteerEnabled = false;
+  private smooth60Enabled = false;
   private lobbyStarterVehicle: VehicleKind = 'pegassi';
   private partnerMode: 'follow' | 'hold' = 'follow';
   private partnerX = 2.4;
@@ -1247,6 +1254,7 @@ export class LeonidaEngine {
   private ultraMega: UltraMegaWorldPack | null = null;
   private ultraVfx: UltraVfxPack | null = null;
   private mumbaiMeter: MumbaiMeterDownPack | null = null;
+  private bharatStory: BharatStorySystem | null = null;
   private photoChar: PhotocinematicCharacterPack | null = null;
   private photoMaster: PhotocinematicMasterPack | null = null;
   private spaceSystem = new SpaceMoonSystem();
@@ -2763,6 +2771,17 @@ export class LeonidaEngine {
           this.showBanner('Meter Fare Paid!', `${reason} (+₹${amount})`, 'neon');
           this.emitHud();
         },
+        onSpendCash: (amount, _reason) => {
+          if (this.cash < amount) return false;
+          this.cash -= amount;
+          this.emitHud();
+          return true;
+        },
+        onBoostPlayer: (hpDelta, staminaDelta) => {
+          this.health = Math.min(this.maxHealth, this.health + hpDelta);
+          this.stamina = Math.min(100, this.stamina + staminaDelta);
+          this.emitHud();
+        },
         onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
         onSpeakHindi: (text) => {
           this.voiceAnnouncer.speak(text, {
@@ -2776,8 +2795,53 @@ export class LeonidaEngine {
         onCowMoo: () => gameAudio.playCowMoo(),
         onSpeedBreaker: () => gameAudio.playSpeedBreakerThump(),
         onMeterDing: () => gameAudio.playMeterDing(),
+        onWaterSplash: () => gameAudio.playWaterSplash(),
+        onTrainHorn: () => gameAudio.playLocalTrainHorn(),
+        onChaiSip: () => gameAudio.playChaiSip(),
       },
     );
+    this.bharatStory = new BharatStorySystem({
+      onAddCash: (amount, _reason) => {
+        this.cash = Math.max(0, this.cash + amount);
+        this.emitHud();
+      },
+      onAddRespect: (amount) => {
+        this.respect += amount;
+        this.emitHud();
+      },
+      onSetWaypoint: (x, z, label) => {
+        this.setCustomWaypoint(x, z);
+        this.showBanner('Story GPS Set', label, 'neon');
+      },
+      onTeleportTo: (x, z, label) => {
+        const gy = this.world.getSurfaceHeight(x, z);
+        if (this.currentVehicle) {
+          this.currentVehicle.x = x;
+          this.currentVehicle.y = gy;
+          this.currentVehicle.z = z;
+          this.currentVehicle.speed = 0;
+          this.currentVehicle.rig.group.position.set(x, gy, z);
+        } else {
+          this.playerX = x;
+          this.playerY = gy;
+          this.playerZ = z;
+          this.activeRig.group.position.set(x, gy, z);
+        }
+        this.showBanner('Arrived at Story Spot', label, 'sunset');
+        this.emitHud();
+      },
+      onLaunchMeterDown: () => this.launchMeterDownMumbai(),
+      onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+      onSpeakHindi: (text) => {
+        this.voiceAnnouncer.speak(text, {
+          category: 'real_india',
+          priority: 'high',
+          preferHindi: true,
+          cooldownMs: 600,
+        });
+      },
+      onPlayDing: () => gameAudio.playMeterDing(),
+    });
     this.photoMaster = new PhotocinematicMasterPack(
       this.scene,
       (x, z) => this.world.getSurfaceHeight(x, z),
@@ -3069,8 +3133,16 @@ export class LeonidaEngine {
     e.preventDefault();
   };
 
+  private handleDeviceOrientation = (e: DeviceOrientationEvent) => {
+    if (!this.gyroSteerEnabled || !this.currentVehicle) return;
+    const gamma = e.gamma ?? 0;
+    const deadzone = 2.5;
+    const raw = Math.abs(gamma) < deadzone ? 0 : (gamma - Math.sign(gamma) * deadzone) / 26;
+    this.virtualInput.stickX = THREE.MathUtils.clamp(raw, -1, 1);
+  };
+
   private computeTargetDpr(): number {
-    if (this.isSoftwareGl || this.graphicsQuality === 'low') return 1;
+    if (this.isSoftwareGl || this.graphicsQuality === 'low' || this.smooth60Enabled) return 1;
     const raw = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
     const base =
       this.graphicsQuality === 'high'
@@ -3088,7 +3160,7 @@ export class LeonidaEngine {
   }
 
   private shouldUseBloom(): boolean {
-    if (this.isSoftwareGl || this.graphicsQuality === 'low') return false;
+    if (this.isSoftwareGl || this.graphicsQuality === 'low' || this.smooth60Enabled) return false;
     if (this.isTouchDevice && this.graphicsQuality === 'high') return false;
     return true;
   }
@@ -13047,8 +13119,12 @@ export class LeonidaEngine {
         dt,
         playerX: apX,
         playerZ: apZ,
+        playerSpeed: veh ? Math.abs(veh.speed) : Math.hypot(this.playerVx, this.playerVz),
+        gameTimeHours: this.gameTimeHours,
+        weather: this.weather,
         isMainOutdoor: ngMain,
       });
+      this.bharatStory?.update(apX, apZ);
       this.photoChar?.update({
         activeRig: this.activeRig ?? null,
         inVehicle: Boolean(this.currentVehicle),
@@ -23098,7 +23174,14 @@ export class LeonidaEngine {
     const metroPose = this.realismPack?.getMetroCameraPose();
     const autoPose = this.ultraMega?.getAutoRideCameraPose();
     const npcRidePose = this.realIndia?.getRidingNpcCameraPose();
-    const melaPose = metroPose ?? autoPose ?? npcRidePose ?? this.melaPark?.getRideCameraPose();
+    const reelPose =
+      this.mumbaiMeter?.getReelCameraPose(
+        this.currentVehicle ? this.currentVehicle.x : this.playerX,
+        this.currentVehicle ? this.currentVehicle.y : this.playerY,
+        this.currentVehicle ? this.currentVehicle.z : this.playerZ,
+        this.currentVehicle ? this.currentVehicle.heading : this.playerHeading,
+      ) ?? null;
+    const melaPose = reelPose ?? metroPose ?? autoPose ?? npcRidePose ?? this.melaPark?.getRideCameraPose();
     if (melaPose) {
       this.camera.position.copy(melaPose.pos);
       this.camera.lookAt(melaPose.lookAt);
@@ -23158,6 +23241,7 @@ export class LeonidaEngine {
     this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasPointerDown);
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('pointerup', this.handleGlobalPointerUp);
+    window.removeEventListener('deviceorientation', this.handleDeviceOrientation);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
@@ -26706,6 +26790,138 @@ export class LeonidaEngine {
       this.currentVehicle.spec.kind === 'bike' ||
       this.currentVehicle.spec.kind === 'helicopter' ||
       this.currentVehicle.spec.kind === 'jetpack';
+    this.emitHud();
+  }
+
+  public buyMumbaiChaiBreak(): void {
+    this.mumbaiMeter?.buyChaiBreak();
+    this.emitHud();
+  }
+
+  public toggleMumbaiReelMode(): void {
+    const active = this.mumbaiMeter?.toggleReelMode() ?? false;
+    this.showBanner(
+      active ? 'Cinema Reel Mode: ON' : 'Cinema Reel Mode: OFF',
+      active
+        ? 'Auto-cutting 4 dramatic angles (Street, Crane, Hero, Cockpit)'
+        : 'Returned to manual camera control',
+      'sunset',
+    );
+    this.emitHud();
+  }
+
+  public isGyroSteerEnabled(): boolean {
+    return this.gyroSteerEnabled;
+  }
+
+  public async toggleGyroSteer(): Promise<boolean> {
+    if (this.gyroSteerEnabled) {
+      this.gyroSteerEnabled = false;
+      this.virtualInput.stickX = 0;
+      window.removeEventListener('deviceorientation', this.handleDeviceOrientation);
+      this.showBanner('Tilt Steering: OFF', 'Switched back to touch/keyboard controls', 'neon');
+      this.emitHud();
+      return false;
+    }
+    const devOri = window.DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<string>;
+    };
+    if (typeof devOri?.requestPermission === 'function') {
+      try {
+        const res = await devOri.requestPermission();
+        if (res !== 'granted') {
+          this.showBanner('Tilt Permission Denied', 'Allow motion access to steer by tilting', 'alert');
+          return false;
+        }
+      } catch {
+        this.showBanner('Tilt Steering Unavailable', 'Device motion permission could not be granted', 'alert');
+        return false;
+      }
+    }
+    this.gyroSteerEnabled = true;
+    window.addEventListener('deviceorientation', this.handleDeviceOrientation);
+    this.showBanner('Tilt Steering: ON', 'Tilt phone left/right to steer your auto!', 'neon');
+    this.emitHud();
+    return true;
+  }
+
+  public isSmooth60Enabled(): boolean {
+    return this.smooth60Enabled;
+  }
+
+  public toggleSmooth60(): void {
+    this.smooth60Enabled = !this.smooth60Enabled;
+    this.throttledShadows = this.smooth60Enabled;
+    this.applyTargetDpr();
+    if (this.bloomPass) {
+      this.bloomPass.enabled = this.shouldUseBloom();
+    }
+    this.showBanner(
+      this.smooth60Enabled ? 'Smooth 60 Preset: ON' : 'Smooth 60 Preset: OFF',
+      this.smooth60Enabled
+        ? '1x pixel ratio + throttled shadows for mid-range phones'
+        : 'Restored crisp dynamic resolution & bloom',
+      'neon',
+    );
+    this.emitHud();
+  }
+
+  public getBharatStoryState(): StoryUiState | null {
+    return this.bharatStory?.getUiState() ?? null;
+  }
+
+  public startBharatStory(): void {
+    this.bharatStory?.startOrResume();
+    this.emitHud();
+  }
+
+  public openBharatStoryCall(): void {
+    this.bharatStory?.dismissIntroAndOpenCall();
+    this.emitHud();
+  }
+
+  public closeBharatStoryCall(): void {
+    this.bharatStory?.closeCall();
+    this.emitHud();
+  }
+
+  public toggleBharatStoryJournal(force?: boolean): void {
+    this.bharatStory?.toggleJournal(force);
+    this.emitHud();
+  }
+
+  public teleportToBharatStoryTarget(): void {
+    this.bharatStory?.teleportToActiveTarget();
+    this.emitHud();
+  }
+
+  public pickBharatStoryChoice(choiceId: string): void {
+    this.bharatStory?.pickChoice(choiceId);
+    this.emitHud();
+  }
+
+  public completeBharatStoryChapter(): void {
+    this.bharatStory?.completeCurrentChapter();
+    this.emitHud();
+  }
+
+  public jumpToBharatStoryChapter(index: number): void {
+    this.bharatStory?.jumpToChapter(index);
+    this.emitHud();
+  }
+
+  public selectBharatStoryEnding(endingId: StoryEndingId): void {
+    this.bharatStory?.selectEnding(endingId);
+    this.emitHud();
+  }
+
+  public closeBharatStoryEnding(): void {
+    this.bharatStory?.closeEndingModal();
+    this.emitHud();
+  }
+
+  public replayBharatStory(): void {
+    this.bharatStory?.replayStory();
     this.emitHud();
   }
 

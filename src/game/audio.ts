@@ -845,6 +845,33 @@ class GameAudioEngine {
     this.playTone(1760, 0.16, 'triangle', 0.13, 0.08);
   }
 
+  public playLocalTrainHorn(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (const freq of [296, 372]) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.045, now + 0.08);
+      gain.gain.setValueAtTime(0.04, now + 0.72);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.96);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 1.0);
+    }
+  }
+
+  public playChaiSip(): void {
+    this.init();
+    this.playTone(620, 0.08, 'sine', 0.09, 0);
+    this.playTone(880, 0.11, 'sine', 0.1, 0.1);
+    this.playTone(1180, 0.14, 'triangle', 0.09, 0.18);
+  }
+
   public playExplosion(): void {
     this.init();
     if (!this.ctx || !this.masterGain || this.muted) return;
