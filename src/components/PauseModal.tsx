@@ -1,8 +1,6 @@
 import React from 'react';
 import {
-  Box,
   Camera,
-  Layers,
   RotateCcw,
   Save,
   SlidersHorizontal,
@@ -12,7 +10,6 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { CHAPTER_MISSIONS } from '../game/data';
-import type { ActiveRenderMode, RenderModePreference } from '../game/renderMode';
 import { AudioMixerSettings, GraphicsQuality, HudSnapshot } from '../game/types';
 
 interface PauseModalProps {
@@ -28,10 +25,6 @@ interface PauseModalProps {
   onOpenPhotoMode?: () => void;
   onOpenStats?: () => void;
   onToggleAutoDrs?: () => void;
-  renderModePreference?: RenderModePreference;
-  activeRenderMode?: ActiveRenderMode;
-  webglSupported?: boolean;
-  onSetRenderMode?: (pref: RenderModePreference) => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
@@ -47,10 +40,6 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onOpenPhotoMode,
   onOpenStats,
   onToggleAutoDrs,
-  renderModePreference = 'auto',
-  activeRenderMode = '3d',
-  webglSupported = true,
-  onSetRenderMode,
 }) => {
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0b0e17]/84 p-4">
@@ -126,66 +115,24 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 
         {/* Graphics Quality & Audio Mixer Settings */}
         <div className="mt-3.5 space-y-3 rounded-xl border border-white/10 bg-[#0b101a] p-3">
-          {onSetRenderMode && (
-            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#cbd5e1]">
-                {activeRenderMode === '2d' ? (
-                  <Layers className="h-3.5 w-3.5 text-[#22d3ee]" />
-                ) : (
-                  <Box className="h-3.5 w-3.5 text-[#f59e0b]" />
-                )}
-                <span>Display Mode</span>
-              </span>
-              <div className="flex gap-1">
-                {(
-                  [
-                    { id: 'auto', label: 'AUTO', disabled: false },
-                    { id: '3d', label: '3D', disabled: !webglSupported },
-                    { id: '2d', label: '2D', disabled: false },
-                  ] as const
-                ).map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    disabled={m.disabled}
-                    title={m.disabled ? 'WebGL2 3D GPU not detected on this device' : undefined}
-                    onClick={() => onSetRenderMode(m.id)}
-                    className={`min-h-[34px] cursor-pointer rounded-lg border px-2.5 py-1 text-[10px] font-bold uppercase whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
-                      renderModePreference === m.id
-                        ? 'border-[#fbbf24] bg-[#fbbf24]/20 text-white'
-                        : 'border-white/12 bg-[#141c2b] text-[#94a3b8]'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-[#cbd5e1]">
               <Sparkles className="h-3.5 w-3.5 text-[#fbbf24]" />
               <span>Graphics Quality</span>
             </span>
             <div className="flex gap-1">
-              {(activeRenderMode === '2d'
-                ? ([
-                    { id: 'high', label: 'HD' },
-                    { id: 'low', label: 'FAST' },
-                  ] as const)
-                : ([
-                    { id: 'ultra_8k', label: '8K ULTRA' },
-                    { id: 'high', label: '4K HIGH' },
-                    { id: 'low', label: 'LOW' },
-                  ] as const)
+              {(
+                [
+                  { id: 'ultra_8k', label: '8K ULTRA' },
+                  { id: 'high', label: '4K HIGH' },
+                  { id: 'low', label: 'LOW' },
+                ] as const
               ).map((q) => (
                 <button
                   key={q.id}
                   type="button"
                   onClick={() => onSetGraphicsQuality(q.id)}
                   className={`min-h-[34px] cursor-pointer rounded-lg border px-2 py-1 text-[10px] font-bold uppercase whitespace-nowrap ${
-                    (activeRenderMode === '2d' && q.id === 'high' && hud.graphicsQuality !== 'low') ||
                     hud.graphicsQuality === q.id
                       ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-white'
                       : 'border-white/12 bg-[#141c2b] text-[#94a3b8]'
@@ -197,7 +144,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             </div>
           </div>
 
-          {onToggleAutoDrs && activeRenderMode === '3d' && (
+          {onToggleAutoDrs && (
             <button
               type="button"
               onClick={onToggleAutoDrs}

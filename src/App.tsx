@@ -12,14 +12,6 @@ import { StatsModal } from './components/StatsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './game/data';
 import type { LeonidaEngine } from './game/engine';
-import {
-  detectWebGL2Support,
-  loadRenderModePreference,
-  resolveRenderMode,
-  saveRenderModePreference,
-  type ActiveRenderMode,
-  type RenderModePreference,
-} from './game/renderMode';
 import { SHARED_CUSTOM_MAP_HUD, type LobbySpawnId } from './game/starterData';
 import {
   BeardStyleId,
@@ -319,18 +311,7 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [itemIcons, setItemIcons] = useState<Record<string, string>>({});
   const [webglError, setWebglError] = useState<string | null>(null);
-  const [webglCap] = useState(() => detectWebGL2Support());
-  const [webglFailedRuntime, setWebglFailedRuntime] = useState(false);
-  const [renderPref, setRenderPref] = useState<RenderModePreference>(() =>
-    loadRenderModePreference(),
-  );
-  const [activeRenderMode, setActiveRenderMode] = useState<ActiveRenderMode>(() =>
-    resolveRenderMode(loadRenderModePreference(), detectWebGL2Support()),
-  );
   const [engineLoading, setEngineLoading] = useState(true);
-  const resumePhaseRef = useRef<'title' | 'playing'>('title');
-  const latestPhaseRef = useRef(hud.phase);
-  latestPhaseRef.current = hud.phase;
   const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(checkPortraitMobile);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -370,32 +351,6 @@ export default function App() {
     };
   }, []);
 
-  const effectiveWebglSupported = webglCap.supported && !webglFailedRuntime;
-
-  const handleSetRenderMode = useCallback(
-    (pref: RenderModePreference) => {
-      saveRenderModePreference(pref);
-      setRenderPref(pref);
-      const next = resolveRenderMode(pref, {
-        ...webglCap,
-        supported: effectiveWebglSupported,
-      });
-      if (next !== activeRenderMode) {
-        try {
-          engineRef.current?.saveCareer();
-        } catch {
-          // Ignore save failure during renderer handoff
-        }
-        resumePhaseRef.current =
-          latestPhaseRef.current === 'playing' || latestPhaseRef.current === 'paused'
-            ? 'playing'
-            : 'title';
-        setActiveRenderMode(next);
-      }
-    },
-    [activeRenderMode, effectiveWebglSupported, webglCap],
-  );
-
   useEffect(() => {
     const mount = canvasMountRef.current;
     if (!mount) return;
@@ -406,31 +361,19 @@ export default function App() {
 
     const boot = async () => {
       try {
-        if (activeRenderMode === '3d') {
-          const { LeonidaEngine: Engine3D } = await import('./game/engine');
-          if (cancelled) return;
-          created = new Engine3D(
-            mount,
-            (snapshot) => {
-              if (!cancelled) setHud(snapshot);
-            },
-            () => {
-              if (cancelled) return;
-              resumePhaseRef.current =
-                latestPhaseRef.current === 'playing' || latestPhaseRef.current === 'paused'
-                  ? 'playing'
-                  : 'title';
-              setWebglFailedRuntime(true);
-              setActiveRenderMode('2d');
-            },
-          );
-        } else {
-          const { create2DEngineHandle } = await import('./game/engine2d');
-          if (cancelled) return;
-          created = create2DEngineHandle(mount, (snapshot) => {
+        const { LeonidaEngine: Engine3D } = await import('./game/engine');
+        if (cancelled) return;
+        created = new Engine3D(
+          mount,
+          (snapshot) => {
             if (!cancelled) setHud(snapshot);
-          });
-        }
+          },
+          () => {
+            if (cancelled) return;
+            setEngineLoading(false);
+            setWebglError('WebGL2 3D context was lost or could not be initialized on this device.');
+          },
+        );
 
         if (cancelled) {
           created.dispose();
@@ -439,23 +382,12 @@ export default function App() {
         engineRef.current = created;
         setItemIcons(created.getItem3dIcons());
         setEngineLoading(false);
-
-        if (resumePhaseRef.current === 'playing') {
-          resumePhaseRef.current = 'title';
-          created.continueSavedCareer();
-        }
       } catch (err) {
         if (cancelled) return;
-        if (activeRenderMode === '3d') {
-          // Seamless auto-fallback to zero-WebGL 2D Canvas on GPUs/drivers that fail WebGL2 init
-          setWebglFailedRuntime(true);
-          setActiveRenderMode('2d');
-        } else {
-          setEngineLoading(false);
-          setWebglError(
-            err instanceof Error ? err.message : 'Unable to initialize game canvas.',
-          );
-        }
+        setEngineLoading(false);
+        setWebglError(
+          err instanceof Error ? err.message : 'Unable to initialize 3D WebGL engine.',
+        );
       }
     };
 
@@ -468,7 +400,7 @@ export default function App() {
       }
       engineRef.current = null;
     };
-  }, [activeRenderMode]);
+  }, []);
 
   const handleStartGame = (who?: 'jason' | 'lucia', spawnId?: LobbySpawnId) => {
     if (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024) {
@@ -518,7 +450,7 @@ export default function App() {
             Bharat <span className="text-[#f5b851]">VI</span>
           </div>
           <div className="mt-2 text-xs font-medium tracking-[0.16em] text-[#cbd5e1]/80 uppercase">
-            Loading {activeRenderMode === '2d' ? '2D Canvas' : '3D WebGL'}...
+            Loading 3D WebGL...
           </div>
         </div>
       )}
@@ -557,10 +489,6 @@ export default function App() {
           onUploadCustomMap={(files) => {
             void engineRef.current?.loadCustomMap(files);
           }}
-          renderModePreference={renderPref}
-          activeRenderMode={activeRenderMode}
-          webglSupported={effectiveWebglSupported}
-          onSetRenderMode={handleSetRenderMode}
         />
       )}
 
@@ -877,10 +805,6 @@ export default function App() {
           onOpenPhotoMode={() => engineRef.current?.togglePhotoMode(true)}
           onOpenStats={() => setStatsOpen(true)}
           onToggleAutoDrs={() => engineRef.current?.toggleAutoDrs()}
-          renderModePreference={renderPref}
-          activeRenderMode={activeRenderMode}
-          webglSupported={effectiveWebglSupported}
-          onSetRenderMode={handleSetRenderMode}
         />
       )}
 

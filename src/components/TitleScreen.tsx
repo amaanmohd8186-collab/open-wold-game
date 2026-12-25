@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Box,
   Car,
   ChevronDown,
   Clock,
@@ -11,7 +10,6 @@ import {
   EyeOff,
   Film,
   Glasses,
-  Layers,
   Map as MapIcon,
   Maximize2,
   Moon,
@@ -31,7 +29,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { BEARD_STYLES, TATTOO_STYLES, VEHICLE_SPECS } from '../game/data';
-import type { ActiveRenderMode, RenderModePreference } from '../game/renderMode';
 import {
   DEFAULT_LOBBY_PAINT_HEX,
   LOBBY_PAINT_SWATCHES,
@@ -85,10 +82,6 @@ interface TitleScreenProps {
   onToggleMute: () => void;
   onUploadGlb: (who: ProtagonistId, files: File | File[]) => void;
   onUploadCustomMap: (files: File | File[]) => void;
-  renderModePreference?: RenderModePreference;
-  activeRenderMode?: ActiveRenderMode;
-  webglSupported?: boolean;
-  onSetRenderMode?: (pref: RenderModePreference) => void;
 }
 
 const OUTFITS: Array<{ id: OutfitId; label: string; swatch: string }> = [
@@ -348,10 +341,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onToggleMute,
   onUploadGlb,
   onUploadCustomMap,
-  renderModePreference = 'auto',
-  activeRenderMode = '3d',
-  webglSupported = true,
-  onSetRenderMode,
 }) => {
   const [activeTab, setActiveTab] = useState<LobbyTab>('play');
   const [spawnId, setSpawnId] = useState<LobbySpawnId>('ocean_drive');
@@ -631,36 +620,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* Top-right Atmosphere & Utility Icon Strip */}
       {!uiHidden && (
         <div className="pointer-events-auto absolute top-[max(0.45rem,env(safe-area-inset-top))] right-[max(0.6rem,env(safe-area-inset-right))] flex items-center gap-1 sm:top-4 sm:right-5 sm:gap-1.5">
-          {onSetRenderMode && (
-            <button
-              type="button"
-              onClick={() => {
-                if (activeRenderMode === '3d') onSetRenderMode('2d');
-                else if (webglSupported) onSetRenderMode('3d');
-              }}
-              disabled={activeRenderMode === '2d' && !webglSupported}
-              aria-label={`Graphics mode: ${activeRenderMode.toUpperCase()}`}
-              title={
-                activeRenderMode === '3d'
-                  ? 'Switch to 2D Canvas (no GPU needed)'
-                  : webglSupported
-                    ? 'Switch to 3D WebGL'
-                    : 'Running in 2D Canvas (WebGL2 unavailable)'
-              }
-              className={`flex h-8 cursor-pointer items-center gap-1 rounded-md border px-2 text-[10px] font-bold tracking-wider uppercase drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)] transition-colors active:scale-[0.95] disabled:cursor-default disabled:opacity-75 sm:h-9 sm:px-2.5 sm:text-[11px] ${
-                activeRenderMode === '2d'
-                  ? 'border-[#22d3ee]/70 bg-[#14181f]/78 text-[#67e8f9]'
-                  : 'border-[#f5b851]/55 bg-[#14181f]/55 text-[#fde68a] hover:border-[#f5b851]'
-              }`}
-            >
-              {activeRenderMode === '2d' ? (
-                <Layers className="h-3.5 w-3.5" />
-              ) : (
-                <Box className="h-3.5 w-3.5" />
-              )}
-              <span>{activeRenderMode.toUpperCase()}</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={handleToggleRain}
@@ -1295,72 +1254,24 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             {/* Tab 5: SETTINGS */}
             {activeTab === 'settings' && (
               <div className="mt-2 flex max-h-[30dvh] flex-col gap-2 overflow-y-auto pr-0.5 sm:mt-2.5 sm:max-h-[195px] [@media(max-height:430px)]:max-h-[108px]">
-                {onSetRenderMode && (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      {activeRenderMode === '2d' ? (
-                        <Layers className="h-3.5 w-3.5 text-[#22d3ee]" />
-                      ) : (
-                        <Box className="h-3.5 w-3.5 text-[#f5b851]" />
-                      )}
-                      <span className="text-[9px] font-bold tracking-wider text-white/60 uppercase">
-                        Engine
-                      </span>
-                      {(
-                        [
-                          { id: 'auto', label: 'Auto', disabled: false },
-                          { id: '3d', label: '3D WebGL', disabled: !webglSupported },
-                          { id: '2d', label: '2D', disabled: false },
-                        ] as const
-                      ).map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          disabled={m.disabled}
-                          title={m.disabled ? 'WebGL2 3D GPU not supported on this device' : undefined}
-                          onClick={() => onSetRenderMode(m.id)}
-                          className={`cursor-pointer rounded-[4px] border px-2 py-1 text-[10px] font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${
-                            renderModePreference === m.id
-                              ? 'border-[#f5b851] bg-[#f5b851]/20 text-white'
-                              : 'border-white/16 bg-[#0f131b]/75 text-white/80'
-                          }`}
-                        >
-                          {m.label}
-                        </button>
-                      ))}
-                    </div>
-                    <span className="text-[9.5px] text-white/65">
-                      {renderModePreference === 'auto'
-                        ? `Auto · ${activeRenderMode === '2d' ? '2D Canvas' : '3D WebGL'}`
-                        : activeRenderMode === '2d'
-                          ? 'Runs on any PC (no GPU)'
-                          : 'WebGL2 3D'}
-                    </span>
-                  </div>
-                )}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5 text-[#f5b851]" />
                     <span className="text-[9px] font-bold tracking-wider text-white/60 uppercase">
                       Graphics
                     </span>
-                    {(activeRenderMode === '2d'
-                      ? ([
-                          { id: 'high', label: 'HD' },
-                          { id: 'low', label: 'Fast' },
-                        ] as const)
-                      : ([
-                          { id: 'ultra_8k', label: '8K Ultra' },
-                          { id: 'high', label: '4K High' },
-                          { id: 'low', label: 'Low' },
-                        ] as const)
+                    {(
+                      [
+                        { id: 'ultra_8k', label: '8K Ultra' },
+                        { id: 'high', label: '4K High' },
+                        { id: 'low', label: 'Low' },
+                      ] as const
                     ).map((q) => (
                       <button
                         key={q.id}
                         type="button"
                         onClick={() => onSetGraphicsQuality(q.id)}
                         className={`cursor-pointer rounded-[4px] border px-2 py-1 text-[10px] font-semibold ${
-                          (activeRenderMode === '2d' && q.id === 'high' && hud.graphicsQuality !== 'low') ||
                           hud.graphicsQuality === q.id
                             ? 'border-[#f5b851] bg-[#f5b851]/20 text-white'
                             : 'border-white/16 bg-[#0f131b]/75 text-white/80'
