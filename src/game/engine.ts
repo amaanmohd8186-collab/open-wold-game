@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { AirportFlightSystem } from './airportSystem';
 import { gameAudio } from './audio';
@@ -164,6 +166,48 @@ import {
 } from './ultraMegaWorldPack';
 import { UltraVfxPack, type UltraVfxUiState } from './ultraVfxPack';
 import { MumbaiMeterDownPack, type MeterDownUiState } from './mumbaiMeterDownPack';
+import {
+  PhotocinematicCharacterPack,
+  type PhotocinematicUiState,
+} from './photocinematicCharacterPack';
+import {
+  PhotocinematicMasterPack,
+  type PhotocinematicWorldUiState,
+} from './photocinematicMasterPack';
+
+const CinematicLensShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uChromatic: { value: 0.0005 },
+    uVignette: { value: 0.18 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uChromatic;
+    uniform float uVignette;
+    varying vec2 vUv;
+    void main() {
+      vec2 dir = vUv - 0.5;
+      float dist = length(dir);
+      vec2 off = dir * uChromatic * dist * 2.2;
+      float r = texture2D(tDiffuse, vUv - off).r;
+      float g = texture2D(tDiffuse, vUv).g;
+      float b = texture2D(tDiffuse, vUv + off).b;
+      vec3 col = vec3(r, g, b);
+      // Filmic micro-contrast & optical vignette
+      col = mix(col, smoothstep(0.0, 1.0, col), 0.12);
+      float vig = 1.0 - dot(dir, dir) * uVignette * 2.1;
+      gl_FragColor = vec4(col * clamp(vig, 0.55, 1.05), 1.0);
+    }
+  `,
+};
 import {
   buildChapterCutscene,
   buildStateArrivalCutscene,
@@ -912,6 +956,8 @@ export class LeonidaEngine {
   private lightningTimer = 6;
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
+  private bokehPass: BokehPass | null = null;
+  private lensPass: ShaderPass | null = null;
   private sunOffsetX = -85;
   private sunOffsetY = 65;
   private sunOffsetZ = 55;
@@ -1202,6 +1248,8 @@ export class LeonidaEngine {
   private ultraMega: UltraMegaWorldPack | null = null;
   private ultraVfx: UltraVfxPack | null = null;
   private mumbaiMeter: MumbaiMeterDownPack | null = null;
+  private photoChar: PhotocinematicCharacterPack | null = null;
+  private photoMaster: PhotocinematicMasterPack | null = null;
   private spaceSystem = new SpaceMoonSystem();
   private musicalHornIdx = 0;
   private postcardCount = 0;
@@ -2454,6 +2502,12 @@ export class LeonidaEngine {
     luciaRig.group.visible = true;
     this.scene.add(jasonRig.group, luciaRig.group);
     this.rigs = { jason: jasonRig, lucia: luciaRig };
+    this.photoChar = new PhotocinematicCharacterPack(
+      this.scene,
+      this.renderer.capabilities.getMaxAnisotropy(),
+    );
+    this.photoChar.enhanceRig(jasonRig, true);
+    this.photoChar.enhanceRig(luciaRig, false);
     this.syncEquippedWeaponMesh();
     try {
       this.item3dIcons = renderUltra3dItemIcons(this.renderer, this.scene.environment, {
@@ -2721,6 +2775,13 @@ export class LeonidaEngine {
         },
       },
     );
+    this.photoMaster = new PhotocinematicMasterPack(
+      this.scene,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      this.isSoftwareGl,
+      this.renderer.capabilities.getMaxAnisotropy(),
+    );
+    this.photoMaster.enhanceWorldVehicles(this.world.vehicles);
 
     // Pooled Spinning Brass Shell Casings (24 instances)
     const shellGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.085, 6);
@@ -2817,12 +2878,25 @@ export class LeonidaEngine {
         );
         bloomPass.enabled = this.shouldUseBloom();
         composer.addPass(bloomPass);
+        const bokehPass = new BokehPass(this.scene, this.camera, {
+          focus: 3.0,
+          aperture: 0.00024,
+          maxblur: 0.009,
+        });
+        bokehPass.enabled = false;
+        composer.addPass(bokehPass);
+        const lensPass = new ShaderPass(CinematicLensShader);
+        composer.addPass(lensPass);
         composer.addPass(new OutputPass());
         this.composer = composer;
         this.bloomPass = bloomPass;
+        this.bokehPass = bokehPass;
+        this.lensPass = lensPass;
       } catch {
         this.composer = null;
         this.bloomPass = null;
+        this.bokehPass = null;
+        this.lensPass = null;
       }
     }
 
@@ -12971,6 +13045,32 @@ export class LeonidaEngine {
         playerZ: apZ,
         isMainOutdoor: ngMain,
       });
+      this.photoChar?.update({
+        activeRig: this.activeRig ?? null,
+        inVehicle: Boolean(this.currentVehicle),
+        playerHeading: this.playerHeading,
+        camX: this.camera.position.x,
+        camZ: this.camera.position.z,
+      });
+      this.photoMaster?.enhanceWorldNpcs(this.world.npcs);
+      this.photoMaster?.update({
+        dt,
+        playerX: apX,
+        playerZ: apZ,
+        playerHeading: this.playerHeading,
+        playerSpeed: veh ? Math.abs(veh.speed) : Math.hypot(this.playerVx, this.playerVz),
+        activeRig: this.activeRig ?? null,
+        activeVehicle: veh ?? null,
+        weather: this.weather,
+        gameTimeHours: this.gameTimeHours,
+        keyLightPos: this.keyLight.position,
+        isAiming: this.isAiming,
+        isShooting: this.firingHeld,
+        isSpeaking: typeof window !== 'undefined' && Boolean(window.speechSynthesis?.speaking),
+        camera: this.camera,
+        cockpitVisible: Boolean(veh && this.cameraMode === 'cockpit' && this.vehicleCockpit?.root.visible),
+        isMainOutdoor: ngMain,
+      });
       this.gta4World?.update({
         dt,
         elapsed: this.elapsed,
@@ -21105,27 +21205,41 @@ export class LeonidaEngine {
       const lookAheadX = this.currentVehicle ? this.currentVehicle.vx * 0.1 : this.playerVx * 0.12;
       const lookAheadZ = this.currentVehicle ? this.currentVehicle.vz * 0.1 : this.playerVz * 0.12;
       const lookDist = isScoped ? 24 : this.isAiming ? 12 : 2.5;
-      _camTarget.set(
-        px + Math.sin(angle) * lookDist + lookAheadX,
-        py + (isScoped ? 0.1 : 0.6),
-        pz + Math.cos(angle) * lookDist + lookAheadZ,
-      );
+      if (!this.currentVehicle && this.photoChar?.isFaceCloseUpActive()) {
+        const inspectAng = this.playerHeading + 0.28;
+        _camDesired.set(
+          px + Math.sin(inspectAng) * 1.48,
+          py + 0.38,
+          pz + Math.cos(inspectAng) * 1.48,
+        );
+        this.camera.position.lerp(_camDesired, 1 - Math.exp(-12 * dt));
+        _camTarget.set(px, py + 0.29, pz);
+      } else {
+        _camTarget.set(
+          px + Math.sin(angle) * lookDist + lookAheadX,
+          py + (isScoped ? 0.1 : 0.6),
+          pz + Math.cos(angle) * lookDist + lookAheadZ,
+        );
+      }
     }
 
     const footSpeed = Math.hypot(this.playerVx, this.playerVz);
     const isScopedFov = this.isAiming && this.equippedWeapon === 'sniper' && !this.currentVehicle;
+    const isPhotoInspect = !this.currentVehicle && Boolean(this.photoChar?.isFaceCloseUpActive());
     const targetFov = isScopedFov
       ? 24
-      : this.isAiming && !this.currentVehicle
-        ? 44
-        : this.currentVehicle
-          ? Math.min(
-              80,
-              58 +
-                (this.gta6Atmosphere?.getFovBoost() ?? Math.min(13, Math.abs(this.currentVehicle.speed) * 0.34)) +
-                (this.nitroActive ? 8.5 : 0),
-            )
-          : 56 + Math.min(5, Math.max(0, footSpeed - 6) * 0.65);
+      : isPhotoInspect
+        ? 40
+        : this.isAiming && !this.currentVehicle
+          ? 44
+          : this.currentVehicle
+            ? Math.min(
+                80,
+                58 +
+                  (this.gta6Atmosphere?.getFovBoost() ?? Math.min(13, Math.abs(this.currentVehicle.speed) * 0.34)) +
+                  (this.nitroActive ? 8.5 : 0),
+              )
+            : 56 + Math.min(5, Math.max(0, footSpeed - 6) * 0.65);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-10 * dt));
       this.camera.updateProjectionMatrix();
@@ -22984,6 +23098,24 @@ export class LeonidaEngine {
       this.camera.position.copy(melaPose.pos);
       this.camera.lookAt(melaPose.lookAt);
     }
+    if (this.bokehPass) {
+      const dofWant = Boolean(
+        this.photoMaster?.isCinematicDofEnabled() &&
+          (this.photoChar?.isFaceCloseUpActive() || this.isAiming || this.nitroActive),
+      );
+      this.bokehPass.enabled = dofWant;
+      if (dofWant) {
+        const u = this.bokehPass.uniforms as Record<string, THREE.IUniform>;
+        u.focus.value = this.photoChar?.isFaceCloseUpActive() ? 1.48 : this.isAiming ? 9.5 : 5.2;
+        u.aperture.value = this.photoChar?.isFaceCloseUpActive() ? 0.00045 : this.nitroActive ? 0.00018 : 0.00024;
+        u.aspect.value = this.camera.aspect;
+      }
+    }
+    if (this.lensPass) {
+      const lu = this.lensPass.uniforms as Record<string, THREE.IUniform>;
+      lu.uChromatic.value = this.nitroActive ? 0.003 : this.photoChar?.isFaceCloseUpActive() ? 0.0009 : 0.00045;
+      lu.uVignette.value = this.photoChar?.isFaceCloseUpActive() ? 0.32 : 0.17;
+    }
     if (this.composer && this.bloomPass?.enabled) {
       this.composer.render();
     } else {
@@ -23064,6 +23196,8 @@ export class LeonidaEngine {
     this.ultraMega?.dispose();
     this.ultraVfx?.dispose();
     this.mumbaiMeter?.dispose();
+    this.photoChar?.dispose();
+    this.photoMaster?.dispose();
     this.spaceSystem.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
@@ -26556,6 +26690,93 @@ export class LeonidaEngine {
 
   public stopMeterDownMumbai(): void {
     this.mumbaiMeter?.stopMeterDownMode();
+    this.emitHud();
+  }
+
+  public getPhotocinematicState(): PhotocinematicUiState | null {
+    return this.photoChar?.getUiState() ?? null;
+  }
+
+  public togglePhotocinematicRealism(): void {
+    const on = this.photoChar?.toggleRealismEnabled() ?? true;
+    this.showBanner(
+      on ? 'Photocinematic Shaders: ON' : 'Standard Shaders: ON',
+      on
+        ? 'SSS Skin Glow, Pore Normal Maps, Strand Hair & Wet Irises active!'
+        : 'Switched back to classic base shading.',
+      'neon',
+    );
+    this.emitHud();
+  }
+
+  public togglePhotocinematicArmor(): void {
+    const equipped = this.photoChar?.toggleArmorEquipped() ?? false;
+    this.showBanner(
+      equipped ? 'Tactical Titanium Armor Equipped' : 'Street Hero Outfit Restored',
+      equipped
+        ? '4K-detail scratched steel carapace, pauldrons, bracers & leather belt!'
+        : 'Back to casual hero clothes.',
+      'neon',
+    );
+    this.emitHud();
+  }
+
+  public togglePhotocinematicCloseUp(): void {
+    if (this.currentVehicle) {
+      this.photoChar?.setFaceCloseUp(false);
+      this.showBanner('Exit Vehicle First', 'Step out onto the street for Face & Armor Close-Up!', 'alert');
+      return;
+    }
+    const active = this.photoChar?.toggleFaceCloseUp() ?? false;
+    this.showBanner(
+      active ? 'Photocinematic Portrait Close-Up' : 'Standard Gameplay Camera',
+      active ? 'Inspecting skin SSS glow, iris detail, hair strands & armor scratches!' : 'Camera restored.',
+      'sunset',
+    );
+    this.emitHud();
+  }
+
+  public getPhotocinematicWorldState(): PhotocinematicWorldUiState | null {
+    return this.photoMaster?.getUiState() ?? null;
+  }
+
+  public toggleVolumetricRays(): void {
+    const on = this.photoMaster?.toggleVolumetricRays() ?? true;
+    this.showBanner(
+      on ? 'Volumetric God Rays & Clouds: ON' : 'Volumetric Sky Effects: OFF',
+      on ? '3D cumulus clouds, sun light shafts & headlight fog beams active!' : 'Disabled.',
+      'sunset',
+    );
+    this.emitHud();
+  }
+
+  public toggleWetReflections(): void {
+    const on = this.photoMaster?.toggleWetReflections() ?? true;
+    this.showBanner(
+      on ? 'Wet-Road Mirror Reflections: ON' : 'Wet Reflections: OFF',
+      on ? 'Real-time asphalt reflections, wet skin/cloth sheen & rain droplets active!' : 'Disabled.',
+      'neon',
+    );
+    this.emitHud();
+  }
+
+  public toggleCinematicDof(): void {
+    const on = this.photoMaster?.toggleCinematicDof() ?? true;
+    this.showBanner(
+      on ? 'DSLR Bokeh & Filmic Lens: ON' : 'DSLR Bokeh: OFF',
+      on ? 'Optical depth-of-field blur active in Close-Up, Aiming & Nitro!' : 'Disabled.',
+      'neon',
+    );
+    this.emitHud();
+  }
+
+  public toggleClothAndFaces(): void {
+    const on = this.photoMaster?.toggleClothAndFaces() ?? true;
+    this.showBanner(
+      on ? 'Live Facial Expressions & Cloth Physics: ON' : 'Cloth & Face Expressions: OFF',
+      on ? 'Blinking, brow furrow, lip-sync & speed cloth flutter active!' : 'Disabled.',
+      'neon',
+    );
     this.emitHud();
   }
 }

@@ -52,6 +52,8 @@ import type {
 } from '../game/ultraMegaWorldPack';
 import type { UltraVfxUiState } from '../game/ultraVfxPack';
 import type { MeterDownUiState } from '../game/mumbaiMeterDownPack';
+import type { PhotocinematicUiState } from '../game/photocinematicCharacterPack';
+import type { PhotocinematicWorldUiState } from '../game/photocinematicMasterPack';
 
 interface AsiaGymHUDProps {
   visible: boolean;
@@ -74,6 +76,8 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
   const [ultra, setUltra] = useState<UltraMegaUiState | null>(null);
   const [vfx, setVfx] = useState<UltraVfxUiState | null>(null);
   const [meter, setMeter] = useState<MeterDownUiState | null>(null);
+  const [photoChar, setPhotoChar] = useState<PhotocinematicUiState | null>(null);
+  const [photoWorld, setPhotoWorld] = useState<PhotocinematicWorldUiState | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -99,6 +103,10 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
       if (nextVfx) setVfx(nextVfx);
       const nextMeter = eng?.getMumbaiMeterState?.() ?? null;
       if (nextMeter) setMeter(nextMeter);
+      const nextPhoto = eng?.getPhotocinematicState?.() ?? null;
+      if (nextPhoto) setPhotoChar(nextPhoto);
+      const nextPhotoWorld = eng?.getPhotocinematicWorldState?.() ?? null;
+      if (nextPhotoWorld) setPhotoWorld(nextPhotoWorld);
     }, 80);
     return () => window.clearInterval(id);
   }, [visible, getEngine]);
@@ -208,6 +216,32 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
             className="cursor-pointer rounded bg-rose-500 px-2 py-0.5 text-[9.5px] font-extrabold text-white hover:bg-rose-400"
           >
             End Meter
+          </button>
+        </div>
+      )}
+
+      {/* Active Photocinematic Portrait Close-Up Inspect Bar */}
+      {photoChar?.faceCloseUpActive && (
+        <div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2.5 rounded-xl border border-cyan-400/80 bg-[#061322]/95 px-3.5 py-2 text-[10.5px] font-bold text-white shadow-[0_12px_36px_rgba(0,0,0,0.85)]">
+          <Sparkles className="h-4 w-4 text-cyan-300" />
+          <span className="text-cyan-200">Photocinematic 3D Inspect</span>
+          <button
+            type="button"
+            onClick={() => getEngine()?.togglePhotocinematicArmor?.()}
+            className={`cursor-pointer rounded px-2 py-0.5 text-[9.5px] font-extrabold ${
+              photoChar.armorEquipped
+                ? 'bg-amber-400 text-[#120b02]'
+                : 'bg-white/15 text-white hover:bg-white/25'
+            }`}
+          >
+            {photoChar.armorEquipped ? 'Armor: ON' : 'Equip Armor'}
+          </button>
+          <button
+            type="button"
+            onClick={() => getEngine()?.togglePhotocinematicCloseUp?.()}
+            className="cursor-pointer rounded bg-rose-500 px-2.5 py-0.5 text-[9.5px] font-extrabold text-white hover:bg-rose-400"
+          >
+            Exit Close-Up
           </button>
         </div>
       )}
@@ -584,6 +618,100 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
                   {meter?.active ? 'Active' : '1st Person'}
                 </span>
               </button>
+
+              {/* Photocinematic 3D Character Realism (SSS Skin, Strand Hair, Scratched Titanium Armor) */}
+              <div className="rounded-lg border border-cyan-400/45 bg-gradient-to-br from-[#071a2b] to-[#111827] p-2">
+                <div className="mb-1.5 flex items-center justify-between font-bold text-cyan-200">
+                  <span>Photocinematic Character PBR+</span>
+                  <span className="font-mono text-[8.5px] text-emerald-300 uppercase">
+                    {photoChar?.realismEnabled ?? true ? 'SSS + 4K Maps' : 'Standard'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.togglePhotocinematicRealism?.()}
+                    className={`cursor-pointer rounded py-1.5 text-[8.5px] font-extrabold ${
+                      photoChar?.realismEnabled ?? true
+                        ? 'bg-cyan-400 text-[#04121f]'
+                        : 'bg-white/10 text-white/80 hover:bg-white/20'
+                    }`}
+                  >
+                    SSS Skin: {photoChar?.realismEnabled ?? true ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.togglePhotocinematicArmor?.()}
+                    className={`cursor-pointer rounded py-1.5 text-[8.5px] font-extrabold ${
+                      photoChar?.armorEquipped
+                        ? 'bg-amber-400 text-[#120b02]'
+                        : 'bg-white/10 text-white/80 hover:bg-white/20'
+                    }`}
+                  >
+                    Armor: {photoChar?.armorEquipped ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      getEngine()?.togglePhotocinematicCloseUp?.();
+                      setOpen(false);
+                    }}
+                    className={`cursor-pointer rounded py-1.5 text-[8.5px] font-extrabold ${
+                      photoChar?.faceCloseUpActive
+                        ? 'bg-fuchsia-400 text-[#140318]'
+                        : 'bg-sky-500/25 text-sky-200 hover:bg-sky-500/40'
+                    }`}
+                  >
+                    Close-Up
+                  </button>
+                </div>
+                <div className="mt-1.5 grid grid-cols-4 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.toggleVolumetricRays?.()}
+                    className={`cursor-pointer rounded py-1 text-[8px] font-extrabold ${
+                      photoWorld?.volumetricRays ?? true
+                        ? 'bg-amber-400 text-[#120b02]'
+                        : 'bg-white/10 text-white/75'
+                    }`}
+                  >
+                    God Rays
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.toggleWetReflections?.()}
+                    className={`cursor-pointer rounded py-1 text-[8px] font-extrabold ${
+                      photoWorld?.wetReflections ?? true
+                        ? 'bg-sky-400 text-[#04121f]'
+                        : 'bg-white/10 text-white/75'
+                    }`}
+                  >
+                    Wet Mirror
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.toggleCinematicDof?.()}
+                    className={`cursor-pointer rounded py-1 text-[8px] font-extrabold ${
+                      photoWorld?.cinematicDof ?? true
+                        ? 'bg-violet-400 text-[#110424]'
+                        : 'bg-white/10 text-white/75'
+                    }`}
+                  >
+                    DSLR DOF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.toggleClothAndFaces?.()}
+                    className={`cursor-pointer rounded py-1 text-[8px] font-extrabold ${
+                      photoWorld?.clothAndFaces ?? true
+                        ? 'bg-emerald-400 text-[#03140b]'
+                        : 'bg-white/10 text-white/75'
+                    }`}
+                  >
+                    Cloth/Face
+                  </button>
+                </div>
+              </div>
 
               {/* Live Indian Festivals */}
               <div className="rounded-lg border border-amber-400/35 bg-amber-950/20 p-2">
