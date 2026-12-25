@@ -1203,7 +1203,6 @@ export class LeonidaEngine {
   private autoDrs = true;
   private squadActive = false;
   private railCrossingClosed = false;
-  private railHornPlayed = false;
   private cricketController!: RealCricketMatchController;
   private mainWorldGroup!: THREE.Group;
   private mainGetSurfaceHeight!: (x: number, z: number) => number;
@@ -2773,6 +2772,10 @@ export class LeonidaEngine {
             cooldownMs: 700,
           });
         },
+        onPigeonScatter: () => gameAudio.playPigeonFlap(),
+        onCowMoo: () => gameAudio.playCowMoo(),
+        onSpeedBreaker: () => gameAudio.playSpeedBreakerThump(),
+        onMeterDing: () => gameAudio.playMeterDing(),
       },
     );
     this.photoMaster = new PhotocinematicMasterPack(
@@ -7774,6 +7777,7 @@ export class LeonidaEngine {
     this.stateWorlds?.active?.extras.notifyHorn(v.x, v.z);
     this.cityExtras?.scarePigeonsNear(v.x, v.z, 22);
     this.gta4World?.scatterBirdsAt(v.x, v.z, 28);
+    this.mumbaiMeter?.notifyHorn(v.x, v.z);
     const hornLines = [
       'Arre bhai side toh dekh ke chala!',
       'Oye! Horn baja diya toh kya road kharid li?',
@@ -21325,6 +21329,7 @@ export class LeonidaEngine {
         ? this.stateWorlds.active.stateInfo.name
         : this.world.getDistrictAt(cv.x, cv.z);
       const meterUi = this.mumbaiMeter?.getUiState(cv.x, cv.z);
+      const speedBreakerBump = this.mumbaiMeter?.getSpeedBreakerBump(cv.x, cv.z, Math.abs(cv.speed)) ?? 0;
       this.vehicleCockpit.update({
         dt: safeDt,
         elapsed: this.elapsed,
@@ -21352,7 +21357,7 @@ export class LeonidaEngine {
         isNightOrDusk,
         skinHex: this.activeRig.baseSkinColor ?? 0xc68642,
         sleeveHex: this.activeRig.baseTopColor ?? 0x1e293b,
-        bumpOffsetY: this.lastBumpOffsetY,
+        bumpOffsetY: this.lastBumpOffsetY + speedBreakerBump,
         meterFareRs: meterUi?.fareRs,
         meterTripKm: meterUi?.tripKm,
         meterHired: meterUi?.hired,
@@ -26690,6 +26695,17 @@ export class LeonidaEngine {
 
   public stopMeterDownMumbai(): void {
     this.mumbaiMeter?.stopMeterDownMode();
+    if (this.cameraMode === 'cockpit') {
+      this.cameraMode = 'chase';
+      this.restoreCockpitHidden();
+    }
+    this.activeRig.group.visible =
+      !this.currentVehicle ||
+      this.currentVehicle.spec.kind === 'convertible' ||
+      this.currentVehicle.spec.kind === 'rickshaw' ||
+      this.currentVehicle.spec.kind === 'bike' ||
+      this.currentVehicle.spec.kind === 'helicopter' ||
+      this.currentVehicle.spec.kind === 'jetpack';
     this.emitHud();
   }
 

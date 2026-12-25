@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Car,
@@ -79,37 +79,56 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
   const [photoChar, setPhotoChar] = useState<PhotocinematicUiState | null>(null);
   const [photoWorld, setPhotoWorld] = useState<PhotocinematicWorldUiState | null>(null);
 
+  const prevSnapshotsRef = useRef<Record<string, string>>({});
+
   useEffect(() => {
     if (!visible) return;
-    const id = window.setInterval(() => {
+    const syncIfChanged = <T,>(
+      key: string,
+      next: T | null,
+      setter: (val: T) => void,
+    ) => {
+      if (!next) return;
+      const serialized = JSON.stringify(next);
+      if (prevSnapshotsRef.current[key] !== serialized) {
+        prevSnapshotsRef.current[key] = serialized;
+        setter(next);
+      }
+    };
+
+    const poll = () => {
       const eng = getEngine();
-      const next = eng?.getAsiaGymState?.() ?? null;
-      if (next) setState(next);
-      const nextIsro = eng?.getIsroOfficeState?.() ?? null;
-      if (nextIsro) setIsro(nextIsro);
-      const nextMela = eng?.getMelaParkState?.() ?? null;
-      if (nextMela) setMela(nextMela);
-      const nextIndia = eng?.getRealIndiaState?.() ?? null;
-      if (nextIndia) setIndia(nextIndia);
-      const nextRealism = eng?.getRealismPackState?.() ?? null;
-      if (nextRealism) setRealism(nextRealism);
-      const nextGta = eng?.getGtaRealismState?.() ?? null;
-      if (nextGta) setGtaFx(nextGta);
-      const nextGarage = eng?.getGarageModState?.() ?? null;
-      if (nextGarage) setGarage(nextGarage);
-      const nextUltra = eng?.getUltraMegaState?.() ?? null;
-      if (nextUltra) setUltra(nextUltra);
-      const nextVfx = eng?.getUltraVfxState?.() ?? null;
-      if (nextVfx) setVfx(nextVfx);
-      const nextMeter = eng?.getMumbaiMeterState?.() ?? null;
-      if (nextMeter) setMeter(nextMeter);
-      const nextPhoto = eng?.getPhotocinematicState?.() ?? null;
-      if (nextPhoto) setPhotoChar(nextPhoto);
-      const nextPhotoWorld = eng?.getPhotocinematicWorldState?.() ?? null;
-      if (nextPhotoWorld) setPhotoWorld(nextPhotoWorld);
-    }, 80);
+      if (!eng) return;
+      // Always keep screen-space VFX and active overlays fresh
+      syncIfChanged('vfx', eng.getUltraVfxState?.() ?? null, setVfx);
+      syncIfChanged('meter', eng.getMumbaiMeterState?.() ?? null, setMeter);
+      syncIfChanged('photoChar', eng.getPhotocinematicState?.() ?? null, setPhotoChar);
+      syncIfChanged('asia', eng.getAsiaGymState?.() ?? null, setState);
+      syncIfChanged('india', eng.getRealIndiaState?.() ?? null, setIndia);
+      syncIfChanged('realism', eng.getRealismPackState?.() ?? null, setRealism);
+      syncIfChanged('isro', eng.getIsroOfficeState?.() ?? null, setIsro);
+      syncIfChanged('mela', eng.getMelaParkState?.() ?? null, setMela);
+
+      if (open) {
+        syncIfChanged('gtaFx', eng.getGtaRealismState?.() ?? null, setGtaFx);
+        syncIfChanged('garage', eng.getGarageModState?.() ?? null, setGarage);
+        syncIfChanged('ultra', eng.getUltraMegaState?.() ?? null, setUltra);
+        syncIfChanged('photoWorld', eng.getPhotocinematicWorldState?.() ?? null, setPhotoWorld);
+      }
+    };
+
+    poll();
+    const intervalMs = open || Boolean(state?.activeMiniGame) || Boolean(state?.activeRace) || Boolean(meter?.active) ? 120 : 250;
+    const id = window.setInterval(poll, intervalMs);
     return () => window.clearInterval(id);
-  }, [visible, getEngine]);
+  }, [
+    visible,
+    open,
+    Boolean(state?.activeMiniGame),
+    Boolean(state?.activeRace),
+    Boolean(meter?.active),
+    getEngine,
+  ]);
 
   // Allow SPACE to mash/time taps during active Gym or Patangbaazi mini-games
   useEffect(() => {
@@ -210,6 +229,18 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
           <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-emerald-300">
             Rides: {meter.ridesCompleted}
           </span>
+          {meter.streakCount > 0 && (
+            <span className="hidden rounded bg-amber-400/20 px-1.5 py-0.5 text-[9px] text-amber-200 md:inline">
+              Tip +₹{meter.lastTipRs} ({meter.streakCount}x)
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => getEngine()?.honkHorn?.()}
+            className="cursor-pointer rounded bg-amber-500/90 px-2 py-0.5 text-[9.5px] font-extrabold text-[#120d06] hover:bg-amber-400"
+          >
+            Horn
+          </button>
           <button
             type="button"
             onClick={() => getEngine()?.stopMeterDownMumbai?.()}

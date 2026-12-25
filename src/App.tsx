@@ -420,7 +420,7 @@ export default function App() {
     return (
       <div className="flex h-[100dvh] w-screen items-center justify-center bg-[#0b0e17] p-6 text-center">
         <div className="max-w-md rounded-2xl border border-[#f43f5e]/35 bg-[#111827] p-7 shadow-xl">
-          <h1 className="font-display text-2xl font-bold text-[#f8fafc]">Leonida VI</h1>
+          <h1 className="font-display text-2xl font-bold text-[#f8fafc]">Bharat VI</h1>
           <p className="mt-3 text-sm leading-relaxed text-[#cbd5e1]">{webglError}</p>
           <button
             type="button"

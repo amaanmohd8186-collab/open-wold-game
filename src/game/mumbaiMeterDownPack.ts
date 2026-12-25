@@ -10,12 +10,18 @@ export interface MeterDownUiState {
   etaMin: number;
   ridesCompleted: number;
   totalMeterEarnings: number;
+  lastTipRs: number;
+  streakCount: number;
 }
 
 export interface MeterDownCallbacks {
   onAddCash: (amount: number, reason: string) => void;
   onBanner: (title: string, subtitle: string, tone: 'alert' | 'neon' | 'sunset') => void;
   onSpeakHindi: (text: string) => void;
+  onPigeonScatter?: () => void;
+  onCowMoo?: () => void;
+  onSpeedBreaker?: () => void;
+  onMeterDing?: () => void;
 }
 
 interface PigeonActor {
@@ -82,8 +88,20 @@ export class MumbaiMeterDownPack {
   private cowGroup!: THREE.Group;
   private cowLegs: THREE.Mesh[] = [];
   private cowHead!: THREE.Group;
+  private cowTail!: THREE.Mesh;
+  private cowEarL!: THREE.Mesh;
+  private cowEarR!: THREE.Mesh;
   private cowX = -71.5;
   private cowDir = -1;
+  private cowYieldTimer = 0;
+
+  // Road Speed Breakers & Interactive Waiting Passenger
+  private readonly speedBreakerZs = [-30, 2, 34];
+  private lastBreakerIdx = -1;
+  private lastBreakerAt = -10;
+  private passengerGroup!: THREE.Group;
+  private passengerArmR!: THREE.Mesh;
+  private pigeonSoundCooldown = 0;
 
   // Meter Down Fare & GPS State
   private modeActive = false;
@@ -96,6 +114,8 @@ export class MumbaiMeterDownPack {
   private hasLastPos = false;
   private ridesCompleted = 0;
   private totalMeterEarnings = 0;
+  private lastTipRs = 0;
+  private streakCount = 0;
   private stopBeacon!: THREE.Group;
   private stopRing!: THREE.Mesh;
 
@@ -137,6 +157,73 @@ export class MumbaiMeterDownPack {
     }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
+    this.ownedTextures.push(t);
+    return t;
+  }
+
+  private makeCowHideTex(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      // Warm cream-white Indian cow base coat
+      ctx.fillStyle = '#f2ede4';
+      ctx.fillRect(0, 0, 256, 256);
+      // Organic mottled brown patches
+      ctx.fillStyle = '#8b542f';
+      const patches = [
+        [48, 62, 46, 32, 0.3],
+        [152, 92, 58, 40, -0.2],
+        [96, 178, 52, 34, 0.5],
+        [208, 198, 44, 30, -0.4],
+      ];
+      for (const [px, py, rx, ry, rot] of patches) {
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // Subtle short-hair fur grain strokes
+      for (let i = 0; i < 650; i++) {
+        const x = (i * 73) % 256;
+        const y = (i * 137) % 256;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(60,35,20,0.08)' : 'rgba(255,255,255,0.12)';
+        ctx.fillRect(x, y, 4, 1);
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    this.ownedTextures.push(t);
+    return t;
+  }
+
+  private makeSpeedBreakerTex(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.fillStyle = '#facc15';
+      for (let x = -32; x < 288; x += 44) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + 22, 0);
+        ctx.lineTo(x + 6, 64);
+        ctx.lineTo(x - 16, 64);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.repeat.set(3, 1);
     this.ownedTextures.push(t);
     return t;
   }
@@ -274,6 +361,101 @@ export class MumbaiMeterDownPack {
       this.root.add(lineGrp);
       this.buntingLines.push(lineGrp);
     }
+
+    // Properly anchored overhead cross-street electrical cables & balcony laundry lines
+    const cableMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const clothColors = [0xf43f5e, 0x38bdf8, 0xfde047, 0xf8fafc, 0x4ade80];
+    for (let z = -38; z <= 38; z += 19) {
+      const spanPts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 8; i++) {
+        const u = i / 8;
+        const x = this.laneCenterX + (u - 0.5) * 17.6;
+        const sag = -Math.sin(u * Math.PI) * 0.65;
+        spanPts.push(new THREE.Vector3(x, gy + 8.9 + sag, z));
+      }
+      const cable = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(spanPts), 16, 0.025, 5, false),
+        cableMat,
+      );
+      this.root.add(cable);
+
+      // Hanging laundry sheets anchored neatly along side balconies (zero floating!)
+      if (Math.abs(z) % 38 === 0) {
+        const laundryX = this.laneCenterX - 8.1;
+        const line = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 8.2), cableMat);
+        line.position.set(laundryX, gy + 5.7, z);
+        this.root.add(line);
+        for (let cl = -3.0; cl <= 3.0; cl += 1.2) {
+          const cloth = new THREE.Mesh(
+            new THREE.BoxGeometry(0.03, 0.95, 0.72),
+            new THREE.MeshStandardMaterial({
+              color: clothColors[Math.abs(Math.round(cl * 3 + z)) % clothColors.length],
+              side: THREE.DoubleSide,
+              roughness: 0.85,
+            }),
+          );
+          cloth.position.set(laundryX, gy + 5.2, z + cl);
+          this.root.add(cloth);
+        }
+      }
+    }
+
+    // Yellow-black striped Mumbai speed breakers across both lanes
+    const breakerTex = this.makeSpeedBreakerTex();
+    const breakerMat = new THREE.MeshStandardMaterial({ map: breakerTex, roughness: 0.82 });
+    for (const bz of this.speedBreakerZs) {
+      const hump = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.45, 11.4, 12, 1, false, 0, Math.PI),
+        breakerMat,
+      );
+      hump.rotation.z = Math.PI / 2;
+      hump.scale.set(1, 1, 0.34);
+      hump.position.set(this.laneCenterX, gy + 0.06, bz);
+      this.root.add(hump);
+    }
+
+    // Roadside Mumbai Chai Tapri & Wooden Thela Cart flush on footpath
+    const tapri = new THREE.Group();
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
+    const tarpMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.65 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.82, roughness: 0.25 });
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.92, 2.8), woodMat);
+    counter.position.y = 0.46;
+    const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.28, 12), brassMat);
+    kettle.position.set(0.15, 1.06, -0.4);
+    const stove = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.42), ironMat);
+    stove.position.set(0.15, 0.96, -0.4);
+    for (const [px, pz] of [[-0.65, -1.25], [0.65, -1.25], [-0.65, 1.25], [0.65, 1.25]]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.35, 6), ironMat);
+      pole.position.set(px, 1.18, pz);
+      tapri.add(pole);
+    }
+    const tarp = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.08, 3.2), tarpMat);
+    tarp.position.set(0, 2.36, 0);
+    tarp.rotation.z = -0.08;
+    tapri.add(counter, kettle, stove, tarp);
+    tapri.position.set(this.laneCenterX + 7.2, gy + 0.24, -12);
+    this.root.add(tapri);
+
+    // Hand-pulled fruit thela cart flush on left curb
+    const thela = new THREE.Group();
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 2.1), woodMat);
+    deck.position.y = 0.82;
+    const mangoPile = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 }));
+    mangoPile.scale.set(1.3, 0.65, 1.4);
+    mangoPile.position.set(0, 1.02, -0.3);
+    const applePile = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.55 }));
+    applePile.scale.set(1.2, 0.6, 1.2);
+    applePile.position.set(0, 1.0, 0.45);
+    thela.add(deck, mangoPile, applePile);
+    for (const wx of [-0.62, 0.62]) {
+      const wh = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 6, 16), ironMat);
+      wh.rotation.y = Math.PI / 2;
+      wh.position.set(wx, 0.34, 0);
+      thela.add(wh);
+    }
+    thela.position.set(this.laneCenterX - 7.1, gy + 0.24, 24);
+    this.root.add(thela);
   }
 
   private buildRoadPigeons(): void {
@@ -379,13 +561,17 @@ export class MumbaiMeterDownPack {
     rTorso.position.set(0, 1.08, -0.14);
     const rHelmet = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25 }));
     rHelmet.position.set(0, 1.5, -0.08);
-    // Arms extending directly forward from shoulders onto handlebar grips (no floating hands!)
-    for (const sx of [-0.24, 0.24]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.58), skinMat);
-      arm.position.set(sx, 1.08, 0.18);
+    // Arms angled directly from shoulder sockets onto handlebar grips (zero floating hands!)
+    for (const sx of [-0.22, 0.22]) {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.62, 8), skinMat);
+      arm.rotation.x = Math.PI / 2 - 0.06;
+      arm.rotation.z = sx > 0 ? -0.18 : 0.18;
+      arm.position.set(sx * 1.15, 1.08, 0.18);
       scoot.add(arm);
     }
-    scoot.add(apron, seat, hBar, rTorso, rHelmet);
+    const scootTail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.05), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    scootTail.position.set(0, 0.68, -0.78);
+    scoot.add(apron, seat, hBar, rTorso, rHelmet, scootTail);
     scoot.position.set(this.laneCenterX + 1.4, gy, -8);
     this.root.add(scoot);
     this.traffic.push({ group: scoot, kind: 'scooter', laneX: this.laneCenterX + 1.4, z: -8, dir: 1, speed: 8.2 });
@@ -405,36 +591,50 @@ export class MumbaiMeterDownPack {
     const trHeaderTex = this.makeSignTex('नाशिक - मुंबई', 'सफर • HORN OK PLEASE', '#7f1d1d', '#fde047', '#22d3ee');
     const trHeader = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.45), new THREE.MeshBasicMaterial({ map: trHeaderTex }));
     trHeader.position.set(0, 2.52, 2.65);
-    // 3D Driver seated inside cab behind steering wheel
+    // 3D Driver seated inside cab with shoulders, cap, and arms gripping steering wheel
     const tdBody = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.62, 0.34), new THREE.MeshStandardMaterial({ color: 0x3b82f6 }));
     tdBody.position.set(-0.48, 1.78, 1.75);
     const tdHead = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), skinMat);
     tdHead.position.set(-0.48, 2.24, 1.78);
+    const tdCap = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.22, 0.08, 10), new THREE.MeshStandardMaterial({ color: 0x1e3a8a }));
+    tdCap.position.set(-0.48, 2.38, 1.78);
     const tdWheel = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 14), blackMat);
     tdWheel.position.set(-0.48, 1.76, 2.18);
-    truck.add(cargo, cabBack, cabDash, cabRoof, trHeader, tdBody, tdHead, tdWheel);
+    for (const ax of [-0.66, -0.3]) {
+      const tArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.44, 8), skinMat);
+      tArm.rotation.x = Math.PI / 2;
+      tArm.position.set(ax, 1.84, 1.98);
+      truck.add(tArm);
+    }
+    truck.add(cargo, cabBack, cabDash, cabRoof, trHeader, tdBody, tdHead, tdCap, tdWheel);
     truck.position.set(this.laneCenterX - 2.6, gy, 40);
     truck.rotation.y = Math.PI;
     this.root.add(truck);
     this.traffic.push({ group: truck, kind: 'truck', laneX: this.laneCenterX - 2.6, z: 40, dir: -1, speed: 5.4 });
 
-    // 4. Textured 3D Indian Cow with visible eyes, mottled brown patches, neck rope & horns
+    // 4. Textured 3D Indian Cow with procedural mottled fur hide, eyes, ears, horns & swaying tail
     this.cowGroup = new THREE.Group();
-    const cowWhite = new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.85 });
-    const cowPatch = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.88 });
-    const cowBody = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.92, 1.95), cowWhite);
+    const cowHideTex = this.makeCowHideTex();
+    const cowCoat = new THREE.MeshStandardMaterial({ map: cowHideTex, roughness: 0.9 });
+    const cowCream = new THREE.MeshStandardMaterial({ color: 0xf2ede4, roughness: 0.88 });
+    const snoutMat = new THREE.MeshStandardMaterial({ color: 0x3f2e2b, roughness: 0.35 });
+    const cowBody = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.92, 1.95), cowCoat);
     cowBody.position.y = 1.18;
-    const patch1 = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.56, 0.72), cowPatch);
-    patch1.position.set(0, 1.28, -0.25);
-    const hump = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), cowWhite);
-    hump.position.set(0, 1.7, 0.45);
+    const hump = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), cowCoat);
+    hump.scale.set(0.9, 1.05, 1.2);
+    hump.position.set(0, 1.72, 0.45);
     const neckRope = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 6, 14), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
     neckRope.position.set(0, 1.32, 0.85);
-    this.cowGroup.add(cowBody, patch1, hump, neckRope);
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.09, 8), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.82, roughness: 0.25 }));
+    bell.position.set(0, 0.96, 0.92);
+    this.cowTail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.018, 0.72, 6), cowCream);
+    this.cowTail.position.set(0, 1.02, -1.04);
+    this.cowTail.rotation.x = 0.22;
+    this.cowGroup.add(cowBody, hump, neckRope, bell, this.cowTail);
 
     for (const lx of [-0.34, 0.34]) {
       for (const lz of [-0.7, 0.7]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.82, 0.2), cowWhite);
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.82, 0.2), cowCream);
         leg.position.set(lx, 0.41, lz);
         this.cowGroup.add(leg);
         this.cowLegs.push(leg);
@@ -442,23 +642,47 @@ export class MumbaiMeterDownPack {
     }
     this.cowHead = new THREE.Group();
     this.cowHead.position.set(0, 1.4, 1.12);
-    const chBox = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.5, 0.68), cowWhite);
+    const chBox = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.5, 0.68), cowCoat);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.22), snoutMat);
+    snout.position.set(0, -0.09, 0.36);
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
     const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
     eyeL.position.set(-0.24, 0.08, 0.14);
     const eyeR = eyeL.clone();
     eyeR.position.x = 0.24;
+    this.cowEarL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.09), cowCoat);
+    this.cowEarL.position.set(-0.34, 0.12, -0.06);
+    this.cowEarR = this.cowEarL.clone();
+    this.cowEarR.position.x = 0.34;
     const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.3, 6), blackMat);
     hornL.position.set(-0.22, 0.32, 0);
     hornL.rotation.z = 0.45;
     const hornR = hornL.clone();
     hornR.position.x = 0.22;
     hornR.rotation.z = -0.45;
-    this.cowHead.add(chBox, eyeL, eyeR, hornL, hornR);
+    this.cowHead.add(chBox, snout, eyeL, eyeR, this.cowEarL, this.cowEarR, hornL, hornR);
     this.cowGroup.add(this.cowHead);
     this.cowGroup.position.set(this.cowX, gy, 10);
     this.cowGroup.rotation.y = -Math.PI / 2;
     this.root.add(this.cowGroup);
+
+    // 5. Waiting Mumbai Passenger at pickup curb waving arm ("Auto! Auto!")
+    this.passengerGroup = new THREE.Group();
+    const pShirt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.26), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.72 }));
+    pShirt.position.y = 1.18;
+    const pPants = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.78, 0.24), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 }));
+    pPants.position.y = 0.46;
+    const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), skinMat);
+    pHead.position.y = 1.62;
+    const pArmL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.11), skinMat);
+    pArmL.position.set(-0.28, 1.15, 0);
+    this.passengerArmR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.54, 0.11), skinMat);
+    this.passengerArmR.position.set(0.28, 1.56, 0);
+    this.passengerGroup.add(pPants, pShirt, pHead, pArmL, this.passengerArmR);
+    const dest = SUBURB_STOPS[this.destIdx];
+    this.passengerGroup.position.set(this.laneCenterX + 6.4, gy + 0.12, dest.z);
+    this.passengerGroup.rotation.y = -Math.PI / 2;
+    this.root.add(this.passengerGroup);
   }
 
   private buildDestinationBeacon(): void {
@@ -500,6 +724,59 @@ export class MumbaiMeterDownPack {
     this.stopBeacon.visible = false;
   }
 
+  public notifyHorn(x: number, z: number): void {
+    if (this.disposed) return;
+    // Scatter nearby road pigeons immediately with flap SFX
+    let scatteredAny = false;
+    for (const p of this.pigeons) {
+      if (!p.flying && Math.hypot(x - p.group.position.x, z - p.group.position.z) < 18) {
+        p.flying = true;
+        p.flyT = 0;
+        const awayAng = Math.atan2(p.group.position.x - x, p.group.position.z - z) + (Math.random() - 0.5) * 0.9;
+        p.vx = Math.sin(awayAng) * (5.2 + Math.random() * 3.8);
+        p.vy = 4.6 + Math.random() * 3.0;
+        p.vz = Math.cos(awayAng) * (5.2 + Math.random() * 3.8);
+        scatteredAny = true;
+      }
+    }
+    if (scatteredAny && this.pigeonSoundCooldown <= 0) {
+      this.pigeonSoundCooldown = 1.4;
+      this.callbacks.onPigeonScatter?.();
+    }
+
+    // Cow moos and moves briskly toward roadside edge when honked at
+    if (Math.hypot(x - this.cowGroup.position.x, z - this.cowGroup.position.z) < 16) {
+      this.cowYieldTimer = 2.6;
+      this.cowDir = this.cowX >= this.laneCenterX ? 1 : -1;
+      this.cowGroup.rotation.y = this.cowDir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      this.callbacks.onCowMoo?.();
+    }
+
+    // Nearby Mumbai traffic yields slightly outward in lane
+    for (const a of this.traffic) {
+      if (Math.hypot(x - a.group.position.x, z - a.group.position.z) < 15) {
+        const push = a.laneX >= this.laneCenterX ? 0.55 : -0.55;
+        a.group.position.x = THREE.MathUtils.clamp(a.laneX + push, this.laneCenterX - 4.2, this.laneCenterX + 4.2);
+      }
+    }
+  }
+
+  public getSpeedBreakerBump(x: number, z: number, speed: number): number {
+    if (this.disposed || Math.abs(x - this.laneCenterX) > 6.5 || speed < 1.2) return 0;
+    for (let i = 0; i < this.speedBreakerZs.length; i++) {
+      const dz = Math.abs(z - this.speedBreakerZs[i]);
+      if (dz < 1.15) {
+        if (this.lastBreakerIdx !== i || this.elapsed - this.lastBreakerAt > 1.2) {
+          this.lastBreakerIdx = i;
+          this.lastBreakerAt = this.elapsed;
+          this.callbacks.onSpeedBreaker?.();
+        }
+        return Math.cos((dz / 1.15) * (Math.PI / 2)) * 0.085 * Math.min(1.4, speed / 8);
+      }
+    }
+    return 0;
+  }
+
   public getUiState(playerX: number, playerZ: number): MeterDownUiState {
     const dest = SUBURB_STOPS[this.destIdx % SUBURB_STOPS.length];
     const distM = Math.round(Math.hypot(playerX - dest.x, playerZ - dest.z));
@@ -513,6 +790,8 @@ export class MumbaiMeterDownPack {
       etaMin: Math.max(1, Math.ceil(distM / 85)),
       ridesCompleted: this.ridesCompleted,
       totalMeterEarnings: this.totalMeterEarnings,
+      lastTipRs: this.lastTipRs,
+      streakCount: this.streakCount,
     };
   }
 
@@ -525,10 +804,12 @@ export class MumbaiMeterDownPack {
     if (this.disposed) return;
     const { dt, playerX, playerZ, isMainOutdoor } = params;
     this.elapsed += dt;
+    if (this.pigeonSoundCooldown > 0) this.pigeonSoundCooldown -= dt;
     this.root.visible = isMainOutdoor;
     if (!isMainOutdoor) return;
 
     // 1. Animate Road Pigeons pecking and exploding into flight when player approaches
+    let scatteredNow = false;
     for (const p of this.pigeons) {
       if (!p.flying) {
         const d = Math.hypot(playerX - p.group.position.x, playerZ - p.group.position.z);
@@ -539,6 +820,7 @@ export class MumbaiMeterDownPack {
           p.vx = Math.sin(awayAng) * (4.5 + Math.random() * 3.5);
           p.vy = 4.2 + Math.random() * 3.2;
           p.vz = Math.cos(awayAng) * (4.5 + Math.random() * 3.5);
+          scatteredNow = true;
         } else {
           // Gentle head-bob pecking on asphalt
           p.group.position.y = p.groundY + Math.abs(Math.sin(this.elapsed * 5 + p.phase)) * 0.03;
@@ -560,6 +842,10 @@ export class MumbaiMeterDownPack {
         }
       }
     }
+    if (scatteredNow && this.pigeonSoundCooldown <= 0) {
+      this.pigeonSoundCooldown = 1.6;
+      this.callbacks.onPigeonScatter?.();
+    }
 
     // 2. Mumbai Suburb Lane Traffic (Autos, Scooter, 3D-Driver Truck)
     for (const a of this.traffic) {
@@ -567,10 +853,13 @@ export class MumbaiMeterDownPack {
       if (a.z > 62) a.z = -62;
       if (a.z < -62) a.z = 62;
       a.group.position.z = a.z;
+      a.group.position.x += (a.laneX - a.group.position.x) * (1 - Math.exp(-1.5 * dt));
     }
 
-    // 3. Textured Indian Cow Crossing Street
-    this.cowX += this.cowDir * 0.95 * dt;
+    // 3. Textured Indian Cow Crossing Street (yields faster when honked at!)
+    const cowSpd = this.cowYieldTimer > 0 ? 2.65 : 0.95;
+    if (this.cowYieldTimer > 0) this.cowYieldTimer -= dt;
+    this.cowX += this.cowDir * cowSpd * dt;
     if (this.cowX < -78.5) {
       this.cowDir = 1;
       this.cowGroup.rotation.y = Math.PI / 2;
@@ -579,14 +868,20 @@ export class MumbaiMeterDownPack {
       this.cowGroup.rotation.y = -Math.PI / 2;
     }
     this.cowGroup.position.x = this.cowX;
-    const cw = Math.sin(this.elapsed * 3.8);
+    const cw = Math.sin(this.elapsed * (3.8 * (cowSpd / 0.95)));
     this.cowLegs[0].rotation.x = cw * 0.25;
     this.cowLegs[1].rotation.x = -cw * 0.25;
     this.cowLegs[2].rotation.x = -cw * 0.25;
     this.cowLegs[3].rotation.x = cw * 0.25;
     this.cowHead.rotation.x = Math.sin(this.elapsed * 2.0) * 0.1;
+    this.cowTail.rotation.z = Math.sin(this.elapsed * 4.2) * 0.28;
+    this.cowEarL.rotation.z = Math.sin(this.elapsed * 6.0) * 0.14;
+    this.cowEarR.rotation.z = -Math.sin(this.elapsed * 6.0) * 0.14;
 
-    // 4. Live Meter Down Fare Counting & Passenger Drop-Off Check
+    // Animate waving Mumbai passenger arm at current destination pickup curb
+    this.passengerArmR.rotation.z = -0.35 + Math.sin(this.elapsed * 6.5) * 0.48;
+
+    // 4. Live Meter Down Fare Counting & Passenger Drop-Off + Chutta/Tip Bonus Loop
     if (this.modeActive) {
       this.stopRing.rotation.z += dt * 2.5;
       if (this.hasLastPos) {
@@ -603,17 +898,26 @@ export class MumbaiMeterDownPack {
 
       const dest = SUBURB_STOPS[this.destIdx % SUBURB_STOPS.length];
       if (Math.hypot(playerX - dest.x, playerZ - dest.z) < 5.5) {
-        const payout = Math.round(this.fareRs);
+        this.streakCount += 1;
+        const chuttaBonus = Math.min(50, 10 + this.streakCount * 5);
+        this.lastTipRs = chuttaBonus;
+        const payout = Math.round(this.fareRs) + chuttaBonus;
         this.ridesCompleted += 1;
         this.totalMeterEarnings += payout;
-        this.callbacks.onAddCash(payout, `Auto Fare: ${dest.name}`);
-        this.callbacks.onSpeakHindi(`Sawaari utar gayi! ${payout} rupaye mile! Agli sawaari taiyar!`);
-        this.callbacks.onBanner(`Drop-off Complete! +₹${payout}`, `Next Sawaari routed on SawaariGo GPS!`, 'neon');
+        this.callbacks.onMeterDing?.();
+        this.callbacks.onAddCash(payout, `Auto Fare + ₹${chuttaBonus} Chutta Tip`);
+        this.callbacks.onSpeakHindi(`Shabaash! ${payout} rupaye aur ${chuttaBonus} chutta tip mila! Agli sawaari bula rahi hai!`);
+        this.callbacks.onBanner(
+          `Drop-off Complete! +₹${payout}`,
+          `Included ₹${chuttaBonus} Chutta Tip • Streak ${this.streakCount}x`,
+          'neon',
+        );
 
         this.destIdx = (this.destIdx + 1) % SUBURB_STOPS.length;
         const nextStop = SUBURB_STOPS[this.destIdx];
         const ngy = this.getSurfaceHeight(nextStop.x, nextStop.z);
         this.stopBeacon.position.set(nextStop.x, ngy, nextStop.z);
+        this.passengerGroup.position.set(this.laneCenterX + 6.4, ngy + 0.12, nextStop.z);
         this.fareRs = 25.0;
         this.tripKm = 0.0;
       }

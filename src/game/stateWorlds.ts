@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { INDIA_STATES_DATA, VEHICLE_SPECS } from './data';
+import { VEHICLE_SPECS } from './data';
 import { CharacterRig, createNpcCharacter, createVehicleMesh } from './models';
 import { ProceduralTextureSet } from './textures';
 import {

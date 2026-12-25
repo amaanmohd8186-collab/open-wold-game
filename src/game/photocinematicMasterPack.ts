@@ -81,7 +81,6 @@ function canvasOr(c: HTMLCanvasElement): HTMLCanvasElement {
  */
 export class PhotocinematicMasterPack {
   private readonly root = new THREE.Group();
-  private readonly scene: THREE.Scene;
   private readonly getSurfaceHeight: (x: number, z: number) => number;
   private readonly isSoftwareGl: boolean;
   private readonly maxAniso: number;
@@ -141,7 +140,6 @@ export class PhotocinematicMasterPack {
     isSoftwareGl: boolean,
     maxAnisotropy = 8,
   ) {
-    this.scene = scene;
     this.getSurfaceHeight = getSurfaceHeight;
     this.isSoftwareGl = isSoftwareGl;
     this.maxAniso = Math.max(4, Math.min(maxAnisotropy || 8, 16));
@@ -361,11 +359,57 @@ export class PhotocinematicMasterPack {
 
     if (!this.isSoftwareGl) {
       try {
+        const wetReflectorShader = {
+          name: 'TransparentWetReflectorShader',
+          uniforms: {
+            color: { value: null },
+            tDiffuse: { value: null },
+            textureMatrix: { value: null },
+            opacity: { value: 0.28 },
+          },
+          vertexShader: /* glsl */ `
+            uniform mat4 textureMatrix;
+            varying vec4 vUv;
+
+            #include <common>
+            #include <logdepthbuf_pars_vertex>
+
+            void main() {
+              vUv = textureMatrix * vec4( position, 1.0 );
+              gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+              #include <logdepthbuf_vertex>
+            }`,
+          fragmentShader: /* glsl */ `
+            uniform vec3 color;
+            uniform float opacity;
+            uniform sampler2D tDiffuse;
+            varying vec4 vUv;
+
+            #include <logdepthbuf_pars_fragment>
+
+            float blendOverlay( float base, float blend ) {
+              return( base < 0.5 ? ( 2.0 * base * blend ) : ( 1.0 - 2.0 * ( 1.0 - base ) * ( 1.0 - blend ) ) );
+            }
+
+            vec3 blendOverlay( vec3 base, vec3 blend ) {
+              return vec3( blendOverlay( base.r, blend.r ), blendOverlay( base.g, blend.g ), blendOverlay( base.b, blend.b ) );
+            }
+
+            void main() {
+              #include <logdepthbuf_fragment>
+              vec4 base = texture2DProj( tDiffuse, vUv );
+              gl_FragColor = vec4( blendOverlay( base.rgb, color ), opacity );
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }`,
+        };
+
         this.wetReflector = new Reflector(planeGeo, {
           clipBias: 0.004,
           textureWidth: 512,
           textureHeight: 512,
           color: 0x3b4859,
+          shader: wetReflectorShader,
         });
         this.wetReflector.rotation.x = -Math.PI / 2;
         this.wetReflector.position.y = 0.032;
@@ -591,6 +635,10 @@ export class PhotocinematicMasterPack {
       this.wetReflector.visible = showWet && groundY < 1.2;
       if (this.wetReflector.visible) {
         this.wetReflector.position.set(playerX, groundY + 0.028, playerZ);
+        const rMat = this.wetReflector.material as THREE.ShaderMaterial;
+        if (rMat.uniforms?.opacity) {
+          rMat.uniforms.opacity.value = THREE.MathUtils.clamp((this.smoothWetness - 0.22) * 0.42, 0, 0.3);
+        }
       }
     }
     if (this.wetOverlayMesh) {

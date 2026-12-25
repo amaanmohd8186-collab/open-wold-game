@@ -144,6 +144,7 @@ export class VehicleCockpitRig {
   private readonly rickDialCtx: CanvasRenderingContext2D | null;
   private readonly rickDialTex: THREE.CanvasTexture;
   private readonly garlandPivot = new THREE.Group();
+  private readonly nimbuMirchiPivot = new THREE.Group();
   private lastZelvoAt = -1;
 
   private lastClusterAt = -1;
@@ -733,7 +734,11 @@ export class VehicleCockpitRig {
       const mBox = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 0.15, 0.025)), chromeMat);
       mBox.position.set(side * 0.7, 0.08, -0.76);
       mBox.rotation.y = side * -0.28;
-      const mFace = new THREE.Mesh(track(new THREE.PlaneGeometry(0.092, 0.132)), mirrorMat);
+      const mFaceGeo = track(new THREE.PlaneGeometry(0.092, 0.132));
+      const mfUv = mFaceGeo.attributes.uv;
+      for (let i = 0; i < mfUv.count; i++) mfUv.setX(i, 1 - mfUv.getX(i));
+      mfUv.needsUpdate = true;
+      const mFace = new THREE.Mesh(mFaceGeo, this.liveMirrorMat);
       mFace.position.set(side * 0.696, 0.08, -0.746);
       mFace.rotation.y = side * -0.28;
       this.rickshawGroup.add(mArm, mBox, mFace);
@@ -745,19 +750,56 @@ export class VehicleCockpitRig {
     rTopStripe.position.set(0, 0.39, -0.74);
     this.rickshawGroup.add(rTop, rTopStripe);
 
-    // Swaying Marigold Flower Garlands (Genda Phool) hanging across top windshield edge
-    this.garlandPivot.position.set(0, 0.36, -0.72);
+    // Chutta / Loose-Coin Tray on left-center dashboard shelf
+    const coinTray = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 0.022, 0.085)), darkTrimMat);
+    coinTray.position.set(-0.16, -0.205, -0.68);
+    const coinMat = track(new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.22 }));
+    for (let c = 0; c < 4; c++) {
+      const coin = new THREE.Mesh(track(new THREE.CylinderGeometry(0.011, 0.011, 0.004, 10)), coinMat);
+      coin.position.set(-0.18 + (c % 2) * 0.032, -0.191, -0.695 + Math.floor(c / 2) * 0.028);
+      this.rickshawGroup.add(coin);
+    }
+    this.rickshawGroup.add(coinTray);
+
+    // Swaying Marigold Flower Garlands (Genda Phool) & Mango Leaves attached cleanly to top frame
+    const leafMat = track(new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.62 }));
+    this.garlandPivot.position.set(0, 0.365, -0.72);
     for (let i = -5; i <= 5; i++) {
       const fx = i * 0.095;
-      const archY = -0.06 - Math.cos((i / 5.5) * (Math.PI / 2)) * 0.055;
+      const archY = -0.045 - Math.cos((i / 5.5) * (Math.PI / 2)) * 0.055;
       const puff = new THREE.Mesh(
         track(new THREE.SphereGeometry(0.026, 8, 8)),
         Math.abs(i) % 2 === 0 ? marigoldMat : marigoldYelMat,
       );
       puff.position.set(fx, archY, 0);
       this.garlandPivot.add(puff);
+      if (Math.abs(i) % 2 === 1) {
+        const leaf = new THREE.Mesh(track(new THREE.ConeGeometry(0.018, 0.068, 4)), leafMat);
+        leaf.rotation.x = Math.PI;
+        leaf.position.set(fx, archY - 0.042, 0.004);
+        this.garlandPivot.add(leaf);
+      }
     }
     this.rickshawGroup.add(this.garlandPivot);
+
+    // Swaying Nimbu-Mirchi (Lemon + 5 Green Chilies) hanging solidly from right canopy bar
+    this.nimbuMirchiPivot.position.set(-0.42, 0.36, -0.71);
+    const thread = new THREE.Mesh(track(new THREE.CylinderGeometry(0.002, 0.002, 0.14, 4)), darkTrimMat);
+    thread.position.y = -0.07;
+    const lemon = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.021, 8, 8)),
+      track(new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.55 })),
+    );
+    lemon.position.y = -0.135;
+    this.nimbuMirchiPivot.add(thread, lemon);
+    const chiliMat = track(new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.45 }));
+    for (let ch = 0; ch < 5; ch++) {
+      const chili = new THREE.Mesh(track(new THREE.ConeGeometry(0.006, 0.042, 5)), chiliMat);
+      chili.position.set((ch % 2 === 0 ? -1 : 1) * 0.006, -0.032 - ch * 0.02, 0.005);
+      chili.rotation.z = (ch % 2 === 0 ? 1 : -1) * 0.52;
+      this.nimbuMirchiPivot.add(chili);
+    }
+    this.rickshawGroup.add(this.nimbuMirchiPivot);
 
     const rGlass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.12, 0.62)), this.glassMat);
     rGlass.position.set(0, 0.1, -0.84);
@@ -978,7 +1020,7 @@ export class VehicleCockpitRig {
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('LEONIDA SYNC', 12, 18);
+    ctx.fillText('BHARAT SYNC', 12, 18);
 
     ctx.fillStyle = '#22d3ee';
     ctx.font = 'bold 18px sans-serif';
@@ -1292,7 +1334,7 @@ export class VehicleCockpitRig {
     hideObj: THREE.Object3D | null,
     isSoftwareGl = false,
   ): void {
-    if (isSoftwareGl || !this.root.visible || this.activeArchetype !== 'car') return;
+    if (isSoftwareGl || !this.root.visible || (this.activeArchetype !== 'car' && this.activeArchetype !== 'rickshaw')) return;
     this.mirrorFrame++;
     if ((this.mirrorFrame & 1) !== 0 && this.mirrorRT) return;
 
@@ -1365,7 +1407,8 @@ export class VehicleCockpitRig {
 
     // Subtle suspension road vibration, accel pitch, speed-breaker bump & turning lean
     const speedNorm = Math.min(1, Math.abs(input.speedKmh) / 140);
-    const roadBob = Math.sin(input.elapsed * (11 + speedNorm * 14)) * 0.0038 * speedNorm + (input.bumpOffsetY ?? 0);
+    const rickVib = this.activeArchetype === 'rickshaw' ? Math.sin(input.elapsed * 42) * 0.0018 * (0.4 + input.rpm * 0.9) : 0;
+    const roadBob = Math.sin(input.elapsed * (11 + speedNorm * 14)) * 0.0038 * speedNorm + rickVib + (input.bumpOffsetY ?? 0);
     const targetPitch = THREE.MathUtils.clamp(-input.accelG * 0.022, -0.032, 0.032);
     const targetRoll =
       this.activeArchetype === 'bike' || this.activeArchetype === 'cycle'
@@ -1454,10 +1497,12 @@ export class VehicleCockpitRig {
       this.placeArm(this.rickHandR, 0.27 * c, -0.31, -0.46 - 0.27 * s, 0.22, -0.54, -0.1, -0.14, -0.42 + throttleTwist);
     }
 
-    // Gentle rearview charm & marigold toran garland sway
+    // Gentle rearview charm, marigold toran garland & nimbu-mirchi sway
     this.smoothCharm += (this.smoothSteer * 0.55 - this.smoothCharm) * (1 - Math.exp(-5 * dt));
     this.charmPivot.rotation.z = this.smoothCharm + Math.sin(input.elapsed * 2.4) * 0.04;
     this.garlandPivot.rotation.z = this.smoothCharm * 0.45 + Math.sin(input.elapsed * 3.1) * 0.03;
+    this.nimbuMirchiPivot.rotation.z = this.smoothCharm * 0.72 + Math.sin(input.elapsed * 3.6 + 0.8) * 0.065;
+    this.nimbuMirchiPivot.rotation.x = THREE.MathUtils.clamp(-input.accelG * 0.08, -0.25, 0.25);
 
     // Sweeping windshield wipers in rain/storm
     let carSweep = this.leftWiperPivot.rotation.z;

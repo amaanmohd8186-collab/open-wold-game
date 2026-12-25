@@ -794,6 +794,57 @@ class GameAudioEngine {
     this.playTone(54, 0.18, 'sine', peak * 0.8, 0.01);
   }
 
+  public playPigeonFlap(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    // Rapid soft flutter bursts resembling scattering pigeons
+    for (let i = 0; i < 4; i++) {
+      const delay = i * 0.065;
+      window.setTimeout(() => {
+        this.playNoiseBurst(1650 + i * 220, 0.055, 0.075);
+      }, Math.round(delay * 1000));
+    }
+  }
+
+  public playCowMoo(): void {
+    this.init();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(118, now);
+    osc.frequency.linearRampToValueAtTime(142, now + 0.16);
+    osc.frequency.linearRampToValueAtTime(108, now + 0.52);
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(340, now);
+    filter.frequency.linearRampToValueAtTime(480, now + 0.22);
+    filter.frequency.linearRampToValueAtTime(280, now + 0.52);
+    filter.Q.value = 3.2;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.09);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.58);
+  }
+
+  public playSpeedBreakerThump(): void {
+    this.init();
+    this.playTone(72, 0.12, 'triangle', 0.16, 0);
+    this.playTone(58, 0.16, 'sine', 0.13, 0.09);
+    this.playNoiseBurst(420, 0.07, 0.05);
+  }
+
+  public playMeterDing(): void {
+    this.init();
+    this.playTone(1320, 0.09, 'sine', 0.14, 0);
+    this.playTone(1760, 0.16, 'triangle', 0.13, 0.08);
+  }
+
   public playExplosion(): void {
     this.init();
     if (!this.ctx || !this.masterGain || this.muted) return;

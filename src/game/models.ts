@@ -9956,7 +9956,6 @@ export function createGullyCricketPitch(textures: ProceduralTextureSet): THREE.G
   const group = new THREE.Group();
   const turfMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 });
   const stripMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 });
-  const stumpMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.4 });
   const chalkMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
   const ground = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.06, 16.5), turfMat);

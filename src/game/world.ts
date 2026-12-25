@@ -111,7 +111,6 @@ import {
 import { ProceduralTextureSet } from './textures';
 import {
   ChapterMissionDef,
-  FinaleChoice,
   HornStyleId,
   InteractiveSpot,
   InteriorId,
@@ -127,7 +126,6 @@ import {
   WATER_RACE_CHECKPOINTS,
   VEHICLE_SPECS,
   CHAPTER_MISSIONS,
-  FINALE_CHOICES,
   SPRAY_TAG_SPOTS,
 } from './data';
 
