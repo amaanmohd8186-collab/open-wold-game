@@ -1081,27 +1081,62 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* High-Speed & Nitro Radial Speed-Lines Overlay (Zero-Lag GPU Composited) */}
+      {/* High-Speed Cinematic Motion Blur, Chromatic Tunnel & Nitro Speed-Lines (GPU Composited) */}
       {hud.mode === 'driving' &&
         !hud.outcomeOverlay &&
-        (hud.nitroActive || hud.speedKmh >= 120) && (
-          <div
-            className="pointer-events-none fixed inset-0 z-0 overflow-hidden transition-opacity duration-200"
-            style={{
-              opacity: hud.nitroActive
-                ? 0.42
-                : Math.min(0.32, Math.max(0.08, (hud.speedKmh - 115) / 260)),
-              backgroundImage: hud.nitroActive
-                ? 'repeating-conic-gradient(from 0deg at 50% 50%, rgba(34,211,238,0.38) 0deg 0.7deg, transparent 0.7deg 5.5deg, rgba(244,63,94,0.28) 5.5deg 6.1deg, transparent 6.1deg 11deg)'
-                : 'repeating-conic-gradient(from 0deg at 50% 50%, rgba(248,250,252,0.24) 0deg 0.6deg, transparent 0.6deg 9deg)',
-              WebkitMaskImage:
-                'radial-gradient(circle at 50% 50%, transparent 46%, rgba(0,0,0,0.45) 72%, rgba(0,0,0,1) 100%)',
-              maskImage:
-                'radial-gradient(circle at 50% 50%, transparent 46%, rgba(0,0,0,0.45) 72%, rgba(0,0,0,1) 100%)',
-            }}
-            aria-hidden="true"
-          />
-        )}
+        (hud.nitroActive || hud.speedKmh >= 95) && (() => {
+          const speedFactor = Math.min(1, Math.max(0, (hud.speedKmh - 95) / 145));
+          const blurPx = hud.nitroActive
+            ? Math.min(10, 4.5 + speedFactor * 5.5)
+            : Math.min(6.5, speedFactor * 6.5);
+          const streakOpacity = hud.nitroActive
+            ? 0.58
+            : Math.min(0.38, 0.06 + speedFactor * 0.32);
+          return (
+            <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+              {/* Peripheral Radial Motion Blur Ring (keeps center road crisp) */}
+              <div
+                className="absolute inset-0 transition-opacity duration-150"
+                style={{
+                  opacity: hud.nitroActive ? 0.92 : Math.min(0.78, speedFactor * 0.9),
+                  backdropFilter: `blur(${blurPx.toFixed(1)}px) saturate(${hud.nitroActive ? 1.32 : 1.08})`,
+                  WebkitBackdropFilter: `blur(${blurPx.toFixed(1)}px) saturate(${hud.nitroActive ? 1.32 : 1.08})`,
+                  WebkitMaskImage:
+                    'radial-gradient(ellipse at 50% 52%, transparent 38%, rgba(0,0,0,0.42) 66%, rgba(0,0,0,1) 96%)',
+                  maskImage:
+                    'radial-gradient(ellipse at 50% 52%, transparent 38%, rgba(0,0,0,0.42) 66%, rgba(0,0,0,1) 96%)',
+                }}
+              />
+              {/* Directional Radial Speed Streaks */}
+              <div
+                className="absolute -inset-8 transition-opacity duration-150"
+                style={{
+                  opacity: streakOpacity,
+                  transform: hud.nitroActive ? 'scale(1.06)' : 'scale(1.02)',
+                  backgroundImage: hud.nitroActive
+                    ? 'repeating-conic-gradient(from 4deg at 50% 52%, rgba(34,211,238,0.48) 0deg 0.85deg, transparent 0.85deg 4.8deg, rgba(251,146,60,0.34) 4.8deg 5.3deg, transparent 5.3deg 9.5deg, rgba(244,63,94,0.28) 9.5deg 10deg, transparent 10deg 14deg)'
+                    : 'repeating-conic-gradient(from 0deg at 50% 52%, rgba(248,250,252,0.28) 0deg 0.65deg, transparent 0.65deg 8.5deg)',
+                  WebkitMaskImage:
+                    'radial-gradient(ellipse at 50% 52%, transparent 42%, rgba(0,0,0,0.5) 70%, rgba(0,0,0,1) 100%)',
+                  maskImage:
+                    'radial-gradient(ellipse at 50% 52%, transparent 42%, rgba(0,0,0,0.5) 70%, rgba(0,0,0,1) 100%)',
+                }}
+              />
+              {/* Subtle Chromatic Nitro Edge Tunnel Vignette */}
+              {(hud.nitroActive || hud.speedKmh >= 165) && (
+                <div
+                  className="absolute inset-0 transition-opacity duration-150"
+                  style={{
+                    opacity: hud.nitroActive ? 0.52 : Math.min(0.32, (hud.speedKmh - 165) / 140),
+                    boxShadow: hud.nitroActive
+                      ? 'inset 0 0 110px rgba(6,182,212,0.55), inset 0 0 220px rgba(244,63,94,0.28)'
+                      : 'inset 0 0 120px rgba(15,23,42,0.6)',
+                  }}
+                />
+              )}
+            </div>
+          );
+        })()}
 
 
 

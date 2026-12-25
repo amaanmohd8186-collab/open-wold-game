@@ -2,13 +2,31 @@ import * as THREE from 'three';
 import type { WeatherType } from './types';
 import type { WorldVehicle } from './world';
 
+export type BharatMetroViewMode = 'window_left' | 'window_right' | 'cab_fp' | 'aisle_fp';
+
+export interface MetroStationDef {
+  id: number;
+  name: string;
+  shortName: string;
+  t: number;
+  x: number;
+  z: number;
+}
+
+export const METRO_STATIONS: MetroStationDef[] = [
+  { id: 0, name: 'West Market Station', shortName: 'West Mkt', t: 0.0, x: -42, z: 38 },
+  { id: 1, name: 'Central Connaught Station', shortName: 'Central', t: 0.25, x: 4, z: 48 },
+  { id: 2, name: 'East Plaza Station', shortName: 'East Plaza', t: 0.5, x: 44, z: -8 },
+  { id: 3, name: 'North Skyline Station', shortName: 'North Sky', t: 0.75, x: -10, z: -48 },
+];
+
 export const REALISM_SPOTS = {
   carWash: { x: -42, z: 2, name: 'Desi Mechanic & Foam Car Wash' },
   atmBooth: { x: 16, z: -20, name: 'Bharat ATM Booth' },
   clinic: { x: -18, z: -38, name: 'Mohalla City Clinic' },
   temple: { x: -54, z: -8, name: 'Morning Temple & Dhoop Bell' },
-  metroWest: { x: -34, z: 36, name: 'West Market Metro Station' },
-  metroEast: { x: 34, z: -32, name: 'East Plaza Metro Station' },
+  metroWest: { x: -42, z: 38, name: 'West Market Metro Station' },
+  metroEast: { x: 44, z: -8, name: 'East Plaza Metro Station' },
 } as const;
 
 export type RealismSpotKey = keyof typeof REALISM_SPOTS;
@@ -40,6 +58,12 @@ export interface ActiveTiffinDelivery {
 export interface RealismUpgradeUiState {
   isRidingMetro: boolean;
   currentMetroStation: string;
+  nextMetroStation: string;
+  metroCoachIdx: number;
+  metroViewMode: BharatMetroViewMode;
+  metroSpeedKmh: number;
+  metroStatus: 'Cruising' | 'Stopping' | 'Doors Open' | 'Departing';
+  metroOnboardCount: number;
   atmCooldownSec: number;
   templeCooldownSec: number;
   clinicCooldownSec: number;
@@ -92,11 +116,33 @@ export class RealIndiaRealismPack {
   private washCooldown = 0;
   private washesCompleted = 0;
 
-  // 2. Elevated Metro Viaduct & 3-Car Train
+  // 2. Elevated Skyline Metro Viaduct, 4 Stations, 4-Car Train & Boarding Passengers
   private metroCurve!: THREE.CatmullRomCurve3;
   private metroCars: THREE.Group[] = [];
-  private metroProgress = 0;
+  private metroDoorPairs: Array<{ leftFront: THREE.Mesh; leftBack: THREE.Mesh; rightFront: THREE.Mesh; rightBack: THREE.Mesh }> = [];
+  private metroStraps: THREE.Mesh[] = [];
+  private metroProgress = 0.0;
+  private metroSpeed = 0.032;
+  private metroState: 'cruising' | 'decelerating' | 'doors_open' | 'accelerating' = 'cruising';
+  private metroDwellTimer = 0;
+  private metroDoorAnim = 0; // 0 closed, 1 open
+  private metroLastStopIdx = -1;
+  private metroCoachIdx = 1; // default Window Lounge (Coach 2)
+  private metroViewMode: BharatMetroViewMode = 'window_left';
+  private metroOnboardCount = 12;
   private isRidingMetro = false;
+  private stationBoardCtxs: Array<{ ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; stIdx: number }> = [];
+  private stationBoardUpdateTimer = 0;
+  private metroStationPassengers: Array<{
+    mesh: THREE.Group;
+    stationIdx: number;
+    waitLocalPos: THREE.Vector3;
+    phase: number;
+    role: 'waiting' | 'boarding' | 'alighting' | 'done';
+    animT: number;
+    startPos: THREE.Vector3;
+    targetPos: THREE.Vector3;
+  }> = [];
 
   // 3. ATM, Clinic & Morning Temple
   private atmCooldown = 0;
@@ -129,6 +175,8 @@ export class RealIndiaRealismPack {
   private readonly _worldPos = new THREE.Vector3();
   private readonly _lookPos = new THREE.Vector3();
   private readonly _tan = new THREE.Vector3();
+  private readonly _side = new THREE.Vector3();
+  private readonly _up = new THREE.Vector3(0, 1, 0);
   private readonly ownedTextures: THREE.Texture[] = [];
 
   constructor(
@@ -230,79 +278,361 @@ export class RealIndiaRealismPack {
 
   private buildElevatedMetroSystem(): void {
     const metroGroup = new THREE.Group();
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.75, metalness: 0.1 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.28 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.72, metalness: 0.12 });
+    const darkConcreteMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8, metalness: 0.1 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.88, roughness: 0.25 });
+    const glassCanopyMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.12,
+      metalness: 0.3,
+    });
     const cyanLed = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const warmLed = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // Elevated closed spline loop over city districts (y = 8.4m viaduct height)
+    // Elevated closed spline loop crossing the city skyline (y = 10.6m viaduct height)
     const pts = [
-      new THREE.Vector3(-42, 8.4, 38),
-      new THREE.Vector3(0, 8.4, 46),
-      new THREE.Vector3(44, 8.4, 24),
-      new THREE.Vector3(44, 8.4, -34),
-      new THREE.Vector3(0, 8.4, -50),
-      new THREE.Vector3(-46, 8.4, -30),
+      new THREE.Vector3(-42, 10.6, 38),
+      new THREE.Vector3(-18, 10.6, 48),
+      new THREE.Vector3(4, 10.6, 48),
+      new THREE.Vector3(34, 10.6, 34),
+      new THREE.Vector3(44, 10.6, -8),
+      new THREE.Vector3(36, 10.6, -38),
+      new THREE.Vector3(-10, 10.6, -48),
+      new THREE.Vector3(-46, 10.6, -24),
     ];
-    this.metroCurve = new THREE.CatmullRomCurve3(pts, true);
+    this.metroCurve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.42);
 
-    const deckGeo = new THREE.TubeGeometry(this.metroCurve, 120, 1.45, 8, true);
-    const deck = new THREE.Mesh(deckGeo, concreteMat);
+    // Sculpted elevated deck + dual steel rails + glowing cyan skyline guide strip
+    const deckGeo = new THREE.TubeGeometry(this.metroCurve, 160, 1.55, 6, true);
+    const deck = new THREE.Mesh(deckGeo, darkConcreteMat);
+    deck.scale.set(1, 0.36, 1);
+    deck.position.y = 6.75; // compensate scaled Y around 10.6
     metroGroup.add(deck);
 
-    // Concrete Support Piers along loop
-    for (let i = 0; i < 16; i++) {
-      const p = this.metroCurve.getPointAt(i / 16);
-      const gy = this.getSurfaceHeight(p.x, p.z);
-      const h = Math.max(2, p.y - gy);
-      const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.9, h, 10), concreteMat);
-      pier.position.set(p.x, gy + h * 0.5, p.z);
-      metroGroup.add(pier);
-    }
-
-    // Two Boarding Stations (West Market & East Plaza)
-    for (const st of [REALISM_SPOTS.metroWest, REALISM_SPOTS.metroEast]) {
-      const gy = this.getSurfaceHeight(st.x, st.z);
+    // Concrete deck slab segments, parapet curbs, steel sleepers & skyline LEDs
+    const segCount = 96;
+    const tieGeo = new THREE.BoxGeometry(3.2, 0.16, 0.28);
+    const railSegGeo = new THREE.BoxGeometry(0.14, 0.18, 3.6);
+    const slabGeo = new THREE.BoxGeometry(3.5, 0.45, 3.8);
+    const ledGeo = new THREE.BoxGeometry(0.12, 0.12, 3.6);
+    const parapetGeo = new THREE.BoxGeometry(0.24, 0.85, 3.8);
+    for (let i = 0; i < segCount; i++) {
+      const p = this.metroCurve.getPointAt(i / segCount);
+      this.metroCurve.getTangentAt(i / segCount, this._tan);
       const sg = new THREE.Group();
-      sg.position.set(st.x, gy, st.z);
+      sg.position.copy(p);
+      sg.lookAt(p.x + this._tan.x, p.y + this._tan.y, p.z + this._tan.z);
 
-      const stair = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.4, 7.2), concreteMat);
-      stair.position.y = 0.2;
-      sg.add(stair);
-      for (const sx of [-2.4, 2.4]) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 8.2, 8), railMat);
-        col.position.set(sx, 4.1, 0);
-        sg.add(col);
-      }
-      const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.4, 8.5), railMat);
-      canopy.position.y = 8.4;
-      sg.add(canopy);
-      const tex = this.createSignTex(st.name.toUpperCase(), 'ELEVATED BHARAT METRO', '#091529', '#22d3ee');
-      const board = new THREE.Mesh(
-        new THREE.BoxGeometry(6.2, 1.15, 0.22),
-        [railMat, railMat, railMat, railMat, new THREE.MeshBasicMaterial({ map: tex }), new THREE.MeshBasicMaterial({ map: tex })],
-      );
-      board.position.set(0, 4.8, 3.6);
-      sg.add(board);
+      const slab = new THREE.Mesh(slabGeo, concreteMat);
+      slab.position.y = -0.24;
+      sg.add(slab);
+      const parL = new THREE.Mesh(parapetGeo, darkConcreteMat);
+      parL.position.set(-1.68, 0.32, 0);
+      const parR = new THREE.Mesh(parapetGeo, darkConcreteMat);
+      parR.position.set(1.68, 0.32, 0);
+      sg.add(parL, parR);
+      const ledL = new THREE.Mesh(ledGeo, cyanLed);
+      ledL.position.set(-1.82, -0.05, 0);
+      const ledR = new THREE.Mesh(ledGeo, cyanLed);
+      ledR.position.set(1.82, -0.05, 0);
+      sg.add(ledL, ledR);
+      const railL = new THREE.Mesh(railSegGeo, railMat);
+      railL.position.set(-0.72, 0.08, 0);
+      const railR = new THREE.Mesh(railSegGeo, railMat);
+      railR.position.set(0.72, 0.08, 0);
+      sg.add(railL, railR);
+      const tie = new THREE.Mesh(tieGeo, darkConcreteMat);
+      tie.position.set(0, -0.02, 0);
+      sg.add(tie);
+
       metroGroup.add(sg);
     }
 
-    // 3-Car Silver & Cyan Elevated Metro Train
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.72, roughness: 0.22 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.4 });
-    for (let i = 0; i < 3; i++) {
+    // Concrete Support Y-Piers along loop
+    for (let i = 0; i < 20; i++) {
+      const p = this.metroCurve.getPointAt(i / 20);
+      const gy = this.getSurfaceHeight(p.x, p.z);
+      const h = Math.max(3, p.y - gy - 0.5);
+      const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.96, h, 10), concreteMat);
+      pier.position.set(p.x, gy + h * 0.5, p.z);
+      metroGroup.add(pier);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.65, 1.4), darkConcreteMat);
+      this.metroCurve.getTangentAt(i / 20, this._tan);
+      cap.position.set(p.x, p.y - 0.72, p.z);
+      cap.rotation.y = Math.atan2(this._tan.x, this._tan.z);
+      metroGroup.add(cap);
+    }
+
+    // 4 Elevated Skyline Stations with Platforms, Arched Canopies, LED Arrival Boards & Waiting Commuters
+    const outfitPalette = [0xef4444, 0xf59e0b, 0x3b82f6, 0x10b981, 0xec4899, 0xa855f7, 0x06b6d4];
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd69e72, roughness: 0.75 });
+    const pantMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+
+    for (const st of METRO_STATIONS) {
+      const pt = this.metroCurve.getPointAt(st.t);
+      this.metroCurve.getTangentAt(st.t, this._tan);
+      const gy = this.getSurfaceHeight(pt.x, pt.z);
+
+      const sg = new THREE.Group();
+      sg.position.set(pt.x, pt.y, pt.z);
+      sg.lookAt(pt.x + this._tan.x, pt.y + this._tan.y, pt.z + this._tan.z);
+
+      // Ground elevator tower connecting street to elevated platform
+      const shaftH = Math.max(4, pt.y - gy);
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(3.4, shaftH, 4.2), darkConcreteMat);
+      shaft.position.set(3.8, -shaftH * 0.5, 0);
+      sg.add(shaft);
+
+      // Boarding Platform Deck on left/right side (+X local)
+      const platDeck = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.45, 22), concreteMat);
+      platDeck.position.set(3.4, 0.25, 0);
+      sg.add(platDeck);
+      const yLine = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 21.6), yellowLineMat);
+      yLine.position.set(1.75, 0.5, 0);
+      sg.add(yLine);
+
+      // Arched Steel & Glass Skyline Canopy
+      for (const pz of [-9, -3, 3, 9]) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 4.1, 8), railMat);
+        col.position.set(4.9, 2.35, pz);
+        sg.add(col);
+      }
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.22, 22.8), glassCanopyMat);
+      canopy.position.set(3.3, 4.45, 0);
+      sg.add(canopy);
+      const roofLight = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.08, 20), warmLed);
+      roofLight.position.set(3.3, 4.28, 0);
+      sg.add(roofLight);
+
+      // Ground-visible station sign & live digital LED arrival board
+      const signTex = this.createSignTex(st.name.toUpperCase(), 'ELEVATED SKYLINE METRO • LINE 1', '#071426', '#22d3ee');
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 1.3, 8.2),
+        [new THREE.MeshBasicMaterial({ map: signTex }), new THREE.MeshBasicMaterial({ map: signTex }), railMat, railMat, railMat, railMat],
+      );
+      board.position.set(5.15, 3.6, 0);
+      sg.add(board);
+
+      const ledCanvas = document.createElement('canvas');
+      ledCanvas.width = 256;
+      ledCanvas.height = 64;
+      const lctx = ledCanvas.getContext('2d');
+      const ltex = new THREE.CanvasTexture(ledCanvas);
+      ltex.colorSpace = THREE.SRGBColorSpace;
+      this.ownedTextures.push(ltex);
+      if (lctx) {
+        this.stationBoardCtxs.push({ ctx: lctx, tex: ltex, stIdx: st.id });
+      }
+      const ledSign = new THREE.Mesh(
+        new THREE.BoxGeometry(2.8, 0.72, 0.14),
+        new THREE.MeshBasicMaterial({ map: ltex }),
+      );
+      ledSign.position.set(3.4, 3.55, 10.6);
+      sg.add(ledSign);
+
+      // Waiting 3D Commuters on platform
+      for (let pIdx = 0; pIdx < 5; pIdx++) {
+        const pm = new THREE.Group();
+        const torsoMat = new THREE.MeshStandardMaterial({
+          color: outfitPalette[(st.id * 3 + pIdx) % outfitPalette.length],
+          roughness: 0.72,
+        });
+        const legs = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.76, 0.22), pantMat);
+        legs.position.y = 0.38;
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.58, 0.24), torsoMat);
+        torso.position.y = 1.04;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), skinMat);
+        head.position.y = 1.5;
+        pm.add(legs, torso, head);
+
+        const waitZ = -7.2 + pIdx * 3.5 + (Math.random() - 0.5) * 0.8;
+        const waitX = 2.65 + (pIdx % 2) * 0.65;
+        const localWait = new THREE.Vector3(waitX, 0.48, waitZ);
+        pm.position.copy(localWait);
+        sg.add(pm);
+
+        this.metroStationPassengers.push({
+          mesh: pm,
+          stationIdx: st.id,
+          waitLocalPos: localWait.clone(),
+          phase: Math.random() * Math.PI * 2,
+          role: 'waiting',
+          animT: 0,
+          startPos: localWait.clone(),
+          targetPos: new THREE.Vector3(1.15, 0.48, waitZ),
+        });
+      }
+
+      metroGroup.add(sg);
+    }
+
+    // 4-Compartment Articulated Silver & Cyan Metro Train with Walk-in Interiors & Sliding Doors
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.78, roughness: 0.18 });
+    const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.35 });
+    const interiorFloorMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.65 });
+    const glassPaneMat = new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.08,
+      metalness: 0.2,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.65, roughness: 0.26 });
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 });
+    const bellowsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.92 });
+    const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+    const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+
+    const carCount = 4;
+    for (let i = 0; i < carCount; i++) {
       const car = new THREE.Group();
-      const shell = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.4, 7.4), bodyMat);
-      shell.position.y = 2.0;
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.35, 7.45), cyanLed);
-      stripe.position.y = 1.45;
-      const win = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.75, 6.2), glassMat);
-      win.position.y = 2.35;
-      car.add(shell, stripe, win);
+      const carLen = 7.4;
+
+      // Floor, Roof, Lower Skirt & Front/Back End Bulkheads
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.22, carLen), interiorFloorMat);
+      floor.position.y = 0.56;
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.38, carLen), bodyMat);
+      skirt.position.y = 0.36;
+      const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, carLen + 0.04), cyanLed);
+      stripeL.position.set(-1.32, 1.0, 0);
+      const stripeR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, carLen + 0.04), cyanLed);
+      stripeR.position.set(1.32, 1.0, 0);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.24, carLen), bodyMat);
+      roof.position.y = 3.06;
+      const ceilingLight = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.06, carLen - 0.8), warmLed);
+      ceilingLight.position.y = 2.91;
+
+      // Side Lower Walls & Panoramic Transparent Window Panes
+      const wallLowL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.88, carLen), bodyMat);
+      wallLowL.position.set(-1.24, 1.08, 0);
+      const wallLowR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.88, carLen), bodyMat);
+      wallLowR.position.set(1.24, 1.08, 0);
+      const winL = new THREE.Mesh(new THREE.PlaneGeometry(carLen - 0.6, 1.38), glassPaneMat);
+      winL.rotation.y = Math.PI / 2;
+      winL.position.set(-1.24, 2.2, 0);
+      const winR = new THREE.Mesh(new THREE.PlaneGeometry(carLen - 0.6, 1.38), glassPaneMat);
+      winR.rotation.y = Math.PI / 2;
+      winR.position.set(1.24, 2.2, 0);
+
+      // Window Mullions / Pillars
+      for (const mz of [-3.4, -1.6, 1.6, 3.4]) {
+        const pL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.48, 0.22), darkTrimMat);
+        pL.position.set(-1.24, 2.22, mz);
+        const pR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.48, 0.22), darkTrimMat);
+        pR.position.set(1.24, 2.22, mz);
+        car.add(pL, pR);
+      }
+
+      // Interior Bench Seats along left & right walls
+      for (const sz of [-2.35, 2.35]) {
+        const seatL = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.42, 2.1), seatMat);
+        seatL.position.set(-0.92, 0.88, sz);
+        const seatR = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.42, 2.1), seatMat);
+        seatR.position.set(0.92, 0.88, sz);
+        car.add(seatL, seatR);
+      }
+
+      // Hanging swaying passenger hand-straps inside ceiling rail
+      for (const stz of [-2.1, -0.7, 0.7, 2.1]) {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.08), strapMat);
+        strap.position.set(stz % 1.4 === 0 ? -0.35 : 0.35, 2.66, stz);
+        car.add(strap);
+        this.metroStraps.push(strap);
+      }
+
+      // Sliding Double Pocket Doors on both sides (center opening)
+      const doorGeo = new THREE.BoxGeometry(0.12, 2.18, 0.82);
+      const leftFront = new THREE.Mesh(doorGeo, doorMat);
+      leftFront.position.set(-1.28, 1.78, 0.43);
+      const leftBack = new THREE.Mesh(doorGeo, doorMat);
+      leftBack.position.set(-1.28, 1.78, -0.43);
+      const rightFront = new THREE.Mesh(doorGeo, doorMat);
+      rightFront.position.set(1.28, 1.78, 0.43);
+      const rightBack = new THREE.Mesh(doorGeo, doorMat);
+      rightBack.position.set(1.28, 1.78, -0.43);
+      car.add(leftFront, leftBack, rightFront, rightBack);
+      this.metroDoorPairs.push({ leftFront, leftBack, rightFront, rightBack });
+
+      // Bogie wheel frames
+      for (const bz of [-2.2, 2.2]) {
+        const bogie = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.32, 1.65), darkTrimMat);
+        bogie.position.set(0, 0.2, bz);
+        car.add(bogie);
+      }
+
+      // Lead coach driver windshield & glowing headlights + pantograph; rear coach tail lights
+      if (i === 0) {
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(2.58, 1.0, 0.75), bodyMat);
+        nose.position.set(0, 1.15, carLen * 0.5 + 0.35);
+        const windshield = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.2), glassPaneMat);
+        windshield.position.set(0, 2.28, carLen * 0.5 + 0.04);
+        const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.24, 0.14), headLightMat);
+        hlL.position.set(-0.78, 1.06, carLen * 0.5 + 0.74);
+        const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.24, 0.14), headLightMat);
+        hlR.position.set(0.78, 1.06, carLen * 0.5 + 0.74);
+        const panto = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.9, 1.1), railMat);
+        panto.position.set(0, 3.56, -0.6);
+        car.add(nose, windshield, hlL, hlR, panto);
+      } else {
+        // Articulated accordion bellows connecting to coach ahead
+        const bellows = new THREE.Mesh(new THREE.BoxGeometry(2.15, 2.15, 0.75), bellowsMat);
+        bellows.position.set(0, 1.82, carLen * 0.5 + 0.38);
+        car.add(bellows);
+      }
+      if (i === carCount - 1) {
+        const tlL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.12), tailLightMat);
+        tlL.position.set(-0.78, 1.08, -carLen * 0.5 - 0.05);
+        const tlR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.12), tailLightMat);
+        tlR.position.set(0.78, 1.08, -carLen * 0.5 - 0.05);
+        car.add(tlL, tlR);
+      }
+
+      car.add(floor, skirt, stripeL, stripeR, roof, ceilingLight, wallLowL, wallLowR, winL, winR);
       metroGroup.add(car);
       this.metroCars.push(car);
     }
 
     this.root.add(metroGroup);
+    this.refreshStationBoards();
+  }
+
+  private refreshStationBoards(): void {
+    const nextIdx = this.getNextStationIndex();
+    const stStatus =
+      this.metroState === 'doors_open'
+        ? 'DOORS OPEN • BOARDING'
+        : this.metroState === 'decelerating'
+          ? 'ARRIVING NOW'
+          : 'ON TIME • ELEVATED';
+    for (const b of this.stationBoardCtxs) {
+      const ctx = b.ctx;
+      ctx.fillStyle = '#071426';
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(2, 2, 252, 60);
+      ctx.fillStyle = b.stIdx === nextIdx ? '#fde047' : '#38bdf8';
+      ctx.font = 'bold 16px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(b.stIdx === nextIdx ? stStatus : `NEXT: ${METRO_STATIONS[nextIdx].shortName.toUpperCase()}`, 128, 25);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(`ONBOARD: ${this.metroOnboardCount} • 4 COACHES`, 128, 48);
+      b.tex.needsUpdate = true;
+    }
+  }
+
+  private getNextStationIndex(): number {
+    for (const st of METRO_STATIONS) {
+      if (st.t > this.metroProgress + 0.01) return st.id;
+    }
+    return 0;
   }
 
   private buildAtmAndClinicHubs(): void {
@@ -555,10 +885,54 @@ export class RealIndiaRealismPack {
   public toggleMetroRide(): boolean {
     this.isRidingMetro = !this.isRidingMetro;
     if (this.isRidingMetro) {
-      this.callbacks.onSpeakHindi('Bharat Metro mein aapka swagat hai!');
-      this.callbacks.onBanner('Riding Elevated Metro', 'Click Exit Metro anytime to step down!', 'neon');
+      this.callbacks.onSpeakHindi('Bharat Skyline Metro mein aapka swagat hai!');
+      this.callbacks.onBanner(
+        `Boarded Coach ${this.metroCoachIdx + 1}`,
+        'Switch Coaches 1–4 or First-Person Window Views anytime!',
+        'neon',
+      );
     }
     return this.isRidingMetro;
+  }
+
+  public setMetroCoach(coachIdx: number): void {
+    this.metroCoachIdx = Math.max(0, Math.min(this.metroCars.length - 1, coachIdx));
+    if (this.metroCoachIdx === 0) {
+      this.metroViewMode = 'cab_fp';
+    }
+  }
+
+  public setMetroViewMode(mode: BharatMetroViewMode): void {
+    this.metroViewMode = mode;
+    if (mode === 'cab_fp') this.metroCoachIdx = 0;
+  }
+
+  public jumpToMetroStation(stationIdx: number): void {
+    const st = METRO_STATIONS[stationIdx % METRO_STATIONS.length];
+    if (!st) return;
+    this.metroProgress = st.t;
+    this.metroSpeed = 0;
+    this.metroState = 'doors_open';
+    this.metroDwellTimer = 5.2;
+    this.metroLastStopIdx = st.id;
+    this.triggerStationBoarding(st.id);
+    this.isRidingMetro = true;
+    this.callbacks.onSpeakHindi(`Agla station ${st.name}`);
+    this.callbacks.onBanner(`Arrived: ${st.name}`, 'Doors open — passengers boarding live!', 'neon');
+  }
+
+  private triggerStationBoarding(stationIdx: number): void {
+    let boarding = 0;
+    for (const p of this.metroStationPassengers) {
+      if (p.stationIdx !== stationIdx) continue;
+      p.role = 'boarding';
+      p.animT = 0;
+      p.startPos.copy(p.waitLocalPos);
+      p.targetPos.set(0.85, 0.48, (Math.random() - 0.5) * 3.0);
+      boarding++;
+    }
+    this.metroOnboardCount = Math.min(48, Math.max(6, this.metroOnboardCount + Math.max(1, boarding - 2)));
+    this.refreshStationBoards();
   }
 
   public startTiffinDelivery(): void {
@@ -579,20 +953,80 @@ export class RealIndiaRealismPack {
   }
 
   public getMetroCameraPose(): { pos: THREE.Vector3; lookAt: THREE.Vector3 } | null {
-    if (!this.isRidingMetro || !this.metroCars[0]) return null;
-    this.metroCars[0].getWorldPosition(this._worldPos);
-    const ahead = (this.metroProgress + 0.04) % 1;
-    this.metroCurve.getPointAt(ahead, this._lookPos);
-    this._worldPos.y += 3.2;
-    this._lookPos.y += 1.4;
+    if (!this.isRidingMetro || this.metroCars.length === 0) return null;
+    const coach = this.metroCars[Math.min(this.metroCoachIdx, this.metroCars.length - 1)];
+    if (!coach) return null;
+    coach.getWorldPosition(this._worldPos);
+
+    const coachOffset = this.metroCoachIdx * 0.029;
+    const ct = (this.metroProgress - coachOffset + 1) % 1;
+    this.metroCurve.getTangentAt(ct, this._tan).normalize();
+    this._side.crossVectors(this._tan, this._up).normalize();
+
+    // Subtle organic rail-joint sway while moving
+    const sway = this.metroSpeed > 0.002 ? Math.sin(this.elapsed * 9.5) * 0.028 : 0;
+    const bob = this.metroSpeed > 0.002 ? Math.sin(this.elapsed * 18.0) * 0.015 : 0;
+
+    if (this.metroViewMode === 'cab_fp') {
+      // First-person Driver Windshield View looking straight down the skyline rails
+      this._worldPos.addScaledVector(this._tan, 2.75);
+      this._worldPos.y += 2.18 + bob;
+      this._lookPos.copy(this._worldPos).addScaledVector(this._tan, 28);
+      this._lookPos.y -= 1.05;
+    } else if (this.metroViewMode === 'window_left') {
+      // First-person Left Panoramic Window Seat looking right out over the skyline
+      this._worldPos.addScaledVector(this._side, -0.58 + sway);
+      this._worldPos.addScaledVector(this._tan, 0.25);
+      this._worldPos.y += 2.08 + bob;
+      this._lookPos
+        .copy(this._worldPos)
+        .addScaledVector(this._side, -16)
+        .addScaledVector(this._tan, 5.8);
+      this._lookPos.y -= 0.45;
+    } else if (this.metroViewMode === 'window_right') {
+      // First-person Right Panoramic Window Seat looking across city & station platforms
+      this._worldPos.addScaledVector(this._side, 0.58 + sway);
+      this._worldPos.addScaledVector(this._tan, 0.25);
+      this._worldPos.y += 2.08 + bob;
+      this._lookPos
+        .copy(this._worldPos)
+        .addScaledVector(this._side, 16)
+        .addScaledVector(this._tan, 5.8);
+      this._lookPos.y -= 0.45;
+    } else {
+      // First-person Standing Interior Aisle view showing hanging straps, seats & both windows
+      this._worldPos.addScaledVector(this._tan, -2.55);
+      this._worldPos.addScaledVector(this._side, sway);
+      this._worldPos.y += 2.02 + bob;
+      this._lookPos.copy(this._worldPos).addScaledVector(this._tan, 12);
+      this._lookPos.y -= 0.12;
+    }
     return { pos: this._worldPos, lookAt: this._lookPos };
   }
 
   public getUiState(): RealismUpgradeUiState {
-    const currentStation = this.metroProgress < 0.5 ? 'West Market Station' : 'East Plaza Station';
+    const nextIdx = this.getNextStationIndex();
+    const curStation =
+      this.metroLastStopIdx >= 0 && this.metroState === 'doors_open'
+        ? METRO_STATIONS[this.metroLastStopIdx].name
+        : METRO_STATIONS[(nextIdx + METRO_STATIONS.length - 1) % METRO_STATIONS.length].name;
+    const statusLabel: RealismUpgradeUiState['metroStatus'] =
+      this.metroState === 'doors_open'
+        ? 'Doors Open'
+        : this.metroState === 'decelerating'
+          ? 'Stopping'
+          : this.metroState === 'accelerating'
+            ? 'Departing'
+            : 'Cruising';
     return {
       isRidingMetro: this.isRidingMetro,
-      currentMetroStation: currentStation,
+      currentMetroStation: curStation,
+      nextMetroStation: METRO_STATIONS[nextIdx].shortName,
+      metroCoachIdx: this.metroCoachIdx,
+      metroViewMode: this.metroViewMode,
+      metroSpeedKmh: Math.round(this.metroSpeed * 2250),
+      metroStatus: statusLabel,
+      metroOnboardCount: this.metroOnboardCount,
       atmCooldownSec: Math.ceil(this.atmCooldown),
       templeCooldownSec: Math.ceil(this.templeCooldown),
       clinicCooldownSec: Math.ceil(this.clinicCooldown),
@@ -631,15 +1065,121 @@ export class RealIndiaRealismPack {
     this.templeCooldown = Math.max(0, this.templeCooldown - dt);
     this.washCooldown = Math.max(0, this.washCooldown - dt);
 
-    // 1. Elevated 3-Car Metro Train glide along viaduct curve
-    this.metroProgress = (this.metroProgress + dt * 0.036) % 1;
+    // 1. Operational 4-Station Skyline Metro Cycle, Sliding Doors & Dynamic Passenger Boarding
+    const cruiseSpeed = 0.032;
+    const prevSpeed = this.metroSpeed;
+    if (this.metroState === 'doors_open') {
+      this.metroSpeed = 0;
+      this.metroDwellTimer -= dt;
+      const wantOpen = this.metroDwellTimer > 0.75 ? 1 : 0;
+      this.metroDoorAnim += (wantOpen - this.metroDoorAnim) * (1 - Math.exp(-7.5 * dt));
+      if (this.metroDwellTimer <= 0) {
+        this.metroState = 'accelerating';
+        const nextSt = METRO_STATIONS[this.getNextStationIndex()];
+        if (this.isRidingMetro) {
+          this.callbacks.onSpeakHindi(`Darwaze band ho rahe hain. Agla station ${nextSt.shortName}`);
+        }
+        this.refreshStationBoards();
+      }
+    } else {
+      // Check proximity to nearest upcoming station for smooth deceleration stop
+      let stoppingAt: MetroStationDef | null = null;
+      for (const st of METRO_STATIONS) {
+        if (st.id === this.metroLastStopIdx) continue;
+        let diff = st.t - this.metroProgress;
+        if (diff < -0.5) diff += 1;
+        if (diff > -0.004 && diff < 0.032) {
+          stoppingAt = st;
+          break;
+        }
+      }
+      if (stoppingAt) {
+        this.metroState = 'decelerating';
+        const rem = Math.max(0, (stoppingAt.t - this.metroProgress + 1) % 1);
+        const targetSpd = rem < 0.004 ? 0 : Math.max(0.007, cruiseSpeed * (rem / 0.032));
+        this.metroSpeed += (targetSpd - this.metroSpeed) * (1 - Math.exp(-6 * dt));
+        if (rem < 0.003 || this.metroSpeed < 0.004) {
+          this.metroProgress = stoppingAt.t;
+          this.metroSpeed = 0;
+          this.metroState = 'doors_open';
+          this.metroDwellTimer = 5.0;
+          this.metroLastStopIdx = stoppingAt.id;
+          this.triggerStationBoarding(stoppingAt.id);
+          if (this.isRidingMetro) {
+            this.callbacks.onSpeakHindi(`Agla station ${stoppingAt.name}. Kripya sawdhani se utrein.`);
+          }
+        }
+      } else {
+        this.metroSpeed += (cruiseSpeed - this.metroSpeed) * (1 - Math.exp(-2.8 * dt));
+        this.metroState = this.metroSpeed < cruiseSpeed * 0.9 ? 'accelerating' : 'cruising';
+        // Clear lastStop lock once comfortably past station
+        if (this.metroLastStopIdx >= 0) {
+          const st = METRO_STATIONS[this.metroLastStopIdx];
+          const passed = Math.abs((this.metroProgress - st.t + 1.5) % 1 - 0.5);
+          if (passed > 0.06) this.metroLastStopIdx = -1;
+        }
+      }
+      this.metroDoorAnim += (0 - this.metroDoorAnim) * (1 - Math.exp(-8 * dt));
+      this.metroProgress = (this.metroProgress + this.metroSpeed * dt) % 1;
+    }
+
+    // Position 4 articulated coaches along viaduct curve
     for (let i = 0; i < this.metroCars.length; i++) {
-      const t = (this.metroProgress - i * 0.038 + 1) % 1;
+      const t = (this.metroProgress - i * 0.029 + 1) % 1;
       const p = this.metroCurve.getPointAt(t);
       this.metroCurve.getTangentAt(t, this._tan);
       const car = this.metroCars[i];
       car.position.copy(p);
       car.lookAt(p.x + this._tan.x, p.y + this._tan.y, p.z + this._tan.z);
+    }
+
+    // Animate double sliding doors
+    const slideOffset = this.metroDoorAnim * 0.68;
+    for (const dp of this.metroDoorPairs) {
+      dp.leftFront.position.z = 0.43 + slideOffset;
+      dp.leftBack.position.z = -0.43 - slideOffset;
+      dp.rightFront.position.z = 0.43 + slideOffset;
+      dp.rightBack.position.z = -0.43 - slideOffset;
+    }
+
+    // Sway interior hanging passenger straps based on train acceleration/braking
+    const accelForce = (this.metroSpeed - prevSpeed) / Math.max(0.008, dt);
+    const strapAngle = THREE.MathUtils.clamp(-accelForce * 6.5, -0.32, 0.32) + Math.sin(this.elapsed * 4.2) * (this.metroSpeed > 0.01 ? 0.07 : 0.01);
+    for (const st of this.metroStraps) {
+      st.rotation.x = strapAngle;
+    }
+
+    // Dynamic Passenger Boarding & Alighting Platform Animations
+    for (const p of this.metroStationPassengers) {
+      if (p.role === 'waiting') {
+        p.mesh.visible = true;
+        p.mesh.position.set(
+          p.waitLocalPos.x,
+          p.waitLocalPos.y + Math.abs(Math.sin(this.elapsed * 2.2 + p.phase)) * 0.04,
+          p.waitLocalPos.z,
+        );
+      } else if (p.role === 'boarding') {
+        p.animT += dt * 0.65;
+        const k = Math.min(1, p.animT);
+        p.mesh.position.lerpVectors(p.startPos, p.targetPos, k);
+        p.mesh.position.y = p.waitLocalPos.y + Math.abs(Math.sin(k * Math.PI * 6)) * 0.08;
+        if (k >= 1) {
+          p.mesh.visible = false;
+          p.role = 'done';
+        }
+      } else if (p.role === 'done' && this.metroLastStopIdx !== p.stationIdx) {
+        // Fresh commuters arrive on the platform after the train departs
+        p.role = 'waiting';
+        p.mesh.visible = true;
+        p.mesh.position.copy(p.waitLocalPos);
+      }
+    }
+
+    // Periodically refresh platform LED digital boards
+    this.stationBoardUpdateTimer += dt;
+    if (this.stationBoardUpdateTimer > 1.2) {
+      this.stationBoardUpdateTimer = 0;
+      this.refreshStationBoards();
     }
 
     // 2. Dynamic Vehicle Mud/Dirt Accumulation & Desi Car Wash Bay

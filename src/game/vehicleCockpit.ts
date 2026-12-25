@@ -31,6 +31,12 @@ export interface CockpitUpdateInput {
   skinHex?: number;
   sleeveHex?: number;
   bumpOffsetY?: number;
+  meterFareRs?: number;
+  meterTripKm?: number;
+  meterHired?: boolean;
+  gpsDistM?: number;
+  gpsEtaMin?: number;
+  gpsDestName?: string;
 }
 
 const BIKE_KINDS = new Set<VehicleKind>(['bike', 'superbike', 'bullet_350', 'pizza_boy', 'quad_bike', 'jetski']);
@@ -126,6 +132,19 @@ export class VehicleCockpitRig {
   private readonly infoCanvas: HTMLCanvasElement;
   private readonly infoCtx: CanvasRenderingContext2D | null;
   private readonly infoTex: THREE.CanvasTexture;
+
+  // Authentic Mumbai Auto-Rickshaw ("METER DOWN") cockpit instruments
+  private readonly zelvoCanvas: HTMLCanvasElement;
+  private readonly zelvoCtx: CanvasRenderingContext2D | null;
+  private readonly zelvoTex: THREE.CanvasTexture;
+  private readonly gpsCanvas: HTMLCanvasElement;
+  private readonly gpsCtx: CanvasRenderingContext2D | null;
+  private readonly gpsTex: THREE.CanvasTexture;
+  private readonly rickDialCanvas: HTMLCanvasElement;
+  private readonly rickDialCtx: CanvasRenderingContext2D | null;
+  private readonly rickDialTex: THREE.CanvasTexture;
+  private readonly garlandPivot = new THREE.Group();
+  private lastZelvoAt = -1;
 
   private lastClusterAt = -1;
   private lastInfoKey = '';
@@ -248,6 +267,30 @@ export class VehicleCockpitRig {
     this.clusterCtx = this.clusterCanvas.getContext('2d');
     this.clusterTex = track(new THREE.CanvasTexture(this.clusterCanvas));
     this.clusterTex.colorSpace = THREE.SRGBColorSpace;
+
+    // ZELVO Digital Fare Meter Canvas (256×160)
+    this.zelvoCanvas = document.createElement('canvas');
+    this.zelvoCanvas.width = 256;
+    this.zelvoCanvas.height = 160;
+    this.zelvoCtx = this.zelvoCanvas.getContext('2d');
+    this.zelvoTex = track(new THREE.CanvasTexture(this.zelvoCanvas));
+    this.zelvoTex.colorSpace = THREE.SRGBColorSpace;
+
+    // SawaariGo Phone GPS Canvas (192×320)
+    this.gpsCanvas = document.createElement('canvas');
+    this.gpsCanvas.width = 192;
+    this.gpsCanvas.height = 320;
+    this.gpsCtx = this.gpsCanvas.getContext('2d');
+    this.gpsTex = track(new THREE.CanvasTexture(this.gpsCanvas));
+    this.gpsTex.colorSpace = THREE.SRGBColorSpace;
+
+    // Classic Bajaj Analog Speedometer Canvas (256×256)
+    this.rickDialCanvas = document.createElement('canvas');
+    this.rickDialCanvas.width = 256;
+    this.rickDialCanvas.height = 256;
+    this.rickDialCtx = this.rickDialCanvas.getContext('2d');
+    this.rickDialTex = track(new THREE.CanvasTexture(this.rickDialCanvas));
+    this.rickDialTex.colorSpace = THREE.SRGBColorSpace;
     const clusterMat = track(new THREE.MeshBasicMaterial({ map: this.clusterTex }));
 
     // Center infotainment CanvasTexture (256×128)
@@ -577,57 +620,151 @@ export class VehicleCockpitRig {
     this.bikeHandR = makeHand(1, this.bikeGroup);
 
     // =========================================================================
-    // 3. INDIAN AUTO-RICKSHAW COCKPIT
+    // 3. INDIAN AUTO-RICKSHAW COCKPIT ("METER DOWN: MUMBAI HEAVY DRIVER")
     // =========================================================================
     const rickYellowMat = track(
       new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.34, metalness: 0.32 }),
     );
-    const rickGreenMat = track(
-      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.36, metalness: 0.35 }),
+    const rickTealDashMat = track(
+      new THREE.MeshStandardMaterial({ color: 0x3b6e78, roughness: 0.56, metalness: 0.22 }),
     );
-    const rickDash = new THREE.Mesh(track(new THREE.BoxGeometry(1.18, 0.22, 0.36)), rickGreenMat);
+    const marigoldMat = track(new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.65 }));
+    const marigoldYelMat = track(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.65 }));
+    const steelMugMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.16 }));
+    const zelvoMat = track(new THREE.MeshBasicMaterial({ map: this.zelvoTex }));
+    const gpsMat = track(new THREE.MeshBasicMaterial({ map: this.gpsTex }));
+    const rickDialMat = track(new THREE.MeshBasicMaterial({ map: this.rickDialTex }));
+
+    // Teal-mint painted Bajaj cowl & front ledge
+    const rickDash = new THREE.Mesh(track(new THREE.BoxGeometry(1.24, 0.26, 0.38)), rickTealDashMat);
     rickDash.position.set(0, -0.36, -0.78);
-    const rickTrim = new THREE.Mesh(track(new THREE.BoxGeometry(1.2, 0.05, 0.38)), rickYellowMat);
-    rickTrim.position.set(0, -0.24, -0.78);
+    const rickTrim = new THREE.Mesh(track(new THREE.BoxGeometry(1.26, 0.045, 0.4)), rickYellowMat);
+    rickTrim.position.set(0, -0.22, -0.78);
     this.rickshawGroup.add(rickDash, rickTrim);
 
-    const rickPod = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.12, 0.025)), darkTrimMat);
-    rickPod.position.set(0, -0.22, -0.58);
-    rickPod.rotation.x = -0.25;
-    const rickScr = new THREE.Mesh(track(new THREE.PlaneGeometry(0.29, 0.1)), clusterMat);
-    rickScr.position.set(0, -0.22, -0.565);
-    rickScr.rotation.x = -0.25;
-    this.rickshawGroup.add(rickPod, rickScr);
+    // Center Round Analog Speedometer Pod + Red Needle Dial
+    const dialBezel = new THREE.Mesh(track(new THREE.CylinderGeometry(0.115, 0.125, 0.04, 20)), darkTrimMat);
+    dialBezel.rotation.x = Math.PI / 2 - 0.32;
+    dialBezel.position.set(0, -0.21, -0.56);
+    const dialFace = new THREE.Mesh(track(new THREE.CircleGeometry(0.102, 20)), rickDialMat);
+    dialFace.position.set(0, -0.203, -0.538);
+    dialFace.rotation.x = -0.32;
+    this.rickshawGroup.add(dialBezel, dialFace);
 
-    this.rickBarPivot.position.set(0, -0.32, -0.48);
-    const rBar = new THREE.Mesh(track(new THREE.CylinderGeometry(0.015, 0.015, 0.64, 10)), chromeMat);
+    // Left Side ZELVO Electronic Fare Meter (Red 7-segment LED Display)
+    const zelvoHousing = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.155, 0.055)), darkTrimMat);
+    zelvoHousing.position.set(-0.34, -0.17, -0.62);
+    zelvoHousing.rotation.set(-0.18, 0.18, 0);
+    const zelvoScreen = new THREE.Mesh(track(new THREE.PlaneGeometry(0.22, 0.138)), zelvoMat);
+    zelvoScreen.position.set(-0.335, -0.168, -0.591);
+    zelvoScreen.rotation.set(-0.18, 0.18, 0);
+    this.rickshawGroup.add(zelvoHousing, zelvoScreen);
+
+    // Right Side SawaariGo Smartphone GPS Mount
+    const phoneBody = new THREE.Mesh(track(new THREE.BoxGeometry(0.12, 0.21, 0.018)), darkTrimMat);
+    phoneBody.position.set(0.28, -0.14, -0.6);
+    phoneBody.rotation.set(-0.16, -0.18, 0);
+    const phoneScreen = new THREE.Mesh(track(new THREE.PlaneGeometry(0.108, 0.185)), gpsMat);
+    phoneScreen.position.set(0.277, -0.14, -0.59);
+    phoneScreen.rotation.set(-0.16, -0.18, 0);
+    this.rickshawGroup.add(phoneBody, phoneScreen);
+
+    // Brushed Steel Tea Tumbler / Thermos on far-right dashboard shelf
+    const thermos = new THREE.Mesh(track(new THREE.CylinderGeometry(0.05, 0.046, 0.14, 14)), steelMugMat);
+    thermos.position.set(0.46, -0.16, -0.68);
+    const thermosRim = new THREE.Mesh(track(new THREE.TorusGeometry(0.05, 0.008, 6, 14)), darkTrimMat);
+    thermosRim.rotation.x = Math.PI / 2;
+    thermosRim.position.set(0.46, -0.09, -0.68);
+    this.rickshawGroup.add(thermos, thermosRim);
+
+    // Yellow-on-Black "MH 04 ZQ 4173" Permit Sticker & Hindi Decal Strip
+    const permitCanvas = document.createElement('canvas');
+    permitCanvas.width = 256;
+    permitCanvas.height = 64;
+    const pctx = permitCanvas.getContext('2d');
+    if (pctx) {
+      pctx.fillStyle = '#0f172a';
+      pctx.fillRect(0, 0, 256, 64);
+      pctx.strokeStyle = '#facc15';
+      pctx.lineWidth = 4;
+      pctx.strokeRect(3, 3, 250, 58);
+      pctx.fillStyle = '#fde047';
+      pctx.font = 'bold 26px monospace';
+      pctx.textAlign = 'center';
+      pctx.fillText('MH 04 ZQ 4173', 128, 30);
+      pctx.fillStyle = '#f8fafc';
+      pctx.font = 'bold 14px sans-serif';
+      pctx.fillText('कृपया सही पैसे दें • धन्यवाद', 128, 52);
+    }
+    const permitTex = track(new THREE.CanvasTexture(permitCanvas));
+    permitTex.colorSpace = THREE.SRGBColorSpace;
+    const permitPlate = new THREE.Mesh(track(new THREE.PlaneGeometry(0.22, 0.06)), track(new THREE.MeshBasicMaterial({ map: permitTex })));
+    permitPlate.position.set(-0.22, -0.29, -0.58);
+    permitPlate.rotation.x = -0.28;
+    this.rickshawGroup.add(permitPlate);
+
+    // Chrome Handlebar with Rubber Grips
+    this.rickBarPivot.position.set(0, -0.32, -0.46);
+    const rBar = new THREE.Mesh(track(new THREE.CylinderGeometry(0.015, 0.015, 0.68, 10)), chromeMat);
     rBar.rotation.z = Math.PI / 2;
     this.rickBarPivot.add(rBar);
     for (const side of [-1, 1] as const) {
-      const rg = new THREE.Mesh(track(new THREE.CylinderGeometry(0.022, 0.022, 0.14, 8)), rubberMat);
+      const rg = new THREE.Mesh(track(new THREE.CylinderGeometry(0.024, 0.024, 0.15, 10)), rubberMat);
       rg.rotation.z = Math.PI / 2;
-      rg.position.x = side * 0.26;
-      this.rickBarPivot.add(rg);
+      rg.position.x = side * 0.27;
+      const bLev = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 0.012, 0.015)), chromeMat);
+      bLev.position.set(side * 0.2, -0.01, -0.04);
+      bLev.rotation.y = side * -0.18;
+      this.rickBarPivot.add(rg, bLev);
     }
     this.rickshawGroup.add(this.rickBarPivot);
 
-    // Classic yellow canopy pillars & top bar + single rain wiper
+    // Dual Chrome Convex Side-View Mirrors & Canopy Pillars + Overhead Marigold Toran Garlands
     for (const side of [-1, 1] as const) {
-      const rp = new THREE.Mesh(track(new THREE.CylinderGeometry(0.026, 0.032, 0.72, 8)), rickYellowMat);
-      rp.position.set(side * 0.56, 0.1, -0.82);
+      const rp = new THREE.Mesh(track(new THREE.CylinderGeometry(0.026, 0.032, 0.74, 8)), rickYellowMat);
+      rp.position.set(side * 0.57, 0.1, -0.82);
       rp.rotation.x = 0.22;
       this.rickshawGroup.add(rp);
-    }
-    const rTop = new THREE.Mesh(track(new THREE.BoxGeometry(1.18, 0.075, 0.18)), rickYellowMat);
-    rTop.position.set(0, 0.42, -0.74);
-    this.rickshawGroup.add(rTop);
 
-    const rGlass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.08, 0.62)), this.glassMat);
+      // Exterior Stalk Mirror framing the street lane
+      const mArm = new THREE.Mesh(track(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6)), chromeMat);
+      mArm.rotation.z = side * 1.15;
+      mArm.position.set(side * 0.63, 0.06, -0.78);
+      const mBox = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 0.15, 0.025)), chromeMat);
+      mBox.position.set(side * 0.7, 0.08, -0.76);
+      mBox.rotation.y = side * -0.28;
+      const mFace = new THREE.Mesh(track(new THREE.PlaneGeometry(0.092, 0.132)), mirrorMat);
+      mFace.position.set(side * 0.696, 0.08, -0.746);
+      mFace.rotation.y = side * -0.28;
+      this.rickshawGroup.add(mArm, mBox, mFace);
+    }
+
+    const rTop = new THREE.Mesh(track(new THREE.BoxGeometry(1.24, 0.085, 0.2)), darkTrimMat);
+    rTop.position.set(0, 0.43, -0.74);
+    const rTopStripe = new THREE.Mesh(track(new THREE.BoxGeometry(1.25, 0.04, 0.21)), rickYellowMat);
+    rTopStripe.position.set(0, 0.39, -0.74);
+    this.rickshawGroup.add(rTop, rTopStripe);
+
+    // Swaying Marigold Flower Garlands (Genda Phool) hanging across top windshield edge
+    this.garlandPivot.position.set(0, 0.36, -0.72);
+    for (let i = -5; i <= 5; i++) {
+      const fx = i * 0.095;
+      const archY = -0.06 - Math.cos((i / 5.5) * (Math.PI / 2)) * 0.055;
+      const puff = new THREE.Mesh(
+        track(new THREE.SphereGeometry(0.026, 8, 8)),
+        Math.abs(i) % 2 === 0 ? marigoldMat : marigoldYelMat,
+      );
+      puff.position.set(fx, archY, 0);
+      this.garlandPivot.add(puff);
+    }
+    this.rickshawGroup.add(this.garlandPivot);
+
+    const rGlass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.12, 0.62)), this.glassMat);
     rGlass.position.set(0, 0.1, -0.84);
     rGlass.rotation.x = 0.22;
     this.rickshawGroup.add(rGlass);
 
-    this.rickRainPane = new THREE.Mesh(track(new THREE.PlaneGeometry(1.04, 0.58)), rainMat);
+    this.rickRainPane = new THREE.Mesh(track(new THREE.PlaneGeometry(1.06, 0.58)), rainMat);
     this.rickRainPane.position.set(0, 0.102, -0.832);
     this.rickRainPane.rotation.x = 0.22;
     this.rickRainPane.renderOrder = 5;
@@ -641,6 +778,16 @@ export class VehicleCockpitRig {
     this.rickshawGroup.add(this.rickWiperPivot);
     this.rickHandL = makeHand(-1, this.rickshawGroup);
     this.rickHandR = makeHand(1, this.rickshawGroup);
+
+    // Classic silver wristwatch on left wrist & silver kada bangle on right wrist
+    const watchBand = new THREE.Mesh(track(new THREE.TorusGeometry(0.036, 0.008, 6, 14)), chromeMat);
+    watchBand.position.set(0, -0.01, 0.042);
+    const watchDial = new THREE.Mesh(track(new THREE.CylinderGeometry(0.018, 0.018, 0.01, 12)), chromeMat);
+    watchDial.position.set(0, 0.035, 0.042);
+    this.rickHandL.wrist.add(watchBand, watchDial);
+    const kada = new THREE.Mesh(track(new THREE.TorusGeometry(0.037, 0.006, 6, 14)), chromeMat);
+    kada.position.set(0, -0.01, 0.042);
+    this.rickHandR.wrist.add(kada);
 
     // =========================================================================
     // 4. AIRCRAFT / HELICOPTER / SUBMARINE COCKPIT
@@ -848,6 +995,161 @@ export class VehicleCockpitRig {
       ctx.fillRect(12 + i * 16, 118 - bh, 8, bh);
     }
     this.infoTex.needsUpdate = true;
+  }
+
+  private drawRickshawInstruments(input: CockpitUpdateInput): void {
+    // 1. ZELVO Electronic Fare Meter (Red 7-Segment LEDs)
+    const zctx = this.zelvoCtx;
+    if (zctx) {
+      zctx.fillStyle = '#090d16';
+      zctx.fillRect(0, 0, 256, 160);
+      zctx.fillStyle = '#e2e8f0';
+      zctx.font = 'bold 15px sans-serif';
+      zctx.textAlign = 'left';
+      zctx.fillText('ZELVO', 14, 22);
+      zctx.fillStyle = '#94a3b8';
+      zctx.font = 'bold 11px sans-serif';
+      zctx.fillText('ELECTRONIC FARE METER', 78, 22);
+
+      // LED Window
+      zctx.fillStyle = '#190608';
+      zctx.fillRect(14, 34, 228, 62);
+      zctx.fillStyle = '#ff2a3c';
+      zctx.font = 'bold 46px monospace';
+      zctx.textAlign = 'right';
+      const fareStr = (input.meterFareRs ?? 63.4).toFixed(2);
+      zctx.fillText(fareStr, 232, 80);
+
+      zctx.fillStyle = '#f97316';
+      zctx.font = 'bold 18px monospace';
+      zctx.textAlign = 'left';
+      zctx.fillText(`KM ${(input.meterTripKm ?? 3.7).toFixed(1)}`, 16, 120);
+      zctx.fillText('WAIT 00', 132, 120);
+
+      zctx.fillStyle = input.meterHired !== false ? '#ef4444' : '#334155';
+      zctx.fillRect(14, 132, 68, 20);
+      zctx.fillStyle = '#ffffff';
+      zctx.font = 'bold 12px sans-serif';
+      zctx.textAlign = 'center';
+      zctx.fillText('HIRED', 48, 146);
+
+      zctx.fillStyle = '#1e293b';
+      zctx.fillRect(92, 132, 68, 20);
+      zctx.fillStyle = '#cbd5e1';
+      zctx.fillText('STOP', 126, 146);
+      this.zelvoTex.needsUpdate = true;
+    }
+
+    // 2. SawaariGo Smartphone GPS Screen
+    const gctx = this.gpsCtx;
+    if (gctx) {
+      gctx.fillStyle = '#f8fafc';
+      gctx.fillRect(0, 0, 192, 320);
+      gctx.fillStyle = '#0f172a';
+      gctx.fillRect(0, 0, 192, 36);
+      gctx.fillStyle = '#38bdf8';
+      gctx.font = 'bold 15px sans-serif';
+      gctx.textAlign = 'center';
+      gctx.fillText('SawaariGo GPS', 96, 23);
+
+      // Top dark blue turn banner
+      gctx.fillStyle = '#0284c7';
+      gctx.fillRect(10, 44, 172, 68);
+      gctx.fillStyle = '#ffffff';
+      gctx.font = 'bold 30px monospace';
+      gctx.fillText(`${input.gpsDistM ?? 260} m`, 96, 80);
+      gctx.font = 'bold 13px sans-serif';
+      gctx.fillText('Seedha Chalo', 96, 102);
+
+      // Map Canvas & Cyan Route Line
+      gctx.fillStyle = '#e2e8f0';
+      gctx.fillRect(10, 120, 172, 144);
+      gctx.strokeStyle = '#cbd5e1';
+      gctx.lineWidth = 10;
+      gctx.beginPath();
+      gctx.moveTo(40, 260);
+      gctx.lineTo(150, 130);
+      gctx.stroke();
+      gctx.strokeStyle = '#2563eb';
+      gctx.lineWidth = 12;
+      gctx.beginPath();
+      gctx.moveTo(96, 260);
+      gctx.lineTo(96, 154);
+      gctx.lineTo(126, 132);
+      gctx.stroke();
+
+      // Player triangle icon
+      gctx.fillStyle = '#0f172a';
+      gctx.beginPath();
+      gctx.moveTo(96, 224);
+      gctx.lineTo(84, 246);
+      gctx.lineTo(108, 246);
+      gctx.closePath();
+      gctx.fill();
+
+      // Bottom Destination & ETA Pill
+      gctx.fillStyle = '#0f172a';
+      gctx.fillRect(10, 272, 172, 40);
+      gctx.fillStyle = '#22c55e';
+      gctx.font = 'bold 15px sans-serif';
+      gctx.textAlign = 'left';
+      gctx.fillText(`${input.gpsEtaMin ?? 4} min`, 18, 297);
+      gctx.fillStyle = '#fde68a';
+      gctx.font = 'bold 12px sans-serif';
+      gctx.textAlign = 'right';
+      gctx.fillText((input.gpsDestName ?? 'Thane Stn').slice(0, 14), 174, 297);
+      this.gpsTex.needsUpdate = true;
+    }
+
+    // 3. Round Bajaj Analog Speedometer Dial
+    const rctx = this.rickDialCtx;
+    if (rctx) {
+      rctx.fillStyle = '#0b101b';
+      rctx.fillRect(0, 0, 256, 256);
+      rctx.strokeStyle = '#64748b';
+      rctx.lineWidth = 10;
+      rctx.beginPath();
+      rctx.arc(128, 128, 118, 0, Math.PI * 2);
+      rctx.stroke();
+
+      // Tick marks 0..80 km/h
+      for (let s = 0; s <= 80; s += 10) {
+        const a = Math.PI * 0.78 + (s / 80) * Math.PI * 1.44;
+        rctx.strokeStyle = s >= 60 ? '#ef4444' : '#f8fafc';
+        rctx.lineWidth = 3;
+        rctx.beginPath();
+        rctx.moveTo(128 + Math.cos(a) * 86, 128 + Math.sin(a) * 86);
+        rctx.lineTo(128 + Math.cos(a) * 104, 128 + Math.sin(a) * 104);
+        rctx.stroke();
+        rctx.fillStyle = '#e2e8f0';
+        rctx.font = 'bold 16px sans-serif';
+        rctx.textAlign = 'center';
+        rctx.textBaseline = 'middle';
+        rctx.fillText(String(s), 128 + Math.cos(a) * 68, 128 + Math.sin(a) * 68);
+      }
+
+      // Odometer box
+      rctx.fillStyle = '#1e293b';
+      rctx.fillRect(88, 152, 80, 24);
+      rctx.fillStyle = '#f8fafc';
+      rctx.font = 'bold 14px monospace';
+      rctx.fillText('48213', 128, 165);
+
+      // Sweeping Red Speed Needle
+      const frac = Math.min(1, Math.abs(input.speedKmh) / 80);
+      const na = Math.PI * 0.78 + frac * Math.PI * 1.44;
+      rctx.strokeStyle = '#ef4444';
+      rctx.lineWidth = 5;
+      rctx.beginPath();
+      rctx.moveTo(128, 128);
+      rctx.lineTo(128 + Math.cos(na) * 92, 128 + Math.sin(na) * 92);
+      rctx.stroke();
+      rctx.fillStyle = '#94a3b8';
+      rctx.beginPath();
+      rctx.arc(128, 128, 12, 0, Math.PI * 2);
+      rctx.fill();
+      this.rickDialTex.needsUpdate = true;
+    }
   }
 
   private placeArm(
@@ -1148,13 +1450,14 @@ export class VehicleCockpitRig {
       const c = Math.cos(by);
       const s = Math.sin(by);
       const throttleTwist = -input.rpm * 0.28;
-      this.placeArm(this.rickHandL, -0.26 * c, -0.31, -0.48 + 0.26 * s, -0.22, -0.54, -0.12, 0.14, -0.42);
-      this.placeArm(this.rickHandR, 0.26 * c, -0.31, -0.48 - 0.26 * s, 0.22, -0.54, -0.12, -0.14, -0.42 + throttleTwist);
+      this.placeArm(this.rickHandL, -0.27 * c, -0.31, -0.46 + 0.27 * s, -0.22, -0.54, -0.1, 0.14, -0.42);
+      this.placeArm(this.rickHandR, 0.27 * c, -0.31, -0.46 - 0.27 * s, 0.22, -0.54, -0.1, -0.14, -0.42 + throttleTwist);
     }
 
-    // Gentle rearview charm sway
+    // Gentle rearview charm & marigold toran garland sway
     this.smoothCharm += (this.smoothSteer * 0.55 - this.smoothCharm) * (1 - Math.exp(-5 * dt));
     this.charmPivot.rotation.z = this.smoothCharm + Math.sin(input.elapsed * 2.4) * 0.04;
+    this.garlandPivot.rotation.z = this.smoothCharm * 0.45 + Math.sin(input.elapsed * 3.1) * 0.03;
 
     // Sweeping windshield wipers in rain/storm
     let carSweep = this.leftWiperPivot.rotation.z;
@@ -1197,6 +1500,10 @@ export class VehicleCockpitRig {
     if (input.elapsed - this.lastClusterAt >= 0.06 || this.lastClusterAt < 0) {
       this.lastClusterAt = input.elapsed;
       this.drawCluster(input);
+    }
+    if (this.activeArchetype === 'rickshaw' && (input.elapsed - this.lastZelvoAt >= 0.08 || this.lastZelvoAt < 0)) {
+      this.lastZelvoAt = input.elapsed;
+      this.drawRickshawInstruments(input);
     }
     const infoKey = `${input.radioLabel}|${input.districtLabel}`;
     if (infoKey !== this.lastInfoKey) {

@@ -24,7 +24,25 @@ export interface Building2D {
   wallDark: string;
   accent?: string;
   label?: string;
-  style?: 'box' | 'glass' | 'dome' | 'india_gate' | 'taj' | 'golden_temple' | 'hawa_mahal' | 'charminar' | 'helipad' | 'hut';
+  style?:
+    | 'box'
+    | 'glass'
+    | 'dome'
+    | 'india_gate'
+    | 'taj'
+    | 'golden_temple'
+    | 'hawa_mahal'
+    | 'charminar'
+    | 'gateway'
+    | 'statue_of_unity'
+    | 'howrah_bridge'
+    | 'ganga_ghat'
+    | 'victoria_memorial'
+    | 'gopuram'
+    | 'isro_hq'
+    | 'mandir'
+    | 'helipad'
+    | 'hut';
   solid?: boolean;
 }
 
@@ -212,6 +230,14 @@ export const LANDMARKS_2D: LandmarkInfo[] = [
   { name: 'Golden Temple', x: 112, z: -130 },
   { name: 'Hawa Mahal', x: -76, z: 20 },
   { name: 'Charminar', x: 192, z: 168 },
+  { name: 'Gateway of India', x: 96, z: 0 },
+  { name: 'Statue of Unity', x: 82, z: 152 },
+  { name: 'Howrah Bridge', x: 136, z: -54 },
+  { name: 'Varanasi Ganga Ghat', x: 181, z: -22 },
+  { name: 'Victoria Memorial', x: 136, z: -112 },
+  { name: 'Meenakshi Gopuram', x: 96, z: 58 },
+  { name: 'ISRO HQ', x: -118, z: 12 },
+  { name: 'Morning Mandir', x: -68, z: -10 },
   { name: 'Pegassi Tower', x: 52, z: -34 },
   { name: 'RBI Central Bank', x: 6, z: -34 },
   { name: 'Iron Gym', x: -34, z: 54 },
@@ -225,12 +251,20 @@ export const LANDMARKS_2D: LandmarkInfo[] = [
 ];
 
 export const BUILDINGS_2D: Building2D[] = [
-  // Iconic Indian & Vice landmarks
+  // Iconic Indian & Vice landmarks (matching Ultra 3D Architecture)
   { x: 0, z: 10, w: 12, d: 6, h: 16, roof: '#e6c28b', wall: '#d4a36a', wallDark: '#a67640', accent: '#f59e0b', label: 'INDIA GATE', style: 'india_gate', solid: false },
   { x: 214, z: -20, w: 22, d: 22, h: 24, roof: '#f8fafc', wall: '#e2e8f0', wallDark: '#cbd5e1', accent: '#fbbf24', label: 'TAJ MAHAL', style: 'taj', solid: true },
   { x: 112, z: -130, w: 20, d: 20, h: 16, roof: '#f59e0b', wall: '#fbbf24', wallDark: '#b45309', accent: '#fde68a', label: 'GOLDEN TEMPLE', style: 'golden_temple', solid: true },
   { x: -76, z: 20, w: 20, d: 14, h: 15, roof: '#f472b6', wall: '#db2777', wallDark: '#9d174d', accent: '#fef3c7', label: 'HAWA MAHAL', style: 'hawa_mahal', solid: true },
   { x: 192, z: 168, w: 16, d: 16, h: 18, roof: '#f5e6c8', wall: '#d6c19c', wallDark: '#a38d68', accent: '#fbbf24', label: 'CHARMINAR', style: 'charminar', solid: true },
+  { x: 96, z: 0, w: 10, d: 16, h: 15, roof: '#d4b06a', wall: '#b8904a', wallDark: '#7c5c26', accent: '#fbbf24', label: 'GATEWAY', style: 'gateway', solid: false },
+  { x: 82, z: 152, w: 12, d: 12, h: 26, roof: '#9b643c', wall: '#7c4c2a', wallDark: '#472a16', accent: '#fde047', label: 'STATUE OF UNITY', style: 'statue_of_unity', solid: true },
+  { x: 136, z: -54, w: 32, d: 14, h: 17, roof: '#64748b', wall: '#475569', wallDark: '#1e293b', accent: '#fbbf24', label: 'HOWRAH BRIDGE', style: 'howrah_bridge', solid: false },
+  { x: 181, z: -22, w: 12, d: 20, h: 13, roof: '#d9a46d', wall: '#b45309', wallDark: '#78350f', accent: '#fbbf24', label: 'GANGA GHAT', style: 'ganga_ghat', solid: true },
+  { x: 136, z: -112, w: 18, d: 16, h: 17, roof: '#f8fafc', wall: '#e2e8f0', wallDark: '#cbd5e1', accent: '#fbbf24', label: 'VICTORIA', style: 'victoria_memorial', solid: true },
+  { x: 96, z: 58, w: 14, d: 12, h: 19, roof: '#f97316', wall: '#ec4899', wallDark: '#831843', accent: '#22d3ee', label: 'GOPURAM', style: 'gopuram', solid: true },
+  { x: -118, z: 12, w: 18, d: 16, h: 15, roof: '#e0f2fe', wall: '#0284c7', wallDark: '#0c4a6e', accent: '#38bdf8', label: 'ISRO HQ', style: 'isro_hq', solid: true },
+  { x: -68, z: -10, w: 10, d: 10, h: 14, roof: '#fb923c', wall: '#ea580c', wallDark: '#9a3412', accent: '#fde047', label: 'MANDIR', style: 'mandir', solid: true },
 
   // Downtown Delhi / Mumbai core towers
   { x: 52, z: -34, w: 20, d: 18, h: 36, roof: '#334155', wall: '#0284c7', wallDark: '#0c4a6e', accent: '#22d3ee', label: 'PEGASSI TOWER', style: 'helipad', solid: true },
@@ -932,6 +966,115 @@ function drawBuilding2D(ctx: CanvasRenderingContext2D, b: Building2D, camX: numb
       ctx.arc(cx + i * 3.1, cz, 1.1, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (b.style === 'gateway') {
+    // Yellow basalt arch opening + 4 octagonal corner turrets + central dome
+    ctx.fillStyle = '#5c4119';
+    ctx.fillRect(cx - 2.2, cz - 3.6, 4.4, 7.2);
+    ctx.fillStyle = '#c9a45f';
+    ctx.beginPath();
+    ctx.arc(cx, cz, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      ctx.beginPath();
+      ctx.arc(cx + sx * 3.6, cz + sz * 6.2, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (b.style === 'statue_of_unity') {
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(cx, cz, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 0.4;
+    ctx.stroke();
+    ctx.fillStyle = '#9b643c';
+    ctx.beginPath();
+    ctx.arc(cx, cz, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d49464';
+    ctx.beginPath();
+    ctx.arc(cx - 0.6, cz - 0.6, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (b.style === 'howrah_bridge') {
+    // Twin steel cantilever pylons + X-braced cross truss
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(rx + 1.2, rz + 1.0, b.w - 2.4, b.d - 2.0);
+    ctx.beginPath();
+    ctx.moveTo(rx + 4, rz + 1.0);
+    ctx.lineTo(rx + b.w - 4, rz + b.d - 1.0);
+    ctx.moveTo(rx + b.w - 4, rz + 1.0);
+    ctx.lineTo(rx + 4, rz + b.d - 1.0);
+    ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    for (const [px, pz] of [[rx + 2, rz + 2], [rx + b.w - 2, rz + 2], [rx + 2, rz + b.d - 2], [rx + b.w - 2, rz + b.d - 2]]) {
+      ctx.beginPath();
+      ctx.arc(px, pz, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (b.style === 'ganga_ghat') {
+    // Terraced sandstone steps + twin golden Kashi Vishwanath shikharas + priest umbrellas
+    ctx.fillStyle = '#c27b43';
+    for (let s = 0; s < 4; s++) {
+      ctx.fillRect(rx + s * 1.4, rz, 1.1, b.d);
+    }
+    ctx.fillStyle = '#fbbf24';
+    for (const sz of [-5.2, 5.2]) {
+      ctx.beginPath();
+      ctx.arc(cx + 2.2, cz + sz, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.arc(cx - 1.2, cz, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (b.style === 'victoria_memorial') {
+    ctx.fillStyle = '#ffffff';
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      ctx.beginPath();
+      ctx.arc(cx + sx * 6.2, cz + sz * 5.2, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cz, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(cx, cz, 0.85, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (b.style === 'gopuram') {
+    const tiers = ['#ef4444', '#f97316', '#facc15', '#10b981', '#0ea5e9'];
+    tiers.forEach((col, i) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(rx + i * 1.1, rz + i * 0.9, b.w - i * 2.2, b.d - i * 1.8);
+    });
+  } else if (b.style === 'isro_hq') {
+    ctx.fillStyle = '#0ea5e9';
+    ctx.fillRect(rx + 2, rz + 2, b.w - 4, b.d - 4);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.4;
+    ctx.beginPath();
+    ctx.arc(cx, cz, 3.6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(cx, cz, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (b.style === 'mandir') {
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(cx, cz, 3.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(cx, cz, 0.9, 0, Math.PI * 2);
+    ctx.fill();
   } else if (b.style === 'hut') {
     ctx.strokeStyle = 'rgba(120,53,15,0.55)';
     ctx.lineWidth = 0.3;

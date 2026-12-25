@@ -263,8 +263,8 @@ class GameAudioEngine {
       0.08,
     );
 
-    const screech = drifting && clamped > 0.22 ? 0.075 : 0;
-    this.driftGain.gain.setTargetAtTime(screech, now, 0.05);
+    const screech = drifting && clamped > 0.16 ? 0.055 + Math.min(0.055, clamped * 0.052) : 0;
+    this.driftGain.gain.setTargetAtTime(screech, now, 0.045);
   }
 
   public setRainAmbience(intensity: number): void {

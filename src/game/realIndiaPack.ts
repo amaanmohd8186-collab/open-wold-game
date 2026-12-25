@@ -31,6 +31,7 @@ interface NpcVehicleAgent {
   speed: number;
   maxSpeed: number;
   honkCooldown: number;
+  respawnTimer?: number;
 }
 
 interface FloatingDiya {
@@ -1057,20 +1058,55 @@ export class RealIndiaAndNpcPack {
       return null;
     }
     this.chauffeurActive = false;
-    let bestIdx = 0;
+    let bestIdx = -1;
     let bestDist = Infinity;
     for (let i = 0; i < this.npcVehicles.length; i++) {
+      if ((this.npcVehicles[i].respawnTimer ?? 0) > 0) continue;
       const d = Math.hypot(this.npcVehicles[i].x - playerX, this.npcVehicles[i].z - playerZ);
       if (d < bestDist) {
         bestDist = d;
         bestIdx = i;
       }
     }
+    if (bestIdx < 0) return null;
     this.ridingNpcIdx = bestIdx;
     const chosen = this.npcVehicles[bestIdx];
     this.callbacks.onSpeakHindi('Chalo bhai, ghoomne chalte hain!');
     this.callbacks.onBanner(`Riding with ${chosen.label}`, 'NPC Driver is taking you across the city!', 'neon');
     return chosen.label;
+  }
+
+  public hijackNearestNpcVehicle(
+    playerX: number,
+    playerZ: number,
+  ): { kind: 'auto' | 'taxi' | 'truck' | 'sedan'; label: string; x: number; z: number; heading: number; speed: number } | null {
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < this.npcVehicles.length; i++) {
+      if ((this.npcVehicles[i].respawnTimer ?? 0) > 0) continue;
+      const d = Math.hypot(this.npcVehicles[i].x - playerX, this.npcVehicles[i].z - playerZ);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) return null;
+    const nv = this.npcVehicles[bestIdx];
+    if (this.ridingNpcIdx === bestIdx) this.ridingNpcIdx = null;
+    this.chauffeurActive = false;
+    const snap = {
+      kind: nv.kind,
+      label: nv.label,
+      x: nv.x,
+      z: nv.z,
+      heading: nv.heading,
+      speed: nv.speed,
+    };
+    nv.respawnTimer = 22;
+    nv.group.visible = false;
+    this.callbacks.onSpeakHindi('Are bhai! Meri chalti gaadi chheen li!');
+    this.callbacks.onBanner(`Car Hijacked: ${nv.label}!`, 'NPC driver bahar nikal gaya — ab gaadi aapke control me hai!', 'alert');
+    return snap;
   }
 
   public getRidingNpcCameraPose(): { pos: THREE.Vector3; lookAt: THREE.Vector3 } | null {
@@ -1314,6 +1350,13 @@ export class RealIndiaAndNpcPack {
     // 11. Autonomous Roaming NPC Drivers (Steering, Stopping at Phatak/Player, Riding Support!)
     for (let i = 0; i < this.npcVehicles.length; i++) {
       const nv = this.npcVehicles[i];
+      if ((nv.respawnTimer ?? 0) > 0) {
+        nv.respawnTimer = Math.max(0, (nv.respawnTimer ?? 0) - dt);
+        if (nv.respawnTimer <= 0) {
+          nv.group.visible = true;
+        }
+        continue;
+      }
       const target = nv.waypoints[nv.wpIdx];
       const dx = target[0] - nv.x;
       const dz = target[1] - nv.z;

@@ -139,11 +139,31 @@ import {
   type RealIndiaUiState,
 } from './realIndiaPack';
 import {
+  METRO_STATIONS,
+  type BharatMetroViewMode,
   REALISM_SPOTS,
   RealIndiaRealismPack,
   type RealismSpotKey,
   type RealismUpgradeUiState,
 } from './realIndiaRealismPack';
+import { TireAndSuspensionFX } from './tireAndSuspensionFX';
+import { enhanceVehicleUltra3D, Ultra3DAllPack } from './ultra3DAllPack';
+import { GtaRealismPack, MOD_SHOWROOM_ANCHOR, type GtaRealismUiState } from './gtaRealismPack';
+import {
+  GarageAndAiTrafficPack,
+  type GarageModState,
+  type NeonColorKey,
+  type RimStyleKey,
+  type SpoilerTier,
+} from './garageAndAiTrafficPack';
+import {
+  type FestivalMode,
+  type UltraMegaUiState,
+  UltraMegaWorldPack,
+  type WardrobeOutfitId,
+} from './ultraMegaWorldPack';
+import { UltraVfxPack, type UltraVfxUiState } from './ultraVfxPack';
+import { MumbaiMeterDownPack, type MeterDownUiState } from './mumbaiMeterDownPack';
 import {
   buildChapterCutscene,
   buildStateArrivalCutscene,
@@ -987,6 +1007,8 @@ export class LeonidaEngine {
   private driftCombo = 0;
   private hitstopTimer = 0;
   private cameraShake = 0;
+  private crashShakeRoll = 0;
+  private shakePhase = 0;
   private selectedEnding: FinaleChoice | null = null;
   private tankCooldown = 0;
   private minigunSpinAngle = 0;
@@ -1173,6 +1195,13 @@ export class LeonidaEngine {
   private melaPark: MelaJhulaPark | null = null;
   private realIndia: RealIndiaAndNpcPack | null = null;
   private realismPack: RealIndiaRealismPack | null = null;
+  private tireFx: TireAndSuspensionFX | null = null;
+  private ultra3DAll: Ultra3DAllPack | null = null;
+  private gtaRealism: GtaRealismPack | null = null;
+  private garageAi: GarageAndAiTrafficPack | null = null;
+  private ultraMega: UltraMegaWorldPack | null = null;
+  private ultraVfx: UltraVfxPack | null = null;
+  private mumbaiMeter: MumbaiMeterDownPack | null = null;
   private spaceSystem = new SpaceMoonSystem();
   private musicalHornIdx = 0;
   private postcardCount = 0;
@@ -2599,6 +2628,99 @@ export class LeonidaEngine {
       this.skidInstanced.setMatrixAt(i, _dummyMatrix);
     }
     this.scene.add(this.skidInstanced);
+    this.tireFx = new TireAndSuspensionFX(this.scene);
+    this.ultra3DAll = new Ultra3DAllPack(
+      this.scene,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      this.world.vehicles,
+    );
+    this.gtaRealism = new GtaRealismPack(
+      this.scene,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      {
+        onHealPlayer: (hp, stamina) => {
+          this.health = Math.min(this.maxHealth, this.health + hp);
+          this.stamina = Math.min(100, this.stamina + stamina);
+          this.emitHud();
+        },
+        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+        onSpeakHindi: (text) => {
+          this.voiceAnnouncer.speak(text, {
+            category: 'real_india',
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 700,
+          });
+        },
+      },
+    );
+    this.garageAi = new GarageAndAiTrafficPack(
+      this.scene,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+    );
+    this.ultraMega = new UltraMegaWorldPack(
+      this.scene,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      {
+        onAddCash: (amount, reason) => {
+          this.cash = Math.max(0, this.cash + amount);
+          if (reason) this.emitHud();
+        },
+        onHealPlayer: (hp, stamina) => {
+          this.health = Math.min(this.maxHealth, this.health + hp);
+          this.stamina = Math.min(100, this.stamina + stamina);
+          this.emitHud();
+        },
+        onClearWanted: () => {
+          this.wantedStars = 0;
+          this.wantedCooldown = 0;
+          this.emitHud();
+        },
+        onPunctureVehicle: () => {
+          this.vehiclePuncturedTimer = Math.max(this.vehiclePuncturedTimer, 8.5);
+          this.cameraShake = Math.max(this.cameraShake, 0.52);
+          this.emitHud();
+        },
+        onTriggerSlowMo: (sec) => {
+          this.slowMoTimer = Math.max(this.slowMoTimer, sec);
+        },
+        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+        onSpeakHindi: (text) => {
+          this.voiceAnnouncer.speak(text, {
+            category: 'real_india',
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 700,
+          });
+        },
+      },
+    );
+    this.ultraVfx = new UltraVfxPack(
+      this.scene,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+    );
+    this.mumbaiMeter = new MumbaiMeterDownPack(
+      this.scene,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      {
+        onAddCash: (amount, reason) => {
+          this.cash += amount;
+          this.respect += 15;
+          this.showBanner('Meter Fare Paid!', `${reason} (+₹${amount})`, 'neon');
+          this.emitHud();
+        },
+        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+        onSpeakHindi: (text) => {
+          this.voiceAnnouncer.speak(text, {
+            category: 'real_india',
+            priority: 'high',
+            preferHindi: true,
+            cooldownMs: 700,
+          });
+        },
+      },
+    );
 
     // Pooled Spinning Brass Shell Casings (24 instances)
     const shellGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.085, 6);
@@ -12792,6 +12914,63 @@ export class LeonidaEngine {
         gameTimeHours: this.gameTimeHours,
         isMainOutdoor: ngMain,
       });
+      this.tireFx?.update(dt, this.camera);
+      this.ultra3DAll?.update({
+        dt,
+        gameTimeHours: this.gameTimeHours,
+        weather: this.weather,
+        activeVehicle: veh ?? null,
+        npcs: this.world.npcs,
+        isMainOutdoor: ngMain,
+      });
+      this.gtaRealism?.update({
+        dt,
+        playerX: apX,
+        playerZ: apZ,
+        playerMoving: this.heldKeys.has('KeyW') || this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowUp') || this.heldKeys.has('ArrowDown'),
+        playerSprinting: this.heldKeys.has('ShiftLeft') || this.heldKeys.has('ShiftRight'),
+        wantedStars: this.wantedStars,
+        activeVehicle: veh ?? null,
+        npcs: this.world.npcs,
+        isMainOutdoor: ngMain,
+      });
+      this.garageAi?.update({
+        dt,
+        playerX: apX,
+        playerZ: apZ,
+        activeVehicle: veh ?? null,
+        npcs: this.world.npcs,
+        isMainOutdoor: ngMain,
+      });
+      this.ultraMega?.update({
+        dt,
+        activeVehicle: veh ?? null,
+        playerRig: this.activeRig?.group ?? null,
+        wantedStars: this.wantedStars,
+        isMainOutdoor: ngMain,
+      });
+      this.ultraVfx?.update({
+        dt,
+        playerX: apX,
+        playerZ: apZ,
+        activeVehicle: veh ?? null,
+        isBraking:
+          this.heldKeys.has('KeyS') ||
+          this.heldKeys.has('ArrowDown') ||
+          this.heldKeys.has('Space') ||
+          this.virtualInput.brake,
+        nitroActive: Boolean(this.nitroActive),
+        weather: this.weather,
+        gameTimeHours: this.gameTimeHours,
+        slowMoActive: this.slowMoTimer > 0,
+        isMainOutdoor: ngMain,
+      });
+      this.mumbaiMeter?.update({
+        dt,
+        playerX: apX,
+        playerZ: apZ,
+        isMainOutdoor: ngMain,
+      });
       this.gta4World?.update({
         dt,
         elapsed: this.elapsed,
@@ -16221,10 +16400,11 @@ export class LeonidaEngine {
       this.nitroFuel = Math.min(100, this.nitroFuel + 9.5 * dt);
     }
     const jasonWheelmanActive = this.specialActiveTimer > 0 && this.protagonist === 'jason';
+    const garageTune = this.garageAi?.getPerformanceMultipliers() ?? { accelMul: 1, maxSpdMul: 1, gripMul: 1, brakeMul: 1 };
     const drivingSkillMul = 1 + (this.skills.driving / 100) * 0.12;
-    const accelMul = (v.turbo ? 1.28 : 1.0) * (this.nitroActive ? 1.55 : 1.0) * (punctured ? 0.65 : 1.0) * (jasonWheelmanActive ? 1.22 : 1.0) * drivingSkillMul * fuelMul;
+    const accelMul = (v.turbo ? 1.28 : 1.0) * (this.nitroActive ? 1.55 : 1.0) * (punctured ? 0.65 : 1.0) * (jasonWheelmanActive ? 1.22 : 1.0) * drivingSkillMul * fuelMul * garageTune.accelMul;
     const waterDrag = !isAirCraft && !isWaterCraft ? (this.indiaLifePack?.getWaterDragFactor() ?? 1.0) : 1.0;
-    const maxSpd = spec.maxSpeed * (v.turbo ? 1.25 : 1.0) * (this.nitroActive ? 1.28 : 1.0) * (punctured ? 0.56 : 1.0) * (jasonWheelmanActive ? 1.15 : 1.0) * fuelMul * waterDrag;
+    const maxSpd = spec.maxSpeed * (v.turbo ? 1.25 : 1.0) * (this.nitroActive ? 1.28 : 1.0) * (punctured ? 0.56 : 1.0) * (jasonWheelmanActive ? 1.15 : 1.0) * fuelMul * waterDrag * garageTune.maxSpdMul;
 
     const isWheelieBike = isBike || spec.kind === 'pizza_boy';
     const shiftHeld = this.heldKeys.has('ShiftLeft') || this.heldKeys.has('ShiftRight') || this.virtualWheelie;
@@ -16268,13 +16448,13 @@ export class LeonidaEngine {
     } else if (accelInput > 0.05) {
       v.speed += spec.acceleration * accelMul * accelInput * dt;
     } else if (accelInput < -0.05) {
-      v.speed += (v.speed > 0 ? spec.acceleration * 1.45 : spec.acceleration * 0.7) * accelInput * dt;
+      v.speed += (v.speed > 0 ? spec.acceleration * 1.45 * garageTune.brakeMul : spec.acceleration * 0.7) * accelInput * dt;
     } else {
       v.speed *= Math.exp((isAirCraft ? -1.1 : isWaterCraft ? -1.2 : -2.2) * dt);
     }
 
     const effectiveHandbrake = handbrake && !(isWheelieBike && shiftHeld && accelInput > 0.2);
-    if (effectiveHandbrake && !isWaterCraft && !isAirCraft && !this.isBurnout) v.speed *= Math.exp(-1.5 * dt);
+    if (effectiveHandbrake && !isWaterCraft && !isAirCraft && !this.isBurnout) v.speed *= Math.exp(-1.5 * garageTune.brakeMul * dt);
     v.speed = THREE.MathUtils.clamp(v.speed, -maxSpd * 0.42, maxSpd);
     const liveKmh = Math.round(Math.abs(v.speed) * 4.4);
     const gearIdx =
@@ -16319,7 +16499,7 @@ export class LeonidaEngine {
         ? (this.weather === 'storm' ? 0.58 : this.weather === 'rain' ? 0.72 : 1.0) * surfaceGrip * biomeGrip
         : 1.0;
     const lateralGrip =
-      (isAirCraft ? 3.2 : isWaterCraft ? 2.6 : punctured ? 3.5 : handbrake ? 3.2 : 8.5) * weatherGrip * (jasonWheelmanActive ? 1.45 : 1.0);
+      (isAirCraft ? 3.2 : isWaterCraft ? 2.6 : punctured ? 3.5 : handbrake ? 3.2 : 8.5) * weatherGrip * (jasonWheelmanActive ? 1.45 : 1.0) * garageTune.gripMul;
     const blend = 1 - Math.exp(-lateralGrip * dt);
     v.vx += (targetVx - v.vx) * blend;
     v.vz += (targetVz - v.vz) * blend;
@@ -16601,8 +16781,10 @@ export class LeonidaEngine {
           v.speed *= 0.86;
           this.spawnBurst(res.x, curGroundY + 0.7, res.z, 3, 0xfbbf24, 3.2);
         } else {
-          this.cameraShake = Math.min(0.85, impactSpd * 0.025);
-          this.hitstopTimer = 0.04;
+          this.cameraShake = Math.max(this.cameraShake, Math.min(1.15, 0.25 + impactSpd * 0.036));
+          this.crashShakeRoll = (Math.random() > 0.5 ? 1 : -1) * Math.min(0.095, 0.02 + impactSpd * 0.0028);
+          this.hitstopTimer = Math.min(0.065, 0.03 + impactSpd * 0.0011);
+          this.ultraVfx?.triggerCrashImpact(res.x, curGroundY, res.z, impactSpd);
           gameAudio.playImpact(impactSpd / maxSpd);
           v.speed *= -0.32;
           v.vx *= -0.32;
@@ -17066,10 +17248,58 @@ export class LeonidaEngine {
       slopePitch +
       sinkPitch +
       (!isAirCraft && !isWaterCraft ? this.lastBumpPitch : 0);
-    v.rig.bodyTilt.rotation.z += (targetRoll - v.rig.bodyTilt.rotation.z) * (1 - Math.exp(-10 * dt));
-    v.rig.bodyTilt.rotation.x += (targetPitch - v.rig.bodyTilt.rotation.x) * (1 - Math.exp(-10 * dt));
+    const isHardBraking =
+      !isAirCraft && !isWaterCraft && !isAirborne && rawBrake && v.speed > 7.5 && Math.abs(slipAngle) < 4.5;
+    const isTruckOrSuv =
+      spec.kind === 'thar_4x4' ||
+      spec.kind === 'monster_truck' ||
+      spec.kind === 'desi_truck' ||
+      spec.kind === 'tractor' ||
+      spec.kind === 'harvester';
+    const suspOut =
+      !isAirCraft && !isWaterCraft && !isAirborne && this.tireFx
+        ? this.tireFx.stepSuspension({
+            dt,
+            speed: v.speed,
+            steerInput,
+            accelInput,
+            slipVel: v.vx * Math.cos(v.heading) - v.vz * Math.sin(v.heading),
+            isBurnout: this.isBurnout,
+            isDrifting: this.isDrifting,
+            isBraking: rawBrake,
+            isBike: isBike || isBmx || spec.kind === 'pizza_boy',
+            isTruckOrSuv,
+            vehicleId: v.id,
+          })
+        : { roll: 0, pitch: 0, heave: 0 };
+
+    v.rig.bodyTilt.rotation.z +=
+      (targetRoll + suspOut.roll - v.rig.bodyTilt.rotation.z) * (1 - Math.exp(-12 * dt));
+    v.rig.bodyTilt.rotation.x +=
+      (targetPitch + suspOut.pitch - v.rig.bodyTilt.rotation.x) * (1 - Math.exp(-12 * dt));
+    v.rig.bodyTilt.position.y += suspOut.heave;
     if (!isAirCraft && !isWaterCraft && Math.abs(this.lastBumpOffsetY) > 0.001) {
       v.rig.bodyTilt.position.y += this.lastBumpOffsetY * 0.45;
+    }
+
+    if (!isAirCraft && !isWaterCraft && !isAirborne && this.tireFx) {
+      this.tireFx.emitTireEffects({
+        dt,
+        vehicleId: v.id,
+        x: v.x,
+        y: v.y,
+        z: v.z,
+        heading: v.heading,
+        width: spec.width,
+        length: spec.length,
+        speed: v.speed,
+        slipMag: slipAngle,
+        isBurnout: this.isBurnout,
+        isDrifting: this.isDrifting,
+        isHardBrake: isHardBraking,
+        isBike: isBike || isBmx || spec.kind === 'pizza_boy',
+        isWet: this.weather !== 'clear',
+      });
     }
 
     // Part 12: Active NOS / Turbo Nitro Exhaust Flames, Off-Road Dust Trails, Rain Tyre Spray & Boat Wake
@@ -17300,8 +17530,9 @@ export class LeonidaEngine {
     } else {
       gameAudio.updateDrivingAudio(
         true,
-        this.isBurnout ? 0.92 : isAirCraft ? Math.max(0.45, Math.abs(v.speed) / maxSpd) : Math.abs(v.speed) / maxSpd,
-        this.isDrifting || this.isBurnout,
+        this.isBurnout ? 0.98 : isAirCraft ? Math.max(0.45, Math.abs(v.speed) / maxSpd) : Math.abs(v.speed) / maxSpd,
+        this.isDrifting || this.isBurnout || (rawBrake && v.speed > 9),
+        spec.kind,
       );
     }
   }
@@ -20888,19 +21119,43 @@ export class LeonidaEngine {
       : this.isAiming && !this.currentVehicle
         ? 44
         : this.currentVehicle
-          ? Math.min(76, 58 + (this.gta6Atmosphere?.getFovBoost() ?? Math.min(12, Math.abs(this.currentVehicle.speed) * 0.3)) + (this.nitroActive ? 5.5 : 0))
+          ? Math.min(
+              80,
+              58 +
+                (this.gta6Atmosphere?.getFovBoost() ?? Math.min(13, Math.abs(this.currentVehicle.speed) * 0.34)) +
+                (this.nitroActive ? 8.5 : 0),
+            )
           : 56 + Math.min(5, Math.max(0, footSpeed - 6) * 0.65);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-9 * dt));
+      this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-10 * dt));
       this.camera.updateProjectionMatrix();
     }
 
-    if (this.cameraShake > 0.005) {
-      this.camera.position.x += (Math.random() - 0.5) * this.cameraShake;
-      this.camera.position.y += (Math.random() - 0.5) * this.cameraShake * 0.7;
-      this.cameraShake *= Math.exp(-10 * dt);
+    // Continuous dynamic nitro boost engine vibration & high-speed chassis rumble
+    if (this.currentVehicle && this.nitroActive) {
+      const nitroRumble = 0.14 + Math.min(0.11, Math.abs(this.currentVehicle.speed) * 0.0028);
+      this.cameraShake = Math.max(this.cameraShake, nitroRumble);
+    } else if (this.currentVehicle && Math.abs(this.currentVehicle.speed) > 32) {
+      this.cameraShake = Math.max(this.cameraShake, Math.min(0.075, (Math.abs(this.currentVehicle.speed) - 32) * 0.003));
+    }
+
+    let shakeRollOffset = 0;
+    if (this.cameraShake > 0.005 || Math.abs(this.crashShakeRoll) > 0.0008) {
+      this.shakePhase += dt * (this.nitroActive ? 68 : 44);
+      const sx =
+        Math.sin(this.shakePhase * 1.13) * 0.65 + (Math.random() - 0.5) * 0.7;
+      const sy =
+        Math.cos(this.shakePhase * 1.41) * 0.55 + (Math.random() - 0.5) * 0.6;
+      this.camera.position.x += sx * this.cameraShake * 0.62;
+      this.camera.position.y += sy * this.cameraShake * 0.48;
+      shakeRollOffset =
+        this.crashShakeRoll +
+        Math.sin(this.shakePhase * 0.92) * this.cameraShake * (this.nitroActive ? 0.028 : 0.022);
+      this.cameraShake *= Math.exp((this.nitroActive ? -7.5 : -9.2) * dt);
+      this.crashShakeRoll *= Math.exp(-8.5 * dt);
     } else {
       this.cameraShake = 0;
+      this.crashShakeRoll = 0;
     }
 
     this.camera.lookAt(_camTarget);
@@ -20913,8 +21168,9 @@ export class LeonidaEngine {
           )
         : 0;
     this.camCornerLean += (targetLean - this.camCornerLean) * (1 - Math.exp(-8.5 * dt));
-    if (Math.abs(this.camCornerLean) > 0.0005) {
-      this.camera.rotation.z += this.camCornerLean;
+    const totalCamRoll = this.camCornerLean + shakeRollOffset;
+    if (Math.abs(totalCamRoll) > 0.0005) {
+      this.camera.rotation.z += totalCamRoll;
     }
 
     if (wantCockpit && this.currentVehicle && this.vehicleCockpit) {
@@ -20954,6 +21210,7 @@ export class LeonidaEngine {
       const districtLabel = this.stateWorlds?.active
         ? this.stateWorlds.active.stateInfo.name
         : this.world.getDistrictAt(cv.x, cv.z);
+      const meterUi = this.mumbaiMeter?.getUiState(cv.x, cv.z);
       this.vehicleCockpit.update({
         dt: safeDt,
         elapsed: this.elapsed,
@@ -20982,6 +21239,12 @@ export class LeonidaEngine {
         skinHex: this.activeRig.baseSkinColor ?? 0xc68642,
         sleeveHex: this.activeRig.baseTopColor ?? 0x1e293b,
         bumpOffsetY: this.lastBumpOffsetY,
+        meterFareRs: meterUi?.fareRs,
+        meterTripKm: meterUi?.tripKm,
+        meterHired: meterUi?.hired,
+        gpsDistM: meterUi?.destDistM,
+        gpsEtaMin: meterUi?.etaMin,
+        gpsDestName: meterUi?.destName,
       });
     } else {
       this.prevVehicleSpeed = this.currentVehicle ? this.currentVehicle.speed : 0;
@@ -22660,7 +22923,7 @@ export class LeonidaEngine {
           : this.slowMoTimer > 0
             ? 0.45
             : specialSlowMo;
-    const dt = rawClampedDt * timeScale;
+    const dt = rawClampedDt * Math.min(timeScale, this.gtaRealism?.getTimeScale() ?? 1);
 
     if (this.spaceSystem.isActive()) {
       const fwd =
@@ -22714,8 +22977,9 @@ export class LeonidaEngine {
       );
     }
     const metroPose = this.realismPack?.getMetroCameraPose();
+    const autoPose = this.ultraMega?.getAutoRideCameraPose();
     const npcRidePose = this.realIndia?.getRidingNpcCameraPose();
-    const melaPose = metroPose ?? npcRidePose ?? this.melaPark?.getRideCameraPose();
+    const melaPose = metroPose ?? autoPose ?? npcRidePose ?? this.melaPark?.getRideCameraPose();
     if (melaPose) {
       this.camera.position.copy(melaPose.pos);
       this.camera.lookAt(melaPose.lookAt);
@@ -22793,6 +23057,13 @@ export class LeonidaEngine {
     this.melaPark?.dispose();
     this.realIndia?.dispose();
     this.realismPack?.dispose();
+    this.tireFx?.dispose();
+    this.ultra3DAll?.dispose();
+    this.gtaRealism?.dispose();
+    this.garageAi?.dispose();
+    this.ultraMega?.dispose();
+    this.ultraVfx?.dispose();
+    this.mumbaiMeter?.dispose();
     this.spaceSystem.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
@@ -25909,6 +26180,23 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
+  public setBharatMetroCoach(idx: number): void {
+    this.realismPack?.setMetroCoach(idx);
+    this.emitHud();
+  }
+
+  public setBharatMetroView(mode: BharatMetroViewMode): void {
+    this.realismPack?.setMetroViewMode(mode);
+    this.emitHud();
+  }
+
+  public jumpToBharatMetroStation(stationIdx: number): void {
+    const st = METRO_STATIONS[stationIdx % METRO_STATIONS.length];
+    if (!st) return;
+    this.realismPack?.jumpToMetroStation(st.id);
+    this.emitHud();
+  }
+
   public startTiffinDelivery(): void {
     this.realismPack?.startTiffinDelivery();
     this.emitHud();
@@ -25937,6 +26225,337 @@ export class LeonidaEngine {
       this.activeRig.group.position.set(spot.x, gy, targetZ);
     }
     this.showBanner(spot.name, 'Street Realism Hub & Service Bay', 'sunset');
+    this.emitHud();
+  }
+
+  public hijackMovingNpcCar(): void {
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const snapped = this.realIndia?.hijackNearestNpcVehicle(px, pz);
+    if (!snapped) {
+      this.showBanner('No NPC Car Available', 'Thodi der ruko, nayi NPC gaadi aa rahi hai!', 'alert');
+      return;
+    }
+
+    const kindMap: Record<'auto' | 'taxi' | 'truck' | 'sedan', keyof typeof VEHICLE_SPECS> = {
+      auto: 'rickshaw',
+      taxi: 'kaali_peeli',
+      truck: 'desi_truck',
+      sedan: 'convertible',
+    };
+    const desiredKind = kindMap[snapped.kind] ?? 'convertible';
+    const baseSpec = VEHICLE_SPECS[desiredKind] ?? VEHICLE_SPECS.convertible;
+    const gy = this.world.getSurfaceHeight(snapped.x, snapped.z);
+
+    let target = this.world.vehicles.find(
+      (v) => v.spec.kind === desiredKind && !v.wrecked && v !== this.currentVehicle,
+    );
+    if (!target) {
+      const spec = { ...baseSpec };
+      const rig = createVehicleMesh(spec, this.textures, false);
+      this.scene.add(rig.group);
+      target = {
+        id: `hijacked_${desiredKind}_${Date.now()}`,
+        spec,
+        rig,
+        x: snapped.x,
+        y: gy,
+        z: snapped.z,
+        heading: snapped.heading,
+        speed: Math.max(6, snapped.speed),
+        vy: 0,
+        vx: Math.sin(snapped.heading) * Math.max(6, snapped.speed),
+        vz: Math.cos(snapped.heading) * Math.max(6, snapped.speed),
+        steerAngle: 0,
+        wheelSpin: 0,
+        rotorSpin: 0,
+        isTraffic: false,
+        isPatrol: false,
+        modColorIndex: 0,
+        turbo: false,
+        neon: false,
+        spoiler: false,
+        truckArt: snapped.kind === 'truck',
+        rimStyle: 'alloy',
+        suspensionMode: 'stock',
+        windowTint: 'clear',
+        hornStyle: 'stock',
+        hp: 100,
+        maxHp: 100,
+        fuel: 100,
+        maxFuel: 100,
+        suspY: 0,
+        suspVy: 0,
+        deformPitch: 0,
+        flipRoll: 0,
+        waterSinkProgress: 0,
+        headlightBroken: false,
+        wrecked: false,
+        wreckTimer: 0,
+        spawnX: snapped.x,
+        spawnZ: snapped.z,
+        spawnHeading: snapped.heading,
+        baseColor: spec.primaryColor,
+        dirtLevel: 0,
+        hoodPopped: 0,
+        trunkOpen: false,
+        trunkAngle: 0,
+      };
+      this.world.vehicles.push(target);
+      this.mainVehicles.push(target);
+    }
+
+    target.x = snapped.x;
+    target.y = gy;
+    target.z = snapped.z;
+    target.heading = snapped.heading;
+    target.speed = Math.max(6, snapped.speed);
+    target.vx = Math.sin(snapped.heading) * target.speed;
+    target.vz = Math.cos(snapped.heading) * target.speed;
+    target.rig.group.position.set(snapped.x, gy, snapped.z);
+    target.rig.group.rotation.y = snapped.heading;
+    enhanceVehicleUltra3D(target);
+
+    this.currentVehicle = target;
+    this.activeRig.group.visible = false;
+    this.raiseWanted(1);
+    this.gtaRealism?.triggerActionSlowMo(1.5);
+    this.gtaRealism?.triggerDoorPulse();
+    this.spawnBurst(snapped.x, gy + 1.0, snapped.z, 8, 0xfef08a, 3.2);
+    this.emitHud();
+  }
+
+  public getGtaRealismState(): GtaRealismUiState | null {
+    return this.gtaRealism?.getUiState() ?? null;
+  }
+
+  public togglePoliceChopper(): void {
+    this.gtaRealism?.toggleChopper();
+    this.emitHud();
+  }
+
+  public toggleGtaSlowMo(): void {
+    this.gtaRealism?.toggleSlowMo();
+    this.emitHud();
+  }
+
+  public dispatch108Ambulance(): void {
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    this.gtaRealism?.dispatchAmbulance(px, pz);
+    this.emitHud();
+  }
+
+  public dispatchFiretruck(): void {
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    this.gtaRealism?.dispatchFiretruck(px, pz);
+    this.emitHud();
+  }
+
+  public cycleShowroomCarPaint(): void {
+    this.gtaRealism?.cycleCarPaint(this.currentVehicle ?? null);
+    this.emitHud();
+  }
+
+  public toggleShowroomUnderglow(): void {
+    this.gtaRealism?.toggleUnderglow(this.currentVehicle ?? null);
+    this.emitHud();
+  }
+
+  public toggleShowroomSpoiler(): void {
+    this.gtaRealism?.toggleSpoiler(this.currentVehicle ?? null);
+    this.emitHud();
+  }
+
+  public visitModShowroom(): void {
+    const tx = MOD_SHOWROOM_ANCHOR.x;
+    const tz = MOD_SHOWROOM_ANCHOR.z;
+    const gy = this.world.getSurfaceHeight(tx, tz) + 0.55;
+    if (this.currentVehicle) {
+      this.currentVehicle.x = tx;
+      this.currentVehicle.y = gy;
+      this.currentVehicle.z = tz;
+      this.currentVehicle.speed = 0;
+      this.currentVehicle.rig.group.position.set(tx, gy, tz);
+    } else {
+      this.playerX = tx;
+      this.playerY = 0;
+      this.playerZ = tz + 6.5;
+      this.activeRig.group.position.set(tx, this.world.getSurfaceHeight(tx, tz + 6.5), tz + 6.5);
+    }
+    this.showBanner(MOD_SHOWROOM_ANCHOR.name, 'Live Paint, Neon Underglow & GT Spoiler Pad!', 'neon');
+    this.emitHud();
+  }
+
+  public getGarageModState(): GarageModState | null {
+    return this.garageAi?.getState() ?? null;
+  }
+
+  public setGarageNeon(color: NeonColorKey): void {
+    this.garageAi?.setNeonColor(color, this.currentVehicle ?? null);
+    this.emitHud();
+  }
+
+  public setGarageSpoiler(tier: SpoilerTier): void {
+    this.garageAi?.setSpoiler(tier, this.currentVehicle ?? null);
+    this.emitHud();
+  }
+
+  public setGarageRims(style: RimStyleKey): void {
+    this.garageAi?.setRimStyle(style, this.currentVehicle ?? null);
+    this.emitHud();
+  }
+
+  public cycleGarageEngine(): void {
+    this.garageAi?.cycleEngineLevel(this.currentVehicle ?? null);
+    this.emitHud();
+  }
+
+  public cycleGarageTurbo(): void {
+    this.garageAi?.cycleTurboLevel(this.currentVehicle ?? null);
+    this.emitHud();
+  }
+
+  public cycleGarageHandling(): void {
+    this.garageAi?.cycleHandlingLevel(this.currentVehicle ?? null);
+    this.emitHud();
+  }
+
+  public cycleGarageStance(): void {
+    this.garageAi?.cycleStance(this.currentVehicle ?? null);
+    this.emitHud();
+  }
+
+  public cycleGaragePaint(): void {
+    this.garageAi?.cyclePaint(this.currentVehicle ?? null);
+    this.emitHud();
+  }
+
+  public getUltraMegaState(): UltraMegaUiState | null {
+    return this.ultraMega?.getUiState() ?? null;
+  }
+
+  public setFestivalMode(mode: FestivalMode): void {
+    this.ultraMega?.setFestivalMode(mode);
+    this.emitHud();
+  }
+
+  public setWardrobeOutfit(outfit: WardrobeOutfitId): void {
+    this.ultraMega?.setWardrobeOutfit(outfit, this.activeRig?.group ?? null);
+    this.emitHud();
+  }
+
+  public triggerAtcCallout(): void {
+    this.ultraMega?.triggerAtcCallout();
+    this.emitHud();
+  }
+
+  public togglePoliceRoadblock(): void {
+    this.ultraMega?.toggleRoadblock();
+    this.emitHud();
+  }
+
+  public hideInSecretGarage(): void {
+    this.ultraMega?.hideInSecretGarage();
+    this.emitHud();
+  }
+
+  public buyChaiSamosaBuff(): void {
+    this.ultraMega?.buyChaiSnack();
+    this.emitHud();
+  }
+
+  public toggleAutoRickshawRide(): void {
+    this.ultraMega?.toggleAutoRide();
+    this.emitHud();
+  }
+
+  public resetCityProps(): void {
+    this.ultraMega?.resetProps();
+    this.emitHud();
+  }
+
+  public jumpToMegaStuntRamp(): void {
+    const gy = this.world.getSurfaceHeight(0, 26);
+    if (this.currentVehicle) {
+      this.currentVehicle.x = 0;
+      this.currentVehicle.y = gy;
+      this.currentVehicle.z = 26;
+      this.currentVehicle.heading = Math.PI;
+      this.currentVehicle.speed = 24;
+    } else {
+      this.playerX = 0;
+      this.playerY = gy;
+      this.playerZ = 26;
+    }
+    this.showBanner('Mega Stunt Ramp Ready!', 'Hit gas / nitro straight ahead into the glowing loop!', 'sunset');
+    this.emitHud();
+  }
+
+  public getUltraVfxState(): UltraVfxUiState | null {
+    return this.ultraVfx?.getUiState() ?? null;
+  }
+
+  public getMumbaiMeterState(): MeterDownUiState | null {
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    return this.mumbaiMeter?.getUiState(px, pz) ?? null;
+  }
+
+  public launchMeterDownMumbai(): void {
+    gameAudio.init();
+    this.activeModal = null;
+    if (this.activeInterior !== null) {
+      this.activeInterior = null;
+    }
+    const rick =
+      this.world.vehicles.find((v) => v.spec.kind === 'rickshaw' && !v.isTraffic && !v.isPatrol) ??
+      this.world.vehicles.find((v) => v.spec.kind === 'rickshaw') ??
+      null;
+    const startX = -74;
+    const startZ = -52;
+    const gy = this.world.getSurfaceHeight(startX, startZ);
+    if (rick) {
+      rick.wrecked = false;
+      rick.hp = rick.maxHp;
+      rick.fuel = rick.maxFuel;
+      rick.isTraffic = false;
+      rick.x = startX;
+      rick.y = gy;
+      rick.z = startZ;
+      rick.heading = 0;
+      rick.speed = 0;
+      rick.vx = 0;
+      rick.vz = 0;
+      rick.rig.group.position.set(startX, gy, startZ);
+      rick.rig.group.rotation.y = 0;
+      rick.rig.bodyTilt.rotation.set(0, 0, 0);
+      if (this.currentVehicle !== rick) {
+        this.completeEnterVehicle(rick, false);
+        rick.x = startX;
+        rick.y = gy;
+        rick.z = startZ;
+        rick.heading = 0;
+        rick.speed = 0;
+      }
+    } else {
+      this.playerX = startX;
+      this.playerY = gy;
+      this.playerZ = startZ;
+      this.playerHeading = 0;
+      this.activeRig.group.position.set(startX, gy, startZ);
+    }
+    this.gameTimeHours = 17.35;
+    this.weather = 'clear';
+    this.cameraMode = 'cockpit';
+    this.activeRig.group.visible = false;
+    this.mumbaiMeter?.startMeterDownMode();
+    this.emitHud();
+  }
+
+  public stopMeterDownMumbai(): void {
+    this.mumbaiMeter?.stopMeterDownMode();
     this.emitHud();
   }
 }

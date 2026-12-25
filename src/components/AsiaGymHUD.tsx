@@ -10,8 +10,10 @@ import {
   MapPin,
   Orbit,
   Package,
+  Sparkles,
   TrainFront,
   Trophy,
+  Wrench,
   X,
   Zap,
 } from 'lucide-react';
@@ -30,17 +32,33 @@ import {
   type RealIndiaUiState,
 } from '../game/realIndiaPack';
 import {
+  type BharatMetroViewMode,
+  METRO_STATIONS,
   REALISM_SPOTS,
   type RealismSpotKey,
   type RealismUpgradeUiState,
 } from '../game/realIndiaRealismPack';
+import type { GtaRealismUiState } from '../game/gtaRealismPack';
+import type {
+  GarageModState,
+  NeonColorKey,
+  RimStyleKey,
+  SpoilerTier,
+} from '../game/garageAndAiTrafficPack';
+import type {
+  FestivalMode,
+  UltraMegaUiState,
+  WardrobeOutfitId,
+} from '../game/ultraMegaWorldPack';
+import type { UltraVfxUiState } from '../game/ultraVfxPack';
+import type { MeterDownUiState } from '../game/mumbaiMeterDownPack';
 
 interface AsiaGymHUDProps {
   visible: boolean;
   getEngine: () => LeonidaEngine | null;
 }
 
-type PanelTab = 'gym' | 'asia' | 'isro' | 'mela' | 'india' | 'trophies';
+type PanelTab = 'gym' | 'asia' | 'isro' | 'mela' | 'india' | 'garage' | 'ultra' | 'trophies';
 
 export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
   const [open, setOpen] = useState(false);
@@ -51,6 +69,11 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
   const [mela, setMela] = useState<MelaParkUiState | null>(null);
   const [india, setIndia] = useState<RealIndiaUiState | null>(null);
   const [realism, setRealism] = useState<RealismUpgradeUiState | null>(null);
+  const [gtaFx, setGtaFx] = useState<GtaRealismUiState | null>(null);
+  const [garage, setGarage] = useState<GarageModState | null>(null);
+  const [ultra, setUltra] = useState<UltraMegaUiState | null>(null);
+  const [vfx, setVfx] = useState<UltraVfxUiState | null>(null);
+  const [meter, setMeter] = useState<MeterDownUiState | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -66,6 +89,16 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
       if (nextIndia) setIndia(nextIndia);
       const nextRealism = eng?.getRealismPackState?.() ?? null;
       if (nextRealism) setRealism(nextRealism);
+      const nextGta = eng?.getGtaRealismState?.() ?? null;
+      if (nextGta) setGtaFx(nextGta);
+      const nextGarage = eng?.getGarageModState?.() ?? null;
+      if (nextGarage) setGarage(nextGarage);
+      const nextUltra = eng?.getUltraMegaState?.() ?? null;
+      if (nextUltra) setUltra(nextUltra);
+      const nextVfx = eng?.getUltraVfxState?.() ?? null;
+      if (nextVfx) setVfx(nextVfx);
+      const nextMeter = eng?.getMumbaiMeterState?.() ?? null;
+      if (nextMeter) setMeter(nextMeter);
     }, 80);
     return () => window.clearInterval(id);
   }, [visible, getEngine]);
@@ -90,6 +123,95 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
 
   return (
     <>
+      {/* Screen-Space Ultra VFX: Sun Lens Flare Orbs */}
+      {vfx && vfx.lensFlareOpacity > 0.04 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden transition-opacity duration-300"
+          style={{ opacity: vfx.lensFlareOpacity }}
+          aria-hidden="true"
+        >
+          <div className="absolute right-[18%] top-[10%] h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(255,248,214,0.68)_0%,rgba(251,191,36,0.28)_42%,transparent_72%)] blur-md" />
+          <div className="absolute right-[31%] top-[24%] h-14 w-14 rounded-full bg-[radial-gradient(circle,rgba(253,224,71,0.34)_0%,rgba(249,115,22,0.12)_65%,transparent_100%)]" />
+          <div className="absolute right-[42%] top-[36%] h-9 w-9 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.28)_0%,transparent_72%)]" />
+          <div className="absolute right-[52%] top-[46%] h-20 w-20 rounded-full border border-amber-200/20 bg-[radial-gradient(circle,rgba(254,243,199,0.16)_0%,transparent_70%)]" />
+        </div>
+      )}
+
+      {/* Screen-Space Ultra VFX: Rain / Mud Splatter Droplets */}
+      {vfx && vfx.mudSplatterOpacity > 0.05 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-10 overflow-hidden transition-opacity duration-200"
+          style={{ opacity: vfx.mudSplatterOpacity }}
+          aria-hidden="true"
+        >
+          <div className="absolute left-[6%] bottom-[18%] h-5 w-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(255,255,255,0.65),rgba(120,53,15,0.32)_65%,transparent_82%)]" />
+          <div className="absolute left-[14%] top-[22%] h-6 w-3 rounded-full bg-[linear-gradient(180deg,transparent,rgba(186,230,253,0.42),rgba(255,255,255,0.72))]" />
+          <div className="absolute right-[9%] bottom-[24%] h-7 w-5 rounded-full bg-[radial-gradient(circle_at_40%_30%,rgba(255,255,255,0.58),rgba(120,53,15,0.3)_62%,transparent_80%)]" />
+          <div className="absolute right-[16%] top-[16%] h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_35%,rgba(224,242,254,0.65),rgba(56,189,248,0.2)_68%,transparent_84%)]" />
+        </div>
+      )}
+
+      {/* Screen-Space Ultra VFX: Heavy Crash Glass-Crack Shatter & Slow-Mo Color Grade */}
+      {vfx && vfx.crashCrackAlpha > 0.04 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-20 transition-opacity duration-150"
+          style={{
+            opacity: vfx.crashCrackAlpha,
+            boxShadow: 'inset 0 0 110px rgba(244,63,94,0.55)',
+          }}
+          aria-hidden="true"
+        >
+          <svg className="h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <g stroke="rgba(255,255,255,0.78)" strokeWidth="0.28" fill="none">
+              <path d="M0 0 L12 16 L8 28 L19 41" />
+              <path d="M12 16 L24 12 L34 22" />
+              <path d="M100 0 L86 18 L92 31 L79 44" />
+              <path d="M86 18 L73 14 L64 25" />
+            </g>
+          </svg>
+        </div>
+      )}
+
+      {vfx && vfx.slowMoGradeAlpha > 0.04 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-10 transition-opacity duration-150"
+          style={{
+            opacity: vfx.slowMoGradeAlpha,
+            boxShadow: 'inset 0 0 140px rgba(245,158,11,0.52)',
+            background: 'radial-gradient(circle at 50% 50%, transparent 45%, rgba(15,23,42,0.42) 100%)',
+          }}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Active Meter Down: Heavy Driver Mumbai Auto Overlay */}
+      {meter?.active && (
+        <div className="fixed bottom-4 left-1/2 z-40 flex max-w-[96vw] -translate-x-1/2 items-center gap-2.5 rounded-xl border border-amber-400/85 bg-[#120d06]/95 px-3.5 py-2 text-[10.5px] font-bold text-white shadow-[0_12px_36px_rgba(0,0,0,0.85)]">
+          <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[9px] font-black tracking-wider text-white uppercase">
+            {meter.hired ? 'HIRED' : 'STOP'}
+          </span>
+          <span className="font-mono text-sm font-black text-amber-300">
+            ₹{meter.fareRs.toFixed(2)}
+          </span>
+          <span className="font-mono text-[10px] text-cyan-300">
+            {meter.tripKm.toFixed(1)} km
+          </span>
+          <span className="hidden text-white/85 sm:inline">
+            • {meter.destName} ({meter.destDistM}m)
+          </span>
+          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-emerald-300">
+            Rides: {meter.ridesCompleted}
+          </span>
+          <button
+            type="button"
+            onClick={() => getEngine()?.stopMeterDownMumbai?.()}
+            className="cursor-pointer rounded bg-rose-500 px-2 py-0.5 text-[9.5px] font-extrabold text-white hover:bg-rose-400"
+          >
+            End Meter
+          </button>
+        </div>
+      )}
+
       {/* Active Riding NPC Auto/Taxi Overlay */}
       {india?.ridingNpcTaxiLabel && (
         <div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2.5 rounded-xl border border-[#22d3ee]/80 bg-[#081524]/95 px-4 py-2 text-xs font-bold text-white shadow-[0_12px_36px_rgba(0,0,0,0.8)]">
@@ -127,17 +249,80 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
         </div>
       )}
 
-      {/* Active Elevated Bharat Metro POV Bar */}
+      {/* Active Elevated Bharat Skyline Metro First-Person Bar */}
       {realism?.isRidingMetro && (
-        <div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2.5 rounded-xl border border-[#38bdf8]/80 bg-[#081524]/95 px-4 py-2 text-xs font-bold text-white shadow-[0_12px_36px_rgba(0,0,0,0.8)]">
-          <TrainFront className="h-4 w-4 text-[#38bdf8]" />
-          <span className="text-[#fde68a]">Bharat Metro: {realism.currentMetroStation}</span>
+        <div className="fixed bottom-4 left-1/2 z-40 flex max-w-[96vw] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl border border-[#38bdf8]/80 bg-[#071426]/95 px-3.5 py-2 text-[10px] font-bold text-white shadow-[0_12px_36px_rgba(0,0,0,0.85)]">
+          <div className="flex items-center gap-1.5">
+            <TrainFront className="h-4 w-4 text-[#38bdf8]" />
+            <span className="text-[#fde68a]">{realism.currentMetroStation}</span>
+            <span className="rounded bg-[#0c4a6e] px-1.5 py-0.5 font-mono text-[9px] text-[#7dd3fc]">
+              {realism.metroStatus}
+            </span>
+            <span className="font-mono text-[#22d3ee]">{realism.metroSpeedKmh} KM/H</span>
+            <span className="font-mono text-white/75">• {realism.metroOnboardCount} riders</span>
+          </div>
+
+          <div className="flex items-center gap-1 border-l border-white/15 pl-2">
+            {[0, 1, 2, 3].map((idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => getEngine()?.setBharatMetroCoach?.(idx)}
+                className={`cursor-pointer rounded px-1.5 py-0.5 text-[9px] font-extrabold ${
+                  realism.metroCoachIdx === idx
+                    ? 'bg-[#22d3ee] text-[#06131f]'
+                    : 'bg-white/10 text-white/80 hover:bg-white/20'
+                }`}
+              >
+                C{idx + 1}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1 border-l border-white/15 pl-2">
+            {(
+              [
+                ['window_left', 'L-Win'],
+                ['window_right', 'R-Win'],
+                ['cab_fp', 'Cab FP'],
+                ['aisle_fp', 'Aisle'],
+              ] as Array<[BharatMetroViewMode, string]>
+            ).map(([mode, lbl]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => getEngine()?.setBharatMetroView?.(mode)}
+                className={`cursor-pointer rounded px-1.5 py-0.5 text-[9px] font-extrabold ${
+                  realism.metroViewMode === mode
+                    ? 'bg-[#f59e0b] text-[#170f02]'
+                    : 'bg-white/10 text-white/80 hover:bg-white/20'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={() => getEngine()?.toggleBharatMetroRide?.()}
             className="cursor-pointer rounded bg-rose-500 px-2.5 py-0.5 text-[10px] font-extrabold text-white hover:bg-rose-400"
           >
-            Exit Metro
+            Exit
+          </button>
+        </div>
+      )}
+
+      {/* Active Passenger Auto-Rickshaw Drop-Off Bar */}
+      {ultra?.autoRideActive && (
+        <div className="fixed bottom-16 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2.5 rounded-xl border border-emerald-400/80 bg-[#071e15]/95 px-4 py-1.5 text-xs font-bold text-white shadow-xl">
+          <span className="text-emerald-300">Auto-Rickshaw Passenger Ride Active</span>
+          <button
+            type="button"
+            onClick={() => getEngine()?.toggleAutoRickshawRide?.()}
+            className="cursor-pointer rounded bg-rose-500 px-2.5 py-0.5 text-[10px] font-extrabold text-white hover:bg-rose-400"
+          >
+            Exit Auto
           </button>
         </div>
       )}
@@ -355,11 +540,13 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
             </button>
           </div>
 
-          {/* 6 Clean Tabs */}
-          <div className="mb-2.5 grid grid-cols-6 gap-0.5 rounded-lg bg-white/5 p-1 text-[8.5px] font-bold">
+          {/* 8 Clean Tabs */}
+          <div className="mb-2.5 grid grid-cols-8 gap-0.5 rounded-lg bg-white/5 p-1 text-[7.5px] font-bold">
             {(
               [
                 ['india', 'India', Car],
+                ['garage', 'Mods', Wrench],
+                ['ultra', 'Ultra+', Sparkles],
                 ['gym', 'Gym', Dumbbell],
                 ['asia', 'Asia', Flag],
                 ['isro', 'ISRO', Orbit],
@@ -380,6 +567,313 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
               </button>
             ))}
           </div>
+
+          {/* Ultra 3D Mega World Expansion Tab */}
+          {tab === 'ultra' && (
+            <div className="space-y-2 text-[10px]">
+              <button
+                type="button"
+                onClick={() => {
+                  getEngine()?.launchMeterDownMumbai?.();
+                  setOpen(false);
+                }}
+                className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-amber-400/80 bg-gradient-to-r from-[#2e1b06] via-[#3a2007] to-[#122d26] px-2.5 py-2 text-[10px] font-black text-amber-200 shadow-md hover:brightness-110"
+              >
+                <span>METER DOWN: Mumbai Auto Drive</span>
+                <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[8.5px] text-[#140d03] uppercase">
+                  {meter?.active ? 'Active' : '1st Person'}
+                </span>
+              </button>
+
+              {/* Live Indian Festivals */}
+              <div className="rounded-lg border border-amber-400/35 bg-amber-950/20 p-2">
+                <div className="mb-1 flex items-center justify-between font-bold text-amber-200">
+                  <span>Live Indian Festivals (3D)</span>
+                  <span className="font-mono text-[9px] uppercase text-amber-400">{ultra?.festival ?? 'off'}</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {(['off', 'diwali', 'holi', 'baraat'] as FestivalMode[]).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => getEngine()?.setFestivalMode?.(f)}
+                      className={`cursor-pointer rounded py-1 text-[9px] font-extrabold capitalize ${
+                        ultra?.festival === f
+                          ? 'bg-amber-400 text-[#120b02]'
+                          : 'bg-white/10 text-white/80 hover:bg-white/20'
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 3D Character Wardrobe */}
+              <div className="rounded-lg border border-fuchsia-400/35 bg-fuchsia-950/20 p-2">
+                <div className="mb-1 font-bold text-fuchsia-200">3D Wardrobe &amp; Outfits</div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      ['default', 'Classic'],
+                      ['kurta', 'Kurta'],
+                      ['jacket', 'Biker'],
+                      ['police', 'Police'],
+                      ['racing', 'Racing'],
+                      ['neon_helmet', 'Neon'],
+                    ] as Array<[WardrobeOutfitId, string]>
+                  ).map(([id, lbl]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => getEngine()?.setWardrobeOutfit?.(id)}
+                      className={`cursor-pointer rounded py-1 text-[9px] font-bold ${
+                        ultra?.wardrobe === id
+                          ? 'bg-fuchsia-400 text-[#120416]'
+                          : 'bg-white/10 text-white/80 hover:bg-white/20'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Airport ATC, Vande Bharat Phatak & Police Tactics */}
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.triggerAtcCallout?.()}
+                  className="cursor-pointer rounded-md border border-sky-400/45 bg-sky-950/40 py-1.5 text-[9px] font-extrabold text-sky-200 hover:bg-sky-900/50"
+                >
+                  ATC Takeoff Clear
+                </button>
+                <div className="flex items-center justify-center rounded-md border border-white/15 bg-white/5 px-2 text-[9px] font-bold text-white/85">
+                  Phatak: <span className={`ml-1 font-mono ${ultra?.phatakClosed ? 'text-rose-400' : 'text-emerald-300'}`}>{ultra?.phatakClosed ? 'CLOSED' : 'OPEN'}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.togglePoliceRoadblock?.()}
+                  className={`cursor-pointer rounded-md border py-1.5 text-[9px] font-extrabold ${
+                    ultra?.roadblockActive
+                      ? 'border-rose-400 bg-rose-500/25 text-rose-200'
+                      : 'border-white/20 bg-white/10 text-white/85'
+                  }`}
+                >
+                  {ultra?.roadblockActive ? 'Clear Spike Strip' : 'Police Roadblock'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.hideInSecretGarage?.()}
+                  className="cursor-pointer rounded-md border border-emerald-400/50 bg-emerald-950/40 py-1.5 text-[9px] font-extrabold text-emerald-300"
+                >
+                  Hide Garage (0 Stars)
+                </button>
+              </div>
+
+              {/* Mega Stunts, Street Food, Auto Ride & Destructible Props */}
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    getEngine()?.jumpToMegaStuntRamp?.();
+                    setOpen(false);
+                  }}
+                  className="cursor-pointer rounded-md border border-orange-400/50 bg-orange-950/40 py-1.5 text-[9px] font-extrabold text-orange-200"
+                >
+                  Mega Stunt Ramp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.buyChaiSamosaBuff?.()}
+                  className="cursor-pointer rounded-md border border-yellow-400/50 bg-yellow-950/35 py-1.5 text-[9px] font-extrabold text-yellow-200"
+                >
+                  {ultra && ultra.chaiBuffSec > 0 ? `Chai Buff ${ultra.chaiBuffSec}s` : 'Chai & Samosa'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    getEngine()?.toggleAutoRickshawRide?.();
+                    setOpen(false);
+                  }}
+                  className="cursor-pointer rounded-md border border-emerald-400/50 bg-emerald-950/35 py-1.5 text-[9px] font-extrabold text-emerald-200"
+                >
+                  {ultra?.autoRideActive ? 'Exit Auto Ride' : 'Auto Drop-Off Ride'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.resetCityProps?.()}
+                  className="cursor-pointer rounded-md border border-cyan-400/45 bg-cyan-950/35 py-1.5 text-[9px] font-extrabold text-cyan-200"
+                >
+                  Reset Props ({ultra?.propsSmashed ?? 0}/{ultra?.totalProps ?? 14})
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between rounded bg-white/5 px-2 py-1 font-mono text-[9px] text-white/70">
+                <span>Vande Bharat: {ultra?.trainSpeedKmh ?? 123} km/h</span>
+                <span>Stunts: {ultra?.stuntsLanded ?? 0} • ATC: {ultra?.atcClearedCount ?? 0}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Full Garage Modding Studio Tab */}
+          {tab === 'garage' && (
+            <div className="space-y-2 text-[10px]">
+              <button
+                type="button"
+                onClick={() => {
+                  getEngine()?.visitModShowroom?.();
+                  setOpen(false);
+                }}
+                className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#22d3ee] to-[#a855f7] py-1.5 font-extrabold text-[#0b1020] hover:brightness-110"
+              >
+                <Wrench className="h-3.5 w-3.5" />
+                <span>Drive to Rotating Mod Showroom</span>
+              </button>
+
+              {/* Neon Underglow */}
+              <div className="rounded-lg border border-white/15 bg-white/5 p-2">
+                <div className="mb-1 flex items-center justify-between font-bold text-[#7dd3fc]">
+                  <span>Neon Underglow</span>
+                  <span className="text-[9px] uppercase text-white/60">{garage?.neonColor ?? 'off'}</span>
+                </div>
+                <div className="grid grid-cols-6 gap-1">
+                  {(['off', 'cyan', 'magenta', 'emerald', 'amber', 'crimson'] as NeonColorKey[]).map((c) => {
+                    const swatch =
+                      c === 'off'
+                        ? 'bg-slate-700'
+                        : c === 'cyan'
+                          ? 'bg-cyan-400'
+                          : c === 'magenta'
+                            ? 'bg-pink-500'
+                            : c === 'emerald'
+                              ? 'bg-emerald-400'
+                              : c === 'amber'
+                                ? 'bg-amber-400'
+                                : 'bg-red-500';
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => getEngine()?.setGarageNeon?.(c)}
+                        className={`cursor-pointer rounded border py-1 text-[8.5px] font-bold uppercase ${
+                          garage?.neonColor === c ? 'border-white ring-1 ring-white/80' : 'border-white/15'
+                        }`}
+                      >
+                        <span className={`mx-auto mb-0.5 block h-2.5 w-2.5 rounded-full ${swatch}`} />
+                        {c === 'magenta' ? 'pink' : c}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Spoilers */}
+              <div className="rounded-lg border border-white/15 bg-white/5 p-2">
+                <div className="mb-1 font-bold text-[#fde68a]">Spoiler Upgrade</div>
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      ['stock', 'Stock'],
+                      ['lip', 'Lip'],
+                      ['gt_wing', 'GT Wing'],
+                      ['track_carbon', 'Track'],
+                    ] as Array<[SpoilerTier, string]>
+                  ).map(([tier, label]) => (
+                    <button
+                      key={tier}
+                      type="button"
+                      onClick={() => getEngine()?.setGarageSpoiler?.(tier)}
+                      className={`cursor-pointer rounded border py-1 text-[9px] font-bold ${
+                        garage?.spoiler === tier
+                          ? 'border-[#f59e0b] bg-[#f59e0b]/25 text-[#fde68a]'
+                          : 'border-white/15 bg-white/5 text-white/75'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Custom Wheel Rims */}
+              <div className="rounded-lg border border-white/15 bg-white/5 p-2">
+                <div className="mb-1 font-bold text-[#f9a8d4]">Custom Wheel Rims</div>
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      ['stock', 'Alloy'],
+                      ['gold_mesh', 'Gold'],
+                      ['matte_black', 'Stealth'],
+                      ['neon_chrome', 'Neon'],
+                    ] as Array<[RimStyleKey, string]>
+                  ).map(([style, label]) => (
+                    <button
+                      key={style}
+                      type="button"
+                      onClick={() => getEngine()?.setGarageRims?.(style)}
+                      className={`cursor-pointer rounded border py-1 text-[9px] font-bold ${
+                        garage?.rimStyle === style
+                          ? 'border-[#ec4899] bg-[#ec4899]/25 text-[#fbcfe8]'
+                          : 'border-white/15 bg-white/5 text-white/75'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Performance Tuning & Paint */}
+              <div className="rounded-lg border border-white/15 bg-white/5 p-2">
+                <div className="mb-1.5 font-bold text-emerald-300">Performance Tuning & Stance</div>
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.cycleGarageEngine?.()}
+                    className="cursor-pointer rounded border border-emerald-400/40 bg-emerald-950/50 py-1.5 font-bold text-emerald-200 hover:bg-emerald-900/50"
+                  >
+                    Engine: Lv.{garage?.engineLevel ?? 1}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.cycleGarageTurbo?.()}
+                    className="cursor-pointer rounded border border-cyan-400/40 bg-cyan-950/50 py-1.5 font-bold text-cyan-200 hover:bg-cyan-900/50"
+                  >
+                    Turbo: T{garage?.turboLevel ?? 0}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.cycleGarageHandling?.()}
+                    className="cursor-pointer rounded border border-amber-400/40 bg-amber-950/50 py-1.5 font-bold text-amber-200 hover:bg-amber-900/50"
+                  >
+                    Grip/Brake: Lv.{garage?.handlingLevel ?? 1}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.cycleGarageStance?.()}
+                    className="cursor-pointer rounded border border-purple-400/40 bg-purple-950/50 py-1.5 font-bold text-purple-200 hover:bg-purple-900/50 uppercase"
+                  >
+                    Stance: {garage?.stance ?? 'stock'}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => getEngine()?.cycleGaragePaint?.()}
+                  className="mt-1.5 w-full cursor-pointer rounded border border-white/20 bg-white/10 py-1 font-bold text-white hover:bg-white/20"
+                >
+                  Cycle Metallic Clearcoat Paint
+                </button>
+              </div>
+
+              {/* Smart AI Traffic Telemetry Footer */}
+              <div className="flex items-center justify-between rounded-md border border-white/10 bg-[#0b1523] px-2 py-1 text-[9px] font-semibold text-white/70">
+                <span>AI Merges: {garage?.laneMerges ?? 0}</span>
+                <span>Honks: {garage?.honksTriggered ?? 0}</span>
+                <span>Dodges: {garage?.pedsDodged ?? 0}</span>
+              </div>
+            </div>
+          )}
 
           {/* Tab 1: Gym Competitions + Arm Wrestling */}
           {tab === 'gym' && (
@@ -551,6 +1045,20 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
           {/* Tab 1: Real India & NPC Vehicle Drivers */}
           {tab === 'india' && (
             <div className="space-y-2 text-[10px]">
+              <button
+                type="button"
+                onClick={() => {
+                  getEngine()?.launchMeterDownMumbai?.();
+                  setOpen(false);
+                }}
+                className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-amber-400/85 bg-gradient-to-r from-[#311c05] to-[#0f2c27] px-2.5 py-2 text-[10px] font-black text-amber-200 shadow-md hover:brightness-110"
+              >
+                <span>METER DOWN: Heavy Driver Auto</span>
+                <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[8.5px] font-extrabold text-[#120b02] uppercase">
+                  {meter?.active ? `₹${meter.fareRs.toFixed(0)} Live` : 'Golden Hour'}
+                </span>
+              </button>
+
               <div className="rounded-lg border border-[#22d3ee]/40 bg-[#0a1d2e] p-2">
                 <div className="mb-1.5 flex items-center justify-between font-bold text-[#67e8f9]">
                   <span>NPC Vehicle Drivers ({india?.npcDriverCount ?? 4} Live)</span>
@@ -591,6 +1099,17 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
                     Driver Route: {india.chauffeurMode === 'waypoint' ? 'To GPS Pin' : 'City Cruise Loop'}
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    getEngine()?.hijackMovingNpcCar?.();
+                    setOpen(false);
+                  }}
+                  className="mt-1.5 flex w-full cursor-pointer items-center justify-center gap-1 rounded-md border border-rose-500/75 bg-rose-600/25 py-1.5 text-[10px] font-extrabold text-rose-200 hover:bg-rose-500/40"
+                >
+                  <Car className="h-3 w-3" />
+                  <span>Chalti NPC Car Chino (Hijack)</span>
+                </button>
               </div>
 
               <div className="grid grid-cols-3 gap-1">
@@ -668,6 +1187,23 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
                   </button>
                 </div>
 
+                {/* 4 Elevated Skyline Metro Stations Quick Board */}
+                <div className="mt-1.5 grid grid-cols-4 gap-1">
+                  {METRO_STATIONS.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        getEngine()?.jumpToBharatMetroStation?.(st.id);
+                        setOpen(false);
+                      }}
+                      className="cursor-pointer truncate rounded border border-[#38bdf8]/40 bg-[#081a2c] py-1 text-[8px] font-bold text-[#bae6fd] hover:border-[#22d3ee]"
+                    >
+                      {st.shortName}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="mt-1.5 grid grid-cols-3 gap-1">
                   <button
                     type="button"
@@ -692,6 +1228,92 @@ export function AsiaGymHUD({ visible, getEngine }: AsiaGymHUDProps) {
                   >
                     <Bell className="h-2.5 w-2.5" />
                     <span>{realism && realism.templeCooldownSec > 0 ? `Bell ${realism.templeCooldownSec}s` : 'Mandir Bell'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* GTA Action, Chopper, Sirens & Live Mod Showroom */}
+              <div className="rounded-lg border border-rose-500/40 bg-[#190d16] p-2">
+                <div className="mb-1.5 flex items-center justify-between font-bold text-rose-200">
+                  <span>GTA Action & Mod Showroom</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      getEngine()?.visitModShowroom?.();
+                      setOpen(false);
+                    }}
+                    className="cursor-pointer rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] text-cyan-300 hover:bg-cyan-500/35"
+                  >
+                    Visit Pad
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.togglePoliceChopper?.()}
+                    className={`cursor-pointer rounded border py-1.5 font-bold ${
+                      gtaFx?.chopperActive
+                        ? 'border-rose-400 bg-rose-500/30 text-white'
+                        : 'border-white/15 bg-white/5 text-white/80'
+                    }`}
+                  >
+                    Chopper: {gtaFx?.chopperActive ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.toggleGtaSlowMo?.()}
+                    className={`cursor-pointer rounded border py-1.5 font-bold ${
+                      gtaFx?.slowMoActive
+                        ? 'border-amber-400 bg-amber-500/30 text-amber-200'
+                        : 'border-white/15 bg-white/5 text-white/80'
+                    }`}
+                  >
+                    Slow-Mo: {gtaFx?.slowMoActive ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.dispatch108Ambulance?.()}
+                    className="cursor-pointer rounded border border-sky-400/50 bg-sky-950/60 py-1.5 font-bold text-sky-200 hover:bg-sky-900/60"
+                  >
+                    108 Ambulance
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.dispatchFiretruck?.()}
+                    className="cursor-pointer rounded border border-orange-400/50 bg-orange-950/60 py-1.5 font-bold text-orange-200 hover:bg-orange-900/60"
+                  >
+                    Firetruck Siren
+                  </button>
+                </div>
+                <div className="mt-1.5 grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.cycleShowroomCarPaint?.()}
+                    className="cursor-pointer rounded border border-fuchsia-400/50 bg-fuchsia-950/50 py-1 font-bold text-fuchsia-200 hover:bg-fuchsia-900/50"
+                  >
+                    Paint
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.toggleShowroomUnderglow?.()}
+                    className={`cursor-pointer rounded border py-1 font-bold ${
+                      gtaFx?.underglowOn
+                        ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200'
+                        : 'border-white/15 bg-white/5 text-white/75'
+                    }`}
+                  >
+                    Neon
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => getEngine()?.toggleShowroomSpoiler?.()}
+                    className={`cursor-pointer rounded border py-1 font-bold ${
+                      gtaFx?.spoilerOn
+                        ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                        : 'border-white/15 bg-white/5 text-white/75'
+                    }`}
+                  >
+                    Spoiler
                   </button>
                 </div>
               </div>
