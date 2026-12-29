@@ -179,6 +179,9 @@ import {
   PhotocinematicMasterPack,
   type PhotocinematicWorldUiState,
 } from './photocinematicMasterPack';
+import { StreetAndInteriorRealismPack } from './streetAndInteriorRealismPack';
+import { GhatHillsAndNaturePack } from './ghatHillsAndNaturePack';
+import { BikeIkAndRacingPack } from './bikeIkAndRacingPack';
 
 const CinematicLensShader = {
   uniforms: {
@@ -1259,6 +1262,9 @@ export class LeonidaEngine {
   private bharatStory: BharatStorySystem | null = null;
   private photoChar: PhotocinematicCharacterPack | null = null;
   private photoMaster: PhotocinematicMasterPack | null = null;
+  private streetInteriorRealism: StreetAndInteriorRealismPack | null = null;
+  private ghatHills: GhatHillsAndNaturePack | null = null;
+  private bikeIkRacing: BikeIkAndRacingPack | null = null;
   private spaceSystem = new SpaceMoonSystem();
   private musicalHornIdx = 0;
   private postcardCount = 0;
@@ -2038,6 +2044,10 @@ export class LeonidaEngine {
         return this.customMapSystem.getHeight(x, z);
       }
       let mainH = this.mainGetSurfaceHeight(x, z);
+      if (!this.activeInterior && this.ghatHills) {
+        const gh = this.ghatHills.getHeightAt(x, z);
+        if (gh !== null && gh > mainH) mainH = gh;
+      }
       if (!this.activeInterior && this.curvedHighways) {
         const ch = this.curvedHighways.getHeightAt(x, z);
         if (ch !== null && ch > mainH) mainH = ch;
@@ -2857,6 +2867,30 @@ export class LeonidaEngine {
       this.isTouchDevice,
     );
     this.photoMaster.enhanceWorldVehicles(this.world.vehicles);
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    this.ghatHills = new GhatHillsAndNaturePack(
+      this.scene,
+      this.isTouchDevice,
+      this.isSoftwareGl,
+      maxAniso,
+    );
+    this.streetInteriorRealism = new StreetAndInteriorRealismPack(
+      this.scene,
+      this.mainWorldGroup,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      this.isTouchDevice,
+      this.isSoftwareGl,
+      maxAniso,
+    );
+    this.bikeIkRacing = new BikeIkAndRacingPack(
+      this.scene,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      this.world.vehicles,
+      this.world.raceRivals,
+      this.isTouchDevice,
+      this.isSoftwareGl,
+      maxAniso,
+    );
 
     // Pooled Spinning Brass Shell Casings (24 instances)
     const shellGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.085, 6);
@@ -11848,7 +11882,7 @@ export class LeonidaEngine {
         [131 + radius, 147 - radius, 184 + radius, 192 - radius], // South Keys Boat Dock
       ];
 
-      let insideAny = onCurvedSkyway;
+      let insideAny = onCurvedSkyway || Boolean(this.ghatHills?.isDrivable(nx, nz));
       for (const [minX, maxX, minZ, maxZ] of regions) {
         if (nx >= minX && nx <= maxX && nz >= minZ && nz <= maxZ) {
           insideAny = true;
@@ -13163,6 +13197,33 @@ export class LeonidaEngine {
         isSpeaking: typeof window !== 'undefined' && Boolean(window.speechSynthesis?.speaking),
         camera: this.camera,
         cockpitVisible: Boolean(veh && this.cameraMode === 'cockpit' && this.vehicleCockpit?.root.visible),
+        isMainOutdoor: ngMain,
+      });
+      this.streetInteriorRealism?.update({
+        dt,
+        playerX: apX,
+        playerY: veh ? veh.y : ngGround + this.playerY,
+        playerZ: apZ,
+        gameTimeHours: this.gameTimeHours,
+        weather: this.weather,
+        isIndoors: ngIndoors,
+        isMainOutdoor: ngMain,
+      });
+      this.ghatHills?.update({
+        dt,
+        playerX: apX,
+        playerZ: apZ,
+        weather: this.weather,
+        gameTimeHours: this.gameTimeHours,
+        isMainOutdoor: ngMain,
+      });
+      this.bikeIkRacing?.update({
+        dt,
+        camera: this.camera,
+        currentVehicle: veh ?? null,
+        speedKmh: veh ? Math.abs(veh.speed) * 3.6 : 0,
+        nitroActive: Boolean(this.nitroActive),
+        isRaceActive: Boolean(this.activeRace),
         isMainOutdoor: ngMain,
       });
       this.gta4World?.update({
@@ -16769,12 +16830,12 @@ export class LeonidaEngine {
       v.vy += (targetVy - v.vy) * (1 - Math.exp(-5.5 * dt));
       v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, floorY, isJet ? 110 : isJetpack ? 64 : 84);
 
-      nx = THREE.MathUtils.clamp(nx, -285, 315);
-      nz = THREE.MathUtils.clamp(nz, -225, 235);
+      nx = THREE.MathUtils.clamp(nx, -312, 315);
+      nz = THREE.MathUtils.clamp(nz, -242, 235);
       if (v.y < floorY + 14) {
         const res = this.resolveCollisions(nx, nz, isJet ? 2.6 : isSeaplane ? 2.5 : isJetpack ? 0.95 : 2.2, this.world.colliders, false);
-        nx = THREE.MathUtils.clamp(res.x, -285, 315);
-        nz = THREE.MathUtils.clamp(res.z, -225, 235);
+        nx = THREE.MathUtils.clamp(res.x, -312, 315);
+        nz = THREE.MathUtils.clamp(res.z, -242, 235);
       }
       v.x = nx;
       v.z = nz;
@@ -17615,6 +17676,13 @@ export class LeonidaEngine {
         );
         const riderLeanX = this.isWheelie ? -0.32 : this.isStoppie ? 0.28 : 0;
         rig.bodyPivot.rotation.x = THREE.MathUtils.damp(rig.bodyPivot.rotation.x, riderLeanX, 10, dt);
+        this.bikeIkRacing?.applyBikeRiderIK({
+          rig,
+          vehicle: v,
+          isWheelie: this.isWheelie,
+          isStoppie: this.isStoppie,
+          dt,
+        });
       }
       if (v.rig.steeringWheel) {
         v.rig.steeringWheel.rotation.z = -v.steerAngle * 2.6;
@@ -18764,7 +18832,9 @@ export class LeonidaEngine {
             r.finished = true;
           }
         } else {
-          const targetH = Math.atan2(dx, dz);
+          const lookTarget =
+            this.bikeIkRacing?.getRacingLookaheadTarget(r.x, r.z, r.checkpointIndex) ?? cp;
+          const targetH = Math.atan2(lookTarget.x - r.x, lookTarget.z - r.z);
           let diff = targetH - r.heading;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
@@ -23208,14 +23278,27 @@ export class LeonidaEngine {
     }
     if (this.bokehPass) {
       const dofWant = Boolean(
-        this.photoMaster?.isCinematicDofEnabled() &&
-          (this.photoChar?.isFaceCloseUpActive() || this.isAiming || this.nitroActive),
+        !this.isTouchDevice &&
+          this.photoMaster?.isCinematicDofEnabled() &&
+          (this.photoMode.active || this.photoChar?.isFaceCloseUpActive() || this.isAiming || this.nitroActive),
       );
       this.bokehPass.enabled = dofWant;
       if (dofWant) {
         const u = this.bokehPass.uniforms as Record<string, THREE.IUniform>;
-        u.focus.value = this.photoChar?.isFaceCloseUpActive() ? 1.48 : this.isAiming ? 9.5 : 5.2;
-        u.aperture.value = this.photoChar?.isFaceCloseUpActive() ? 0.00045 : this.nitroActive ? 0.00018 : 0.00024;
+        u.focus.value = this.photoMode.active
+          ? Math.max(1.2, this.photoMode.orbitDist * 0.68)
+          : this.photoChar?.isFaceCloseUpActive()
+            ? 1.48
+            : this.isAiming
+              ? 9.5
+              : 5.2;
+        u.aperture.value = this.photoMode.active
+          ? 0.00042
+          : this.photoChar?.isFaceCloseUpActive()
+            ? 0.00045
+            : this.nitroActive
+              ? 0.00018
+              : 0.00024;
         u.aspect.value = this.camera.aspect;
       }
     }
@@ -23308,6 +23391,9 @@ export class LeonidaEngine {
     this.mumbaiMeter?.dispose();
     this.photoChar?.dispose();
     this.photoMaster?.dispose();
+    this.streetInteriorRealism?.dispose();
+    this.ghatHills?.dispose();
+    this.bikeIkRacing?.dispose();
     this.spaceSystem.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
