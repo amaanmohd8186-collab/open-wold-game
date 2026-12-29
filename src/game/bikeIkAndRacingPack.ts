@@ -58,6 +58,7 @@ export class BikeIkAndRacingPack {
 
   // FIA Track Kerbs & Kerb Hit Zones
   private readonly kerbZones: Array<{ x: number; z: number; rx: number; rz: number }> = [];
+  private readonly kerbMeshes: THREE.Mesh[] = [];
 
   // Instanced Sparks (48 pooled)
   private sparkInst!: THREE.InstancedMesh;
@@ -233,6 +234,7 @@ export class BikeIkAndRacingPack {
       mesh.rotation.y = rotY;
       mesh.receiveShadow = true;
       this.root.add(mesh);
+      this.kerbMeshes.push(mesh);
       this.kerbZones.push({ x: kx, z: kz, rx: 2.2, rz: 5.8 });
     }
 
@@ -529,16 +531,25 @@ export class BikeIkAndRacingPack {
     nitroActive: boolean;
     isRaceActive: boolean;
     isMainOutdoor: boolean;
+    isInBiome?: boolean;
   }): void {
     if (this.disposed) return;
-    const { dt, camera, currentVehicle, speedKmh, nitroActive, isRaceActive, isMainOutdoor } = params;
+    const { dt, camera, currentVehicle, speedKmh, nitroActive, isRaceActive, isMainOutdoor, isInBiome = false } = params;
     this.elapsed += dt;
 
-    this.root.visible = isMainOutdoor;
-    if (!isMainOutdoor) {
+    const showEffects = isMainOutdoor || isInBiome;
+    this.root.visible = showEffects;
+    if (!showEffects) {
       this.motionStreakMesh.visible = false;
       this.scarfGroup.visible = false;
       return;
+    }
+
+    // Hide Main-City-anchored kerbs & race spectator crowds when visiting another Indian state map
+    this.crowdBodyInst.visible = isMainOutdoor;
+    this.crowdHeadInst.visible = isMainOutdoor;
+    for (let i = 0; i < this.kerbMeshes.length; i++) {
+      this.kerbMeshes[i].visible = isMainOutdoor;
     }
 
     if (!currentVehicle || (
@@ -551,18 +562,20 @@ export class BikeIkAndRacingPack {
       this.scarfGroup.visible = false;
     }
 
-    this.crowdUniforms.uTime.value = this.elapsed;
-    this.crowdUniforms.uCheer.value = isRaceActive ? 1.0 : 0.28;
+    if (isMainOutdoor) {
+      this.crowdUniforms.uTime.value = this.elapsed;
+      this.crowdUniforms.uCheer.value = isRaceActive ? 1.0 : 0.28;
 
-    // 1. Check Kerb hits for driving vehicle -> emit curb sparks!
-    if (currentVehicle && Math.abs(currentVehicle.speed) > 14) {
-      for (let i = 0; i < this.kerbZones.length; i++) {
-        const kz = this.kerbZones[i];
-        if (Math.abs(currentVehicle.x - kz.x) < kz.rx && Math.abs(currentVehicle.z - kz.z) < kz.rz) {
-          if (Math.random() < 0.65) {
-            this.spawnKerbSparks(currentVehicle.x, currentVehicle.y, currentVehicle.z, currentVehicle.heading, 2);
+      // 1. Check Kerb hits for driving vehicle -> emit curb sparks!
+      if (currentVehicle && Math.abs(currentVehicle.speed) > 14) {
+        for (let i = 0; i < this.kerbZones.length; i++) {
+          const kz = this.kerbZones[i];
+          if (Math.abs(currentVehicle.x - kz.x) < kz.rx && Math.abs(currentVehicle.z - kz.z) < kz.rz) {
+            if (Math.random() < 0.65) {
+              this.spawnKerbSparks(currentVehicle.x, currentVehicle.y, currentVehicle.z, currentVehicle.heading, 2);
+            }
+            break;
           }
-          break;
         }
       }
     }

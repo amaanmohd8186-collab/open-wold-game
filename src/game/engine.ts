@@ -8047,8 +8047,8 @@ export class LeonidaEngine {
     }
     if (this.scene.fog instanceof THREE.FogExp2) {
       if (activeBiome && !isCruise) {
-        this.scene.fog.color.copy(_skyColor).lerp(this._biomeScratchCol.setHex(activeBiome.atmosphere.fogHex), dayWeight * 0.5);
-        this.scene.fog.density = activeBiome.atmosphere.fogDensity * 0.72;
+        this.scene.fog.color.copy(_skyColor).lerp(this._biomeScratchCol.setHex(activeBiome.atmosphere.fogHex), dayWeight * 0.55);
+        this.scene.fog.density = Math.max(0.00145, activeBiome.atmosphere.fogDensity * 1.15);
       } else {
         this.scene.fog.color.copy(_skyColor);
         this.scene.fog.density = isCruise
@@ -13259,6 +13259,7 @@ export class LeonidaEngine {
         cockpitVisible: Boolean(veh && this.cameraMode === 'cockpit' && this.vehicleCockpit?.root.visible),
         isMainOutdoor: ngMain,
       });
+      const ngInBiome = Boolean(this.stateWorlds.active) && !ngIndoors;
       this.streetInteriorRealism?.update({
         dt,
         playerX: apX,
@@ -13268,6 +13269,7 @@ export class LeonidaEngine {
         weather: this.weather,
         isIndoors: ngIndoors,
         isMainOutdoor: ngMain,
+        isInBiome: ngInBiome,
       });
       this.ghatHills?.update({
         dt,
@@ -13285,6 +13287,7 @@ export class LeonidaEngine {
         nitroActive: Boolean(this.nitroActive),
         isRaceActive: Boolean(this.activeRace),
         isMainOutdoor: ngMain,
+        isInBiome: ngInBiome,
       });
       this.actionWeatherPack?.update({
         dt,
@@ -13295,6 +13298,7 @@ export class LeonidaEngine {
         wantedStars: this.wantedStars,
         weather: this.weather,
         isMainOutdoor: ngMain,
+        isInBiome: ngInBiome,
         phase: this.phase,
         currentVehicle: veh ?? null,
         vehicles: this.world.vehicles,
@@ -14253,6 +14257,13 @@ export class LeonidaEngine {
               hitSomething = true;
               break;
             }
+          }
+        }
+        if (!hitSomething) {
+          if (this.actionWeatherPack?.damageConvoyAt(b.x, b.y, b.z, 0.9, b.damage * 0.7)) {
+            this.spawnBurst(b.x, b.y, b.z, 7, 0xfbbf24, 4.6);
+            gameAudio.playRicochet();
+            hitSomething = true;
           }
         }
         if (!hitSomething) {

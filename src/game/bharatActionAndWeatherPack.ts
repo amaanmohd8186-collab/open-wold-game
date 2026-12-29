@@ -821,6 +821,7 @@ export class BharatActionAndWeatherPack {
     wantedStars: number;
     weather: WeatherType;
     isMainOutdoor: boolean;
+    isInBiome?: boolean;
     phase: string;
     currentVehicle: WorldVehicle | null;
     vehicles: WorldVehicle[];
@@ -841,6 +842,7 @@ export class BharatActionAndWeatherPack {
       wantedStars,
       weather,
       isMainOutdoor,
+      isInBiome = false,
       phase,
       currentVehicle,
       vehicles,
@@ -853,15 +855,16 @@ export class BharatActionAndWeatherPack {
     } = params;
 
     this.elapsed += dt;
-    this.root.visible = isMainOutdoor;
-    if (!isMainOutdoor) return;
+    const showAction = isMainOutdoor || isInBiome;
+    this.root.visible = showAction;
+    if (!showAction) return;
 
     if (this.stuntLabelTimer > 0) this.stuntLabelTimer = Math.max(0, this.stuntLabelTimer - dt);
 
-    // 1. Waterfall animation & chunk culling
+    // 1. Waterfall animation & chunk culling (Main City Western Ghats only)
     const wfDx = playerX + 260;
     const wfDz = playerZ + 114;
-    const nearWaterfall = wfDx * wfDx + wfDz * wfDz < 185 * 185;
+    const nearWaterfall = isMainOutdoor && wfDx * wfDx + wfDz * wfDz < 185 * 185;
     this.waterfallGroup.visible = nearWaterfall;
     if (nearWaterfall) {
       this.waterfallUniforms.uTime.value += dt;
@@ -929,7 +932,7 @@ export class BharatActionAndWeatherPack {
         this.heatInst.setColorAt(hi, colorTint);
         hi++;
       }
-      if (this.convoyRespawnTimer <= 0 && hi < 31) {
+      if (isMainOutdoor && this.convoyRespawnTimer <= 0 && hi < 31) {
         const cy = this.getSurfaceHeight(this.convoyX, this.convoyZ);
         this.dummy.position.set(this.convoyX, cy + 2.8, this.convoyZ);
         this.dummy.scale.setScalar(1.35);
@@ -944,8 +947,11 @@ export class BharatActionAndWeatherPack {
       if (this.heatInst.instanceColor) this.heatInst.instanceColor.needsUpdate = true;
     }
 
-    // 5. Ghat & Ocean Ghost Replay Time-Trial
-    if (this.ghostActive && phase === 'playing') {
+    // 5. Ghat & Ocean Ghost Replay Time-Trial (Main City tracks only)
+    if (!isMainOutdoor) {
+      this.ghostMesh.visible = false;
+      this.ghostTargetRing.visible = false;
+    } else if (this.ghostActive && phase === 'playing') {
       const wps = this.ghostTrackId === 'ghat' ? GHAT_WAYPOINTS : OCEAN_WAYPOINTS;
       this.ghostElapsed += dt;
       this.ghostRecordAccum += dt;
@@ -1001,8 +1007,11 @@ export class BharatActionAndWeatherPack {
       }
     }
 
-    // 6. Dynamic Armored Cash-Van Convoy Hijack
-    if (this.convoyRespawnTimer > 0) {
+    // 6. Dynamic Armored Cash-Van Convoy Hijack (Main City roads only)
+    if (!isMainOutdoor) {
+      this.convoyGroup.visible = false;
+      this.convoyCrateMesh.visible = false;
+    } else if (this.convoyRespawnTimer > 0) {
       this.convoyRespawnTimer = Math.max(0, this.convoyRespawnTimer - dt);
       if (this.convoyRespawnTimer <= 0) {
         this.convoyHp = this.convoyMaxHp;
@@ -1053,7 +1062,7 @@ export class BharatActionAndWeatherPack {
       }
     }
 
-    if (this.convoyCrateActive && phase === 'playing') {
+    if (isMainOutdoor && this.convoyCrateActive && phase === 'playing') {
       this.convoyCrateMesh.rotation.y += dt * 2.4;
       if (Math.hypot(playerX - this.convoyCrateX, playerZ - this.convoyCrateZ) < 3.4) {
         this.convoyCrateActive = false;

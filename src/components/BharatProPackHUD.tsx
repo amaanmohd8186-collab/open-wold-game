@@ -185,6 +185,106 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
           {(actionState?.lastStuntLabel || state?.stuntComboText) && (
             <div className="font-display text-xs font-extrabold tracking-wide text-[#fde68a]">
               {actionState?.lastStuntLabel ?? state?.stuntComboText}
+              {actionState && (
+                <div className="mt-1 rounded-xl border border-amber-400/45 bg-amber-950/25 p-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-amber-200">
+                      Empire Tier Lv.{actionState.empireLevel}/5
+                    </span>
+                    <span className="font-mono text-[10px] font-bold text-emerald-300">
+                      +₹{actionState.empireLevel * 250}/12s
+                    </span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={actionState.empireLevel >= 5}
+                      onClick={() => getEngine()?.upgradeEmpireTier()}
+                      className={`cursor-pointer rounded-md py-1.5 text-[10px] font-extrabold ${
+                        actionState.empireLevel >= 5
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-amber-400 text-[#0e0a04] hover:brightness-110'
+                      }`}
+                    >
+                      {actionState.empireLevel >= 5
+                        ? 'Kingpin Maxed'
+                        : `Upgrade ($${actionState.empireUpgradeCost})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => getEngine()?.toggleEmpireBodyguard()}
+                      className={`flex cursor-pointer items-center justify-center gap-1 rounded-md border py-1.5 text-[10px] font-extrabold ${
+                        actionState.bodyguardActive
+                          ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200'
+                          : 'border-white/20 bg-white/10 text-white'
+                      }`}
+                    >
+                      <Shield className="h-3 w-3" />
+                      <span>{actionState.bodyguardActive ? 'Guard ON' : 'Bodyguard'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+              {/* Ghat & Ocean Ghost Replay Time-Trial + Cash Convoy Hijack */}
+              {actionState && (
+                <div className="space-y-1.5 rounded-xl border border-cyan-400/35 bg-cyan-950/25 p-2">
+                  <div className="text-[9.5px] font-bold tracking-wider text-cyan-200 uppercase">
+                    Ghost Replay Time-Trials &amp; Convoy
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        getEngine()?.startGhatOrOceanGhostTrial('ghat', true);
+                        setOpen(false);
+                      }}
+                      className="flex cursor-pointer flex-col items-start rounded-lg bg-[#0d2233] px-2.5 py-1.5 text-left hover:bg-[#13324b]"
+                    >
+                      <span className="flex items-center gap-1 font-extrabold text-cyan-200">
+                        <Mountain className="h-3 w-3" /> Ghats Sprint
+                      </span>
+                      <span className="font-mono text-[9px] text-amber-300">
+                        PB: {actionState.ghostBestSec.ghat ? `${actionState.ghostBestSec.ghat}s` : 'Ghost Ready'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        getEngine()?.startGhatOrOceanGhostTrial('ocean', true);
+                        setOpen(false);
+                      }}
+                      className="flex cursor-pointer flex-col items-start rounded-lg bg-[#0d2233] px-2.5 py-1.5 text-left hover:bg-[#13324b]"
+                    >
+                      <span className="flex items-center gap-1 font-extrabold text-cyan-200">
+                        <Flag className="h-3 w-3" /> Ocean Ghost
+                      </span>
+                      <span className="font-mono text-[9px] text-amber-300">
+                        PB: {actionState.ghostBestSec.ocean ? `${actionState.ghostBestSec.ocean}s` : 'Ghost Ready'}
+                      </span>
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      getEngine()?.trackCashConvoy();
+                      setOpen(false);
+                    }}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-amber-400/50 bg-[#231808] px-2.5 py-1.5 text-[10px] font-extrabold text-amber-200 hover:bg-[#33220b]"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Truck className="h-3.5 w-3.5 text-amber-400" />
+                      {actionState.convoyCrateReady ? 'Loot Cash Crate Now!' : 'Track Cash Convoy'}
+                    </span>
+                    <span className="font-mono text-[9.5px] text-emerald-300">
+                      {actionState.convoyActive
+                        ? `${actionState.convoyDistM}m · ${actionState.convoyHpPct}%`
+                        : actionState.convoyCrateReady
+                          ? 'CRATE'
+                          : 'RESPAWNING'}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
           {state?.lastIncomeToast && (
@@ -540,6 +640,23 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
                 <span className="flex items-center gap-1.5 text-[10px]">
                   <span className={`h-2.5 w-2.5 rounded-full ${sigColor}`} />
                   {state?.trafficSignalsActive ? state.currentSignalPhase : 'OFF'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => getEngine()?.cycleVisionMode()}
+                className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-emerald-400/45 bg-[#08221d] px-3 py-2 font-bold text-emerald-200 transition-all hover:bg-[#0d332b]"
+              >
+                <span className="flex items-center gap-2">
+                  <Eye className="h-4 w-4 text-emerald-300" />
+                  <span>Camera Vision Optics</span>
+                </span>
+                <span className="font-mono text-[10px] uppercase text-cyan-200">
+                  {actionState?.visionMode === 'night_vision'
+                    ? 'NIGHT VISION'
+                    : actionState?.visionMode === 'thermal'
+                      ? 'THERMAL'
+                      : 'NORMAL'}
                 </span>
               </button>
               <button

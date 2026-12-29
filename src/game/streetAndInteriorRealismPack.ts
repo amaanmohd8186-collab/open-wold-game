@@ -79,7 +79,8 @@ export class StreetAndInteriorRealismPack {
   private dustBase!: Float32Array;
   private dustPositions!: Float32Array;
 
-  // Ground road-crack / oil-patch imperfection decals (low-cost InstancedMesh)
+  // Main-City-anchored props & ground decals (hidden when inside another state map)
+  private readonly mainCityPropsGroup = new THREE.Group();
   private roadPatchMesh!: THREE.InstancedMesh;
 
   private elapsed = 0;
@@ -96,6 +97,7 @@ export class StreetAndInteriorRealismPack {
     this.root.name = 'StreetAndInteriorRealismPack';
     const aniso = Math.max(4, Math.min(maxAnisotropy || 8, 12));
 
+    this.root.add(this.mainCityPropsGroup);
     this.buildImperfectionTextures(aniso);
     this.buildFakeGlobalIlluminationRig();
     this.buildBevelledStreetAndCafeProps(getSurfaceHeight);
@@ -313,7 +315,7 @@ export class StreetAndInteriorRealismPack {
       legR.position.set(0.62, 0.22, 0);
 
       grp.add(seat, back, legL, legR);
-      this.root.add(grp);
+      this.mainCityPropsGroup.add(grp);
     }
 
     // Bevelled heritage bollards with brushed brass caps along sidewalk corners (instanced!)
@@ -343,7 +345,7 @@ export class StreetAndInteriorRealismPack {
     capInst.instanceMatrix.needsUpdate = true;
     bollardInst.computeBoundingSphere();
     capInst.computeBoundingSphere();
-    this.root.add(bollardInst, capInst);
+    this.mainCityPropsGroup.add(bollardInst, capInst);
   }
 
   private buildRoadCrackImperfectionDecals(getSurfaceHeight: (x: number, z: number) => number): void {
@@ -382,7 +384,7 @@ export class StreetAndInteriorRealismPack {
     }
     this.roadPatchMesh.instanceMatrix.needsUpdate = true;
     this.roadPatchMesh.computeBoundingSphere();
-    this.root.add(this.roadPatchMesh);
+    this.mainCityPropsGroup.add(this.roadPatchMesh);
   }
 
   private buildWindowSunbeamsAndDust(getSurfaceHeight: (x: number, z: number) => number): void {
@@ -551,34 +553,37 @@ export class StreetAndInteriorRealismPack {
     weather: WeatherType;
     isIndoors: boolean;
     isMainOutdoor: boolean;
+    isInBiome?: boolean;
   }): void {
     if (this.disposed) return;
-    const { dt, playerX, playerY, playerZ, gameTimeHours, weather, isIndoors, isMainOutdoor } = params;
+    const { dt, playerX, playerY, playerZ, gameTimeHours, weather, isIndoors, isMainOutdoor, isInBiome = false } = params;
     this.elapsed += dt;
 
-    const showWorld = isMainOutdoor || isIndoors;
+    const showWorld = isMainOutdoor || isIndoors || isInBiome;
     this.root.visible = showWorld;
     if (!showWorld) return;
+
+    this.mainCityPropsGroup.visible = isMainOutdoor || isIndoors;
 
     const h = ((gameTimeHours % 24) + 24) % 24;
     const isNight = h >= 19.2 || h < 5.6;
     const isRain = weather === 'rain' || weather === 'storm';
     const golden = Math.max(0, 1 - Math.min(Math.abs(h - 17.5), Math.abs(h - 6.7)) / 2.8);
 
-    // 1. Update Smart Fake GI Bounce Light Rig
+    // 1. Update Smart Fake GI Bounce Light Rig (active in Main City, Interiors & ALL Indian State maps)
     this.warmBounceLight.position.set(playerX + 1.8, playerY + 1.05, playerZ + 1.5);
     this.warmBounceLight.color.setHex(isIndoors ? 0xffc685 : isNight ? 0xf59e0b : 0xffb878);
     this.warmBounceLight.intensity = isIndoors
       ? 1.15
       : isNight
         ? 0.42
-        : 0.45 + golden * 0.45;
+        : 0.48 + golden * 0.46;
 
     this.coolSkylightFill.position.set(playerX - 2.4, playerY + 4.8, playerZ - 2.0);
-    this.coolSkylightFill.intensity = isIndoors ? 0.35 : isNight ? 0.22 : 0.38;
+    this.coolSkylightFill.intensity = isIndoors ? 0.35 : isNight ? 0.22 : 0.42;
 
-    // 2. Volumetric Sunbeams (stronger during day/golden hour & indoors skylight, soft at night)
-    this.sunbeamsGroup.visible = !isIndoors && !isRain && !isNight;
+    // 2. Volumetric Sunbeams (Main City outdoor day/golden)
+    this.sunbeamsGroup.visible = isMainOutdoor && !isIndoors && !isRain && !isNight;
     if (this.sunbeamsGroup.visible) {
       const beamAlpha = 0.06 + golden * 0.095;
       for (let i = 0; i < this.sunbeamMats.length; i++) {
@@ -588,8 +593,8 @@ export class StreetAndInteriorRealismPack {
       }
     }
 
-    // 3. Animate Dust & Chai Steam Motes (update every frame only when outdoor day/golden or indoors)
-    this.dustPoints.visible = !isIndoors && !isRain;
+    // 3. Animate Dust & Chai Steam Motes
+    this.dustPoints.visible = isMainOutdoor && !isIndoors && !isRain;
     if (this.dustPoints.visible) {
       this.dustMat.opacity = isNight ? 0.18 : 0.35 + golden * 0.22;
       const posAttr = this.dustPoints.geometry.attributes.position as THREE.BufferAttribute;

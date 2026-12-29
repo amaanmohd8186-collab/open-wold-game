@@ -19,6 +19,12 @@ import {
 } from './stateWorldExtras';
 import { buildStateSignatureProps, type StateSignatureHandle } from './stateSignatureProps';
 import { buildMultiCityStateWorld, type MultiCityCityZone, type MultiCityHandle } from './stateMultiCityPack';
+import {
+  buildStateVisualRealism,
+  createRealisticStateWaterMaterial,
+  createTerrainMicroNormalTexture,
+  type StateVisualRealismHandle,
+} from './stateVisualRealismPack';
 export { BIOME_PLAYABLE_HALF };
 
 export interface AirportAnchor {
@@ -193,6 +199,7 @@ export interface ActiveBiomeWorld {
   extras: StateWorldExtrasRig;
   signature?: StateSignatureHandle;
   multiCity?: MultiCityHandle;
+  visualRealism?: StateVisualRealismHandle;
   ownedTextures: THREE.Texture[];
   ownedMaterials: Set<THREE.Material>;
   ownedGeometries: Set<THREE.BufferGeometry>;
@@ -1691,48 +1698,21 @@ function buildBiomeWorld(
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   terrainGeo.computeVertexNormals();
   const groundTex = createStateGroundTexture(biome, ownedTextures);
+  const groundNormalTex = createTerrainMicroNormalTexture(biome, ownedTextures);
   const terrainMat = new THREE.MeshStandardMaterial({
     map: groundTex,
+    normalMap: groundNormalTex,
+    normalScale: new THREE.Vector2(0.55, 0.55),
     vertexColors: true,
-    roughness: biome === 'kashmir' ? 0.74 : 0.9,
+    roughness: biome === 'kashmir' ? 0.74 : 0.88,
     metalness: 0.02,
   });
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
-  // Water surface plane (visible tinted reflective turquoise/jade/cobalt water)
-  const waterHex =
-    biome === 'kashmir'
-      ? 0x14b8a6
-      : biome === 'ladakh'
-        ? 0x0284c7
-        : biome === 'rajasthan'
-          ? 0x0d9488
-          : biome === 'goa'
-            ? 0x06b6d4
-            : biome === 'kerala'
-              ? 0x0f766e
-              : biome === 'varanasi'
-                ? 0x1d4ed8
-                : biome === 'mumbai'
-                  ? 0x0e7490
-                  : biome === 'punjab'
-                    ? 0x0284c7
-                    : biome === 'kolkata'
-                      ? 0x0e7490
-                      : biome === 'hyderabad'
-                        ? 0x0369a1
-                        : 0x06b6d4;
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: waterHex,
-    emissive: waterHex,
-    emissiveIntensity: 0.14,
-    roughness: 0.14,
-    metalness: 0.28,
-    transparent: true,
-    opacity: 0.86,
-  });
+  // Animated GLSL rippling water surface with sun specular glints & Fresnel sky reflection
+  const { material: waterMat, uniforms: waterUniforms } = createRealisticStateWaterMaterial(biome);
   const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(BIOME_TERRAIN_SIZE, BIOME_TERRAIN_SIZE), waterMat);
   waterMesh.rotation.x = -Math.PI / 2;
   waterMesh.position.y = waterLevel;
@@ -3941,6 +3921,18 @@ function buildBiomeWorld(
     group.add(v.rig.group);
   }
 
+  // Upgrade every state map with horizon hills, wind grass tufts, sculpted boulders, mist & stone weathering
+  const visualRealism = buildStateVisualRealism({
+    group,
+    biome,
+    waterLevel,
+    getHeight,
+    isWater,
+    isDirtOrSand: isDirtOrSandFn,
+    waterUniforms,
+    ownedTextures,
+  });
+
   // Collect owned GPU resources for clean disposal on world swap
   const ownedGeometries = new Set<THREE.BufferGeometry>(multiCityGeometries);
   const ownedMaterials = new Set<THREE.Material>(multiCityMaterials);
@@ -3988,6 +3980,7 @@ function buildBiomeWorld(
     extras,
     signature,
     multiCity,
+    visualRealism,
     ownedTextures,
     ownedMaterials,
     ownedGeometries,
@@ -4205,6 +4198,7 @@ export class StateWorldManager {
     const extraOut = world.extras.update(dt, this.elapsed, px, pz, isNight, wantedStars);
     world.signature?.update(dt, this.elapsed);
     world.multiCity?.update(this.elapsed);
+    world.visualRealism?.update(dt, this.elapsed, isNight);
     if (extraOut.policeCaught) {
       onPoliceCaught?.();
     }
