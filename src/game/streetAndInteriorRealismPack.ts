@@ -101,7 +101,9 @@ export class StreetAndInteriorRealismPack {
     this.buildBevelledStreetAndCafeProps(getSurfaceHeight);
     this.buildRoadCrackImperfectionDecals(getSurfaceHeight);
     this.buildWindowSunbeamsAndDust(getSurfaceHeight);
-    this.applySurfaceImperfectionsToGroup(mainWorldGroup);
+    if (!this.isTouchDevice && !this.isSoftwareGl) {
+      this.applySurfaceImperfectionsToGroup(mainWorldGroup);
+    }
 
     this.scene.add(this.root);
   }

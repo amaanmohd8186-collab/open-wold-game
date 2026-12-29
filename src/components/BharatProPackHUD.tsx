@@ -19,7 +19,9 @@ import {
   BHARAT_WRAPS,
   type ProPackUiState,
 } from '../game/bharatUpgradesSystem';
+import type { ActionWeatherUiState } from '../game/bharatActionAndWeatherPack';
 import type { DesiEmoteId, Ultra3DUiState } from '../game/ultra3DAnimations';
+import { Eye, Mountain, Shield, Truck } from 'lucide-react';
 
 interface BharatProPackHUDProps {
   visible: boolean;
@@ -33,8 +35,9 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
   const [tab, setTab] = useState<DrawerTab>('tune');
   const [state, setState] = useState<ProPackUiState | null>(null);
   const [ultra, setUltra] = useState<Ultra3DUiState | null>(null);
+  const [actionState, setActionState] = useState<ActionWeatherUiState | null>(null);
   const [plateDraft, setPlateDraft] = useState('MH 01 VI 2026');
-  const prevRef = useRef({ pro: '', ultra: '' });
+  const prevRef = useRef({ pro: '', ultra: '', action: '' });
 
   useEffect(() => {
     const onToggle = () => {
@@ -68,9 +71,17 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
           setUltra(uNext);
         }
       }
+      const aNext = eng.getActionWeatherState?.() ?? null;
+      if (aNext) {
+        const s = JSON.stringify(aNext);
+        if (s !== prevRef.current.action) {
+          prevRef.current.action = s;
+          setActionState(aNext);
+        }
+      }
     };
     poll();
-    const id = window.setInterval(poll, open ? 180 : 340);
+    const id = window.setInterval(poll, open ? 200 : 380);
     return () => window.clearInterval(id);
   }, [visible, open, getEngine]);
 
@@ -136,15 +147,47 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
         </div>
       )}
 
+      {/* Ghat / Ocean Ghost Time-Trial Pill */}
+      {actionState?.ghostTrialActive && (
+        <div className="pointer-events-auto fixed top-[74px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-xl border border-cyan-400/75 bg-[#071520]/94 px-3 py-1 text-[11px] font-bold text-white shadow-lg">
+          <span className="text-cyan-300 uppercase">
+            {actionState.ghostTrackId === 'ghat' ? 'GHAT GHOST' : 'OCEAN GHOST'}
+          </span>
+          <span className="font-mono text-amber-300">{actionState.ghostElapsedSec.toFixed(1)}s</span>
+          <span className="text-white/80">
+            Gate {Math.min(actionState.ghostCheckpoint + 1, actionState.ghostTotalCheckpoints)}/{actionState.ghostTotalCheckpoints}
+          </span>
+          <button
+            type="button"
+            onClick={() => getEngine()?.stopGhostTrial()}
+            className="cursor-pointer rounded bg-rose-500/85 px-1.5 py-0.5 text-[9px] font-black text-white hover:bg-rose-500"
+          >
+            Stop
+          </button>
+        </div>
+      )}
+
+      {/* Active Vision Optics Badge */}
+      {actionState && actionState.visionMode !== 'normal' && (
+        <button
+          type="button"
+          onClick={() => getEngine()?.cycleVisionMode()}
+          className="pointer-events-auto fixed top-[106px] right-3 z-20 flex cursor-pointer items-center gap-1 rounded-full border border-emerald-400/60 bg-[#061412]/90 px-2.5 py-0.5 text-[9.5px] font-black text-emerald-300 shadow"
+        >
+          <Eye className="h-3 w-3" />
+          <span>{actionState.visionMode === 'night_vision' ? 'NIGHT VISION' : 'THERMAL FLIR'}</span>
+        </button>
+      )}
+
       {/* Floating Stunt Combo / Business Income Pop */}
-      {(state?.stuntComboText || state?.lastIncomeToast) && (
+      {(state?.stuntComboText || state?.lastIncomeToast || actionState?.lastStuntLabel) && (
         <div className="pointer-events-none fixed top-[118px] left-1/2 z-30 -translate-x-1/2 rounded-lg border border-[#f5b851]/80 bg-[#141008]/92 px-3.5 py-1.5 text-center shadow-[0_0_20px_rgba(245,184,81,0.45)] transition-transform duration-300">
-          {state.stuntComboText && (
+          {(actionState?.lastStuntLabel || state?.stuntComboText) && (
             <div className="font-display text-xs font-extrabold tracking-wide text-[#fde68a]">
-              {state.stuntComboText}
+              {actionState?.lastStuntLabel ?? state?.stuntComboText}
             </div>
           )}
-          {state.lastIncomeToast && (
+          {state?.lastIncomeToast && (
             <div className="text-[11px] font-bold text-[#34d399]">{state.lastIncomeToast}</div>
           )}
         </div>
@@ -152,7 +195,7 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
 
       {/* Animated Glassmorphic Pro Pack Drawer (opened from sleek bottom dock) */}
       {open && (
-        <div className="fixed bottom-12 right-3 z-40 max-h-[78vh] w-[300px] max-w-[92vw] overflow-y-auto rounded-2xl border border-[#f5b851]/45 bg-[#09111f]/95 p-3 text-white shadow-[0_20px_50px_rgba(0,0,0,0.75)] backdrop-blur-xl sm:right-5 sm:w-[324px]">
+        <div className="fixed bottom-12 right-3 z-40 max-h-[78vh] w-[300px] max-w-[92vw] overflow-y-auto rounded-2xl border border-[#f5b851]/45 bg-[#09111f]/96 p-3 text-white shadow-[0_20px_50px_rgba(0,0,0,0.85)] sm:right-5 sm:w-[324px]">
           <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
             <div className="flex items-center gap-1.5">
               <Sparkles className="h-4 w-4 text-[#f5b851]" />
@@ -308,6 +351,46 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
                   </div>
                 );
               })}
+              {actionState && (
+                <div className="mt-1 rounded-xl border border-amber-400/45 bg-amber-950/25 p-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-amber-200">
+                      Empire Tier Lv.{actionState.empireLevel}/5
+                    </span>
+                    <span className="font-mono text-[10px] font-bold text-emerald-300">
+                      +₹{actionState.empireLevel * 250}/12s
+                    </span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={actionState.empireLevel >= 5}
+                      onClick={() => getEngine()?.upgradeEmpireTier()}
+                      className={`cursor-pointer rounded-md py-1.5 text-[10px] font-extrabold ${
+                        actionState.empireLevel >= 5
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-amber-400 text-[#0e0a04] hover:brightness-110'
+                      }`}
+                    >
+                      {actionState.empireLevel >= 5
+                        ? 'Kingpin Maxed'
+                        : `Upgrade ($${actionState.empireUpgradeCost})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => getEngine()?.toggleEmpireBodyguard()}
+                      className={`flex cursor-pointer items-center justify-center gap-1 rounded-md border py-1.5 text-[10px] font-extrabold ${
+                        actionState.bodyguardActive
+                          ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200'
+                          : 'border-white/20 bg-white/10 text-white'
+                      }`}
+                    >
+                      <Shield className="h-3 w-3" />
+                      <span>{actionState.bodyguardActive ? 'Guard ON' : 'Bodyguard'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -371,6 +454,66 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
                   </div>
                 )}
               </div>
+              {/* Ghat & Ocean Ghost Replay Time-Trial + Cash Convoy Hijack */}
+              {actionState && (
+                <div className="space-y-1.5 rounded-xl border border-cyan-400/35 bg-cyan-950/25 p-2">
+                  <div className="text-[9.5px] font-bold tracking-wider text-cyan-200 uppercase">
+                    Ghost Replay Time-Trials &amp; Convoy
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        getEngine()?.startGhatOrOceanGhostTrial('ghat', true);
+                        setOpen(false);
+                      }}
+                      className="flex cursor-pointer flex-col items-start rounded-lg bg-[#0d2233] px-2.5 py-1.5 text-left hover:bg-[#13324b]"
+                    >
+                      <span className="flex items-center gap-1 font-extrabold text-cyan-200">
+                        <Mountain className="h-3 w-3" /> Ghats Sprint
+                      </span>
+                      <span className="font-mono text-[9px] text-amber-300">
+                        PB: {actionState.ghostBestSec.ghat ? `${actionState.ghostBestSec.ghat}s` : 'Ghost Ready'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        getEngine()?.startGhatOrOceanGhostTrial('ocean', true);
+                        setOpen(false);
+                      }}
+                      className="flex cursor-pointer flex-col items-start rounded-lg bg-[#0d2233] px-2.5 py-1.5 text-left hover:bg-[#13324b]"
+                    >
+                      <span className="flex items-center gap-1 font-extrabold text-cyan-200">
+                        <Flag className="h-3 w-3" /> Ocean Ghost
+                      </span>
+                      <span className="font-mono text-[9px] text-amber-300">
+                        PB: {actionState.ghostBestSec.ocean ? `${actionState.ghostBestSec.ocean}s` : 'Ghost Ready'}
+                      </span>
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      getEngine()?.trackCashConvoy();
+                      setOpen(false);
+                    }}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-amber-400/50 bg-[#231808] px-2.5 py-1.5 text-[10px] font-extrabold text-amber-200 hover:bg-[#33220b]"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Truck className="h-3.5 w-3.5 text-amber-400" />
+                      {actionState.convoyCrateReady ? 'Loot Cash Crate Now!' : 'Track Cash Convoy'}
+                    </span>
+                    <span className="font-mono text-[9.5px] text-emerald-300">
+                      {actionState.convoyActive
+                        ? `${actionState.convoyDistM}m · ${actionState.convoyHpPct}%`
+                        : actionState.convoyCrateReady
+                          ? 'CRATE'
+                          : 'RESPAWNING'}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -397,6 +540,23 @@ export function BharatProPackHUD({ visible, getEngine }: BharatProPackHUDProps) 
                 <span className="flex items-center gap-1.5 text-[10px]">
                   <span className={`h-2.5 w-2.5 rounded-full ${sigColor}`} />
                   {state?.trafficSignalsActive ? state.currentSignalPhase : 'OFF'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => getEngine()?.cycleVisionMode()}
+                className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-emerald-400/45 bg-[#08221d] px-3 py-2 font-bold text-emerald-200 transition-all hover:bg-[#0d332b]"
+              >
+                <span className="flex items-center gap-2">
+                  <Eye className="h-4 w-4 text-emerald-300" />
+                  <span>Camera Vision Optics</span>
+                </span>
+                <span className="font-mono text-[10px] uppercase text-cyan-200">
+                  {actionState?.visionMode === 'night_vision'
+                    ? 'NIGHT VISION'
+                    : actionState?.visionMode === 'thermal'
+                      ? 'THERMAL'
+                      : 'NORMAL'}
                 </span>
               </button>
               <button

@@ -324,7 +324,7 @@ export class GhatHillsAndNaturePack {
       { minX: -248, maxX: -168, minZ: -142, maxZ: -36 },
     ];
 
-    const segs = this.isTouchDevice ? 20 : 28;
+    const segs = this.isTouchDevice ? 14 : 28;
     for (const def of chunkDefs) {
       const w = def.maxX - def.minX;
       const d = def.maxZ - def.minZ;
@@ -461,7 +461,7 @@ export class GhatHillsAndNaturePack {
 
   private buildPoissonTreesAndWindGrass(): void {
     // 1. Poisson-like Blue-Noise Mountain Pine Trees (Trunk + Double Foliage Cones)
-    const treeCount = this.isTouchDevice ? 38 : 68;
+    const treeCount = this.isTouchDevice ? 26 : 68;
     const trunkGeo = this.trackGeo(new THREE.CylinderGeometry(0.18, 0.3, 2.2, 6));
     const crownGeo = this.trackGeo(new THREE.ConeGeometry(1.75, 4.4, 7));
 
@@ -549,7 +549,7 @@ export class GhatHillsAndNaturePack {
     this.root.add(trunkInst, crownInst);
 
     // 2. GPU Vertex-Wind-Swaying Grass Blades (InstancedMesh)
-    const grassCount = this.isTouchDevice ? 380 : 820;
+    const grassCount = this.isTouchDevice ? 190 : 820;
     const bladeGeo = this.trackGeo(new THREE.ConeGeometry(0.16, 0.72, 3));
     bladeGeo.translate(0, 0.36, 0);
     const grassMat = this.trackMat(

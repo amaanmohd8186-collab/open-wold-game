@@ -3,6 +3,7 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
+  Eye,
   Flag,
   Globe,
   Image as ImageIcon,
@@ -126,7 +127,7 @@ export const SpacePostcardHUD: React.FC<SpacePostcardHUDProps> = ({
     if (busyMinigame) return null;
     return (
       <>
-        <div className="pointer-events-auto fixed bottom-2 left-1/2 z-20 flex max-w-[92vw] -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-black/50 px-2 py-1 text-slate-100 shadow-lg backdrop-blur-md">
+        <div className="pointer-events-auto fixed bottom-2 left-1/2 z-20 flex max-w-[92vw] -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-[#080d17]/82 px-2 py-1 text-slate-100 shadow-lg">
           <button
             type="button"
             onClick={onLaunchToSpace}
@@ -185,11 +186,20 @@ export const SpacePostcardHUD: React.FC<SpacePostcardHUDProps> = ({
           <button
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent('bharat:toggle_pro_pack'))}
-            title="Bharat Pro Pack: Wraps, Business & FX"
+            title="Bharat Pro Pack: Wraps, Business, Ghost & FX"
             className="flex cursor-pointer items-center gap-1 rounded-full bg-cyan-500/20 px-2 py-1 text-[10px] font-extrabold text-cyan-200 transition hover:bg-cyan-500/35 active:scale-95"
           >
             <Sparkles className="h-3 w-3 text-cyan-300" />
             <span>Pro</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('bharat:cycle_vision'))}
+            title="Cycle Camera Optics: Normal / Night-Vision / Thermal"
+            className="flex cursor-pointer items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-1 text-[10px] font-extrabold text-emerald-200 transition hover:bg-emerald-500/35 active:scale-95"
+          >
+            <Eye className="h-3 w-3 text-emerald-300" />
+            <span className="hidden sm:inline">Optics</span>
           </button>
         </div>
 

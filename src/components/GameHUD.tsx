@@ -1308,7 +1308,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         {/* Top-Center: Compact Mobile Quick Bar + Story Dialogue Banner */}
         <div className="flex min-w-0 flex-1 flex-col items-center gap-1 sm:max-w-md sm:gap-1.5">
           {touchMode && (
-            <div className="pointer-events-auto flex max-w-full flex-nowrap items-center justify-center gap-1 overflow-x-auto rounded-full border border-white/12 bg-black/48 px-1.5 py-0.5 backdrop-blur-md">
+            <div className="pointer-events-auto flex max-w-full flex-nowrap items-center justify-center gap-1 overflow-x-auto rounded-full border border-white/12 bg-[#080d17]/78 px-1.5 py-0.5">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen((v) => !v)}
@@ -1553,7 +1553,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
           {hud.storyBanner && !hud.hotwireState && !hud.gullyCricketState && (
             <div
-              className={`max-w-[290px] rounded-xl border px-3 py-1 text-center shadow-lg backdrop-blur-md sm:max-w-md sm:px-4 ${
+              className={`max-w-[290px] rounded-xl border px-3 py-1 text-center shadow-lg sm:max-w-md sm:px-4 ${
                 hud.storyBanner.tone === 'neon'
                   ? 'border-[#22d3ee]/40 bg-black/55 text-[#ecfeff]'
                   : hud.storyBanner.tone === 'alert'
@@ -1571,7 +1571,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
 
           {hud.npcChatter && !hud.storyBanner && !hud.hotwireState && !hud.gullyCricketState && !hud.dhabaShiftState && (
-            <div className="max-w-[290px] truncate rounded-full border border-white/15 bg-black/52 px-3 py-0.5 text-center shadow-md backdrop-blur-md">
+            <div className="max-w-[290px] truncate rounded-full border border-white/15 bg-[#080d17]/82 px-3 py-0.5 text-center shadow-md">
               <span className="text-[9.5px] font-bold text-[#22d3ee] uppercase">
                 {hud.npcChatter.speaker}:{' '}
               </span>
@@ -1905,7 +1905,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {/* Top-Right Sleek GTA 6 Translucent Status Cluster */}
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <div className="w-[148px] max-w-[42vw] rounded-xl border border-white/10 bg-black/48 px-2 py-1 text-right shadow-lg backdrop-blur-md sm:w-[196px] sm:max-w-none sm:px-2.5 sm:py-1.5 [@media(max-height:500px)]:w-[158px]">
+          <div className="w-[148px] max-w-[42vw] rounded-xl border border-white/10 bg-[#080d17]/78 px-2 py-1 text-right shadow-lg sm:w-[196px] sm:max-w-none sm:px-2.5 sm:py-1.5 [@media(max-height:500px)]:w-[158px]">
             <div className="flex items-center justify-between gap-1 sm:gap-1.5">
               {/* Weapon Tile */}
               <button
@@ -2086,7 +2086,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           {touchMode && hud.mode === 'driving' && (
-            <div className="rounded-xl border border-white/10 bg-black/48 px-2 py-1 text-right backdrop-blur-md sm:px-2.5">
+            <div className="rounded-xl border border-white/10 bg-[#080d17]/78 px-2 py-1 text-right sm:px-2.5">
               <div className="flex items-baseline justify-end gap-1">
                 <span className="font-mono-num text-[9px] font-extrabold text-[#fbbf24] sm:text-[10px]">
                   G{hud.vehicleGear}

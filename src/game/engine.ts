@@ -182,6 +182,12 @@ import {
 import { StreetAndInteriorRealismPack } from './streetAndInteriorRealismPack';
 import { GhatHillsAndNaturePack } from './ghatHillsAndNaturePack';
 import { BikeIkAndRacingPack } from './bikeIkAndRacingPack';
+import {
+  BharatActionAndWeatherPack,
+  type ActionWeatherUiState,
+  type GhostTrackId,
+  type VisionMode,
+} from './bharatActionAndWeatherPack';
 
 const CinematicLensShader = {
   uniforms: {
@@ -1265,6 +1271,12 @@ export class LeonidaEngine {
   private streetInteriorRealism: StreetAndInteriorRealismPack | null = null;
   private ghatHills: GhatHillsAndNaturePack | null = null;
   private bikeIkRacing: BikeIkAndRacingPack | null = null;
+  private actionWeatherPack: BharatActionAndWeatherPack | null = null;
+  private pendingResizeRaf = 0;
+  private lastResizeW = 0;
+  private lastResizeH = 0;
+  private lastResizeDpr = 0;
+  private stuntFlipPitch = 0;
   private spaceSystem = new SpaceMoonSystem();
   private musicalHornIdx = 0;
   private postcardCount = 0;
@@ -1735,10 +1747,10 @@ export class LeonidaEngine {
 
     const contextTiers: WebGLContextAttributes[] = [
       {
-        antialias: true,
+        antialias: !this.isTouchDevice,
         alpha: false,
         depth: true,
-        stencil: true,
+        stencil: !this.isTouchDevice,
         powerPreference: 'high-performance',
         failIfMajorPerformanceCaveat: false,
       },
@@ -1868,7 +1880,7 @@ export class LeonidaEngine {
     this.keyLight = new THREE.DirectionalLight(0xffcf87, 2.75);
     this.keyLight.position.set(-85, 65, 55);
     this.keyLight.castShadow = !this.isSoftwareGl;
-    const shadowRes = this.isSoftwareGl ? 512 : usedLowTier ? 1024 : 2048;
+    const shadowRes = this.isSoftwareGl || this.isTouchDevice ? 512 : usedLowTier ? 1024 : 2048;
     this.keyLight.shadow.mapSize.width = shadowRes;
     this.keyLight.shadow.mapSize.height = shadowRes;
     const d = 62;
@@ -2891,6 +2903,37 @@ export class LeonidaEngine {
       this.isSoftwareGl,
       maxAniso,
     );
+    this.actionWeatherPack = new BharatActionAndWeatherPack(
+      this.scene,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      this.isTouchDevice,
+      {
+        onAddCash: (amount, reason) => {
+          this.cash = Math.max(0, this.cash + amount);
+          if (amount > 0 && reason) this.pushPopup(`+$${amount.toLocaleString()} ${reason}`, 'gold');
+          this.emitHud();
+        },
+        onSpendCash: (amount, _reason) => {
+          if (this.cash < amount) return false;
+          this.cash -= amount;
+          this.emitHud();
+          return true;
+        },
+        onAddRespect: (amount) => {
+          this.respect += amount;
+          this.emitHud();
+        },
+        onAddWanted: (stars) => {
+          this.raiseWanted(stars);
+        },
+        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+        onSetWaypoint: (x, z, _label) => this.setCustomWaypoint(x, z),
+        onThunderFlash: () => {
+          this.lightningFlash = Math.max(this.lightningFlash, 0.85);
+          gameAudio.playExplosion();
+        },
+      },
+    );
 
     // Pooled Spinning Brass Shell Casings (24 instances)
     const shellGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.085, 6);
@@ -2968,7 +3011,7 @@ export class LeonidaEngine {
     this.updateDayNightLighting();
     this.syncMissionBeacons();
 
-    if (!this.isSoftwareGl) {
+    if (!this.isSoftwareGl && !this.isTouchDevice) {
       this.renderer.compile(this.scene, this.camera);
       try {
         const w = container.clientWidth || window.innerWidth;
@@ -2978,7 +3021,7 @@ export class LeonidaEngine {
         composer.setPixelRatio(dpr);
         composer.setSize(w, h);
         composer.addPass(new RenderPass(this.scene, this.camera));
-        const bloomScale = this.isTouchDevice || this.graphicsQuality === 'high' ? 0.5 : 1.0;
+        const bloomScale = this.graphicsQuality === 'high' ? 0.5 : 1.0;
         const bloomPass = new UnrealBloomPass(
           new THREE.Vector2(Math.max(1, Math.floor(w * bloomScale)), Math.max(1, Math.floor(h * bloomScale))),
           0.18,
@@ -3162,7 +3205,7 @@ export class LeonidaEngine {
     }
     this.lastTimestamp = performance.now();
     this.handleResize();
-    if (!this.isSoftwareGl) {
+    if (!this.isSoftwareGl && !this.isTouchDevice) {
       try {
         this.renderer.compile(this.scene, this.camera);
       } catch {
@@ -3211,14 +3254,26 @@ export class LeonidaEngine {
     return true;
   }
 
-  private handleResize = () => {
+  private applyResizeNow = () => {
+    this.pendingResizeRaf = 0;
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    if (w < 8 || h < 8) return;
+    const dpr = this.computeTargetDpr();
+    if (
+      Math.abs(w - this.lastResizeW) < 2 &&
+      Math.abs(h - this.lastResizeH) < 2 &&
+      dpr === this.lastResizeDpr
+    ) {
+      return;
+    }
+    this.lastResizeW = w;
+    this.lastResizeH = h;
+    this.lastResizeDpr = dpr;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    const dpr = this.computeTargetDpr();
     this.renderer.setPixelRatio(dpr);
     if (this.composer) {
       this.composer.setPixelRatio(dpr);
@@ -3226,6 +3281,11 @@ export class LeonidaEngine {
       const bloomScale = this.isTouchDevice || this.graphicsQuality === 'high' ? 0.5 : 1.0;
       this.bloomPass?.setSize(Math.max(1, Math.floor(w * bloomScale)), Math.max(1, Math.floor(h * bloomScale)));
     }
+  };
+
+  private handleResize = () => {
+    if (this.disposed || this.pendingResizeRaf !== 0) return;
+    this.pendingResizeRaf = requestAnimationFrame(this.applyResizeNow);
   };
 
   private handleBlur = () => {
@@ -13226,6 +13286,27 @@ export class LeonidaEngine {
         isRaceActive: Boolean(this.activeRace),
         isMainOutdoor: ngMain,
       });
+      this.actionWeatherPack?.update({
+        dt,
+        playerX: apX,
+        playerY: veh ? veh.y : ngGround + this.playerY,
+        playerZ: apZ,
+        playerHeading: veh ? veh.heading : this.playerHeading,
+        wantedStars: this.wantedStars,
+        weather: this.weather,
+        isMainOutdoor: ngMain,
+        phase: this.phase,
+        currentVehicle: veh ?? null,
+        vehicles: this.world.vehicles,
+        npcs: this.world.npcs,
+        chopperActive: this.chopperActive,
+        chopperX: this.chopperX,
+        chopperY: this.chopperY,
+        chopperZ: this.chopperZ,
+        damageNpc: (npc, dmg) => {
+          this.damageNpc(npc, dmg, Math.atan2(npc.x - apX, npc.z - apZ), true);
+        },
+      });
       this.gta4World?.update({
         dt,
         elapsed: this.elapsed,
@@ -14172,6 +14253,13 @@ export class LeonidaEngine {
               hitSomething = true;
               break;
             }
+          }
+        }
+        if (!hitSomething) {
+          if (this.actionWeatherPack?.damageConvoyAt(b.x, b.y, b.z, 0.9, b.damage * 0.7)) {
+            this.spawnBurst(b.x, b.y, b.z, 7, 0xfbbf24, 4.6);
+            gameAudio.playRicochet();
+            hitSomething = true;
           }
         }
         if (!hitSomething) {
@@ -17276,15 +17364,19 @@ export class LeonidaEngine {
           if (this.vehicleAirTime > 0.54) {
             const ramp = this.activeStuntRampIdx >= 0 ? this.world.stuntRamps[this.activeStuntRampIdx] : null;
             this.activeStuntRampIdx = -1;
+            const totalSpin = Math.abs(v.flipRoll) + Math.abs(this.stuntFlipPitch);
+            const flipCount = Math.max(0, Math.floor(totalSpin / (Math.PI * 1.6)));
+            const flipBonus = flipCount * 350;
             if (ramp && !ramp.completed) {
               ramp.completed = true;
               const doneStunts = this.world.stuntRamps.filter((r) => r.completed).length;
               this.careerStats.stuntsCleared = doneStunts;
-              this.awardCash(1250, 'Stunt Bonus');
-              this.respect += 150;
+              this.awardCash(1250 + flipBonus, 'Stunt Bonus');
+              this.respect += 150 + flipCount * 40;
               this.cameraShake = Math.max(this.cameraShake, 0.45);
               gameAudio.playMissionComplete();
               this.spawnBurst(v.x, nextGroundY + 0.4, v.z, 20, 0xfacc15, 7.0);
+              this.actionWeatherPack?.notifyStuntLanding(flipCount, this.vehicleAirTime, 1250 + flipBonus);
               this.pushSocialPost(
                 this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
                 this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
@@ -17294,21 +17386,22 @@ export class LeonidaEngine {
               );
               this.showBanner(
                 `UNIQUE STUNT BONUS (${doneStunts}/${this.world.stuntRamps.length})`,
-                `${ramp.name} · +$1,250 · +150 Respect!`,
+                `${ramp.name}${flipCount > 0 ? ` · ${flipCount}x FLIP` : ''} · +$${(1250 + flipBonus).toLocaleString()}!`,
                 'neon',
               );
               this.saveCareer();
               this.checkAchievements();
             } else {
-              const bonus = Math.min(950, 250 + Math.round(this.vehicleAirTime * 320));
-              const rep = Math.min(120, 45 + Math.round(this.vehicleAirTime * 45));
+              const bonus = Math.min(950, 250 + Math.round(this.vehicleAirTime * 320)) + flipBonus;
+              const rep = Math.min(120, 45 + Math.round(this.vehicleAirTime * 45)) + flipCount * 35;
               this.cash += bonus;
               this.respect += rep;
               this.cameraShake = Math.max(this.cameraShake, 0.38);
               gameAudio.playCheckpoint();
               this.spawnBurst(v.x, nextGroundY + 0.3, v.z, 14, 0xfacc15, 6.2);
+              this.actionWeatherPack?.notifyStuntLanding(flipCount, this.vehicleAirTime, bonus);
               this.showBanner(
-                'STUNT JUMP COMPLETED!',
+                flipCount > 0 ? `${flipCount}x STUNT FLIP COMBO!` : 'STUNT JUMP COMPLETED!',
                 `Airtime ${this.vehicleAirTime.toFixed(1)}s · +$${bonus} · +${rep} Respect`,
                 'neon',
               );
@@ -17322,6 +17415,7 @@ export class LeonidaEngine {
           this.activeStuntRampIdx = -1;
           v.vy = 0;
           this.vehicleAirTime = 0;
+          this.stuntFlipPitch = 0;
         } else if (v.y > nextGroundY + 0.35) {
           this.vehicleAirTime += dt;
         }
@@ -17329,6 +17423,7 @@ export class LeonidaEngine {
         v.y = nextGroundY;
         v.vy = 0;
         this.vehicleAirTime = 0;
+        this.stuntFlipPitch = 0;
       }
       if (this.isWaterAt(v.x, v.z) && v.y <= 0.08 && !isFreight) {
         const sinkRate = spec.kind === 'thar_4x4' || spec.kind === 'monster_truck' ? 0.16 : 0.34;
@@ -17415,11 +17510,20 @@ export class LeonidaEngine {
       slopeRoll = THREE.MathUtils.clamp(Math.atan2(hLeft - hRight, trackHalf * 2), -0.45, 0.45);
     }
 
-    if (isAirborne && Math.abs(steerInput) > 0.4 && Math.abs(v.speed) > 16) {
-      v.flipRoll += -steerInput * 1.45 * dt;
+    if (isAirborne && Math.abs(v.speed) > 14) {
+      if (isBike || isBmx || spec.kind === 'pizza_boy') {
+        if (accelInput > 0.2 || this.vehicleAirTime > 0.18) {
+          this.stuntFlipPitch -= 3.9 * dt;
+        }
+      } else {
+        const rollDir = Math.abs(steerInput) > 0.2 ? -Math.sign(steerInput) : 1;
+        v.flipRoll += rollDir * 3.5 * dt;
+      }
     } else {
-      v.flipRoll *= Math.exp(-5.5 * dt);
+      v.flipRoll *= Math.exp(-7.5 * dt);
       if (Math.abs(v.flipRoll) < 0.004) v.flipRoll = 0;
+      this.stuntFlipPitch *= Math.exp(-8.5 * dt);
+      if (Math.abs(this.stuntFlipPitch) < 0.004) this.stuntFlipPitch = 0;
     }
 
     // GTA 6 4-Wheel Suspension Spring-Damper + Road Micro-Bump Physics
@@ -17499,7 +17603,7 @@ export class LeonidaEngine {
           : isSubmarine
             ? THREE.MathUtils.clamp(-v.vy * 0.08, -0.28, 0.28)
             : isAirborne
-              ? THREE.MathUtils.clamp(-v.vy * 0.036, -0.32, 0.26)
+              ? THREE.MathUtils.clamp(-v.vy * 0.036, -0.32, 0.26) + this.stuntFlipPitch
               : wheeliePitch !== 0
                 ? wheeliePitch
                 : -accelInput * (isWaterCraft ? 0.068 : 0.052) + brakeDive) +
@@ -23246,7 +23350,7 @@ export class LeonidaEngine {
     } else {
       this.updateSimulation(dt);
     }
-    if (this.throttledShadows && this.renderer.shadowMap.enabled && this.frameCounter % 3 === 0) {
+    if (this.throttledShadows && this.renderer.shadowMap.enabled && this.frameCounter % 4 === 0) {
       this.renderer.shadowMap.needsUpdate = true;
     }
     if (this.currentVehicle && this.cameraMode === 'cockpit' && this.vehicleCockpit?.root.visible) {
@@ -23331,6 +23435,7 @@ export class LeonidaEngine {
 
   public dispose(): void {
     this.disposed = true;
+    if (this.pendingResizeRaf) cancelAnimationFrame(this.pendingResizeRaf);
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     if (this.contextLostTimer !== null) {
@@ -23394,6 +23499,7 @@ export class LeonidaEngine {
     this.streetInteriorRealism?.dispose();
     this.ghatHills?.dispose();
     this.bikeIkRacing?.dispose();
+    this.actionWeatherPack?.dispose();
     this.spaceSystem.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
@@ -26171,6 +26277,59 @@ export class LeonidaEngine {
 
   public getProPackState(): ProPackUiState | null {
     return this.bharatProPack?.getUiState() ?? null;
+  }
+
+  public getActionWeatherState(): ActionWeatherUiState | null {
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    return this.actionWeatherPack?.getUiState(px, pz) ?? null;
+  }
+
+  public getVisionMode(): VisionMode {
+    return this.actionWeatherPack?.getVisionMode() ?? 'normal';
+  }
+
+  public cycleVisionMode(): VisionMode {
+    const mode = this.actionWeatherPack?.cycleVisionMode() ?? 'normal';
+    window.dispatchEvent(new CustomEvent('bharat:vision_mode', { detail: mode }));
+    return mode;
+  }
+
+  public startGhatOrOceanGhostTrial(trackId: GhostTrackId, teleport = false): void {
+    if (!this.actionWeatherPack) return;
+    if (teleport) {
+      const start = this.actionWeatherPack.getTrackStartPos(trackId);
+      const gy = this.world.getSurfaceHeight(start.x, start.z);
+      if (this.currentVehicle) {
+        this.currentVehicle.x = start.x;
+        this.currentVehicle.y = gy;
+        this.currentVehicle.z = start.z;
+        this.currentVehicle.speed = 0;
+        this.currentVehicle.rig.group.position.set(start.x, gy, start.z);
+      } else {
+        this.playerX = start.x;
+        this.playerY = gy;
+        this.playerZ = start.z;
+        this.activeRig.group.position.set(start.x, gy, start.z);
+      }
+    }
+    this.actionWeatherPack.startGhostTrial(trackId);
+  }
+
+  public stopGhostTrial(): void {
+    this.actionWeatherPack?.stopGhostTrial();
+  }
+
+  public trackCashConvoy(): void {
+    this.actionWeatherPack?.trackCashConvoy();
+  }
+
+  public upgradeEmpireTier(): void {
+    this.actionWeatherPack?.upgradeEmpireTier();
+  }
+
+  public toggleEmpireBodyguard(): void {
+    this.actionWeatherPack?.toggleBodyguard();
   }
 
   public setCustomPlate(text: string): void {

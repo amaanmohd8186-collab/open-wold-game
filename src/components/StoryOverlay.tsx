@@ -77,7 +77,7 @@ export function StoryOverlay({ visible, getEngine }: StoryOverlayProps) {
                 eng()?.toggleBharatStoryJournal?.();
               }
             }}
-            className="flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-2.5 py-1 text-[10px] font-bold tracking-wide text-amber-200 backdrop-blur-md transition hover:border-amber-300/70 hover:bg-black/75"
+            className="flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-2.5 py-1 text-[10px] font-bold tracking-wide text-amber-200 transition hover:border-amber-300/70 hover:bg-black/88"
           >
             <BookOpen className="h-3 w-3 text-amber-400" />
             <span>
@@ -95,7 +95,7 @@ export function StoryOverlay({ visible, getEngine }: StoryOverlayProps) {
               type="button"
               onClick={() => setExpanded((v) => !v)}
               aria-label={expanded ? 'Collapse story card' : 'Expand story card'}
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/80 backdrop-blur-md hover:border-amber-300/60 hover:text-white"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/75 text-white/80 hover:border-amber-300/60 hover:text-white"
             >
               {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
             </button>
@@ -104,7 +104,7 @@ export function StoryOverlay({ visible, getEngine }: StoryOverlayProps) {
 
         {/* Expandable Compact Objective Card */}
         {expanded && story.started && ch && !story.introCardOpen && !story.journalOpen && !story.endingModalOpen && (
-          <div className="w-[215px] rounded-xl border border-white/15 bg-black/70 p-2 text-[9.5px] text-white shadow-xl backdrop-blur-md">
+          <div className="w-[215px] rounded-xl border border-white/15 bg-[#080c14]/92 p-2 text-[9.5px] text-white shadow-xl">
             <div className="flex items-center justify-between gap-1.5">
               <span className="truncate font-mono text-[8.5px] font-black tracking-wider text-amber-300 uppercase">
                 {ch.locationName}
@@ -152,7 +152,7 @@ export function StoryOverlay({ visible, getEngine }: StoryOverlayProps) {
 
       {/* Cinematic Chapter Intro Card */}
       {story.introCardOpen && ch && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/68 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-4">
           <div className="relative max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-amber-400/75 bg-gradient-to-b from-[#1e1208] via-[#120b09] to-[#09080c] p-5 text-white shadow-[0_24px_80px_rgba(0,0,0,0.92)]">
             <div className="flex items-center justify-between">
               <span className="rounded bg-amber-500/20 px-2.5 py-0.5 font-mono text-[10px] font-black tracking-[0.18em] text-amber-300 uppercase">
@@ -226,7 +226,7 @@ export function StoryOverlay({ visible, getEngine }: StoryOverlayProps) {
 
       {/* Hinglish Phone / Radio Call + Moral Choice Panel */}
       {story.callOpen && ch && !story.introCardOpen && !story.endingModalOpen && (
-        <div className="fixed bottom-12 right-3 z-40 w-[310px] max-w-[92vw] overflow-hidden rounded-2xl border border-emerald-400/65 bg-[#071110]/95 text-white shadow-[0_18px_48px_rgba(0,0,0,0.85)] backdrop-blur-md">
+        <div className="fixed bottom-12 right-3 z-40 w-[310px] max-w-[92vw] overflow-hidden rounded-2xl border border-emerald-400/65 bg-[#071110]/96 text-white shadow-[0_18px_48px_rgba(0,0,0,0.85)]">
           <div className="flex items-center justify-between border-b border-white/10 bg-emerald-950/60 px-3.5 py-2">
             <div className="flex items-center gap-2">
               <Phone className="h-3.5 w-3.5 animate-pulse text-emerald-300" />
@@ -310,7 +310,7 @@ export function StoryOverlay({ visible, getEngine }: StoryOverlayProps) {
 
       {/* Story Journal Modal (All 3 Acts + Meters) */}
       {story.journalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/84 p-4">
           <div className="flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-amber-400/65 bg-[#100b08] text-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-amber-950/70 to-rose-950/50 px-5 py-3">
               <div>
@@ -432,7 +432,7 @@ export function StoryOverlay({ visible, getEngine }: StoryOverlayProps) {
 
       {/* 3-Ending Finale Modal */}
       {story.endingModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-4 backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/86 p-4">
           <div className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-amber-400/80 bg-gradient-to-b from-[#1a1008] to-[#08070b] p-5 text-white shadow-2xl">
             <div className="text-center">
               <span className="rounded bg-amber-400/20 px-3 py-0.5 font-mono text-[10px] font-black tracking-[0.2em] text-amber-300 uppercase">

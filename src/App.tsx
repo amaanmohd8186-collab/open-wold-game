@@ -12,6 +12,7 @@ import { PHOTO_FILTER_CSS, PhotoModeOverlay } from './components/PhotoModeOverla
 import { StatsModal } from './components/StatsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './game/data';
+import type { VisionMode } from './game/bharatActionAndWeatherPack';
 import type { LeonidaEngine } from './game/engine';
 import { SHARED_CUSTOM_MAP_HUD, type LobbySpawnId } from './game/starterData';
 import {
@@ -317,6 +318,7 @@ export default function App() {
   const [portraitDismissed, setPortraitDismissed] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [bazaarOpen, setBazaarOpen] = useState(false);
+  const [visionMode, setVisionMode] = useState<VisionMode>('normal');
 
   const requestLandscapeFullscreen = useCallback(async () => {
     try {
@@ -337,16 +339,39 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const onVision = (ev: Event) => {
+      const mode = (ev as CustomEvent<VisionMode>).detail;
+      if (mode) setVisionMode(mode);
+    };
+    const onCycleVision = () => {
+      const mode = engineRef.current?.cycleVisionMode?.();
+      if (mode) setVisionMode(mode);
+    };
+    window.addEventListener('bharat:vision_mode', onVision);
+    window.addEventListener('bharat:cycle_vision', onCycleVision);
+    return () => {
+      window.removeEventListener('bharat:vision_mode', onVision);
+      window.removeEventListener('bharat:cycle_vision', onCycleVision);
+    };
+  }, []);
+
+  useEffect(() => {
+    let raf = 0;
     const syncOrientation = () => {
-      const portrait = checkPortraitMobile();
-      setIsPortraitMobile(portrait);
-      if (!portrait) {
-        setPortraitDismissed(false);
-      }
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const portrait = checkPortraitMobile();
+        setIsPortraitMobile(portrait);
+        if (!portrait) {
+          setPortraitDismissed(false);
+        }
+      });
     };
     window.addEventListener('resize', syncOrientation);
     window.addEventListener('orientationchange', syncOrientation);
     return () => {
+      if (raf) cancelAnimationFrame(raf);
       window.removeEventListener('resize', syncOrientation);
       window.removeEventListener('orientationchange', syncOrientation);
     };
@@ -357,6 +382,7 @@ export default function App() {
     if (!mount) return;
     let cancelled = false;
     let created: LeonidaEngine | null = null;
+    let bootRaf = 0;
     setEngineLoading(true);
     setWebglError(null);
 
@@ -392,10 +418,14 @@ export default function App() {
       }
     };
 
-    void boot();
+    // Yield 1 animation frame so title/portrait UI renders immediately before WebGL scene build
+    bootRaf = requestAnimationFrame(() => {
+      if (!cancelled) void boot();
+    });
 
     return () => {
       cancelled = true;
+      if (bootRaf) cancelAnimationFrame(bootRaf);
       if (created) {
         created.dispose();
       }
@@ -441,9 +471,25 @@ export default function App() {
         ref={canvasMountRef}
         className="h-full w-full"
         style={{
-          filter: hud.photoMode.active ? PHOTO_FILTER_CSS[hud.photoMode.filter] : 'none',
+          filter: hud.photoMode.active
+            ? PHOTO_FILTER_CSS[hud.photoMode.filter]
+            : visionMode === 'night_vision'
+              ? 'brightness(1.28) contrast(1.22) sepia(0.85) hue-rotate(68deg) saturate(2.15)'
+              : visionMode === 'thermal'
+                ? 'contrast(1.42) saturate(2.35) hue-rotate(185deg) brightness(1.06)'
+                : 'none',
         }}
       />
+
+      {!hud.photoMode.active && visionMode !== 'normal' && (
+        <div
+          className={`pointer-events-none fixed inset-0 z-10 border-4 ${
+            visionMode === 'night_vision'
+              ? 'border-emerald-400/35 bg-emerald-950/12'
+              : 'border-cyan-400/40 bg-indigo-950/14'
+          }`}
+        />
+      )}
 
       {engineLoading && (
         <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-center bg-[#0b0e17] text-center">
@@ -837,7 +883,10 @@ export default function App() {
           </p>
           <button
             type="button"
-            onClick={() => void requestLandscapeFullscreen()}
+            onClick={() => {
+              setPortraitDismissed(true);
+              void requestLandscapeFullscreen();
+            }}
             className="mt-6 min-h-[48px] w-full max-w-xs cursor-pointer rounded-xl bg-[#f43f5e] px-6 py-3 text-sm font-semibold text-white shadow-lg active:scale-[0.98]"
           >
             Switch to Landscape Mode
