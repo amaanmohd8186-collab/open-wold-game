@@ -1042,6 +1042,31 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       </button>
                     ))}
                   </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[9px] font-bold tracking-wider text-white/55 uppercase">
+                      Skin
+                    </span>
+                    {(
+                      [
+                        { id: 'natural', label: 'Natural PBR' },
+                        { id: 'matte', label: 'Soft Matte' },
+                        { id: 'studio_glow', label: 'Studio Glow' },
+                      ] as const
+                    ).map((sf) => (
+                      <button
+                        key={sf.id}
+                        type="button"
+                        onClick={() =>
+                          window.dispatchEvent(
+                            new CustomEvent('bharat:set_skin_finish', { detail: { finish: sf.id } }),
+                          )
+                        }
+                        className="cursor-pointer rounded-[4px] border border-amber-300/35 bg-[#0f131b]/75 px-2 py-0.5 text-[10px] font-semibold text-amber-100 whitespace-nowrap hover:border-amber-300 hover:bg-amber-500/20"
+                      >
+                        {sf.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}

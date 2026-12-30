@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ProceduralTextureSet } from './textures';
 import { BeardStyleId, LootPickupKind, ProtagonistId, TattooId, VehicleSpec, WeaponId } from './types';
 import { buildModernIndianPlazaShell } from './indianModernBuildings';
+import { getUltraCharacterPBRSet } from './ultraSkinAndFabricPBR';
 
 export interface CharacterRig {
   group: THREE.Group;
@@ -985,40 +986,73 @@ export function createProtagonistCharacter(
   const bodyPivot = new THREE.Group();
   group.add(bodyPivot);
 
-  const skinMat = new THREE.MeshStandardMaterial({
+  const charPbr = getUltraCharacterPBRSet();
+
+  const skinMat = new THREE.MeshPhysicalMaterial({
     color: isJason ? 0xd29c76 : 0xc68863,
-    roughness: 0.54,
-    metalness: 0.02,
+    roughness: 0.62,
+    metalness: 0.0,
+    normalMap: charPbr.skinNormalMap,
+    normalScale: new THREE.Vector2(0.46, 0.46),
+    roughnessMap: charPbr.skinRoughnessMap,
+    sheen: 0.38,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color(0xffbfa3),
+    clearcoat: 0.09,
+    clearcoatRoughness: 0.52,
+    envMapIntensity: 1.18,
   });
-  const topMat = new THREE.MeshStandardMaterial({
+  const topMat = new THREE.MeshPhysicalMaterial({
     color: isJason ? 0x15181e : 0x2c332d,
-    roughness: isJason ? 0.38 : 0.7,
-    metalness: isJason ? 0.16 : 0.05,
+    roughness: isJason ? 0.44 : 0.72,
+    metalness: isJason ? 0.14 : 0.04,
+    normalMap: charPbr.fabricNormalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    sheen: isJason ? 0.24 : 0.38,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0xdbeafe),
   });
-  const innerShirtMat = new THREE.MeshStandardMaterial({
+  const innerShirtMat = new THREE.MeshPhysicalMaterial({
     color: isJason ? 0xf1f5f9 : 0x18181b,
-    roughness: 0.8,
-    metalness: 0.03,
+    roughness: 0.82,
+    metalness: 0.02,
+    normalMap: charPbr.fabricNormalMap,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    sheen: 0.34,
+    sheenRoughness: 0.78,
   });
-  const pantsMat = new THREE.MeshStandardMaterial({
+  const pantsMat = new THREE.MeshPhysicalMaterial({
     color: isJason ? 0x283d5a : 0x434b35,
-    roughness: 0.76,
-    metalness: 0.04,
+    roughness: 0.78,
+    metalness: 0.03,
+    normalMap: charPbr.fabricNormalMap,
+    normalScale: new THREE.Vector2(0.48, 0.48),
+    sheen: 0.28,
+    sheenRoughness: 0.76,
+    sheenColor: new THREE.Color(0x94a3b8),
   });
-  const shoeUpperMat = new THREE.MeshStandardMaterial({
+  const shoeUpperMat = new THREE.MeshPhysicalMaterial({
     color: isJason ? 0x161618 : 0x1b1d1e,
-    roughness: 0.44,
+    roughness: 0.38,
     metalness: 0.1,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.32,
   });
   const shoeSoleMat = new THREE.MeshStandardMaterial({
     color: 0x111214,
     roughness: 0.65,
     metalness: 0.05,
   });
-  const hairMat = new THREE.MeshStandardMaterial({
+  const hairMat = new THREE.MeshPhysicalMaterial({
     color: isJason ? 0x2b1d14 : 0x2a1a12,
-    roughness: 0.6,
+    roughness: 0.48,
     metalness: 0.08,
+    normalMap: charPbr.hairNormalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    clearcoat: 0.26,
+    clearcoatRoughness: 0.42,
+    sheen: 0.32,
+    sheenColor: new THREE.Color(0x7c5c42),
   });
   const metalAccentMat = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
@@ -1873,20 +1907,38 @@ export function createProtagonistCharacter(
     else rightBrow = brow;
   }
 
-  // Eyes & Eyelids (for both Jason & Lucia — natural blinking + combat emotion!)
-  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 });
-  const pupilMat = new THREE.MeshStandardMaterial({ color: isJason ? 0x2563eb : 0x3b2316, roughness: 0.15 });
+  // Wet glossy cornea eyes with studio catchlights + Eyelids (natural blinking + emotion)
+  const eyeWhiteMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+  });
+  const pupilMat = new THREE.MeshPhysicalMaterial({
+    color: isJason ? 0x1d4ed8 : 0x451a03,
+    roughness: 0.06,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+  });
+  const irisRingMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
+  const catchlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   let leftEyelid!: THREE.Mesh;
   let rightEyelid!: THREE.Mesh;
   for (const sx of [-0.038, 0.038]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 10), eyeWhiteMat);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 16, 14), eyeWhiteMat);
     eye.position.set(sx, 0.21, 0.103);
     headGroup.add(eye);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 8), pupilMat);
-    pupil.position.set(sx, 0.21, 0.113);
-    headGroup.add(pupil);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 14, 12), pupilMat);
+    iris.position.set(sx, 0.21, 0.1125);
+    headGroup.add(iris);
+    const darkPupil = new THREE.Mesh(new THREE.SphereGeometry(0.0048, 10, 10), irisRingMat);
+    darkPupil.position.set(sx, 0.21, 0.119);
+    headGroup.add(darkPupil);
+    const catchDot = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 8, 8), catchlightMat);
+    catchDot.position.set(sx + 0.0032, 0.2135, 0.1225);
+    headGroup.add(catchDot);
     const eyelid = new THREE.Mesh(
-      new THREE.SphereGeometry(0.0165, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.SphereGeometry(0.0166, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
       skinMat,
     );
     eyelid.position.set(sx, 0.211, 0.104);

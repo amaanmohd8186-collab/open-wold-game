@@ -1581,9 +1581,9 @@ export class LobbyShowcaseStage {
     this.skyMat.uniforms.uOvercast.value = overcast;
 
     const drama = isNight ? 1.0 : isDay ? 0.32 : 0.78;
-    this.warmRimLight.intensity = THREE.MathUtils.lerp(8.5, 22.0, drama);
-    this.frontFillLight.intensity = THREE.MathUtils.lerp(9.5, 17.5, drama);
-    this.coolFillLight.intensity = THREE.MathUtils.lerp(4.5, 12.5, drama);
+    this.warmRimLight.intensity = THREE.MathUtils.lerp(13.5, 29.0, drama);
+    this.frontFillLight.intensity = THREE.MathUtils.lerp(14.0, 22.5, drama);
+    this.coolFillLight.intensity = THREE.MathUtils.lerp(8.0, 18.5, drama);
     this.amberLedMat.emissiveIntensity = THREE.MathUtils.lerp(0.95, 1.85, drama);
     this.archGlowMat.opacity = THREE.MathUtils.lerp(0.45, 0.92, drama);
     this.bridgeTrailWarmMat.opacity = THREE.MathUtils.lerp(0.48, 0.95, drama);

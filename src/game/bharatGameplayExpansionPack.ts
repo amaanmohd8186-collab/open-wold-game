@@ -239,13 +239,24 @@ export class BharatGameplayExpansionPack {
 
     const signTex = makeSignTex('FASTag EXPRESS', 'AUTO BOOM · $50', '#22d3ee');
     this.ownedTextures.push(signTex);
+    const signBox = new THREE.Mesh(
+      new THREE.BoxGeometry(7.55, 1.65, 2.98),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.8 }),
+    );
+    signBox.position.set(0, 5.95, 0);
+    signBox.castShadow = true;
+    const signTrimTop = new THREE.Mesh(
+      new THREE.BoxGeometry(7.72, 0.12, 3.12),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee }),
+    );
+    signTrimTop.position.set(0, 6.82, 0);
     const signMat = new THREE.MeshBasicMaterial({ map: signTex });
     const signF = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.45), signMat);
-    signF.position.set(0, 5.95, 1.44);
+    signF.position.set(0, 5.95, 1.51);
     const signB = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.45), signMat);
-    signB.position.set(0, 5.95, -1.44);
+    signB.position.set(0, 5.95, -1.51);
     signB.rotation.y = Math.PI;
-    g.add(signF, signB);
+    g.add(signBox, signTrimTop, signF, signB);
 
     // Side booth & concrete island
     for (const sx of [-5.1, 5.1]) {
@@ -310,9 +321,23 @@ export class BharatGameplayExpansionPack {
 
     const signTex = makeSignTex('MIDNIGHT LEAGUE', 'DRAG & DRIFT · 3-2-1 GO', '#f43f5e');
     this.ownedTextures.push(signTex);
+    const leagueBox = new THREE.Mesh(
+      new THREE.BoxGeometry(8.55, 1.82, 0.86),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.34, metalness: 0.82 }),
+    );
+    leagueBox.position.set(0, 7.0, 0);
+    leagueBox.castShadow = true;
+    const leagueNeonTop = new THREE.Mesh(
+      new THREE.BoxGeometry(8.7, 0.12, 0.96),
+      new THREE.MeshBasicMaterial({ color: 0xf43f5e }),
+    );
+    leagueNeonTop.position.set(0, 7.95, 0);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 1.6), new THREE.MeshBasicMaterial({ map: signTex }));
-    sign.position.set(0, 7.0, 0.42);
-    this.leagueGantry.add(sign);
+    sign.position.set(0, 7.0, 0.45);
+    const signBack = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 1.6), new THREE.MeshBasicMaterial({ map: signTex }));
+    signBack.position.set(0, 7.0, -0.45);
+    signBack.rotation.y = Math.PI;
+    this.leagueGantry.add(leagueBox, leagueNeonTop, sign, signBack);
 
     // 3-Stage Christmas Tree Countdown Lights (Red, Amber, Green)
     const colors = [0xef4444, 0xfacc15, 0x10b981];

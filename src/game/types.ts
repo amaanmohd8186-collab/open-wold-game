@@ -1475,6 +1475,22 @@ export interface HudSnapshot {
     lastError: string | null;
     lastEvent: string | null;
   } | null;
+  cinematic?: {
+    directorMode: boolean;
+    directorAngleLabel: string;
+    directorSlowMo: boolean;
+    hideHudInDirector: boolean;
+    colorGrade:
+      | 'standard'
+      | 'teal_orange'
+      | 'golden_mumbai'
+      | 'neon_noir'
+      | 'monsoon_moody'
+      | 'vintage_grain';
+    replayActive: boolean;
+    replayProgressPct: number;
+    replayAvailableSec: number;
+  } | null;
 }
 
 export interface StuntChampionshipHudState {

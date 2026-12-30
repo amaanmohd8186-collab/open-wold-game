@@ -804,6 +804,68 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           className="pointer-events-none fixed inset-0 z-0 border-[3px] border-[#22d3ee]/45 shadow-[inset_0_0_85px_rgba(34,211,238,0.28)]"
         />
       )}
+      {/* 21:9 Cinema Letterbox Bars (Director Mode or 8s Action Replay) */}
+      {(hud.cinematic?.directorMode || hud.cinematic?.replayActive) && !hud.outcomeOverlay && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed top-0 right-0 left-0 z-30 h-[9vh] bg-black/95 transition-all duration-300"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed right-0 bottom-0 left-0 z-30 h-[9vh] bg-black/95 transition-all duration-300"
+          />
+          <div className="pointer-events-auto fixed bottom-[2vh] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-white/15 bg-[#090d16]/88 px-3 py-1.5 text-[11px] font-semibold text-white shadow-xl backdrop-blur-md">
+            <span className="text-amber-300 uppercase tracking-wider">
+              {hud.cinematic.replayActive
+                ? `Replay ${hud.cinematic.replayProgressPct}%`
+                : hud.cinematic.directorAngleLabel}
+            </span>
+            {!hud.cinematic.replayActive && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('bharat:cinematic_next_angle'))}
+                  className="cursor-pointer rounded border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] hover:bg-white/20"
+                >
+                  Next Cut
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('bharat:cinematic_slowmo'))}
+                  className={`cursor-pointer rounded border px-2 py-0.5 text-[10px] ${
+                    hud.cinematic.directorSlowMo
+                      ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200'
+                      : 'border-white/15 bg-white/10 text-slate-200'
+                  }`}
+                >
+                  Slow-Mo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('bharat:cinematic_grade'))}
+                  className="cursor-pointer rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-200 hover:bg-amber-500/25"
+                >
+                  Look: {hud.cinematic.colorGrade.replace('_', ' ')}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent(
+                    hud.cinematic?.replayActive ? 'bharat:cinematic_stop_replay' : 'bharat:cinematic_director',
+                  ),
+                )
+              }
+              className="cursor-pointer rounded border border-rose-400/45 bg-rose-500/20 px-2 py-0.5 text-[10px] text-rose-200 hover:bg-rose-500/30"
+            >
+              Exit
+            </button>
+          </div>
+        </>
+      )}
       {/* Compact Live Stunt Park Scorebar (shown only inside arena) */}
       {hud.stuntChampionship?.insideArena && !hud.streetLeague?.active && !hud.outcomeOverlay && (
         <div className="pointer-events-none fixed top-2.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-cyan-400/45 bg-[#090d16]/88 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-xl backdrop-blur-md">
@@ -2748,6 +2810,40 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       className="cursor-pointer rounded-lg border border-emerald-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-emerald-200 hover:border-emerald-300"
                     >
                       Co-op Room
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:cinematic_director'));
+                      }}
+                      className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-semibold ${
+                        hud.cinematic?.directorMode
+                          ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                          : 'border-amber-400/40 bg-[#141c2b] text-amber-200 hover:border-amber-300'
+                      }`}
+                    >
+                      Director Cam
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:cinematic_grade'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-sky-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-sky-200 hover:border-sky-300"
+                    >
+                      Film Look
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:cinematic_replay'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-violet-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-violet-200 hover:border-violet-300"
+                    >
+                      Replay 8s
                     </button>
                     <button
                       type="button"

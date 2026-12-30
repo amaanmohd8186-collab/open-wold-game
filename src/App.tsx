@@ -375,6 +375,16 @@ export default function App() {
     const onCancelStreetLeague = () => {
       engineRef.current?.cancelStreetLeague();
     };
+    const onCinDirector = () => engineRef.current?.toggleDirectorMode();
+    const onCinSlowMo = () => engineRef.current?.toggleDirectorSlowMo();
+    const onCinNextAngle = () => engineRef.current?.nextDirectorAngle();
+    const onCinGrade = () => engineRef.current?.cycleColorGrade();
+    const onCinReplay = () => engineRef.current?.startReplay();
+    const onCinStopReplay = () => engineRef.current?.stopReplay();
+    const onSetSkinFinish = (ev: Event) => {
+      const finish = (ev as CustomEvent<{ finish?: 'natural' | 'matte' | 'studio_glow' }>).detail?.finish ?? 'natural';
+      engineRef.current?.setSkinFinish(finish);
+    };
     const unsubAuth = subscribeCloudAuth((u) => setCloudUser(u));
     window.addEventListener('bharat:vision_mode', onVision);
     window.addEventListener('bharat:cycle_vision', onCycleVision);
@@ -383,6 +393,13 @@ export default function App() {
     window.addEventListener('bharat:teleport_stunt_park', onTeleportStuntPark);
     window.addEventListener('bharat:start_street_league', onStartStreetLeague);
     window.addEventListener('bharat:cancel_street_league', onCancelStreetLeague);
+    window.addEventListener('bharat:cinematic_director', onCinDirector);
+    window.addEventListener('bharat:cinematic_slowmo', onCinSlowMo);
+    window.addEventListener('bharat:cinematic_next_angle', onCinNextAngle);
+    window.addEventListener('bharat:cinematic_grade', onCinGrade);
+    window.addEventListener('bharat:cinematic_replay', onCinReplay);
+    window.addEventListener('bharat:cinematic_stop_replay', onCinStopReplay);
+    window.addEventListener('bharat:set_skin_finish', onSetSkinFinish);
     return () => {
       unsubAuth();
       window.removeEventListener('bharat:vision_mode', onVision);
@@ -392,6 +409,13 @@ export default function App() {
       window.removeEventListener('bharat:teleport_stunt_park', onTeleportStuntPark);
       window.removeEventListener('bharat:start_street_league', onStartStreetLeague);
       window.removeEventListener('bharat:cancel_street_league', onCancelStreetLeague);
+      window.removeEventListener('bharat:cinematic_director', onCinDirector);
+      window.removeEventListener('bharat:cinematic_slowmo', onCinSlowMo);
+      window.removeEventListener('bharat:cinematic_next_angle', onCinNextAngle);
+      window.removeEventListener('bharat:cinematic_grade', onCinGrade);
+      window.removeEventListener('bharat:cinematic_replay', onCinReplay);
+      window.removeEventListener('bharat:cinematic_stop_replay', onCinStopReplay);
+      window.removeEventListener('bharat:set_skin_finish', onSetSkinFinish);
     };
   }, []);
 

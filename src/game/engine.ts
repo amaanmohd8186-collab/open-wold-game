@@ -193,12 +193,22 @@ import { BharatFullEffectsPack, type SmokeEmitterAnchor } from './bharatFullEffe
 import { BharatStuntChampionshipPack } from './bharatStuntChampionshipPack';
 import { BharatGameplayExpansionPack, type StreetLeagueMode } from './bharatGameplayExpansionPack';
 import { MultiplayerClient, type MultiplayerStatus } from './multiplayerClient';
+import { BharatCinematicPack, type ColorGradeId, type ReplayFrame } from './bharatCinematicPack';
+import { upgradeFlatPlanesTo3D } from './upgrade3DDepth';
+import { applySkinFinishToMaterial, type SkinFinishId } from './ultraSkinAndFabricPBR';
 
 const CinematicLensShader = {
   uniforms: {
     tDiffuse: { value: null },
     uChromatic: { value: 0.0005 },
     uVignette: { value: 0.18 },
+    uTime: { value: 0 },
+    uGradeMode: { value: 1 },
+    uGrain: { value: 0.018 },
+    uRainLens: { value: 0 },
+    uFlare: { value: 0 },
+    uSpeedBlur: { value: 0 },
+    uFlash: { value: 0 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -211,19 +221,110 @@ const CinematicLensShader = {
     uniform sampler2D tDiffuse;
     uniform float uChromatic;
     uniform float uVignette;
+    uniform float uTime;
+    uniform float uGradeMode;
+    uniform float uGrain;
+    uniform float uRainLens;
+    uniform float uFlare;
+    uniform float uSpeedBlur;
+    uniform float uFlash;
     varying vec2 vUv;
+
+    float hash21(vec2 p) {
+      p = fract(p * vec2(234.34, 435.345));
+      p += dot(p, p + 34.23);
+      return fract(p.x * p.y);
+    }
+
     void main() {
-      vec2 dir = vUv - 0.5;
+      vec2 uv = vUv;
+      // Subtle sliding raindrops refraction on camera lens during rain/storm
+      if (uRainLens > 0.01) {
+        vec2 grid = uv * vec2(18.0, 9.0);
+        grid.y += uTime * 1.35;
+        vec2 cell = floor(grid);
+        vec2 gv = fract(grid) - 0.5;
+        float rnd = hash21(cell);
+        vec2 dropPos = vec2((rnd - 0.5) * 0.55, sin(uTime * 1.4 + rnd * 12.0) * 0.25);
+        float d = length(gv - dropPos);
+        if (rnd > 0.72 && d < 0.16) {
+          vec2 refractOff = (gv - dropPos) * 0.06 * uRainLens;
+          uv += refractOff;
+        }
+      }
+
+      vec2 dir = uv - 0.5;
       float dist = length(dir);
       vec2 off = dir * uChromatic * dist * 2.2;
-      float r = texture2D(tDiffuse, vUv - off).r;
-      float g = texture2D(tDiffuse, vUv).g;
-      float b = texture2D(tDiffuse, vUv + off).b;
-      vec3 col = vec3(r, g, b);
+      vec3 col = vec3(
+        texture2D(tDiffuse, uv - off).r,
+        texture2D(tDiffuse, uv).g,
+        texture2D(tDiffuse, uv + off).b
+      );
+
+      // Radial high-speed nitro blur near screen edges
+      if (uSpeedBlur > 0.01) {
+        vec2 bStep = dir * uSpeedBlur * dist * 0.032;
+        vec3 acc = col;
+        acc += texture2D(tDiffuse, uv - bStep).rgb;
+        acc += texture2D(tDiffuse, uv - bStep * 2.0).rgb;
+        col = acc / 3.0;
+      }
+
+      // 6 Hollywood/Bollywood Color Grade LUT presets
+      float luma = dot(col, vec3(0.299, 0.587, 0.114));
+      if (uGradeMode > 0.5 && uGradeMode < 1.5) {
+        // Teal & Orange Blockbuster
+        vec3 shadows = vec3(0.90, 1.02, 1.12);
+        vec3 highlights = vec3(1.12, 1.02, 0.90);
+        col *= mix(shadows, highlights, smoothstep(0.22, 0.78, luma));
+        col = mix(vec3(luma), col, 1.10);
+      } else if (uGradeMode >= 1.5 && uGradeMode < 2.5) {
+        // Golden Hour Mumbai
+        col *= vec3(1.12, 1.02, 0.86);
+        col += vec3(0.03, 0.015, -0.01) * smoothstep(0.4, 1.0, luma);
+      } else if (uGradeMode >= 2.5 && uGradeMode < 3.5) {
+        // Midnight Neon Noir
+        col = mix(vec3(luma), col, 1.18);
+        col *= mix(vec3(0.84, 0.92, 1.16), vec3(1.14, 0.92, 1.08), smoothstep(0.3, 0.85, luma));
+      } else if (uGradeMode >= 3.5 && uGradeMode < 4.5) {
+        // Monsoon Moody
+        col = mix(vec3(luma), col, 0.84);
+        col *= vec3(0.88, 0.98, 1.08);
+      } else if (uGradeMode >= 4.5) {
+        // Vintage 35mm Warm Sepia Film
+        vec3 sep = vec3(
+          dot(col, vec3(0.393, 0.769, 0.189)),
+          dot(col, vec3(0.349, 0.686, 0.168)),
+          dot(col, vec3(0.272, 0.534, 0.131))
+        );
+        col = mix(col, sep, 0.42) * 1.02;
+      }
+
+      // Horizontal anamorphic blue/gold streak flare near bright upper lights
+      if (uFlare > 0.01) {
+        vec3 sampleL = texture2D(tDiffuse, uv + vec2(-0.045, 0.0)).rgb;
+        vec3 sampleR = texture2D(tDiffuse, uv + vec2(0.045, 0.0)).rgb;
+        float bright = max(max(sampleL.r, sampleL.b), max(sampleR.r, sampleR.b));
+        float streak = smoothstep(0.86, 1.15, bright) * uFlare;
+        col += vec3(0.38, 0.72, 1.0) * streak * 0.28;
+      }
+
+      // Thunderstorm exposure flash
+      if (uFlash > 0.005) {
+        col += vec3(0.85, 0.92, 1.0) * uFlash * 0.36;
+      }
+
+      // Subtle animated film grain
+      if (uGrain > 0.001) {
+        float gNoise = (hash21(uv * 512.0 + fract(uTime * 17.3)) - 0.5) * uGrain;
+        col += gNoise;
+      }
+
       // Filmic micro-contrast & optical vignette
-      col = mix(col, smoothstep(0.0, 1.0, col), 0.12);
+      col = mix(col, smoothstep(0.0, 1.0, col), 0.14);
       float vig = 1.0 - dot(dir, dir) * uVignette * 2.1;
-      gl_FragColor = vec4(col * clamp(vig, 0.55, 1.05), 1.0);
+      gl_FragColor = vec4(col * clamp(vig, 0.52, 1.05), 1.0);
     }
   `,
 };
@@ -1283,6 +1384,8 @@ export class LeonidaEngine {
   private fullEffectsPack: BharatFullEffectsPack | null = null;
   private stuntChampionship: BharatStuntChampionshipPack | null = null;
   private expansionPack: BharatGameplayExpansionPack | null = null;
+  private cinematicPack: BharatCinematicPack | null = null;
+  private lastReplayFrame: ReplayFrame | null = null;
   private multiplayer: MultiplayerClient | null = null;
   private mpStatus: MultiplayerStatus = {
     connected: false,
@@ -1299,8 +1402,9 @@ export class LeonidaEngine {
       rig: CharacterRig;
       vehRig: VehicleRig | null;
       vehKind: string | null;
-      labelSprite: THREE.Sprite;
+      labelPlate: THREE.Group;
       labelTex: THREE.CanvasTexture;
+      beacon3D: THREE.Group;
       name: string;
       x: number;
       y: number;
@@ -3065,6 +3169,7 @@ export class LeonidaEngine {
         },
         onRoadblockSlowMo: () => {
           this.cameraShake = Math.max(this.cameraShake, 0.42);
+          this.cinematicPack?.triggerHitstop(0.055);
         },
         onBurst: (x, y, z, count, colorHex, speed) => {
           this.spawnBurst(x, y, z, count, colorHex, speed);
@@ -3080,8 +3185,12 @@ export class LeonidaEngine {
       this.textures,
     );
     this.mainWorldGroup.add(this.expansionPack.group);
+    this.cinematicPack = new BharatCinematicPack(this.scene);
     this.remotePeersGroup.name = 'MultiplayerRemotePeers';
     this.mainWorldGroup.add(this.remotePeersGroup);
+    // Upgrade flat vertical 2D PlaneGeometry signs, banners, screens & windows across main city, interiors, lobby & cockpit (skipping transparent windshields/glows)
+    upgradeFlatPlanesTo3D(this.mainWorldGroup, { maxCount: 420 });
+    upgradeFlatPlanesTo3D(this.scene, { skipTransparent: true, maxCount: 280 });
 
     this.multiplayer = new MultiplayerClient({
       onStatusChange: (status) => {
@@ -6419,6 +6528,10 @@ export class LeonidaEngine {
   private applyStateWorldSwap(destStateId: string): void {
     const built = this.stateWorlds.activateState(destStateId);
     if (built) {
+      if (!built.group.userData.__upgradedState3D) {
+        upgradeFlatPlanesTo3D(built.group, { skipTransparent: true, maxCount: 380 });
+        built.group.userData.__upgradedState3D = true;
+      }
       this.mainWorldGroup.visible = false;
       this.customMapSystem?.setVisible(false);
       this.world.vehicles = built.vehicles;
@@ -21986,9 +22099,23 @@ export class LeonidaEngine {
           )
         : 0;
     this.camCornerLean += (targetLean - this.camCornerLean) * (1 - Math.exp(-8.5 * dt));
-    const totalCamRoll = this.camCornerLean + shakeRollOffset;
+    const totalCamRoll =
+      this.camCornerLean + shakeRollOffset + (this.cinematicPack?.getDutchRoll() ?? 0);
     if (Math.abs(totalCamRoll) > 0.0005) {
       this.camera.rotation.z += totalCamRoll;
+    }
+
+    if (this.cinematicPack && !wantCockpit) {
+      const rf = this.lastReplayFrame;
+      this.cinematicPack.applyCinematicCamera({
+        camera: this.camera,
+        elapsed: this.elapsed,
+        targetX: rf ? rf.x : this.currentVehicle ? this.currentVehicle.x : this.playerX,
+        targetY: rf ? rf.y : this.currentVehicle ? this.currentVehicle.y : this.playerY,
+        targetZ: rf ? rf.z : this.currentVehicle ? this.currentVehicle.z : this.playerZ,
+        heading: rf ? rf.heading : this.currentVehicle ? this.currentVehicle.heading : this.playerHeading,
+        isReplay: Boolean(rf),
+      });
     }
 
     if (wantCockpit && this.currentVehicle && this.vehicleCockpit) {
@@ -23647,6 +23774,7 @@ export class LeonidaEngine {
       stuntChampionship: this.stuntChampionship ? this.stuntChampionship.getHudState() : null,
       streetLeague: this.expansionPack ? this.expansionPack.getLeagueHud() : null,
       multiplayer: this.mpStatus,
+      cinematic: this.cinematicPack ? this.cinematicPack.getHudState() : null,
     });
   }
 
@@ -23752,7 +23880,28 @@ export class LeonidaEngine {
         timeScale,
         this.gtaRealism?.getTimeScale() ?? 1,
         this.expansionPack?.getTimeScale() ?? 1,
+        this.cinematicPack?.getTimeScale(rawClampedDt) ?? 1,
       );
+
+    if (this.cinematicPack) {
+      const steerNow = this.currentVehicle ? this.currentVehicle.steerAngle : 0;
+      const cinRes = this.cinematicPack.update({
+        rawDt: rawClampedDt,
+        elapsed: this.elapsed,
+        camera: this.camera,
+        playerX: this.currentVehicle ? this.currentVehicle.x : this.playerX,
+        playerY: this.currentVehicle ? this.currentVehicle.y : this.playerY,
+        playerZ: this.currentVehicle ? this.currentVehicle.z : this.playerZ,
+        playerHeading: this.currentVehicle ? this.currentVehicle.heading : this.playerHeading,
+        speedKmh: this.currentVehicle ? Math.abs(this.currentVehicle.speed) * 3.6 : 0,
+        isDrifting: this.isDrifting,
+        steerInput: steerNow,
+        lightningFlash: this.lightningFlash,
+        isNightOrDusk: this.gameTimeHours >= 17.5 || this.gameTimeHours < 6.5,
+        isRaining: this.weather === 'rain' || this.weather === 'storm',
+      });
+      this.lastReplayFrame = cinRes.replayFrame;
+    }
 
     if (this.spaceSystem.isActive()) {
       const fwd =
@@ -23848,8 +23997,25 @@ export class LeonidaEngine {
     }
     if (this.lensPass) {
       const lu = this.lensPass.uniforms as Record<string, THREE.IUniform>;
-      lu.uChromatic.value = this.nitroActive ? 0.003 : this.photoChar?.isFaceCloseUpActive() ? 0.0009 : 0.00045;
-      lu.uVignette.value = this.photoChar?.isFaceCloseUpActive() ? 0.32 : 0.17;
+      const isNightNow = this.gameTimeHours >= 17.5 || this.gameTimeHours < 6.5;
+      const isRainNow = this.weather === 'rain' || this.weather === 'storm';
+      const gradeIdx = this.cinematicPack?.getColorGradeShaderIndex() ?? 1;
+      const speedNorm = this.currentVehicle
+        ? THREE.MathUtils.clamp((Math.abs(this.currentVehicle.speed) * 3.6 - 75) / 110, 0, 1)
+        : 0;
+      lu.uChromatic.value = this.nitroActive ? 0.0032 : this.photoChar?.isFaceCloseUpActive() ? 0.0009 : 0.0005;
+      lu.uVignette.value = this.cinematicPack?.getHudState().directorMode
+        ? 0.28
+        : this.photoChar?.isFaceCloseUpActive()
+          ? 0.32
+          : 0.17;
+      lu.uTime.value = this.elapsed;
+      lu.uGradeMode.value = gradeIdx;
+      lu.uGrain.value = gradeIdx === 5 ? 0.055 : 0.016;
+      lu.uRainLens.value = isRainNow ? (this.weather === 'storm' ? 1.0 : 0.62) : 0;
+      lu.uFlare.value = isNightNow || this.nitroActive ? 0.85 : 0.22;
+      lu.uSpeedBlur.value = this.nitroActive ? 0.85 : speedNorm * 0.48;
+      lu.uFlash.value = this.lightningFlash;
     }
     if (this.composer && this.bloomPass?.enabled) {
       this.composer.render();
@@ -23927,6 +24093,7 @@ export class LeonidaEngine {
     this.melaPark?.dispose();
     this.stuntChampionship?.dispose();
     this.expansionPack?.dispose();
+    this.cinematicPack?.dispose();
     this.multiplayer?.dispose();
     this.clearRemotePeerRigs();
     this.realIndia?.dispose();
@@ -27945,37 +28112,66 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
-  private createPeerNameSprite(name: string): { sprite: THREE.Sprite; tex: THREE.CanvasTexture } {
+  private createPeerNamePlate3D(name: string): { plate: THREE.Group; tex: THREE.CanvasTexture } {
     const c = document.createElement('canvas');
     c.width = 256;
     c.height = 64;
     const ctx = c.getContext('2d');
     if (ctx) {
-      ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
-      ctx.fillRect(14, 10, 228, 44);
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(0, 0, 256, 64);
       ctx.strokeStyle = '#22d3ee';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(14, 10, 228, 44);
+      ctx.lineWidth = 6;
+      ctx.strokeRect(4, 4, 248, 56);
       ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 26px system-ui, sans-serif';
+      ctx.font = 'bold 28px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(name.slice(0, 14), 128, 32);
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
-    const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(2.8, 0.7, 1);
-    return { sprite, tex };
+    const plate = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(2.35, 0.56, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.8 }),
+    );
+    const trim = new THREE.Mesh(
+      new THREE.BoxGeometry(2.45, 0.62, 0.08),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee }),
+    );
+    const faceMat = new THREE.MeshBasicMaterial({ map: tex });
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(2.26, 0.5), faceMat);
+    front.position.z = 0.075;
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(2.26, 0.5), faceMat);
+    back.position.z = -0.075;
+    back.rotation.y = Math.PI;
+    plate.add(body, trim, front, back);
+    return { plate, tex };
+  }
+
+  private disposePeerEntry(entry: {
+    rig: CharacterRig;
+    vehRig: VehicleRig | null;
+    labelPlate: THREE.Group;
+    labelTex: THREE.CanvasTexture;
+    beacon3D: THREE.Group;
+  }): void {
+    entry.labelTex.dispose();
+    entry.labelPlate.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry?.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material?.dispose();
+      }
+    });
+    this.remotePeersGroup.remove(entry.rig.group, entry.labelPlate, entry.beacon3D);
+    if (entry.vehRig) this.remotePeersGroup.remove(entry.vehRig.group);
   }
 
   private clearRemotePeerRigs(): void {
     for (const entry of this.remotePeerRigs.values()) {
-      entry.labelTex.dispose();
-      entry.labelSprite.material.dispose();
-      this.remotePeersGroup.remove(entry.rig.group, entry.labelSprite);
-      if (entry.vehRig) this.remotePeersGroup.remove(entry.vehRig.group);
+      this.disposePeerEntry(entry);
     }
     this.remotePeerRigs.clear();
   }
@@ -27986,10 +28182,7 @@ export class LeonidaEngine {
 
     for (const [id, entry] of this.remotePeerRigs.entries()) {
       if (!activeIds.has(id)) {
-        entry.labelTex.dispose();
-        entry.labelSprite.material.dispose();
-        this.remotePeersGroup.remove(entry.rig.group, entry.labelSprite);
-        if (entry.vehRig) this.remotePeersGroup.remove(entry.vehRig.group);
+        this.disposePeerEntry(entry);
         this.remotePeerRigs.delete(id);
       }
     }
@@ -28007,14 +28200,36 @@ export class LeonidaEngine {
           undefined,
           'civilian',
         );
-        const { sprite, tex } = this.createPeerNameSprite(p.name);
-        this.remotePeersGroup.add(rig.group, sprite);
+        const { plate, tex } = this.createPeerNamePlate3D(p.name);
+        const beacon3D = new THREE.Group();
+        const diamond = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.28, 0),
+          new THREE.MeshStandardMaterial({
+            color: p.protagonist === 'lucia' ? 0xf43f5e : 0x22d3ee,
+            emissive: p.protagonist === 'lucia' ? 0xf43f5e : 0x22d3ee,
+            emissiveIntensity: 1.4,
+            roughness: 0.2,
+            metalness: 0.65,
+          }),
+        );
+        const halo = new THREE.Mesh(
+          new THREE.TorusGeometry(0.42, 0.04, 6, 18),
+          new THREE.MeshBasicMaterial({
+            color: p.protagonist === 'lucia' ? 0xfda4af : 0x67e8f9,
+            transparent: true,
+            opacity: 0.72,
+          }),
+        );
+        halo.rotation.x = Math.PI / 2;
+        beacon3D.add(diamond, halo);
+        this.remotePeersGroup.add(rig.group, plate, beacon3D);
         entry = {
           rig,
           vehRig: null,
           vehKind: null,
-          labelSprite: sprite,
+          labelPlate: plate,
           labelTex: tex,
+          beacon3D,
           name: p.name,
           x: p.x,
           y: p.y,
@@ -28044,17 +28259,20 @@ export class LeonidaEngine {
       entry.z = THREE.MathUtils.lerp(entry.z, p.z, alpha);
       entry.heading = p.heading;
 
+      const bob = Math.sin(this.elapsed * 3.8 + entry.x) * 0.14;
       if (entry.vehRig) {
         entry.rig.group.visible = false;
         entry.vehRig.group.visible = true;
         entry.vehRig.group.position.set(entry.x, entry.y, entry.z);
         entry.vehRig.group.rotation.y = entry.heading;
-        entry.labelSprite.position.set(entry.x, entry.y + 3.0, entry.z);
+        entry.beacon3D.position.set(entry.x, entry.y + 3.65 + bob, entry.z);
+        entry.labelPlate.position.set(entry.x, entry.y + 4.35, entry.z);
       } else {
         entry.rig.group.visible = true;
         entry.rig.group.position.set(entry.x, entry.y, entry.z);
         entry.rig.group.rotation.y = entry.heading;
-        entry.labelSprite.position.set(entry.x, entry.y + 2.45, entry.z);
+        entry.beacon3D.position.set(entry.x, entry.y + 2.4 + bob, entry.z);
+        entry.labelPlate.position.set(entry.x, entry.y + 3.05, entry.z);
         if (entry.waveTimer > 0) {
           entry.waveTimer = Math.max(0, entry.waveTimer - dt);
           entry.rig.rightShoulder.rotation.z = -2.4 + Math.sin(this.elapsed * 14) * 0.45;
@@ -28062,6 +28280,65 @@ export class LeonidaEngine {
           entry.rig.rightShoulder.rotation.z = 0;
         }
       }
+      entry.labelPlate.lookAt(this.camera.position);
+      entry.beacon3D.rotation.y = this.elapsed * 2.2;
     }
+  }
+
+  public toggleDirectorMode(force?: boolean): void {
+    const on = this.cinematicPack?.toggleDirectorMode(force) ?? false;
+    if (on) this.showBanner('DIRECTOR MODE ON', '21:9 Cinema Bars · Auto Dramatic Camera Cuts!', 'neon');
+    this.emitHud();
+  }
+
+  public toggleDirectorSlowMo(): void {
+    this.cinematicPack?.toggleDirectorSlowMo();
+    this.emitHud();
+  }
+
+  public toggleDirectorHideHud(): void {
+    this.cinematicPack?.toggleDirectorHideHud();
+    this.emitHud();
+  }
+
+  public nextDirectorAngle(): void {
+    this.cinematicPack?.nextDirectorAngle();
+    this.emitHud();
+  }
+
+  public setColorGrade(id: ColorGradeId): void {
+    this.cinematicPack?.setColorGrade(id);
+    this.emitHud();
+  }
+
+  public cycleColorGrade(): void {
+    const next = this.cinematicPack?.cycleColorGrade();
+    if (next) this.pushPopup(`Film Look: ${next.replace('_', ' ').toUpperCase()}`, 'cyan');
+    this.emitHud();
+  }
+
+  public startReplay(): void {
+    const ok = this.cinematicPack?.startReplay() ?? false;
+    if (!ok) {
+      this.pushPopup('Drive for 1-2s first to capture a stunt replay!', 'gold');
+    } else {
+      this.showBanner('INSTANT REPLAY', 'Last 8 seconds · Slow-Mo Drone Orbit!', 'sunset');
+    }
+    this.emitHud();
+  }
+
+  public stopReplay(): void {
+    this.cinematicPack?.stopReplay();
+    this.lastReplayFrame = null;
+    this.emitHud();
+  }
+
+  public setSkinFinish(finish: SkinFinishId): void {
+    applySkinFinishToMaterial(this.rigs.jason?.skinMat, finish);
+    applySkinFinishToMaterial(this.rigs.lucia?.skinMat, finish);
+    this.pushPopup(
+      `Skin Finish: ${finish === 'studio_glow' ? 'Studio Glow' : finish === 'matte' ? 'Soft Matte' : 'Natural PBR'}`,
+      'cyan',
+    );
   }
 }
