@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
 export type ExhaustToneId = 'stock' | 'sport_v8' | 'hyper' | 'pataka';
+export type PlateStyleId = 'private' | 'taxi' | 'ev' | 'vip_gold' | 'army';
+export type LiveryId = 'none' | 'twin_stripes' | 'tricolor' | 'carbon_hood' | 'neon_side';
 
 export interface CarModConfig {
   paintHex: number | null;
@@ -9,6 +11,9 @@ export interface CarModConfig {
   exhaustFlameHex: number;
   exhaustTone: ExhaustToneId;
   rideHeightOffset: number;
+  plateText: string;
+  plateStyle: PlateStyleId;
+  livery: LiveryId;
 }
 
 export interface SyncedCarMod {
@@ -16,6 +21,9 @@ export interface SyncedCarMod {
   underglowHex: number | null;
   rimFinish: CarModConfig['rimFinish'];
   rideHeightOffset: number;
+  plateText?: string;
+  plateStyle?: PlateStyleId;
+  livery?: LiveryId;
 }
 
 export const MOD_PAINT_PRESETS: Array<{ label: string; hex: number }> = [
@@ -59,6 +67,22 @@ export const MOD_EXHAUST_PRESETS: Array<{ id: ExhaustToneId; label: string }> = 
   { id: 'pataka', label: 'Pataka' },
 ];
 
+export const MOD_PLATE_STYLES: Array<{ id: PlateStyleId; label: string; bg: string; fg: string }> = [
+  { id: 'private', label: 'White', bg: '#f8fafc', fg: '#0f172a' },
+  { id: 'taxi', label: 'Yellow', bg: '#facc15', fg: '#0f172a' },
+  { id: 'ev', label: 'EV Green', bg: '#15803d', fg: '#f8fafc' },
+  { id: 'vip_gold', label: 'VIP Gold', bg: '#18181b', fg: '#fde047' },
+  { id: 'army', label: 'Army', bg: '#111827', fg: '#f8fafc' },
+];
+
+export const MOD_LIVERY_PRESETS: Array<{ id: LiveryId; label: string }> = [
+  { id: 'none', label: 'Clean' },
+  { id: 'twin_stripes', label: 'Twin' },
+  { id: 'tricolor', label: 'Tricolor' },
+  { id: 'carbon_hood', label: 'Carbon' },
+  { id: 'neon_side', label: 'Neon' },
+];
+
 const STORAGE_KEY = 'bharat_vi_car_mods_v1';
 
 const DEFAULT_MOD: CarModConfig = {
@@ -68,7 +92,189 @@ const DEFAULT_MOD: CarModConfig = {
   exhaustFlameHex: 0x38bdf8,
   exhaustTone: 'stock',
   rideHeightOffset: 0,
+  plateText: 'DL 01 VI 0001',
+  plateStyle: 'private',
+  livery: 'none',
 };
+
+function sanitizePlateText(raw: string | undefined): string {
+  const cleaned = String(raw ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, '')
+    .slice(0, 14)
+    .trim();
+  return cleaned || 'DL 01 VI 0001';
+}
+
+function drawPlateTexture(text: string, style: PlateStyleId): THREE.CanvasTexture {
+  const pal = MOD_PLATE_STYLES.find((s) => s.id === style) ?? MOD_PLATE_STYLES[0];
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(0, 0, 34, 64);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('IND', 17, 42);
+    ctx.strokeStyle = style === 'vip_gold' ? '#facc15' : '#0f172a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 252, 60);
+    ctx.fillStyle = pal.fg;
+    ctx.font = 'bold 26px monospace';
+    ctx.fillText(sanitizePlateText(text), 144, 34);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function getVehicleChassisMetrics(vehicleGroup: THREE.Object3D): {
+  width: number;
+  length: number;
+  height: number;
+  minY: number;
+} {
+  const cached = vehicleGroup.userData.carModMetrics as
+    | { width: number; length: number; height: number; minY: number }
+    | undefined;
+  if (cached) return cached;
+  // Measure only base vehicle geometry (exclude any previous mod overlays)
+  const box = new THREE.Box3();
+  vehicleGroup.updateMatrixWorld(true);
+  const inv = vehicleGroup.matrixWorld.clone().invert();
+  const tmpBox = new THREE.Box3();
+  vehicleGroup.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || !o.geometry) return;
+    if (
+      o.name.startsWith('CarMod') ||
+      o.parent?.name === 'CarModUnderglow' ||
+      o.parent?.name === 'CarModPlates' ||
+      o.parent?.name === 'CarModLivery'
+    ) {
+      return;
+    }
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    if (!o.geometry.boundingBox) return;
+    tmpBox.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+    box.union(tmpBox);
+  });
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  const metrics = {
+    width: Math.max(1.2, Math.min(2.6, size.x || 1.9)),
+    length: Math.max(2.6, Math.min(6.0, size.z || 4.2)),
+    height: Math.max(1.0, Math.min(2.6, size.y || 1.4)),
+    minY: Number.isFinite(box.min.y) ? box.min.y : 0,
+  };
+  vehicleGroup.userData.carModMetrics = metrics;
+  return metrics;
+}
+
+function applyPlatesAndLivery(
+  vehicleGroup: THREE.Object3D,
+  plateText: string,
+  plateStyle: PlateStyleId,
+  livery: LiveryId,
+): void {
+  const metrics = getVehicleChassisMetrics(vehicleGroup);
+  const safeText = sanitizePlateText(plateText);
+  const plateKey = `${safeText}|${plateStyle}`;
+
+  let platesGrp = vehicleGroup.getObjectByName('CarModPlates') as THREE.Group | undefined;
+  if (!platesGrp) {
+    platesGrp = new THREE.Group();
+    platesGrp.name = 'CarModPlates';
+    const plateW = Math.min(0.68, metrics.width * 0.34);
+    const plateH = plateW * 0.26;
+    const mat = new THREE.MeshBasicMaterial({ map: drawPlateTexture(safeText, plateStyle) });
+    const geo = new THREE.PlaneGeometry(plateW, plateH);
+    const front = new THREE.Mesh(geo, mat);
+    front.name = 'CarModPlateFront';
+    front.position.set(0, metrics.minY + 0.44, metrics.length * 0.505);
+    const rear = new THREE.Mesh(geo, mat);
+    rear.name = 'CarModPlateRear';
+    rear.position.set(0, metrics.minY + 0.52, -metrics.length * 0.505);
+    rear.rotation.y = Math.PI;
+    platesGrp.userData.mat = mat;
+    platesGrp.userData.key = plateKey;
+    platesGrp.add(front, rear);
+    vehicleGroup.add(platesGrp);
+  } else if (platesGrp.userData.key !== plateKey) {
+    const mat = platesGrp.userData.mat as THREE.MeshBasicMaterial | undefined;
+    if (mat) {
+      mat.map?.dispose();
+      mat.map = drawPlateTexture(safeText, plateStyle);
+      mat.needsUpdate = true;
+    }
+    platesGrp.userData.key = plateKey;
+  }
+
+  let liveryGrp = vehicleGroup.getObjectByName('CarModLivery') as THREE.Group | undefined;
+  if (liveryGrp && liveryGrp.userData.livery !== livery) {
+    liveryGrp.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry?.dispose();
+        (o.material as THREE.Material)?.dispose();
+      }
+    });
+    vehicleGroup.remove(liveryGrp);
+    liveryGrp = undefined;
+  }
+  if (livery !== 'none' && !liveryGrp) {
+    liveryGrp = new THREE.Group();
+    liveryGrp.name = 'CarModLivery';
+    liveryGrp.userData.livery = livery;
+    const hoodY = metrics.minY + metrics.height * 0.72;
+    const roofY = metrics.minY + metrics.height * 0.99;
+    const len = metrics.length * 0.74;
+    if (livery === 'twin_stripes') {
+      const m = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.1 });
+      const g = new THREE.BoxGeometry(0.16, 0.02, len);
+      const sL = new THREE.Mesh(g, m);
+      sL.position.set(-0.14, roofY, -0.05);
+      const sR = new THREE.Mesh(g, m);
+      sR.position.set(0.14, roofY, -0.05);
+      const hL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, metrics.length * 0.34), m);
+      hL.position.set(-0.14, hoodY, metrics.length * 0.3);
+      const hR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, metrics.length * 0.34), m);
+      hR.position.set(0.14, hoodY, metrics.length * 0.3);
+      liveryGrp.add(sL, sR, hL, hR);
+    } else if (livery === 'tricolor') {
+      const colors = [0xff9933, 0xffffff, 0x138808];
+      const g = new THREE.BoxGeometry(0.14, 0.022, len);
+      const hg = new THREE.BoxGeometry(0.14, 0.022, metrics.length * 0.34);
+      colors.forEach((hex, idx) => {
+        const m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.26, metalness: 0.15 });
+        const off = (idx - 1) * 0.15;
+        const r = new THREE.Mesh(g, m);
+        r.position.set(off, roofY, -0.05);
+        const h = new THREE.Mesh(hg, m);
+        h.position.set(off, hoodY, metrics.length * 0.3);
+        liveryGrp!.add(r, h);
+      });
+    } else if (livery === 'carbon_hood') {
+      const m = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55, metalness: 0.45 });
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(metrics.width * 0.72, 0.03, metrics.length * 0.36), m);
+      hood.position.set(0, hoodY + 0.01, metrics.length * 0.29);
+      liveryGrp.add(hood);
+    } else if (livery === 'neon_side') {
+      const m = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+      const sg = new THREE.BoxGeometry(0.03, 0.06, metrics.length * 0.68);
+      const l = new THREE.Mesh(sg, m);
+      l.position.set(-metrics.width * 0.48, metrics.minY + 0.62, 0);
+      const r = new THREE.Mesh(sg, m);
+      r.position.set(metrics.width * 0.48, metrics.minY + 0.62, 0);
+      liveryGrp.add(l, r);
+    }
+    vehicleGroup.add(liveryGrp);
+  }
+}
 
 export function createUnderglowRig(colorHex: number): THREE.Group {
   const grp = new THREE.Group();
@@ -148,6 +354,12 @@ export function applySyncedModToVehicleGroup(
   } else if (glowGrp) {
     glowGrp.visible = false;
   }
+  applyPlatesAndLivery(
+    vehicleGroup,
+    mod.plateText ?? 'DL 01 VI 0001',
+    mod.plateStyle ?? 'private',
+    mod.livery ?? 'none',
+  );
 }
 
 export class CarModGaragePack {
@@ -168,6 +380,20 @@ export class CarModGaragePack {
       raw?.rimFinish === 'chrome' || raw?.rimFinish === 'gold' || raw?.rimFinish === 'matte_black'
         ? raw.rimFinish
         : 'stock';
+    const plateStyle: PlateStyleId =
+      raw?.plateStyle === 'taxi' ||
+      raw?.plateStyle === 'ev' ||
+      raw?.plateStyle === 'vip_gold' ||
+      raw?.plateStyle === 'army'
+        ? raw.plateStyle
+        : 'private';
+    const livery: LiveryId =
+      raw?.livery === 'twin_stripes' ||
+      raw?.livery === 'tricolor' ||
+      raw?.livery === 'carbon_hood' ||
+      raw?.livery === 'neon_side'
+        ? raw.livery
+        : 'none';
     return {
       paintHex: typeof raw?.paintHex === 'number' ? raw.paintHex & 0xffffff : null,
       underglowHex: typeof raw?.underglowHex === 'number' ? raw.underglowHex & 0xffffff : null,
@@ -178,6 +404,9 @@ export class CarModGaragePack {
         typeof raw?.rideHeightOffset === 'number' && Number.isFinite(raw.rideHeightOffset)
           ? Math.max(-0.22, Math.min(0.26, raw.rideHeightOffset))
           : 0,
+      plateText: sanitizePlateText(raw?.plateText),
+      plateStyle,
+      livery,
     };
   }
 
@@ -233,6 +462,9 @@ export class CarModGaragePack {
       underglowHex: c.underglowHex,
       rimFinish: c.rimFinish,
       rideHeightOffset: Number(c.rideHeightOffset.toFixed(2)),
+      plateText: c.plateText,
+      plateStyle: c.plateStyle,
+      livery: c.livery,
     };
   }
 
@@ -294,6 +526,7 @@ export class CarModGaragePack {
       this.activeGlowGroup.visible = false;
     }
 
+    applyPlatesAndLivery(vehicleGroup, cfg.plateText, cfg.plateStyle, cfg.livery);
     return cfg;
   }
 

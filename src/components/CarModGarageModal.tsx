@@ -3,7 +3,9 @@ import {
   type CarModConfig,
   MOD_EXHAUST_PRESETS,
   MOD_FLAME_PRESETS,
+  MOD_LIVERY_PRESETS,
   MOD_PAINT_PRESETS,
+  MOD_PLATE_STYLES,
   MOD_RIM_PRESETS,
   MOD_UNDERGLOW_PRESETS,
 } from '../game/carModGaragePack';
@@ -29,7 +31,7 @@ export function CarModGarageModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060911]/75 p-3 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-cyan-400/35 bg-[#0c1220] p-4 text-white shadow-2xl">
+      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-cyan-400/35 bg-[#0c1220] p-4 text-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div className="flex items-center gap-2">
             <Paintbrush className="h-4 w-4 text-cyan-300" />
@@ -198,6 +200,59 @@ export function CarModGarageModal({
               onChange={(e) => onUpdate({ rideHeightOffset: Number(e.target.value) })}
               className="h-1.5 w-full cursor-pointer accent-cyan-400"
             />
+          </div>
+
+          <div>
+            <div className="mb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+              Racing Stripes &amp; Decals
+            </div>
+            <div className="grid grid-cols-5 gap-1">
+              {MOD_LIVERY_PRESETS.map((lv) => (
+                <button
+                  key={lv.id}
+                  type="button"
+                  onClick={() => onUpdate({ livery: lv.id })}
+                  className={`cursor-pointer rounded-lg border py-1.5 text-[10px] font-semibold ${
+                    config.livery === lv.id
+                      ? 'border-orange-300 bg-orange-500/25 text-orange-100'
+                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                  }`}
+                >
+                  {lv.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+              VIP 3D Number Plate (IND)
+            </div>
+            <input
+              type="text"
+              maxLength={14}
+              value={config.plateText}
+              onChange={(e) => onUpdate({ plateText: e.target.value.toUpperCase() })}
+              placeholder="DL 01 VI 0001"
+              className="mb-1.5 w-full rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 font-mono text-xs font-bold tracking-widest text-white uppercase outline-none focus:border-cyan-400"
+            />
+            <div className="grid grid-cols-5 gap-1">
+              {MOD_PLATE_STYLES.map((ps) => (
+                <button
+                  key={ps.id}
+                  type="button"
+                  onClick={() => onUpdate({ plateStyle: ps.id })}
+                  className={`cursor-pointer rounded-lg border py-1 text-[10px] font-bold ${
+                    config.plateStyle === ps.id
+                      ? 'border-cyan-300 ring-1 ring-cyan-300'
+                      : 'border-white/15 opacity-80 hover:opacity-100'
+                  }`}
+                  style={{ backgroundColor: ps.bg, color: ps.fg }}
+                >
+                  {ps.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>

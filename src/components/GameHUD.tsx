@@ -2867,6 +2867,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:open_daily_missions'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-amber-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-amber-200 hover:border-amber-300"
+                    >
+                      Daily Tasks
+                    </button>
+                    <button
+                      type="button"
                       onClick={onToggleK9}
                       className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
                         hud.k9Active

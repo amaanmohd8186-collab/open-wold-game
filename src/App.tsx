@@ -12,7 +12,10 @@ import { PHOTO_FILTER_CSS, PhotoModeOverlay } from './components/PhotoModeOverla
 import type { User } from 'firebase/auth';
 import { CloudLeaderboardModal, type CloudModalTab } from './components/CloudLeaderboardModal';
 import { CarModGarageModal } from './components/CarModGarageModal';
+import { DailyMissionsModal } from './components/DailyMissionsModal';
+import { InstallAppBadge } from './components/InstallAppButton';
 import type { CarModConfig } from './game/carModGaragePack';
+import type { DailyMissionsState } from './game/dailyMissionsPack';
 import { StatsModal } from './components/StatsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './game/data';
@@ -337,8 +340,18 @@ export default function App() {
     exhaustFlameHex: 0x38bdf8,
     exhaustTone: 'stock',
     rideHeightOffset: 0,
+    plateText: 'DL 01 VI 0001',
+    plateStyle: 'private',
+    livery: 'none',
   });
   const [recState, setRecState] = useState<{ active: boolean; sec: number }>({ active: false, sec: 0 });
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const [dailyState, setDailyState] = useState<DailyMissionsState | null>(null);
+  const [voiceState, setVoiceState] = useState<{ active: boolean; muted: boolean; error: string | null }>({
+    active: false,
+    muted: false,
+    error: null,
+  });
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [visionMode, setVisionMode] = useState<VisionMode>('normal');
   const [underwaterFx, setUnderwaterFx] = useState(false);
@@ -410,6 +423,15 @@ export default function App() {
       );
       if (!started) setRecState({ active: false, sec: 0 });
     };
+    const onOpenDaily = () => {
+      const st = engineRef.current?.getDailyMissions();
+      if (st) setDailyState(st);
+      setDailyOpen(true);
+    };
+    const onVoiceStatus = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ active: boolean; muted: boolean; error: string | null }>).detail;
+      if (detail) setVoiceState(detail);
+    };
     const onFirstGesture = () => engineRef.current?.unlockSpatialAudio();
     const unsubAuth = subscribeCloudAuth((u) => setCloudUser(u));
     window.addEventListener('bharat:vision_mode', onVision);
@@ -428,6 +450,8 @@ export default function App() {
     window.addEventListener('bharat:set_skin_finish', onSetSkinFinish);
     window.addEventListener('bharat:open_car_mods', onOpenCarMods);
     window.addEventListener('bharat:toggle_record_clip', onToggleRecord);
+    window.addEventListener('bharat:open_daily_missions', onOpenDaily);
+    window.addEventListener('bharat:voice_status', onVoiceStatus);
     window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
     return () => {
       unsubAuth();
@@ -447,6 +471,8 @@ export default function App() {
       window.removeEventListener('bharat:set_skin_finish', onSetSkinFinish);
       window.removeEventListener('bharat:open_car_mods', onOpenCarMods);
       window.removeEventListener('bharat:toggle_record_clip', onToggleRecord);
+      window.removeEventListener('bharat:open_daily_missions', onOpenDaily);
+      window.removeEventListener('bharat:voice_status', onVoiceStatus);
       window.removeEventListener('pointerdown', onFirstGesture);
     };
   }, []);
@@ -1001,6 +1027,9 @@ export default function App() {
           setCloudModal((prev) => ({ ...prev, open: false }));
           engineRef.current?.startCoopRace(mode);
         }}
+        voiceState={voiceState}
+        onToggleVoice={() => void engineRef.current?.toggleVoiceChat()}
+        onToggleVoiceMute={() => engineRef.current?.toggleVoiceMute()}
         onClose={() => setCloudModal((prev) => ({ ...prev, open: false }))}
       />
 
@@ -1014,6 +1043,22 @@ export default function App() {
         }}
         onClose={() => setCarModsOpen(false)}
       />
+
+      <DailyMissionsModal
+        open={dailyOpen}
+        state={dailyState}
+        onClaim={(id) => {
+          const next = engineRef.current?.claimDailyMission(id);
+          if (next) setDailyState(next);
+        }}
+        onClose={() => setDailyOpen(false)}
+      />
+
+      {hud.phase === 'title' && (
+        <div className="fixed right-3 bottom-3 z-40">
+          <InstallAppBadge />
+        </div>
+      )}
 
       {recState.active && (
         <button

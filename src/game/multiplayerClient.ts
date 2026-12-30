@@ -30,6 +30,9 @@ export interface MultiplayerStatus {
 export interface MultiplayerCallbacks {
   onStatusChange: (status: MultiplayerStatus) => void;
   onPeerEvent?: (ev: { id: string; name: string; kind: string; x: number; y: number; z: number }) => void;
+  onPeerJoined?: (id: string) => void;
+  onPeerLeft?: (id: string) => void;
+  onRtcSignal?: (ev: { fromId: string; kind: 'offer' | 'answer' | 'ice'; data: unknown }) => void;
   onCoopRaceEvent?: (ev: {
     type: 'coop:race_start' | 'coop:race_score' | 'coop:race_finish';
     id: string;
@@ -124,6 +127,7 @@ export class MultiplayerClient {
         if (p && p.id && p.id !== this.selfId) {
           this.peers.set(p.id, p);
           this.lastEvent = `${p.name} joined!`;
+          this.cb.onPeerJoined?.(p.id);
           this.emit();
         }
       } else if (type === 'peer:update') {
@@ -135,8 +139,15 @@ export class MultiplayerClient {
         const id = String(msg.id ?? '');
         const prev = this.peers.get(id);
         this.peers.delete(id);
+        this.cb.onPeerLeft?.(id);
         if (prev) this.lastEvent = `${prev.name} left`;
         this.emit();
+      } else if (type === 'rtc:signal') {
+        const fromId = String(msg.fromId ?? '');
+        const kind = msg.kind === 'offer' || msg.kind === 'answer' || msg.kind === 'ice' ? msg.kind : null;
+        if (fromId && kind) {
+          this.cb.onRtcSignal?.({ fromId, kind, data: msg.data });
+        }
       } else if (type === 'peer:event') {
         const id = String(msg.id ?? '');
         const name = String(msg.name ?? 'Friend');
@@ -239,6 +250,11 @@ export class MultiplayerClient {
   ): void {
     if (!this.roomCode || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.ws.send(JSON.stringify({ type, mode, score }));
+  }
+
+  public sendRtcSignal(toId: string, kind: 'offer' | 'answer' | 'ice', data: unknown): void {
+    if (!this.roomCode || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.ws.send(JSON.stringify({ type: 'rtc:signal', toId, kind, data }));
   }
 
   public dispose(): void {

@@ -204,6 +204,12 @@ import {
 } from './carModGaragePack';
 import { GamepadPack } from './gamepadPack';
 import { VideoRecorderPack } from './videoRecorderPack';
+import { CoopVoiceChat } from './coopVoiceChat';
+import {
+  DailyMissionsPack,
+  type DailyMissionItem,
+  type DailyMissionsState,
+} from './dailyMissionsPack';
 
 const CinematicLensShader = {
   uniforms: {
@@ -1397,6 +1403,9 @@ export class LeonidaEngine {
   private carMods = new CarModGaragePack();
   private gamepad = new GamepadPack();
   private videoRecorder = new VideoRecorderPack();
+  private dailyMissions = new DailyMissionsPack();
+  private voiceChat: CoopVoiceChat | null = null;
+  private voiceStatus = { active: false, muted: false, error: null as string | null };
   private lastPatakaPopAt = 0;
   private lastTeamHeatAlertAt = 0;
   private prevDriveSpeedForPop = 0;
@@ -3285,6 +3294,22 @@ export class LeonidaEngine {
           const scoreTxt = ev.mode === 'drag' ? `${ev.score}s` : `${Math.round(ev.score)} pts`;
           this.pushPopup(`${ev.name} finished ${ev.mode.toUpperCase()}: ${scoreTxt}!`, 'gold');
         }
+      },
+      onPeerJoined: (id) => {
+        void this.voiceChat?.callPeer(id);
+      },
+      onPeerLeft: (id) => {
+        this.voiceChat?.removePeer(id);
+      },
+      onRtcSignal: (ev) => {
+        void this.voiceChat?.handleSignal(ev.fromId, ev.kind, ev.data);
+      },
+    });
+    this.voiceChat = new CoopVoiceChat({
+      sendSignal: (toId, kind, data) => this.multiplayer?.sendRtcSignal(toId, kind, data),
+      onStatusChange: (st) => {
+        this.voiceStatus = st;
+        window.dispatchEvent(new CustomEvent('bharat:voice_status', { detail: st }));
       },
     });
 
@@ -8326,6 +8351,7 @@ export class LeonidaEngine {
     this.cityExtras?.scarePigeonsNear(v.x, v.z, 22);
     this.gta4World?.scatterBirdsAt(v.x, v.z, 28);
     this.mumbaiMeter?.notifyHorn(v.x, v.z);
+    this.dailyMissions.recordProgress({ hornDelta: 1 });
     const hornLines = [
       'Arre bhai side toh dekh ke chala!',
       'Oye! Horn baja diya toh kya road kharid li?',
@@ -13417,6 +13443,12 @@ export class LeonidaEngine {
       });
       this.updateRemotePeers(dt);
     }
+    this.dailyMissions.recordProgress({
+      speedKmh: speedKmhNow,
+      driftBest: this.driftBest,
+      distanceDeltaM: veh ? (speedKmhNow / 3.6) * dt : 0,
+      wantedStars: this.wantedStars,
+    });
     this.lastShotPoint = null;
     const isRainingNow = this.weather === 'rain' || this.weather === 'storm';
     const isNightOrDuskNow = this.gameTimeHours >= 17.5 || this.gameTimeHours < 6.5;
@@ -24260,6 +24292,7 @@ export class LeonidaEngine {
     this.spatialAudio.dispose();
     this.carMods.dispose();
     this.videoRecorder.dispose();
+    this.voiceChat?.disable();
     this.multiplayer?.dispose();
     this.clearRemotePeerRigs();
     this.realIndia?.dispose();
@@ -28254,6 +28287,7 @@ export class LeonidaEngine {
   }
 
   public leaveMultiplayerRoom(): void {
+    this.voiceChat?.disable();
     this.multiplayer?.leaveRoom();
     this.clearRemotePeerRigs();
   }
@@ -28629,5 +28663,45 @@ export class LeonidaEngine {
       this.pushPopup('Mod saved! Hop in that vehicle to see it live.', 'cyan');
     }
     return next;
+  }
+
+  public async toggleVoiceChat(): Promise<void> {
+    if (!this.voiceChat) return;
+    if (this.voiceStatus.active) {
+      this.voiceChat.disable();
+      this.pushPopup('Co-op Voice Chat OFF', 'gold');
+    } else {
+      const peerIds = this.multiplayer?.getPeers().map((p) => p.id) ?? [];
+      const ok = await this.voiceChat.enable(peerIds);
+      this.pushPopup(ok ? 'Co-op Voice Chat ON!' : 'Mic permission denied.', ok ? 'cyan' : 'alert');
+    }
+  }
+
+  public toggleVoiceMute(): void {
+    this.voiceChat?.toggleMute();
+  }
+
+  public getVoiceChatState(): { active: boolean; muted: boolean; error: string | null } {
+    return this.voiceStatus;
+  }
+
+  public getDailyMissions(): DailyMissionsState {
+    return this.dailyMissions.getState();
+  }
+
+  public claimDailyMission(id: DailyMissionItem['id']): DailyMissionsState {
+    const res = this.dailyMissions.claim(id);
+    if (res.reward > 0) {
+      this.cash += res.reward;
+      gameAudio.playCashRegister();
+      this.showBanner(
+        res.jackpot ? `DAILY JACKPOT! ${res.streak}d STREAK!` : 'DAILY CHALLENGE COMPLETE!',
+        `+$${res.reward.toLocaleString()} added to wallet!`,
+        res.jackpot ? 'neon' : 'sunset',
+      );
+      this.saveCareer();
+      this.emitHud();
+    }
+    return this.dailyMissions.getState();
   }
 }

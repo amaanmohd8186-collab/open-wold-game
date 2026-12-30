@@ -16,6 +16,9 @@ export interface PeerModSnapshot {
   underglowHex: number | null;
   rimFinish: 'stock' | 'chrome' | 'gold' | 'matte_black';
   rideHeightOffset: number;
+  plateText?: string;
+  plateStyle?: 'private' | 'taxi' | 'ev' | 'vip_gold' | 'army';
+  livery?: 'none' | 'twin_stripes' | 'tricolor' | 'carbon_hood' | 'neon_side';
 }
 
 export interface PeerSnapshot {
@@ -215,11 +218,32 @@ async function start(): Promise<void> {
               : 'stock';
           const hexOrNull = (v: unknown) =>
             typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 0xffffff ? Math.round(v) : null;
+          const plateStyle =
+            rm.plateStyle === 'taxi' ||
+            rm.plateStyle === 'ev' ||
+            rm.plateStyle === 'vip_gold' ||
+            rm.plateStyle === 'army'
+              ? rm.plateStyle
+              : 'private';
+          const livery =
+            rm.livery === 'twin_stripes' ||
+            rm.livery === 'tricolor' ||
+            rm.livery === 'carbon_hood' ||
+            rm.livery === 'neon_side'
+              ? rm.livery
+              : 'none';
+          const plateText = String(rm.plateText ?? 'DL 01 VI 0001')
+            .toUpperCase()
+            .replace(/[^A-Z0-9 ]/g, '')
+            .slice(0, 14);
           client.peer.carMod = {
             paintHex: hexOrNull(rm.paintHex),
             underglowHex: hexOrNull(rm.underglowHex),
             rimFinish: rim,
             rideHeightOffset: Math.max(-0.22, Math.min(0.26, num(rm.rideHeightOffset, 0))),
+            plateText,
+            plateStyle,
+            livery,
           };
         } else {
           client.peer.carMod = null;
@@ -263,6 +287,28 @@ async function start(): Promise<void> {
           score,
           ts: Date.now(),
         });
+        return;
+      }
+
+      if (type === 'rtc:signal' && client.roomCode) {
+        const toId = String(msg.toId ?? '').slice(0, 24);
+        const kind = msg.kind === 'offer' || msg.kind === 'answer' || msg.kind === 'ice' ? msg.kind : null;
+        if (!toId || !kind) return;
+        const members = rooms.get(client.roomCode);
+        if (!members) return;
+        for (const m of members) {
+          if (m.id === toId && m.ws.readyState === WebSocket.OPEN) {
+            m.ws.send(
+              safeJson({
+                type: 'rtc:signal',
+                fromId: client.id,
+                kind,
+                data: msg.data,
+              }),
+            );
+            break;
+          }
+        }
       }
     });
 

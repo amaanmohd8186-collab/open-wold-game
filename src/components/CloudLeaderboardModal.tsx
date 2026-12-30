@@ -9,6 +9,8 @@ import {
   Hand,
   LogIn,
   LogOut,
+  Mic,
+  MicOff,
   Navigation,
   RefreshCw,
   Rocket,
@@ -49,6 +51,9 @@ interface CloudLeaderboardModalProps {
   onSendMultiplayerEvent?: (kind: CoopEventKind) => void;
   onStartCoopRace?: (mode: 'drag' | 'drift') => void;
   onTeleportToPeer?: (peerId: string) => void;
+  voiceState?: { active: boolean; muted: boolean; error: string | null };
+  onToggleVoice?: () => void;
+  onToggleVoiceMute?: () => void;
   onClose: () => void;
 }
 
@@ -68,6 +73,9 @@ export function CloudLeaderboardModal({
   onSendMultiplayerEvent,
   onStartCoopRace,
   onTeleportToPeer,
+  voiceState,
+  onToggleVoice,
+  onToggleVoiceMute,
   onClose,
 }: CloudLeaderboardModalProps) {
   const [tab, setTab] = useState<CloudModalTab>(initialTab);
@@ -559,6 +567,34 @@ export function CloudLeaderboardModal({
                     <Hand className="h-3.5 w-3.5" />
                     <span>Wave Hi</span>
                   </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onToggleVoice?.()}
+                    className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold ${
+                      voiceState?.active
+                        ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+                        : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]'
+                    }`}
+                  >
+                    {voiceState?.active ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+                    <span>{voiceState?.active ? 'Voice ON (Leave)' : 'Join Voice Chat'}</span>
+                  </button>
+                  {voiceState?.active && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleVoiceMute?.()}
+                      className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold ${
+                        voiceState.muted
+                          ? 'border-rose-400/60 bg-rose-500/25 text-rose-100'
+                          : 'border-cyan-400/45 bg-cyan-500/15 text-cyan-100'
+                      }`}
+                    >
+                      {voiceState.muted ? 'Muted' : 'Mic Live'}
+                    </button>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
