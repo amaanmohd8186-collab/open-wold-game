@@ -29,7 +29,7 @@ import {
 } from '../game/cloudSync';
 import type { StuntChampionshipHudState } from '../game/types';
 
-import type { MultiplayerStatus } from '../game/multiplayerClient';
+import type { CoopEventKind, MultiplayerStatus } from '../game/multiplayerClient';
 
 export type CloudModalTab = 'cloud' | 'leaderboard' | 'stunt' | 'multiplayer';
 
@@ -46,7 +46,7 @@ interface CloudLeaderboardModalProps {
   onCreateRoom?: (name: string) => void;
   onJoinRoom?: (code: string, name: string) => void;
   onLeaveRoom?: () => void;
-  onSendMultiplayerEvent?: (kind: 'horn' | 'wave') => void;
+  onSendMultiplayerEvent?: (kind: CoopEventKind) => void;
   onStartCoopRace?: (mode: 'drag' | 'drift') => void;
   onTeleportToPeer?: (peerId: string) => void;
   onClose: () => void;
@@ -584,6 +584,25 @@ export function CloudLeaderboardModal({
                   </button>
                 </div>
 
+                <div className="grid grid-cols-5 gap-1.5">
+                  {([
+                    { id: 'follow', label: 'Follow' },
+                    { id: 'race', label: 'Race!' },
+                    { id: 'help', label: 'Help!' },
+                    { id: 'police', label: 'Police!' },
+                    { id: 'gg', label: 'GG!' },
+                  ] as Array<{ id: CoopEventKind; label: string }>).map((em) => (
+                    <button
+                      key={em.id}
+                      type="button"
+                      onClick={() => onSendMultiplayerEvent?.(em.id)}
+                      className="cursor-pointer rounded-lg border border-white/15 bg-white/[0.06] py-1.5 text-[10px] font-bold text-slate-100 hover:border-cyan-300/60 hover:bg-cyan-500/20"
+                    >
+                      {em.label}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
                   {multiplayerState.peers.length === 0 ? (
                     <div className="rounded-xl border border-white/10 bg-white/[0.03] py-6 text-center text-xs text-slate-400">
@@ -596,7 +615,14 @@ export function CloudLeaderboardModal({
                         className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs"
                       >
                         <div>
-                          <div className="font-semibold text-white">{peer.name}</div>
+                          <div className="flex items-center gap-1.5 font-semibold text-white">
+                            <span>{peer.name}</span>
+                            {peer.wantedStars && peer.wantedStars > 0 ? (
+                              <span className="text-[10px] font-bold text-amber-300">
+                                {'★'.repeat(Math.min(5, peer.wantedStars))}
+                              </span>
+                            ) : null}
+                          </div>
                           <div className="text-[10px] text-slate-400">
                             {peer.vehicleKind ? `Driving ${peer.vehicleKind}` : 'On foot'} · {Math.round(peer.speedKmh)} km/h
                           </div>

@@ -1,6 +1,7 @@
-import { Flame, Paintbrush, Sparkles, X } from 'lucide-react';
+import { Flame, Gauge, Paintbrush, Sparkles, X } from 'lucide-react';
 import {
   type CarModConfig,
+  MOD_EXHAUST_PRESETS,
   MOD_FLAME_PRESETS,
   MOD_PAINT_PRESETS,
   MOD_RIM_PRESETS,
@@ -152,6 +153,51 @@ export function CarModGarageModal({
                 </button>
               ))}
             </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+              <Gauge className="h-3 w-3 text-emerald-300" />
+              <span>Exhaust Sound &amp; Tune</span>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {MOD_EXHAUST_PRESETS.map((ex) => (
+                <button
+                  key={ex.id}
+                  type="button"
+                  onClick={() => onUpdate({ exhaustTone: ex.id })}
+                  className={`cursor-pointer rounded-lg border py-1.5 text-[10px] font-semibold ${
+                    config.exhaustTone === ex.id
+                      ? 'border-emerald-300 bg-emerald-500/20 text-emerald-100'
+                      : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                  }`}
+                >
+                  {ex.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+              <span>Suspension Stance</span>
+              <span className="font-mono text-cyan-300">
+                {config.rideHeightOffset === 0
+                  ? 'STOCK'
+                  : config.rideHeightOffset < 0
+                    ? `SLAMMED ${Math.round(config.rideHeightOffset * 100)}cm`
+                    : `LIFTED +${Math.round(config.rideHeightOffset * 100)}cm`}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={-0.22}
+              max={0.26}
+              step={0.02}
+              value={config.rideHeightOffset}
+              onChange={(e) => onUpdate({ rideHeightOffset: Number(e.target.value) })}
+              className="h-1.5 w-full cursor-pointer accent-cyan-400"
+            />
           </div>
         </div>
       </div>

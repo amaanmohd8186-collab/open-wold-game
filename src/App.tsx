@@ -335,7 +335,10 @@ export default function App() {
     underglowHex: null,
     rimFinish: 'stock',
     exhaustFlameHex: 0x38bdf8,
+    exhaustTone: 'stock',
+    rideHeightOffset: 0,
   });
+  const [recState, setRecState] = useState<{ active: boolean; sec: number }>({ active: false, sec: 0 });
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [visionMode, setVisionMode] = useState<VisionMode>('normal');
   const [underwaterFx, setUnderwaterFx] = useState(false);
@@ -400,6 +403,13 @@ export default function App() {
       engineRef.current?.unlockSpatialAudio();
       setCarModsOpen(true);
     };
+    const onToggleRecord = () => {
+      const started = engineRef.current?.toggleRecordClip(
+        (sec) => setRecState({ active: true, sec }),
+        () => setRecState({ active: false, sec: 0 }),
+      );
+      if (!started) setRecState({ active: false, sec: 0 });
+    };
     const onFirstGesture = () => engineRef.current?.unlockSpatialAudio();
     const unsubAuth = subscribeCloudAuth((u) => setCloudUser(u));
     window.addEventListener('bharat:vision_mode', onVision);
@@ -417,6 +427,7 @@ export default function App() {
     window.addEventListener('bharat:cinematic_stop_replay', onCinStopReplay);
     window.addEventListener('bharat:set_skin_finish', onSetSkinFinish);
     window.addEventListener('bharat:open_car_mods', onOpenCarMods);
+    window.addEventListener('bharat:toggle_record_clip', onToggleRecord);
     window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
     return () => {
       unsubAuth();
@@ -435,6 +446,7 @@ export default function App() {
       window.removeEventListener('bharat:cinematic_stop_replay', onCinStopReplay);
       window.removeEventListener('bharat:set_skin_finish', onSetSkinFinish);
       window.removeEventListener('bharat:open_car_mods', onOpenCarMods);
+      window.removeEventListener('bharat:toggle_record_clip', onToggleRecord);
       window.removeEventListener('pointerdown', onFirstGesture);
     };
   }, []);
@@ -1002,6 +1014,17 @@ export default function App() {
         }}
         onClose={() => setCarModsOpen(false)}
       />
+
+      {recState.active && (
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('bharat:toggle_record_clip'))}
+          className="fixed top-4 left-1/2 z-50 flex -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full border border-rose-400/70 bg-rose-950/90 px-3.5 py-1.5 font-mono text-xs font-bold text-rose-100 shadow-lg backdrop-blur-sm"
+        >
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-400" />
+          <span>REC {recState.sec.toFixed(1)}s / 8s · Stop</span>
+        </button>
+      )}
 
       {(hud.phase === 'finale_choice' || hud.phase === 'ending') && (
         <FinaleModal

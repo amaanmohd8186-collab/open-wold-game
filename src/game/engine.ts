@@ -192,12 +192,18 @@ import { BharatDrivingAndSkyPack } from './bharatDrivingAndSkyPack';
 import { BharatFullEffectsPack, type SmokeEmitterAnchor } from './bharatFullEffectsPack';
 import { BharatStuntChampionshipPack } from './bharatStuntChampionshipPack';
 import { BharatGameplayExpansionPack, type StreetLeagueMode } from './bharatGameplayExpansionPack';
-import { MultiplayerClient, type MultiplayerStatus } from './multiplayerClient';
+import { MultiplayerClient, type CoopEventKind, type MultiplayerStatus } from './multiplayerClient';
 import { BharatCinematicPack, type ColorGradeId, type ReplayFrame } from './bharatCinematicPack';
 import { upgradeFlatPlanesTo3D } from './upgrade3DDepth';
 import { applySkinFinishToMaterial, type SkinFinishId } from './ultraSkinAndFabricPBR';
 import { SpatialAudioPack } from './spatialAudioPack';
-import { CarModGaragePack, type CarModConfig } from './carModGaragePack';
+import {
+  applySyncedModToVehicleGroup,
+  CarModGaragePack,
+  type CarModConfig,
+} from './carModGaragePack';
+import { GamepadPack } from './gamepadPack';
+import { VideoRecorderPack } from './videoRecorderPack';
 
 const CinematicLensShader = {
   uniforms: {
@@ -1389,6 +1395,11 @@ export class LeonidaEngine {
   private cinematicPack: BharatCinematicPack | null = null;
   private spatialAudio = new SpatialAudioPack();
   private carMods = new CarModGaragePack();
+  private gamepad = new GamepadPack();
+  private videoRecorder = new VideoRecorderPack();
+  private lastPatakaPopAt = 0;
+  private lastTeamHeatAlertAt = 0;
+  private prevDriveSpeedForPop = 0;
   private lastModdedVeh: WorldVehicle | null = null;
   private lastReplayFrame: ReplayFrame | null = null;
   private multiplayer: MultiplayerClient | null = null;
@@ -1416,6 +1427,8 @@ export class LeonidaEngine {
       z: number;
       heading: number;
       waveTimer: number;
+      emoteText: string;
+      emoteTimer: number;
     }
   >();
   private driftBest = 0;
@@ -3209,13 +3222,51 @@ export class LeonidaEngine {
         this.emitHud();
       },
       onPeerEvent: (ev) => {
+        const entry = this.remotePeerRigs.get(ev.id);
         if (ev.kind === 'horn') {
           gameAudio.playHorn('pegassi', 'stock');
           this.pushPopup(`${ev.name} honked!`, 'gold');
+          if (entry) {
+            entry.emoteText = 'BEEP!';
+            entry.emoteTimer = 3.2;
+          }
         } else if (ev.kind === 'wave') {
-          const entry = this.remotePeerRigs.get(ev.id);
-          if (entry) entry.waveTimer = 2.4;
+          if (entry) {
+            entry.waveTimer = 2.4;
+            entry.emoteText = 'HI!';
+            entry.emoteTimer = 3.2;
+          }
           this.pushPopup(`${ev.name} waved hello!`, 'cyan');
+        } else if (ev.kind === 'follow') {
+          if (entry) {
+            entry.emoteText = 'FOLLOW ME!';
+            entry.emoteTimer = 4.5;
+          }
+          this.pushPopup(`${ev.name}: Follow me!`, 'cyan');
+        } else if (ev.kind === 'race') {
+          if (entry) {
+            entry.emoteText = 'RACE?';
+            entry.emoteTimer = 4.5;
+          }
+          this.pushPopup(`${ev.name}: Let's race!`, 'gold');
+        } else if (ev.kind === 'help') {
+          if (entry) {
+            entry.emoteText = 'HELP!';
+            entry.emoteTimer = 4.8;
+          }
+          this.pushPopup(`${ev.name} needs backup!`, 'alert');
+        } else if (ev.kind === 'police') {
+          if (entry) {
+            entry.emoteText = 'POLICE!';
+            entry.emoteTimer = 4.8;
+          }
+          this.pushPopup(`Team Heat: ${ev.name} has cops on them!`, 'alert');
+        } else if (ev.kind === 'gg') {
+          if (entry) {
+            entry.emoteText = 'GG!';
+            entry.emoteTimer = 4.0;
+          }
+          this.pushPopup(`${ev.name}: GG!`, 'respect');
         }
       },
       onCoopRaceEvent: (ev) => {
@@ -13330,6 +13381,27 @@ export class LeonidaEngine {
     } else if (!veh && this.lastModdedVeh) {
       this.lastModdedVeh = null;
     }
+    const pad = this.gamepad.poll();
+    if (pad.justConnected) {
+      this.pushPopup(`Controller Connected: ${pad.name}`, 'cyan');
+    } else if (pad.justDisconnected) {
+      this.pushPopup('Controller disconnected', 'gold');
+    }
+    if (pad.connected) {
+      this.virtualInput.stickX = pad.steerX;
+      this.virtualInput.stickY = pad.moveY;
+      this.virtualInput.gas = pad.gas;
+      this.virtualInput.brake = pad.brake || pad.handbrake;
+      this.virtualInput.nitro = pad.nitro;
+      this.virtualInput.action = pad.shoot;
+      if (pad.nitro && veh && speedKmhNow > 40) this.gamepad.rumble(70, 0.25, 0.35);
+      if (pad.hornOrEnterJustPressed) {
+        this.toggleEnterExitVehicle();
+        this.gamepad.rumble(90, 0.3, 0.2);
+      }
+      if (pad.cameraJustPressed) this.cycleCameraMode();
+      if (pad.waveJustPressed) this.sendMultiplayerEvent('wave');
+    }
     if (this.multiplayer && this.mpStatus.roomCode) {
       this.multiplayer.sendState({
         x: apX,
@@ -13340,6 +13412,8 @@ export class LeonidaEngine {
         vehicleKind: veh ? veh.spec.kind : null,
         protagonist: this.protagonist === 'lucia' ? 'lucia' : 'jason',
         stateId: this.stateWorlds?.activeStateId || 'delhi',
+        wantedStars: this.wantedStars,
+        carMod: veh ? this.carMods.getSyncedMod(veh.spec.kind) : null,
       });
       this.updateRemotePeers(dt);
     }
@@ -18116,16 +18190,17 @@ export class LeonidaEngine {
     }
 
     // GTA 6 4-Wheel Suspension Spring-Damper + Road Micro-Bump Physics
+    const modStance = this.carMods.getConfig(v.spec.kind).rideHeightOffset;
     if (!isAirCraft && !isWaterCraft && !isAirborne) {
       const roadMicroBump =
         Math.abs(v.speed) > 4 ? Math.sin(this.elapsed * (10 + Math.abs(v.speed) * 0.7)) * 0.012 : 0;
-      const rideBias = v.suspensionMode === 'lowered' ? -0.11 : v.suspensionMode === 'lifted' ? 0.22 : 0;
+      const rideBias = (v.suspensionMode === 'lowered' ? -0.11 : v.suspensionMode === 'lifted' ? 0.22 : 0) + modStance;
       const suspAccel = -72 * (v.suspY - roadMicroBump) - 11.2 * v.suspVy;
       v.suspVy += suspAccel * dt;
       v.suspY = THREE.MathUtils.clamp(v.suspY + v.suspVy * dt, -0.18, 0.14);
       v.rig.bodyTilt.position.y = v.suspY + rideBias;
     } else {
-      const rideBias = v.suspensionMode === 'lowered' ? -0.11 : v.suspensionMode === 'lifted' ? 0.22 : 0;
+      const rideBias = (v.suspensionMode === 'lowered' ? -0.11 : v.suspensionMode === 'lifted' ? 0.22 : 0) + modStance;
       v.suspY *= Math.exp(-8 * dt);
       v.suspVy *= Math.exp(-8 * dt);
       v.rig.bodyTilt.position.y = v.suspY + rideBias;
@@ -18489,12 +18564,25 @@ export class LeonidaEngine {
     if (v.spec.kind === 'bmx') {
       gameAudio.updateDrivingAudio(false, 0, this.isDrifting);
     } else {
+      const exhaustTone = this.carMods.getConfig(spec.kind).exhaustTone;
       gameAudio.updateDrivingAudio(
         true,
         this.isBurnout ? 0.98 : isAirCraft ? Math.max(0.45, Math.abs(v.speed) / maxSpd) : Math.abs(v.speed) / maxSpd,
         this.isDrifting || this.isBurnout || (rawBrake && v.speed > 9),
         spec.kind,
+        exhaustTone,
       );
+      if (
+        exhaustTone === 'pataka' &&
+        Math.abs(v.speed) > 14 &&
+        this.prevDriveSpeedForPop - Math.abs(v.speed) > 0.28 &&
+        this.elapsed - this.lastPatakaPopAt > 0.24
+      ) {
+        this.lastPatakaPopAt = this.elapsed;
+        gameAudio.playPatakaPop();
+        this.gamepad.rumble(75, 0.3, 0.2);
+      }
+      this.prevDriveSpeedForPop = Math.abs(v.speed);
     }
   }
 
@@ -18502,8 +18590,19 @@ export class LeonidaEngine {
     const prev = this.wantedStars;
     this.wantedStars = Math.min(6, this.wantedStars + amount);
     this.wantedCooldown = 14;
+    this.gamepad.rumble(180, 0.65, 0.4);
     if (prev === 0 && this.wantedStars > 0) {
       this.voiceAnnouncer?.announcePolice('dispatch');
+    }
+    if (
+      prev < 3 &&
+      this.wantedStars >= 3 &&
+      this.multiplayer &&
+      this.mpStatus.roomCode &&
+      this.elapsed - this.lastTeamHeatAlertAt > 25
+    ) {
+      this.lastTeamHeatAlertAt = this.elapsed;
+      this.multiplayer.sendEvent('police');
     }
     if (prev < 4 && this.wantedStars >= 4) {
       this.showBanner(
@@ -24160,6 +24259,7 @@ export class LeonidaEngine {
     this.cinematicPack?.dispose();
     this.spatialAudio.dispose();
     this.carMods.dispose();
+    this.videoRecorder.dispose();
     this.multiplayer?.dispose();
     this.clearRemotePeerRigs();
     this.realIndia?.dispose();
@@ -28023,6 +28123,7 @@ export class LeonidaEngine {
     stuntRingsCleared: number;
     completedChapters: string[];
     ownedProperties: string[];
+    carModsJson?: string;
     vehicleUsed: string;
   } {
     const stuntState = this.stuntChampionship?.getHudState();
@@ -28046,6 +28147,7 @@ export class LeonidaEngine {
       stuntRingsCleared: Math.max(0, Math.round(stuntState?.ringsCleared ?? 0)),
       completedChapters: Array.from(this.completedChapters).slice(0, 45).map((c) => String(c)),
       ownedProperties: this.world.properties.filter((p) => p.owned).map((p) => p.id).slice(0, 45),
+      carModsJson: this.carMods.exportAllJson(),
       vehicleUsed: this.currentVehicle?.spec.name || 'Bajaj Auto / Thar 4x4',
     };
   }
@@ -28061,6 +28163,7 @@ export class LeonidaEngine {
     timeTrialBestSec?: number;
     completedChapters?: string[];
     ownedProperties?: string[];
+    carModsJson?: string;
   }): void {
     if (data.protagonist === 'jason' || data.protagonist === 'lucia') {
       this.protagonist = data.protagonist;
@@ -28093,6 +28196,10 @@ export class LeonidaEngine {
       for (const p of this.world.properties) {
         if (data.ownedProperties.includes(p.id)) p.owned = true;
       }
+    }
+    if (typeof data.carModsJson === 'string' && data.carModsJson.length > 2) {
+      this.carMods.importAllJson(data.carModsJson);
+      if (this.currentVehicle) this.syncVehicleModVisuals(this.currentVehicle);
     }
     this.saveCareer();
     this.showBanner('Cloud Career Restored!', `Cash $${this.cash.toLocaleString()} synced cleanly.`, 'neon');
@@ -28151,9 +28258,22 @@ export class LeonidaEngine {
     this.clearRemotePeerRigs();
   }
 
-  public sendMultiplayerEvent(kind: 'horn' | 'wave'): void {
+  public sendMultiplayerEvent(kind: CoopEventKind): void {
     this.multiplayer?.sendEvent(kind);
     if (kind === 'horn') gameAudio.playHorn(this.currentVehicle?.spec.kind, this.currentVehicle?.hornStyle);
+    else if (kind !== 'wave') {
+      const label =
+        kind === 'follow'
+          ? 'Follow me!'
+          : kind === 'race'
+            ? 'Race!'
+            : kind === 'help'
+              ? 'Help!'
+              : kind === 'police'
+                ? 'Police!'
+                : 'GG!';
+      this.pushPopup(`Sent to Co-op room: ${label}`, kind === 'police' || kind === 'help' ? 'alert' : 'cyan');
+    }
   }
 
   public teleportToMultiplayerPeer(peerId: string): void {
@@ -28302,6 +28422,8 @@ export class LeonidaEngine {
           z: p.z,
           heading: p.heading,
           waveTimer: 0,
+          emoteText: '',
+          emoteTimer: 0,
         };
         this.remotePeerRigs.set(p.id, entry);
       }
@@ -28331,6 +28453,8 @@ export class LeonidaEngine {
         entry.vehRig.group.visible = true;
         entry.vehRig.group.position.set(entry.x, entry.y, entry.z);
         entry.vehRig.group.rotation.y = entry.heading;
+        applySyncedModToVehicleGroup(entry.vehRig.group, p.carMod, entry.vehRig.paintMat, entry.vehRig.rimMat);
+        entry.vehRig.bodyTilt.position.y = p.carMod?.rideHeightOffset ?? 0;
         entry.beacon3D.position.set(entry.x, entry.y + 3.65 + bob, entry.z);
         entry.labelPlate.position.set(entry.x, entry.y + 4.35, entry.z);
       } else {
@@ -28346,9 +28470,49 @@ export class LeonidaEngine {
           entry.rig.rightShoulder.rotation.z = 0;
         }
       }
+      if (entry.emoteTimer > 0) {
+        entry.emoteTimer = Math.max(0, entry.emoteTimer - dt);
+        if (entry.emoteText) {
+          this.redrawPeerNamePlate(entry.labelTex, entry.emoteText, true);
+          entry.emoteText = '';
+        } else if (entry.emoteTimer === 0) {
+          this.redrawPeerNamePlate(entry.labelTex, entry.name, false);
+        }
+      }
       entry.labelPlate.lookAt(this.camera.position);
       entry.beacon3D.rotation.y = this.elapsed * 2.2;
     }
+  }
+
+  private redrawPeerNamePlate(tex: THREE.CanvasTexture, label: string, isAlert: boolean): void {
+    const c = tex.image as HTMLCanvasElement | undefined;
+    const ctx = c?.getContext('2d');
+    if (!c || !ctx) return;
+    ctx.fillStyle = isAlert ? '#3b0764' : '#090d16';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = isAlert ? '#facc15' : '#22d3ee';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, c.width - 8, c.height - 8);
+    ctx.fillStyle = isAlert ? '#fef08a' : '#f8fafc';
+    ctx.font = 'bold 28px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label.slice(0, 14), c.width / 2, c.height / 2);
+    tex.needsUpdate = true;
+  }
+
+  public toggleRecordClip(
+    onTick?: (elapsedSec: number, maxSec: number) => void,
+    onFinish?: (ok: boolean, message: string) => void,
+  ): boolean {
+    return this.videoRecorder.start(this.renderer.domElement, {
+      maxSeconds: 8,
+      onTick,
+      onFinish: (ok, msg) => {
+        this.pushPopup(msg, ok ? 'cyan' : 'alert');
+        onFinish?.(ok, msg);
+      },
+    });
   }
 
   public toggleDirectorMode(force?: boolean): void {

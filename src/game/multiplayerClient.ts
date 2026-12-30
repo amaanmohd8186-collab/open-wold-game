@@ -1,3 +1,7 @@
+import type { SyncedCarMod } from './carModGaragePack';
+
+export type CoopEventKind = 'horn' | 'wave' | 'follow' | 'race' | 'help' | 'police' | 'gg';
+
 export interface RemotePeerState {
   id: string;
   name: string;
@@ -9,6 +13,8 @@ export interface RemotePeerState {
   speedKmh: number;
   vehicleKind: string | null;
   stateId: string;
+  wantedStars?: number;
+  carMod?: SyncedCarMod | null;
   updatedAt: number;
 }
 
@@ -211,6 +217,8 @@ export class MultiplayerClient {
     vehicleKind: string | null;
     protagonist: 'jason' | 'lucia';
     stateId: string;
+    wantedStars?: number;
+    carMod?: SyncedCarMod | null;
   }): void {
     if (!this.roomCode || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const now = performance.now();
@@ -219,7 +227,7 @@ export class MultiplayerClient {
     this.ws.send(JSON.stringify({ type: 'player:state', ...state }));
   }
 
-  public sendEvent(kind: 'horn' | 'wave'): void {
+  public sendEvent(kind: CoopEventKind): void {
     if (!this.roomCode || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.ws.send(JSON.stringify({ type: 'player:event', kind }));
   }

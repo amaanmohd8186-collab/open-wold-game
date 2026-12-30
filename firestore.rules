@@ -65,7 +65,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'protagonist', 'cash', 'respect', 'kills', 'fitnessLevel',
           'activeStateId', 'stuntBestM', 'driftBest', 'timeTrialBestSec',
-          'stuntRingsCleared', 'completedChapters', 'ownedProperties', 'createdAt', 'updatedAt'
+          'stuntRingsCleared', 'completedChapters', 'ownedProperties', 'carModsJson',
+          'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
         && data.protagonist is string && data.protagonist.size() <= 16 && (data.protagonist == 'jason' || data.protagonist == 'lucia')
@@ -80,6 +81,7 @@ service cloud.firestore {
         && data.stuntRingsCleared is int && data.stuntRingsCleared >= 0 && data.stuntRingsCleared <= 10000
         && isBoundedStringList(data.completedChapters, 50)
         && isBoundedStringList(data.ownedProperties, 50)
+        && (!('carModsJson' in data) || (data.carModsJson is string && data.carModsJson.size() <= 4096))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -159,7 +161,7 @@ service cloud.firestore {
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'protagonist', 'cash', 'respect', 'kills', 'fitnessLevel',
                 'activeStateId', 'stuntBestM', 'driftBest', 'timeTrialBestSec',
-                'stuntRingsCleared', 'completedChapters', 'ownedProperties', 'updatedAt'
+                'stuntRingsCleared', 'completedChapters', 'ownedProperties', 'carModsJson', 'updatedAt'
               ])
             )
           );

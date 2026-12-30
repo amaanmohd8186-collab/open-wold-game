@@ -2857,6 +2857,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:toggle_record_clip'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-rose-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-rose-200 hover:border-rose-300"
+                    >
+                      Record 8s
+                    </button>
+                    <button
+                      type="button"
                       onClick={onToggleK9}
                       className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
                         hud.k9Active

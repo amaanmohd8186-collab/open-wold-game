@@ -37,6 +37,7 @@ export interface CloudCareerSnapshot {
   stuntRingsCleared: number;
   completedChapters: string[];
   ownedProperties: string[];
+  carModsJson?: string;
   vehicleUsed: string;
 }
 
@@ -153,6 +154,9 @@ export async function saveCareerAndLeaderboard(
     stuntRingsCleared: Math.min(10000, Math.max(0, Math.round(snapshot.stuntRingsCleared))),
     completedChapters: clampedChapters,
     ownedProperties: clampedProps,
+    ...(typeof snapshot.carModsJson === 'string' && snapshot.carModsJson.length <= 4000
+      ? { carModsJson: snapshot.carModsJson }
+      : {}),
   };
 
   if (!existingSave.exists()) {
@@ -251,6 +255,7 @@ export async function loadCareerFromCloud(
       stuntRingsCleared: typeof d.stuntRingsCleared === 'number' ? d.stuntRingsCleared : 0,
       completedChapters: Array.isArray(d.completedChapters) ? d.completedChapters : [],
       ownedProperties: Array.isArray(d.ownedProperties) ? d.ownedProperties : [],
+      carModsJson: typeof d.carModsJson === 'string' ? d.carModsJson : undefined,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, savePath);

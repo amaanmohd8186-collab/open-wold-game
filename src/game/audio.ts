@@ -236,6 +236,7 @@ class GameAudioEngine {
     speedRatio: number,
     drifting: boolean,
     kind?: VehicleKind,
+    exhaustTone?: 'stock' | 'sport_v8' | 'hyper' | 'pataka',
   ): void {
     if (!this.ctx || !this.engineGain || !this.engineOsc || !this.engineSubOsc || !this.driftGain) {
       return;
@@ -250,21 +251,50 @@ class GameAudioEngine {
     const clamped = Math.max(0, Math.min(1.3, speedRatio));
     const isBullet = kind === 'bullet_350';
     const isTractor = kind === 'tractor';
-    const baseFreq = isBullet
+    let baseFreq = isBullet
       ? 36 + clamped * 64
       : isTractor
         ? 30 + clamped * 44
         : 48 + clamped * 96;
+    let subRatio = isBullet ? 1.5 : 1.98;
+    let volBoost = isBullet ? 0.07 : 0.05;
+
+    if (exhaustTone === 'sport_v8') {
+      baseFreq *= 0.86;
+      subRatio = 1.5;
+      volBoost += 0.025;
+    } else if (exhaustTone === 'hyper') {
+      baseFreq *= 1.48;
+      subRatio = 2.5;
+      volBoost += 0.02;
+    } else if (exhaustTone === 'pataka') {
+      baseFreq *= 1.18;
+      subRatio = 2.02;
+      volBoost += 0.032;
+    }
+
     this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.06);
-    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * (isBullet ? 1.5 : 1.98), now, 0.06);
-    this.engineGain.gain.setTargetAtTime(
-      (isBullet ? 0.07 : 0.05) + clamped * 0.07,
-      now,
-      0.08,
-    );
+    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * subRatio, now, 0.06);
+    this.engineGain.gain.setTargetAtTime(volBoost + clamped * 0.075, now, 0.08);
 
     const screech = drifting && clamped > 0.16 ? 0.055 + Math.min(0.055, clamped * 0.052) : 0;
     this.driftGain.gain.setTargetAtTime(screech, now, 0.045);
+  }
+
+  public playPatakaPop(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(175 + Math.random() * 55, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.09);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.11);
   }
 
   public setRainAmbience(intensity: number): void {

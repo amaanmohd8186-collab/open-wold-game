@@ -1,10 +1,21 @@
 import * as THREE from 'three';
 
+export type ExhaustToneId = 'stock' | 'sport_v8' | 'hyper' | 'pataka';
+
 export interface CarModConfig {
   paintHex: number | null;
   underglowHex: number | null;
   rimFinish: 'stock' | 'chrome' | 'gold' | 'matte_black';
   exhaustFlameHex: number;
+  exhaustTone: ExhaustToneId;
+  rideHeightOffset: number;
+}
+
+export interface SyncedCarMod {
+  paintHex: number | null;
+  underglowHex: number | null;
+  rimFinish: CarModConfig['rimFinish'];
+  rideHeightOffset: number;
 }
 
 export const MOD_PAINT_PRESETS: Array<{ label: string; hex: number }> = [
@@ -41,50 +52,142 @@ export const MOD_FLAME_PRESETS: Array<{ label: string; hex: number }> = [
   { label: 'Lime', hex: 0x4ade80 },
 ];
 
+export const MOD_EXHAUST_PRESETS: Array<{ id: ExhaustToneId; label: string }> = [
+  { id: 'stock', label: 'Stock' },
+  { id: 'sport_v8', label: 'Sport V8' },
+  { id: 'hyper', label: 'Hyper' },
+  { id: 'pataka', label: 'Pataka' },
+];
+
 const STORAGE_KEY = 'bharat_vi_car_mods_v1';
 
-export class CarModGaragePack {
-  private modsByKind = new Map<string, CarModConfig>();
-  private activeGlowGroup = new THREE.Group();
-  private glowMat = new THREE.MeshBasicMaterial({
-    color: 0x22d3ee,
+const DEFAULT_MOD: CarModConfig = {
+  paintHex: null,
+  underglowHex: null,
+  rimFinish: 'stock',
+  exhaustFlameHex: 0x38bdf8,
+  exhaustTone: 'stock',
+  rideHeightOffset: 0,
+};
+
+export function createUnderglowRig(colorHex: number): THREE.Group {
+  const grp = new THREE.Group();
+  grp.name = 'CarModUnderglow';
+  const tubeMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
     transparent: true,
     opacity: 0.72,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  private glowFloorMat = new THREE.MeshBasicMaterial({
-    color: 0x22d3ee,
+  const floorMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
     transparent: true,
     opacity: 0.24,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+  const sideGeo = new THREE.BoxGeometry(0.08, 0.06, 3.2);
+  const tubeL = new THREE.Mesh(sideGeo, tubeMat);
+  tubeL.position.set(-0.88, 0.24, 0);
+  const tubeR = new THREE.Mesh(sideGeo, tubeMat);
+  tubeR.position.set(0.88, 0.24, 0);
+  const floorGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 4.6), floorMat);
+  floorGlow.rotation.x = -Math.PI / 2;
+  floorGlow.position.y = 0.05;
+  grp.userData.tubeMat = tubeMat;
+  grp.userData.floorMat = floorMat;
+  grp.add(tubeL, tubeR, floorGlow);
+  return grp;
+}
+
+export function applySyncedModToVehicleGroup(
+  vehicleGroup: THREE.Object3D,
+  mod: SyncedCarMod | null | undefined,
+  paintMat?: THREE.MeshStandardMaterial | null,
+  rimMat?: THREE.MeshStandardMaterial | null,
+): void {
+  if (!mod) return;
+  if (paintMat && typeof mod.paintHex === 'number') {
+    paintMat.color.setHex(mod.paintHex);
+    const phys = paintMat as THREE.MeshPhysicalMaterial;
+    if ('clearcoat' in phys) {
+      phys.clearcoat = 0.92;
+      phys.clearcoatRoughness = 0.12;
+    }
+    paintMat.needsUpdate = true;
+  }
+  if (rimMat) {
+    if (rimMat.userData.origColor === undefined) {
+      rimMat.userData.origColor = rimMat.color.getHex();
+      rimMat.userData.origMetal = rimMat.metalness;
+      rimMat.userData.origRough = rimMat.roughness;
+    }
+    if (mod.rimFinish === 'stock') {
+      rimMat.color.setHex(rimMat.userData.origColor as number);
+      rimMat.metalness = rimMat.userData.origMetal as number;
+      rimMat.roughness = rimMat.userData.origRough as number;
+    } else {
+      const hex = mod.rimFinish === 'gold' ? 0xfbbf24 : mod.rimFinish === 'chrome' ? 0xe2e8f0 : 0x18181b;
+      rimMat.color.setHex(hex);
+      rimMat.metalness = mod.rimFinish === 'matte_black' ? 0.25 : 0.94;
+      rimMat.roughness = mod.rimFinish === 'matte_black' ? 0.72 : 0.16;
+    }
+    rimMat.needsUpdate = true;
+  }
+  let glowGrp = vehicleGroup.getObjectByName('CarModUnderglow') as THREE.Group | undefined;
+  if (typeof mod.underglowHex === 'number') {
+    if (!glowGrp) {
+      glowGrp = createUnderglowRig(mod.underglowHex);
+      vehicleGroup.add(glowGrp);
+    }
+    glowGrp.visible = true;
+    (glowGrp.userData.tubeMat as THREE.MeshBasicMaterial | undefined)?.color.setHex(mod.underglowHex);
+    (glowGrp.userData.floorMat as THREE.MeshBasicMaterial | undefined)?.color.setHex(mod.underglowHex);
+  } else if (glowGrp) {
+    glowGrp.visible = false;
+  }
+}
+
+export class CarModGaragePack {
+  private modsByKind = new Map<string, CarModConfig>();
+  private activeGlowGroup = createUnderglowRig(0x22d3ee);
   private attachedTo: THREE.Object3D | null = null;
 
   constructor() {
-    this.activeGlowGroup.name = 'CarModUnderglow';
-    // Side neon tubes + soft ground bounce plane
-    const sideGeo = new THREE.BoxGeometry(0.08, 0.06, 3.2);
-    const tubeL = new THREE.Mesh(sideGeo, this.glowMat);
-    tubeL.position.set(-0.88, 0.24, 0);
-    const tubeR = new THREE.Mesh(sideGeo, this.glowMat);
-    tubeR.position.set(0.88, 0.24, 0);
-    const floorGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 4.6), this.glowFloorMat);
-    floorGlow.rotation.x = -Math.PI / 2;
-    floorGlow.position.y = 0.05;
-    this.activeGlowGroup.add(tubeL, tubeR, floorGlow);
     this.load();
+  }
+
+  private normalize(raw: Partial<CarModConfig> | undefined): CarModConfig {
+    const tone: ExhaustToneId =
+      raw?.exhaustTone === 'sport_v8' || raw?.exhaustTone === 'hyper' || raw?.exhaustTone === 'pataka'
+        ? raw.exhaustTone
+        : 'stock';
+    const rim: CarModConfig['rimFinish'] =
+      raw?.rimFinish === 'chrome' || raw?.rimFinish === 'gold' || raw?.rimFinish === 'matte_black'
+        ? raw.rimFinish
+        : 'stock';
+    return {
+      paintHex: typeof raw?.paintHex === 'number' ? raw.paintHex & 0xffffff : null,
+      underglowHex: typeof raw?.underglowHex === 'number' ? raw.underglowHex & 0xffffff : null,
+      rimFinish: rim,
+      exhaustFlameHex: typeof raw?.exhaustFlameHex === 'number' ? raw.exhaustFlameHex & 0xffffff : 0x38bdf8,
+      exhaustTone: tone,
+      rideHeightOffset:
+        typeof raw?.rideHeightOffset === 'number' && Number.isFinite(raw.rideHeightOffset)
+          ? Math.max(-0.22, Math.min(0.26, raw.rideHeightOffset))
+          : 0,
+    };
   }
 
   private load(): void {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
-      const parsed = JSON.parse(raw) as Record<string, CarModConfig>;
+      const parsed = JSON.parse(raw) as Record<string, Partial<CarModConfig>>;
       for (const [k, v] of Object.entries(parsed)) {
-        if (v && typeof v === 'object') this.modsByKind.set(k, v);
+        if (v && typeof v === 'object') this.modsByKind.set(k, this.normalize(v));
       }
     } catch {
       // ignore corrupted storage
@@ -93,27 +196,48 @@ export class CarModGaragePack {
 
   private save(): void {
     try {
-      const obj: Record<string, CarModConfig> = {};
-      for (const [k, v] of this.modsByKind.entries()) obj[k] = v;
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+      window.localStorage.setItem(STORAGE_KEY, this.exportAllJson());
     } catch {
       // ignore quota error
     }
   }
 
-  public getConfig(kind: string): CarModConfig {
-    return (
-      this.modsByKind.get(kind) ?? {
-        paintHex: null,
-        underglowHex: null,
-        rimFinish: 'stock',
-        exhaustFlameHex: 0x38bdf8,
+  public exportAllJson(): string {
+    const obj: Record<string, CarModConfig> = {};
+    for (const [k, v] of this.modsByKind.entries()) obj[k] = v;
+    const raw = JSON.stringify(obj);
+    return raw.length <= 3900 ? raw : '{}';
+  }
+
+  public importAllJson(raw: string): void {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, Partial<CarModConfig>>;
+      if (!parsed || typeof parsed !== 'object') return;
+      for (const [k, v] of Object.entries(parsed)) {
+        if (v && typeof v === 'object') this.modsByKind.set(k, this.normalize(v));
       }
-    );
+      this.save();
+    } catch {
+      // ignore bad JSON
+    }
+  }
+
+  public getConfig(kind: string): CarModConfig {
+    return this.modsByKind.get(kind) ?? { ...DEFAULT_MOD };
+  }
+
+  public getSyncedMod(kind: string): SyncedCarMod {
+    const c = this.getConfig(kind);
+    return {
+      paintHex: c.paintHex,
+      underglowHex: c.underglowHex,
+      rimFinish: c.rimFinish,
+      rideHeightOffset: Number(c.rideHeightOffset.toFixed(2)),
+    };
   }
 
   public updateConfig(kind: string, patch: Partial<CarModConfig>): CarModConfig {
-    const next: CarModConfig = { ...this.getConfig(kind), ...patch };
+    const next = this.normalize({ ...this.getConfig(kind), ...patch });
     this.modsByKind.set(kind, next);
     this.save();
     return next;
@@ -158,8 +282,8 @@ export class CarModGaragePack {
     }
 
     if (cfg.underglowHex !== null) {
-      this.glowMat.color.setHex(cfg.underglowHex);
-      this.glowFloorMat.color.setHex(cfg.underglowHex);
+      (this.activeGlowGroup.userData.tubeMat as THREE.MeshBasicMaterial | undefined)?.color.setHex(cfg.underglowHex);
+      (this.activeGlowGroup.userData.floorMat as THREE.MeshBasicMaterial | undefined)?.color.setHex(cfg.underglowHex);
       this.activeGlowGroup.visible = true;
       if (this.attachedTo !== vehicleGroup) {
         this.activeGlowGroup.parent?.remove(this.activeGlowGroup);
@@ -175,8 +299,8 @@ export class CarModGaragePack {
 
   public dispose(): void {
     this.activeGlowGroup.parent?.remove(this.activeGlowGroup);
-    this.glowMat.dispose();
-    this.glowFloorMat.dispose();
+    (this.activeGlowGroup.userData.tubeMat as THREE.MeshBasicMaterial | undefined)?.dispose();
+    (this.activeGlowGroup.userData.floorMat as THREE.MeshBasicMaterial | undefined)?.dispose();
     this.activeGlowGroup.traverse((o) => {
       if (o instanceof THREE.Mesh) o.geometry?.dispose();
     });

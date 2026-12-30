@@ -11,6 +11,13 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT ?? 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+export interface PeerModSnapshot {
+  paintHex: number | null;
+  underglowHex: number | null;
+  rimFinish: 'stock' | 'chrome' | 'gold' | 'matte_black';
+  rideHeightOffset: number;
+}
+
 export interface PeerSnapshot {
   id: string;
   name: string;
@@ -22,6 +29,8 @@ export interface PeerSnapshot {
   speedKmh: number;
   vehicleKind: string | null;
   stateId: string;
+  wantedStars?: number;
+  carMod?: PeerModSnapshot | null;
   updatedAt: number;
 }
 
@@ -197,13 +206,33 @@ async function start(): Promise<void> {
         client.peer.vehicleKind = typeof msg.vehicleKind === 'string' ? msg.vehicleKind.slice(0, 28) : null;
         client.peer.protagonist = msg.protagonist === 'lucia' ? 'lucia' : 'jason';
         client.peer.stateId = String(msg.stateId ?? 'delhi').slice(0, 32);
+        client.peer.wantedStars = Math.min(5, Math.max(0, Math.round(num(msg.wantedStars, 0))));
+        if (msg.carMod && typeof msg.carMod === 'object') {
+          const rm = msg.carMod as Record<string, unknown>;
+          const rim =
+            rm.rimFinish === 'chrome' || rm.rimFinish === 'gold' || rm.rimFinish === 'matte_black'
+              ? rm.rimFinish
+              : 'stock';
+          const hexOrNull = (v: unknown) =>
+            typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 0xffffff ? Math.round(v) : null;
+          client.peer.carMod = {
+            paintHex: hexOrNull(rm.paintHex),
+            underglowHex: hexOrNull(rm.underglowHex),
+            rimFinish: rim,
+            rideHeightOffset: Math.max(-0.22, Math.min(0.26, num(rm.rideHeightOffset, 0))),
+          };
+        } else {
+          client.peer.carMod = null;
+        }
         client.peer.updatedAt = Date.now();
         broadcastRoom(client.roomCode, { type: 'peer:update', peer: client.peer }, client);
         return;
       }
 
       if (type === 'player:event' && client.roomCode) {
-        const kind = String(msg.kind ?? 'horn').slice(0, 20);
+        const rawKind = String(msg.kind ?? 'horn').slice(0, 20);
+        const allowed = ['horn', 'wave', 'follow', 'race', 'help', 'police', 'gg'];
+        const kind = allowed.includes(rawKind) ? rawKind : 'horn';
         broadcastRoom(
           client.roomCode,
           {
