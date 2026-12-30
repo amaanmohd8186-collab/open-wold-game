@@ -50,6 +50,10 @@ export class BikeIkAndRacingPack {
   private readonly ownedMaterials: THREE.Material[] = [];
   private readonly ownedGeos: THREE.BufferGeometry[] = [];
   private readonly upgradedAeroCars = new WeakSet<WorldVehicle>();
+  private aeroSplitterGeo: THREE.BufferGeometry | null = null;
+  private aeroSpoilerGeo: THREE.BufferGeometry | null = null;
+  private aeroSkirtGeo: THREE.BufferGeometry | null = null;
+  private aeroCarbonMat: THREE.MeshStandardMaterial | null = null;
 
   // Fluttering Rider Scarf attached dynamically to player's neck/bodyPivot when on a bike
   private scarfGroup = new THREE.Group();
@@ -398,11 +402,8 @@ export class BikeIkAndRacingPack {
     this.root.add(this.motionStreakMesh);
   }
 
-  public upgradeSupercarsAndRivals(
-    vehicles: WorldVehicle[],
-    raceRivals: Array<{ rig: WorldVehicle['rig'] }>,
-  ): void {
-    // Loft/Curved Aero Splitter & Halo Fin additions on supercars & race rivals
+  private ensureAeroAssets(): void {
+    if (this.aeroCarbonMat && this.aeroSplitterGeo && this.aeroSpoilerGeo && this.aeroSkirtGeo) return;
     const splitterShape = new THREE.Shape();
     splitterShape.moveTo(-0.92, 0);
     splitterShape.lineTo(0.92, 0);
@@ -420,30 +421,74 @@ export class BikeIkAndRacingPack {
     );
     splitterGeo.rotateX(Math.PI / 2);
 
-    const carbonMat = this.trackMat(
+    this.aeroSplitterGeo = splitterGeo;
+    this.aeroSpoilerGeo = this.trackGeo(new THREE.BoxGeometry(1.0, 0.09, 0.28));
+    this.aeroSkirtGeo = this.trackGeo(new THREE.BoxGeometry(0.11, 0.12, 1.0));
+    this.aeroCarbonMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x0f172a,
-        roughness: 0.28,
-        metalness: 0.65,
-        envMapIntensity: 1.6,
+        roughness: 0.26,
+        metalness: 0.68,
+        envMapIntensity: 1.65,
       }),
     );
+  }
 
-    const attachAero = (rig: WorldVehicle['rig'], len: number) => {
-      const splitter = new THREE.Mesh(splitterGeo, carbonMat);
-      splitter.position.set(0, 0.14, len * 0.48);
-      rig.bodyTilt.add(splitter);
-    };
+  private attachCarAeroKit(
+    rig: WorldVehicle['rig'],
+    kind: WorldVehicle['spec']['kind'],
+    width: number,
+    length: number,
+  ): void {
+    this.ensureAeroAssets();
+    if (!this.aeroCarbonMat || !this.aeroSplitterGeo || !this.aeroSpoilerGeo || !this.aeroSkirtGeo) return;
 
-    for (const v of vehicles) {
+    const wScale = THREE.MathUtils.clamp(width / 1.92, 0.72, 1.25);
+    const isSport = kind === 'pegassi' || kind === 'cheetah' || kind === 'convertible' || kind === 'lowrider';
+    const isTallSuv = kind === 'thar_4x4' || kind === 'mafia_suv' || kind === 'scorpio_police';
+    const isSuvOrSedan = isTallSuv || kind === 'kaali_peeli' || kind === 'patrol';
+    if (!isSport && !isSuvOrSedan) return;
+
+    // Front carbon aero splitter
+    const splitter = new THREE.Mesh(this.aeroSplitterGeo, this.aeroCarbonMat);
+    splitter.position.set(0, 0.13, length * 0.48);
+    splitter.scale.set(wScale, 1, isSport ? 1.05 : 0.72);
+    rig.bodyTilt.add(splitter);
+
+    // Side carbon aero skirts
+    const skirtLen = length * 0.56;
+    const skirtL = new THREE.Mesh(this.aeroSkirtGeo, this.aeroCarbonMat);
+    skirtL.position.set(-width * 0.49, 0.2, 0);
+    skirtL.scale.set(1, 1, skirtLen);
+    const skirtR = new THREE.Mesh(this.aeroSkirtGeo, this.aeroCarbonMat);
+    skirtR.position.set(width * 0.49, 0.2, 0);
+    skirtR.scale.set(1, 1, skirtLen);
+    rig.bodyTilt.add(skirtL, skirtR);
+
+    // Rear lip spoiler on sport cars & sleek roof spoiler on SUVs/sedans
+    const spoiler = new THREE.Mesh(this.aeroSpoilerGeo, this.aeroCarbonMat);
+    const spoilerY = isSport ? 0.98 : isTallSuv ? 1.72 : 1.38;
+    spoiler.position.set(0, spoilerY, -length * 0.44);
+    spoiler.scale.set(width * (isSport ? 0.92 : 0.78), isSport ? 1.15 : 0.85, isSport ? 1.15 : 0.85);
+    rig.bodyTilt.add(spoiler);
+  }
+
+  public upgradeVehicles(vehicles: WorldVehicle[]): void {
+    for (let i = 0; i < vehicles.length; i++) {
+      const v = vehicles[i];
       if (this.upgradedAeroCars.has(v)) continue;
-      if (v.spec.kind === 'pegassi' || v.spec.kind === 'thar_4x4') {
-        this.upgradedAeroCars.add(v);
-        if (v.spec.kind === 'pegassi') attachAero(v.rig, v.spec.length);
-      }
+      this.upgradedAeroCars.add(v);
+      this.attachCarAeroKit(v.rig, v.spec.kind, v.spec.width, v.spec.length);
     }
+  }
+
+  public upgradeSupercarsAndRivals(
+    vehicles: WorldVehicle[],
+    raceRivals: Array<{ rig: WorldVehicle['rig'] }>,
+  ): void {
+    this.upgradeVehicles(vehicles);
     for (const rr of raceRivals) {
-      attachAero(rr.rig, 4.3);
+      this.attachCarAeroKit(rr.rig, 'pegassi', 1.96, 4.3);
     }
   }
 
@@ -577,6 +622,23 @@ export class BikeIkAndRacingPack {
             break;
           }
         }
+      }
+    }
+
+    // Drift / Hard-corner / NOS chassis sparks on ALL maps (Main City + every Indian state!)
+    if (
+      currentVehicle &&
+      currentVehicle.spec.kind !== 'boat' &&
+      currentVehicle.spec.kind !== 'jetski' &&
+      currentVehicle.spec.kind !== 'airboat' &&
+      currentVehicle.spec.kind !== 'seaplane' &&
+      currentVehicle.spec.kind !== 'helicopter' &&
+      currentVehicle.spec.kind !== 'fighter_jet' &&
+      currentVehicle.spec.kind !== 'submarine' &&
+      ((speedKmh > 48 && Math.abs(currentVehicle.steerAngle) > 0.24) || (nitroActive && speedKmh > 35))
+    ) {
+      if (Math.random() < (nitroActive ? 0.52 : 0.34)) {
+        this.spawnKerbSparks(currentVehicle.x, currentVehicle.y, currentVehicle.z, currentVehicle.heading, 1);
       }
     }
 

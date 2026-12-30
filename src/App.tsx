@@ -319,6 +319,7 @@ export default function App() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [bazaarOpen, setBazaarOpen] = useState(false);
   const [visionMode, setVisionMode] = useState<VisionMode>('normal');
+  const [underwaterFx, setUnderwaterFx] = useState(false);
 
   const requestLandscapeFullscreen = useCallback(async () => {
     try {
@@ -347,11 +348,16 @@ export default function App() {
       const mode = engineRef.current?.cycleVisionMode?.();
       if (mode) setVisionMode(mode);
     };
+    const onUnderwater = (ev: Event) => {
+      setUnderwaterFx(Boolean((ev as CustomEvent<boolean>).detail));
+    };
     window.addEventListener('bharat:vision_mode', onVision);
     window.addEventListener('bharat:cycle_vision', onCycleVision);
+    window.addEventListener('bharat:underwater', onUnderwater);
     return () => {
       window.removeEventListener('bharat:vision_mode', onVision);
       window.removeEventListener('bharat:cycle_vision', onCycleVision);
+      window.removeEventListener('bharat:underwater', onUnderwater);
     };
   }, []);
 
@@ -488,6 +494,26 @@ export default function App() {
               ? 'border-emerald-400/35 bg-emerald-950/12'
               : 'border-cyan-400/40 bg-indigo-950/14'
           }`}
+        />
+      )}
+
+      {!hud.photoMode.active && hud.phase === 'playing' && underwaterFx && (
+        <div
+          className="pointer-events-none fixed inset-0 z-[5] transition-opacity duration-300"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(14,116,144,0.16) 0%, rgba(8,47,73,0.46) 100%)',
+          }}
+        />
+      )}
+
+      {!hud.photoMode.active && hud.phase === 'playing' && hud.health > 0 && hud.health < 35 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-[5] animate-pulse"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(220,38,38,0) 48%, rgba(185,28,28,0.48) 100%)',
+          }}
         />
       )}
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { VehicleRig } from './models';
 import { WeatherType } from './types';
+import { getSoftCumulusCloudTexture } from './cloudTexture';
 
 interface DecalItem {
   active: boolean;
@@ -264,15 +265,18 @@ export class NextGenWorldFX {
       });
     }
 
-    // ── Drifting 3D Cloud Banks (22 low-poly sculpted sky clusters) ──
-    const cloudGeo = new THREE.IcosahedronGeometry(1, 1);
+    // ── Drifting Soft Fluffy Cumulus Clouds (no boxy/faceted polygons!) ──
+    const cloudGeo = new THREE.PlaneGeometry(2.4, 1.35);
+    cloudGeo.rotateX(-Math.PI / 2);
     this.cloudMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.96,
+      map: getSoftCumulusCloudTexture(),
+      roughness: 1.0,
       metalness: 0,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
       depthWrite: false,
+      side: THREE.DoubleSide,
     });
     this.cloudMesh = new THREE.InstancedMesh(cloudGeo, this.cloudMat, 22);
     this.cloudMesh.frustumCulled = false;

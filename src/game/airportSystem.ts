@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getSoftCumulusCloudTexture } from './cloudTexture';
 import { CharacterRig, createNpcCharacter } from './models';
 import {
   AirportAnchor,
@@ -1253,14 +1254,16 @@ export class AirportFlightSystem {
       });
     }
 
-    // 5. High-Altitude Fluffy 3D Cloud Bank for cruising_clouds
-    const cloudGeo = new THREE.DodecahedronGeometry(1, 1);
-    const cloudMat = new THREE.MeshStandardMaterial({
+    // 5. High-Altitude Soft Fluffy Cumulus Cloud Bank for cruising_clouds (no boxy facets!)
+    const cloudGeo = new THREE.PlaneGeometry(2.6, 1.4);
+    cloudGeo.rotateX(-Math.PI / 2);
+    const cloudMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
-      roughness: 0.95,
-      metalness: 0,
+      map: getSoftCumulusCloudTexture(),
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.88,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     });
     const cloudCount = 56;
     this.cloudMesh = new THREE.InstancedMesh(cloudGeo, cloudMat, cloudCount);

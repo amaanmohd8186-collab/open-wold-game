@@ -76,6 +76,22 @@ const CONVOY_LOOP: Array<{ x: number; z: number }> = [
   { x: -66, z: -66 },
 ];
 
+const BIOME_CONVOY_LOOP: Array<{ x: number; z: number }> = [
+  { x: 46, z: -48 },
+  { x: 46, z: 42 },
+  { x: -24, z: 42 },
+  { x: -24, z: -48 },
+];
+
+const BIOME_SPRINT_WAYPOINTS: Array<{ x: number; z: number }> = [
+  { x: 18, z: -38 },
+  { x: 52, z: -18 },
+  { x: 54, z: 36 },
+  { x: 8, z: 54 },
+  { x: -32, z: 22 },
+  { x: -32, z: -32 },
+];
+
 export class BharatActionAndWeatherPack {
   private readonly root = new THREE.Group();
   private readonly ownedGeos: THREE.BufferGeometry[] = [];
@@ -932,7 +948,7 @@ export class BharatActionAndWeatherPack {
         this.heatInst.setColorAt(hi, colorTint);
         hi++;
       }
-      if (isMainOutdoor && this.convoyRespawnTimer <= 0 && hi < 31) {
+      if ((isMainOutdoor || isInBiome) && this.convoyRespawnTimer <= 0 && hi < 31) {
         const cy = this.getSurfaceHeight(this.convoyX, this.convoyZ);
         this.dummy.position.set(this.convoyX, cy + 2.8, this.convoyZ);
         this.dummy.scale.setScalar(1.35);
@@ -947,12 +963,16 @@ export class BharatActionAndWeatherPack {
       if (this.heatInst.instanceColor) this.heatInst.instanceColor.needsUpdate = true;
     }
 
-    // 5. Ghat & Ocean Ghost Replay Time-Trial (Main City tracks only)
-    if (!isMainOutdoor) {
+    // 5. Ghost Replay Time-Trial (Main City + ALL Indian State Maps!)
+    if (!isMainOutdoor && !isInBiome) {
       this.ghostMesh.visible = false;
       this.ghostTargetRing.visible = false;
     } else if (this.ghostActive && phase === 'playing') {
-      const wps = this.ghostTrackId === 'ghat' ? GHAT_WAYPOINTS : OCEAN_WAYPOINTS;
+      const wps = isInBiome
+        ? BIOME_SPRINT_WAYPOINTS
+        : this.ghostTrackId === 'ghat'
+          ? GHAT_WAYPOINTS
+          : OCEAN_WAYPOINTS;
       this.ghostElapsed += dt;
       this.ghostRecordAccum += dt;
       if (this.ghostRecordAccum >= 0.1) {
@@ -1007,8 +1027,8 @@ export class BharatActionAndWeatherPack {
       }
     }
 
-    // 6. Dynamic Armored Cash-Van Convoy Hijack (Main City roads only)
-    if (!isMainOutdoor) {
+    // 6. Dynamic Armored Cash-Van Convoy Hijack (Main City + ALL Indian State Maps!)
+    if (!isMainOutdoor && !isInBiome) {
       this.convoyGroup.visible = false;
       this.convoyCrateMesh.visible = false;
     } else if (this.convoyRespawnTimer > 0) {
@@ -1020,12 +1040,13 @@ export class BharatActionAndWeatherPack {
     } else if (phase === 'playing') {
       this.convoyGroup.visible = true;
       this.convoyS = (this.convoyS + dt * 0.048) % 1;
-      const n = CONVOY_LOOP.length;
+      const activeLoop = isInBiome ? BIOME_CONVOY_LOOP : CONVOY_LOOP;
+      const n = activeLoop.length;
       const scaled = this.convoyS * n;
       const idx = Math.floor(scaled);
       const frac = scaled - idx;
-      const a = CONVOY_LOOP[idx % n];
-      const b = CONVOY_LOOP[(idx + 1) % n];
+      const a = activeLoop[idx % n];
+      const b = activeLoop[(idx + 1) % n];
       this.convoyX = a.x + (b.x - a.x) * frac;
       this.convoyZ = a.z + (b.z - a.z) * frac;
       this.convoyYaw = Math.atan2(b.x - a.x, b.z - a.z);
@@ -1062,7 +1083,7 @@ export class BharatActionAndWeatherPack {
       }
     }
 
-    if (isMainOutdoor && this.convoyCrateActive && phase === 'playing') {
+    if ((isMainOutdoor || isInBiome) && this.convoyCrateActive && phase === 'playing') {
       this.convoyCrateMesh.rotation.y += dt * 2.4;
       if (Math.hypot(playerX - this.convoyCrateX, playerZ - this.convoyCrateZ) < 3.4) {
         this.convoyCrateActive = false;

@@ -3921,7 +3921,10 @@ function buildBiomeWorld(
     group.add(v.rig.group);
   }
 
-  // Upgrade every state map with horizon hills, wind grass tufts, sculpted boulders, mist & stone weathering
+  // Upgrade every state map with horizon hills, wind grass tufts, sculpted boulders, mist, stone weathering & 3D building trims
+  const vehicleRoots = vehicles.map((v) => v.rig.group);
+  const npcRoots = npcs.map((n) => n.rig.group);
+  const skipRoots: THREE.Object3D[] = [...vehicleRoots, ...npcRoots];
   const visualRealism = buildStateVisualRealism({
     group,
     biome,
@@ -3931,13 +3934,20 @@ function buildBiomeWorld(
     isDirtOrSand: isDirtOrSandFn,
     waterUniforms,
     ownedTextures,
+    skipRoots,
+    vehicleRoots,
+    npcRoots,
   });
 
   // Collect owned GPU resources for clean disposal on world swap
   const ownedGeometries = new Set<THREE.BufferGeometry>(multiCityGeometries);
   const ownedMaterials = new Set<THREE.Material>(multiCityMaterials);
   group.traverse((obj) => {
-    if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
+    if (
+      obj instanceof THREE.Mesh ||
+      obj instanceof THREE.InstancedMesh ||
+      obj instanceof THREE.Points
+    ) {
       if (obj.geometry) ownedGeometries.add(obj.geometry);
       if (Array.isArray(obj.material)) {
         for (const m of obj.material) ownedMaterials.add(m);
@@ -4198,7 +4208,8 @@ export class StateWorldManager {
     const extraOut = world.extras.update(dt, this.elapsed, px, pz, isNight, wantedStars);
     world.signature?.update(dt, this.elapsed);
     world.multiCity?.update(this.elapsed);
-    world.visualRealism?.update(dt, this.elapsed, isNight);
+    const isRainingNow = world.weather?.kind === 'rain';
+    world.visualRealism?.update(dt, this.elapsed, isNight, isRainingNow);
     if (extraOut.policeCaught) {
       onPoliceCaught?.();
     }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getSoftCumulusCloudTexture } from './cloudTexture';
 import { CharacterRig, createNpcCharacter } from './models';
 import { ProceduralTextureSet } from './textures';
 import type { WeatherType } from './types';
@@ -381,19 +382,29 @@ export class WorldMotionRealism {
     // 3 Leaping Dolphins in Vice Bay
     for (let i = 0; i < 3; i++) addCityAnimal('dolphin', 136 + i * 8, -4 + i * 14, 10, 0.48, i * 2.1);
 
-    // 6. Universal Drifting 3D Fluffy Cloud Clusters
-    this.cloudMat = track(new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.84, depthWrite: false }));
-    const puffGeo = track(new THREE.SphereGeometry(1, 8, 6));
+    // 6. Universal Drifting Soft Fluffy Cumulus Clouds (no boxy spheres!)
+    this.cloudMat = track(
+      new THREE.MeshLambertMaterial({
+        color: 0xffffff,
+        map: getSoftCumulusCloudTexture(),
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const puffGeo = track(new THREE.PlaneGeometry(2.6, 1.35));
+    puffGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < 18; i++) {
       const cg = new THREE.Group();
-      const puffs = 3 + (i % 3);
+      const puffs = 2;
       for (let p = 0; p < puffs; p++) {
         const m = new THREE.Mesh(puffGeo, this.cloudMat);
-        const rx = 14 + ((i * 7 + p * 5) % 12);
-        const ry = 5 + ((i + p) % 4);
-        const rz = 11 + ((i * 3 + p * 9) % 10);
-        m.scale.set(rx, ry, rz);
-        m.position.set((p - (puffs - 1) / 2) * 14, (p % 2) * 2.6, ((p * 11) % 7) - 3);
+        const rx = 20 + ((i * 7 + p * 5) % 16);
+        const rz = 16 + ((i * 3 + p * 9) % 14);
+        m.scale.set(rx, 1, rz);
+        m.position.set((p - 0.5) * 14, p * 2.2, ((p * 11) % 9) - 4);
+        m.rotation.y = (i + p) * 0.65;
         cg.add(m);
       }
       const cx = ((i * 97) % 720) - 360;

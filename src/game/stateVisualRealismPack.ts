@@ -1,8 +1,18 @@
 import * as THREE from 'three';
 import type { StateBiomeId } from './types';
 
+export interface StuntRampZone {
+  x: number;
+  z: number;
+  heading: number;
+  width: number;
+  length: number;
+  label: string;
+}
+
 export interface StateVisualRealismHandle {
-  update: (dt: number, elapsed: number, isNight: boolean) => void;
+  ramps: StuntRampZone[];
+  update: (dt: number, elapsed: number, isNight: boolean, isRaining?: boolean) => void;
 }
 
 interface BiomeVisualPalette {
@@ -599,10 +609,96 @@ function createSoftMistTexture(ownedTextures: THREE.Texture[]): THREE.CanvasText
   return tex;
 }
 
+function createFacadeWindowPanelTexture(ownedTextures: THREE.Texture[]): {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+} {
+  const w = 128;
+  const h = 128;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+
+  const ec = document.createElement('canvas');
+  ec.width = w;
+  ec.height = h;
+  const eCtx = ec.getContext('2d')!;
+
+  ctx.clearRect(0, 0, w, h);
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, w, h);
+
+  // Subtle horizontal concrete band lines + framed Indian residential/commercial windows
+  const cols = 4;
+  const rows = 4;
+  const cellW = w / cols;
+  const cellH = h / rows;
+
+  for (let r = 0; r < rows; r++) {
+    // Subtle plaster sill band under each floor
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.28)';
+    ctx.fillRect(0, r * cellH + cellH - 4, w, 3);
+    for (let col = 0; col < cols; col++) {
+      const wx = col * cellW + 5;
+      const wy = r * cellH + 5;
+      const ww = cellW - 10;
+      const wh = cellH - 13;
+
+      // Dark stone outer recess frame
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(wx - 1.5, wy - 1.5, ww + 3, wh + 3);
+
+      // Glass gradient (sky reflection + dark interior contrast)
+      const litSeed = hash2D(col + 3, r + 7, 771);
+      const isLit = litSeed > 0.56;
+      const grad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+      if (isLit) {
+        grad.addColorStop(0, '#fef3c7');
+        grad.addColorStop(1, '#d97706');
+      } else {
+        grad.addColorStop(0, '#38bdf8');
+        grad.addColorStop(0.5, '#1e3a5f');
+        grad.addColorStop(1, '#0f172a');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(wx, wy, ww, wh);
+
+      // Crisp mullion crossbars inside window frame
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
+      ctx.fillRect(wx, wy + wh * 0.52 - 0.8, ww, 1.6);
+
+      // Concrete projecting window sill highlight
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(wx - 2.5, wy + wh + 1, ww + 5, 2.5);
+
+      if (isLit) {
+        eCtx.fillStyle = litSeed > 0.78 ? '#fde68a' : '#f59e0b';
+        eCtx.fillRect(wx + 1, wy + 1, ww - 2, wh - 2);
+      }
+    }
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+
+  const emissiveMap = new THREE.CanvasTexture(ec);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.RepeatWrapping;
+
+  ownedTextures.push(map, emissiveMap);
+  return { map, emissiveMap };
+}
+
 /**
  * Enhances ALL Indian state maps with realistic atmosphere, terrain relief,
  * wind-swaying instanced grass tufts, sculpted granite outcrops, horizon hills,
- * soft horizon mist wisps, and architectural stone weathering (mobile 60 FPS safe).
+ * soft horizon mist wisps, shared architectural stone weathering, AND a crisp
+ * 4-draw-call instanced building detail pass (plinths, cornices, windows, balconies).
  */
 export function buildStateVisualRealism(opts: {
   group: THREE.Group;
@@ -613,8 +709,23 @@ export function buildStateVisualRealism(opts: {
   isDirtOrSand: (x: number, z: number) => boolean;
   waterUniforms: { uTime: { value: number }; uNight: { value: number } };
   ownedTextures: THREE.Texture[];
+  skipRoots?: THREE.Object3D[];
+  vehicleRoots?: THREE.Object3D[];
+  npcRoots?: THREE.Object3D[];
 }): StateVisualRealismHandle {
-  const { group, biome, waterLevel, getHeight, isWater, isDirtOrSand, waterUniforms, ownedTextures } = opts;
+  const {
+    group,
+    biome,
+    waterLevel,
+    getHeight,
+    isWater,
+    isDirtOrSand,
+    waterUniforms,
+    ownedTextures,
+    skipRoots = [],
+    vehicleRoots = [],
+    npcRoots = [],
+  } = opts;
   const pal = getPalette(biome);
   const rng = seededRand(
     biome.split('').reduce((acc, ch) => acc * 41 + ch.charCodeAt(0), 1337),
@@ -778,13 +889,18 @@ export function buildStateVisualRealism(opts: {
   group.add(mistInst);
 
   // 5. Lightweight architectural stone/plaster weathering pass (1 shared texture pair, NO onBeforeCompile)
+  const skipSet = new Set<THREE.Object3D>();
+  for (let i = 0; i < skipRoots.length; i++) {
+    skipRoots[i].traverse((child) => skipSet.add(child));
+  }
+
   const { normalMap: stoneNormal, roughnessMap: stoneRough } = createArchitecturalStoneMaps(ownedTextures);
   const visitedMats = new WeakSet<THREE.Material>();
   let patchedCount = 0;
   group.traverse((obj) => {
-    if (patchedCount >= 36) return;
+    if (patchedCount >= 64) return;
     if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.InstancedMesh) return;
-    if (obj === hillRing) return;
+    if (obj === hillRing || skipSet.has(obj)) return;
     const mat = obj.material;
     if (!(mat instanceof THREE.MeshStandardMaterial)) return;
     if (visitedMats.has(mat)) return;
@@ -795,22 +911,666 @@ export function buildStateVisualRealism(opts: {
     }
     if (mat.roughness < 0.45) return;
     mat.normalMap = stoneNormal;
-    mat.normalScale.set(0.24, 0.24);
+    mat.normalScale.set(0.28, 0.28);
     mat.roughnessMap = stoneRough;
     mat.needsUpdate = true;
     patchedCount++;
   });
 
+  // 6. Crisp 4-draw-call Instanced Building Upgrade Pass (Foundation AO Plinths, Roof Cornices,
+  //    Framed Multi-Storey Night-Lit Windows & Projecting Balcony/Chajja Ledges)
+  group.updateMatrixWorld(true);
+  const boxScratch = new THREE.Box3();
+  const sizeScratch = new THREE.Vector3();
+  const centerScratch = new THREE.Vector3();
+  const quatScratch = new THREE.Quaternion();
+  const eulerScratch = new THREE.Euler();
+  interface BuildingCandidate {
+    cx: number;
+    cy: number;
+    cz: number;
+    w: number;
+    h: number;
+    d: number;
+    minY: number;
+    maxY: number;
+  }
+  const candidates: BuildingCandidate[] = [];
+  const maxBuildings = 96;
+
+  group.traverse((obj) => {
+    if (candidates.length >= maxBuildings) return;
+    if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.InstancedMesh) return;
+    if (obj === hillRing || skipSet.has(obj)) return;
+    if (!(obj.geometry instanceof THREE.BoxGeometry)) return;
+    const mat = obj.material;
+    if (Array.isArray(mat)) return;
+    if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+    if (mat.transparent || mat.metalness > 0.65 || mat.emissiveIntensity > 0.3) return;
+    // Skip already-textured walls that likely hold signage or custom maps
+    if (mat.map) return;
+
+    // Only apply axis-aligned trims to upright cardinal-facing boxes so windows sit flush
+    obj.getWorldQuaternion(quatScratch);
+    eulerScratch.setFromQuaternion(quatScratch, 'YXZ');
+    if (Math.abs(eulerScratch.x) > 0.08 || Math.abs(eulerScratch.z) > 0.08) return;
+    if (Math.abs(Math.sin(eulerScratch.y * 2)) > 0.14) return;
+
+    boxScratch.setFromObject(obj);
+    boxScratch.getSize(sizeScratch);
+    boxScratch.getCenter(centerScratch);
+    const w = sizeScratch.x;
+    const h = sizeScratch.y;
+    const d = sizeScratch.z;
+    // Only upgrade actual building/house/tower volumes (skip thin roads, roofs, posts, huge walls)
+    if (w < 2.6 || d < 2.6 || h < 2.9 || h > 34 || Math.max(w, d) > 36) return;
+    if (Math.max(w, d) / Math.min(w, d) > 3.8) return;
+    if (boxScratch.max.y < waterLevel + 0.5) return;
+
+    candidates.push({
+      cx: centerScratch.x,
+      cy: centerScratch.y,
+      cz: centerScratch.z,
+      w,
+      h,
+      d,
+      minY: boxScratch.min.y,
+      maxY: boxScratch.max.y,
+    });
+  });
+
+  let windowMat: THREE.MeshStandardMaterial | null = null;
+
+  if (candidates.length > 0) {
+    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const plinthMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.94,
+      metalness: 0.04,
+      normalMap: stoneNormal,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+    });
+    const corniceMat = new THREE.MeshStandardMaterial({
+      color: biome === 'rajasthan' ? 0x9a3412 : biome === 'hyderabad' ? 0x645d54 : 0x475569,
+      roughness: 0.86,
+      metalness: 0.05,
+    });
+    const balconyMat = new THREE.MeshStandardMaterial({
+      color: biome === 'rajasthan' ? 0xe7c8a0 : 0xcbd5e1,
+      roughness: 0.82,
+      metalness: 0.06,
+    });
+    const { map: winMap, emissiveMap: winEmissive } = createFacadeWindowPanelTexture(ownedTextures);
+    const winGeo = new THREE.PlaneGeometry(1, 1);
+    windowMat = new THREE.MeshStandardMaterial({
+      map: winMap,
+      emissive: new THREE.Color(0xffd27d),
+      emissiveMap: winEmissive,
+      emissiveIntensity: 0.16,
+      transparent: true,
+      alphaTest: 0.15,
+      roughness: 0.22,
+      metalness: 0.45,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      side: THREE.FrontSide,
+    });
+
+    const nB = candidates.length;
+    const plinthInst = new THREE.InstancedMesh(unitBoxGeo, plinthMat, nB);
+    const corniceInst = new THREE.InstancedMesh(unitBoxGeo, corniceMat, nB);
+    const winInst = new THREE.InstancedMesh(winGeo, windowMat, nB * 4);
+    const balconyInst = new THREE.InstancedMesh(unitBoxGeo, balconyMat, nB * 2);
+    plinthInst.name = 'StateBuildingPlinths';
+    corniceInst.name = 'StateBuildingCornices';
+    winInst.name = 'StateBuildingWindows';
+    balconyInst.name = 'StateBuildingBalconies';
+
+    let wIdx = 0;
+    let bIdx = 0;
+    for (let i = 0; i < nB; i++) {
+      const b = candidates[i];
+      // Grounded darkened stone plinth base
+      dummy.position.set(b.cx, b.minY + 0.22, b.cz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(b.w + 0.44, 0.48, b.d + 0.44);
+      dummy.updateMatrix();
+      plinthInst.setMatrixAt(i, dummy.matrix);
+
+      // Overhanging roof parapet cornice rim
+      dummy.position.set(b.cx, b.maxY + 0.16, b.cz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(b.w + 0.6, 0.42, b.d + 0.6);
+      dummy.updateMatrix();
+      corniceInst.setMatrixAt(i, dummy.matrix);
+
+      // Crisp recessed framed window panels on all 4 vertical facades
+      const winH = Math.max(1.8, b.h - 1.15);
+      const winY = b.minY + 0.55 + winH * 0.5;
+      const sides: Array<[number, number, number, number]> = [
+        [0, b.d * 0.5 + 0.08, 0, b.w * 0.84],
+        [0, -b.d * 0.5 - 0.08, Math.PI, b.w * 0.84],
+        [b.w * 0.5 + 0.08, 0, Math.PI * 0.5, b.d * 0.84],
+        [-b.w * 0.5 - 0.08, 0, -Math.PI * 0.5, b.d * 0.84],
+      ];
+      for (let s = 0; s < 4; s++) {
+        const [ox, oz, ry, sw] = sides[s];
+        dummy.position.set(b.cx + ox, winY, b.cz + oz);
+        dummy.rotation.set(0, ry, 0);
+        dummy.scale.set(sw, winH, 1);
+        dummy.updateMatrix();
+        winInst.setMatrixAt(wIdx++, dummy.matrix);
+      }
+
+      // Projecting concrete chajja / balcony ledge on multi-storey buildings
+      if (b.h >= 4.4) {
+        const ledgeY = b.minY + b.h * 0.52;
+        dummy.position.set(b.cx, ledgeY, b.cz + b.d * 0.5 + 0.24);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(b.w * 0.72, 0.18, 0.56);
+        dummy.updateMatrix();
+        balconyInst.setMatrixAt(bIdx++, dummy.matrix);
+
+        dummy.position.set(b.cx, ledgeY, b.cz - b.d * 0.5 - 0.24);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(b.w * 0.72, 0.18, 0.56);
+        dummy.updateMatrix();
+        balconyInst.setMatrixAt(bIdx++, dummy.matrix);
+      }
+    }
+
+    winInst.count = wIdx;
+    balconyInst.count = bIdx;
+    plinthInst.instanceMatrix.needsUpdate = true;
+    corniceInst.instanceMatrix.needsUpdate = true;
+    winInst.instanceMatrix.needsUpdate = true;
+    balconyInst.instanceMatrix.needsUpdate = true;
+    group.add(plinthInst, corniceInst, winInst, balconyInst);
+  }
+
+  // 7. Realistic Layered Organic Trees + Under-Tree Ground Shadow Discs (3 draw calls total)
+  const treeCount = biome === 'rajasthan' || biome === 'ladakh' ? 22 : biome === 'kerala' || biome === 'northeast' ? 52 : 40;
+  const trunkGeo = new THREE.CylinderGeometry(0.22, 0.42, 4.4, 6);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.92 });
+  // Sculpted organic foliage cluster (3 overlapping perturbed spheres merged by vertex offsets in 1 draw call)
+  const canopyGeo = new THREE.IcosahedronGeometry(2.15, 1);
+  const cPos = canopyGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < cPos.count; i++) {
+    const vx = cPos.getX(i);
+    const vy = cPos.getY(i);
+    const vz = cPos.getZ(i);
+    const puff = 0.88 + Math.sin(vx * 1.9 + vz * 1.4) * 0.16 + Math.cos(vy * 2.3) * 0.12;
+    cPos.setXYZ(i, vx * puff * 1.18, vy * puff * 0.72, vz * puff * 1.12);
+  }
+  canopyGeo.computeVertexNormals();
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.82,
+    metalness: 0.02,
+  });
+
+  const shadowTexCanvas = document.createElement('canvas');
+  shadowTexCanvas.width = 64;
+  shadowTexCanvas.height = 64;
+  const sCtx = shadowTexCanvas.getContext('2d')!;
+  const sGrad = sCtx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  sGrad.addColorStop(0, 'rgba(9,12,18,0.46)');
+  sGrad.addColorStop(0.6, 'rgba(9,12,18,0.2)');
+  sGrad.addColorStop(1, 'rgba(9,12,18,0)');
+  sCtx.fillStyle = sGrad;
+  sCtx.fillRect(0, 0, 64, 64);
+  const shadowDiscTex = new THREE.CanvasTexture(shadowTexCanvas);
+  shadowDiscTex.colorSpace = THREE.SRGBColorSpace;
+  ownedTextures.push(shadowDiscTex);
+
+  const shadowGeo = new THREE.PlaneGeometry(5.6, 5.6);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: shadowDiscTex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+  const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, treeCount * 2);
+  const treeShadowInst = new THREE.InstancedMesh(shadowGeo, shadowMat, treeCount);
+  trunkInst.name = 'StateLayeredTreeTrunks';
+  canopyInst.name = 'StateLayeredTreeCanopies';
+  treeShadowInst.name = 'StateTreeGroundShadows';
+
+  const leafA = new THREE.Color(pal.grassBase).lerp(new THREE.Color(0x166534), 0.45);
+  const leafB = new THREE.Color(pal.grassTip).lerp(new THREE.Color(0x22c55e), 0.25);
+  let tCnt = 0;
+  let lobeCnt = 0;
+  for (let tries = 0; tries < treeCount * 16 && tCnt < treeCount; tries++) {
+    const r = 34 + rng() * 195;
+    const ang = rng() * Math.PI * 2;
+    const x = Math.cos(ang) * r;
+    const z = Math.sin(ang) * r;
+    if (x < -38 && x > -152 && z > -2 && z < 98) continue;
+    if (isWater(x, z) || isDirtOrSand(x, z)) continue;
+    const y = getHeight(x, z);
+    if (y < waterLevel + 0.45 || y > 30) continue;
+
+    const sc = 0.8 + rng() * 0.58;
+    const lean = (rng() - 0.5) * 0.14;
+    dummy.position.set(x, y + 2.0 * sc, z);
+    dummy.rotation.set(lean, rng() * Math.PI * 2, lean * 0.7);
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    trunkInst.setMatrixAt(tCnt, dummy.matrix);
+
+    // Lower main foliage crown
+    dummy.position.set(x, y + 4.3 * sc, z);
+    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+    dummy.scale.set(sc * 1.15, sc * 0.92, sc * 1.1);
+    dummy.updateMatrix();
+    canopyInst.setMatrixAt(lobeCnt, dummy.matrix);
+    tint.copy(leafA).lerp(leafB, rng() * 0.55);
+    canopyInst.setColorAt(lobeCnt, tint);
+    lobeCnt++;
+
+    // Upper offset crown lobe for natural layered silhouette
+    dummy.position.set(x + (rng() - 0.5) * 1.1 * sc, y + 5.7 * sc, z + (rng() - 0.5) * 1.1 * sc);
+    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+    dummy.scale.set(sc * 0.78, sc * 0.76, sc * 0.78);
+    dummy.updateMatrix();
+    canopyInst.setMatrixAt(lobeCnt, dummy.matrix);
+    tint.copy(leafB).lerp(leafA, rng() * 0.45);
+    canopyInst.setColorAt(lobeCnt, tint);
+    lobeCnt++;
+
+    // Soft under-tree ground shadow disc
+    dummy.position.set(x, y + 0.08, z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(sc * 1.08);
+    dummy.updateMatrix();
+    treeShadowInst.setMatrixAt(tCnt, dummy.matrix);
+
+    tCnt++;
+  }
+  trunkInst.count = tCnt;
+  canopyInst.count = lobeCnt;
+  treeShadowInst.count = tCnt;
+  trunkInst.instanceMatrix.needsUpdate = true;
+  canopyInst.instanceMatrix.needsUpdate = true;
+  treeShadowInst.instanceMatrix.needsUpdate = true;
+  if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+  group.add(trunkInst, canopyInst, treeShadowInst);
+
+  // 8. Instanced State Streetlights + Warm Night Lantern Pools (3 draw calls total)
+  const lampSpots: Array<[number, number]> = [];
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    const rad = i % 2 === 0 ? 44 : 78;
+    const lx = Math.cos(a) * rad;
+    const lz = Math.sin(a) * rad;
+    if (lx < -40 && lx > -145 && lz > 6 && lz < 90) continue;
+    if (isWater(lx, lz)) continue;
+    lampSpots.push([lx, lz]);
+  }
+  let bulbMat: THREE.MeshBasicMaterial | null = null;
+  let poolMat: THREE.MeshBasicMaterial | null = null;
+  if (lampSpots.length > 0) {
+    const poleGeo = new THREE.CylinderGeometry(0.08, 0.12, 6.2, 5);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.72 });
+    const bulbGeo = new THREE.SphereGeometry(0.28, 6, 6);
+    bulbMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+    const poolTexCanvas = document.createElement('canvas');
+    poolTexCanvas.width = 64;
+    poolTexCanvas.height = 64;
+    const pCtx = poolTexCanvas.getContext('2d')!;
+    const pGrad = pCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    pGrad.addColorStop(0, 'rgba(253,224,71,0.58)');
+    pGrad.addColorStop(0.55, 'rgba(245,158,11,0.2)');
+    pGrad.addColorStop(1, 'rgba(245,158,11,0)');
+    pCtx.fillStyle = pGrad;
+    pCtx.fillRect(0, 0, 64, 64);
+    const poolTex = new THREE.CanvasTexture(poolTexCanvas);
+    poolTex.colorSpace = THREE.SRGBColorSpace;
+    ownedTextures.push(poolTex);
+
+    const poolGeo = new THREE.PlaneGeometry(11.5, 11.5);
+    poolGeo.rotateX(-Math.PI / 2);
+    poolMat = new THREE.MeshBasicMaterial({
+      map: poolTex,
+      transparent: true,
+      opacity: 0.05,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+
+    const poleInst = new THREE.InstancedMesh(poleGeo, poleMat, lampSpots.length);
+    const bulbInst = new THREE.InstancedMesh(bulbGeo, bulbMat, lampSpots.length);
+    const poolInst = new THREE.InstancedMesh(poolGeo, poolMat, lampSpots.length);
+    poleInst.name = 'StateStreetlightPoles';
+    bulbInst.name = 'StateStreetlightBulbs';
+    poolInst.name = 'StateStreetlightPools';
+
+    for (let i = 0; i < lampSpots.length; i++) {
+      const [lx, lz] = lampSpots[i];
+      const ly = getHeight(lx, lz);
+      dummy.position.set(lx, ly + 3.1, lz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      poleInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(lx, ly + 6.25, lz);
+      dummy.updateMatrix();
+      bulbInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(lx, ly + 0.07, lz);
+      dummy.updateMatrix();
+      poolInst.setMatrixAt(i, dummy.matrix);
+    }
+    poleInst.instanceMatrix.needsUpdate = true;
+    bulbInst.instanceMatrix.needsUpdate = true;
+    poolInst.instanceMatrix.needsUpdate = true;
+    group.add(poleInst, bulbInst, poolInst);
+  }
+
+  // 9. Mega Stunt Ramps (3 bold striped launch ramps per state map!)
+  const ramps: StuntRampZone[] = [];
+  const rampStripeCanvas = document.createElement('canvas');
+  rampStripeCanvas.width = 128;
+  rampStripeCanvas.height = 128;
+  const rsCtx = rampStripeCanvas.getContext('2d')!;
+  rsCtx.fillStyle = '#1e293b';
+  rsCtx.fillRect(0, 0, 128, 128);
+  rsCtx.fillStyle = '#facc15';
+  for (let y = -128; y < 256; y += 32) {
+    rsCtx.beginPath();
+    rsCtx.moveTo(0, y);
+    rsCtx.lineTo(128, y - 48);
+    rsCtx.lineTo(128, y - 34);
+    rsCtx.lineTo(0, y + 14);
+    rsCtx.closePath();
+    rsCtx.fill();
+  }
+  const rampTex = new THREE.CanvasTexture(rampStripeCanvas);
+  rampTex.colorSpace = THREE.SRGBColorSpace;
+  ownedTextures.push(rampTex);
+
+  const rampShape = new THREE.Shape();
+  rampShape.moveTo(0, 0);
+  rampShape.lineTo(8.5, 0);
+  rampShape.lineTo(8.5, 2.75);
+  rampShape.closePath();
+  const rampGeo = new THREE.ExtrudeGeometry(rampShape, { depth: 4.8, bevelEnabled: false });
+  rampGeo.translate(-4.25, 0, -2.4);
+  rampGeo.rotateY(-Math.PI / 2);
+  const rampMat = new THREE.MeshStandardMaterial({ map: rampTex, roughness: 0.65, metalness: 0.25 });
+
+  const rampPresets: Array<[number, number, number, string]> = [
+    [28, -58, 0, 'NORTH MEGA JUMP'],
+    [-26, -78, Math.PI * 0.5, 'WEST OVERDRIVE RAMP'],
+    [62, 42, Math.PI, 'LAKEFRONT SKY LAUNCH'],
+  ];
+  for (let i = 0; i < rampPresets.length; i++) {
+    const [rx, rz, heading, label] = rampPresets[i];
+    if (isWater(rx, rz)) continue;
+    const ry = getHeight(rx, rz);
+    const mesh = new THREE.Mesh(rampGeo, rampMat);
+    mesh.position.set(rx, ry, rz);
+    mesh.rotation.y = heading;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    ramps.push({ x: rx, z: rz, heading, width: 4.8, length: 8.5, label });
+  }
+
+  // 10. Parked Vehicle & Dynamic NPC Soft Contact Shadow Discs (2 draw calls, reuses shadowDiscTex)
+  const vehShadowGeo = new THREE.PlaneGeometry(3.2, 5.2);
+  vehShadowGeo.rotateX(-Math.PI / 2);
+  const vehShadowMat = new THREE.MeshBasicMaterial({
+    map: shadowDiscTex,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+  const vehShadowInst =
+    vehicleRoots.length > 0
+      ? new THREE.InstancedMesh(vehShadowGeo, vehShadowMat, vehicleRoots.length)
+      : null;
+  if (vehShadowInst) {
+    vehShadowInst.name = 'StateVehicleContactShadows';
+    vehShadowInst.frustumCulled = false;
+    group.add(vehShadowInst);
+  } else {
+    vehShadowGeo.dispose();
+    vehShadowMat.dispose();
+  }
+
+  const npcShadowGeo = new THREE.PlaneGeometry(1.45, 1.45);
+  npcShadowGeo.rotateX(-Math.PI / 2);
+  const npcShadowMat = new THREE.MeshBasicMaterial({
+    map: shadowDiscTex,
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+  const npcShadowInst =
+    npcRoots.length > 0
+      ? new THREE.InstancedMesh(npcShadowGeo, npcShadowMat, npcRoots.length)
+      : null;
+  if (npcShadowInst) {
+    npcShadowInst.name = 'StateNpcContactShadows';
+    npcShadowInst.frustumCulled = false;
+    group.add(npcShadowInst);
+  } else {
+    npcShadowGeo.dispose();
+    npcShadowMat.dispose();
+  }
+
+  const syncContactShadows = () => {
+    if (vehShadowInst) {
+      for (let i = 0; i < vehicleRoots.length; i++) {
+        const obj = vehicleRoots[i];
+        const gy = getHeight(obj.position.x, obj.position.z);
+        dummy.position.set(obj.position.x, gy + 0.06, obj.position.z);
+        dummy.rotation.set(0, obj.rotation.y, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        vehShadowInst.setMatrixAt(i, dummy.matrix);
+      }
+      vehShadowInst.instanceMatrix.needsUpdate = true;
+    }
+    if (npcShadowInst) {
+      for (let i = 0; i < npcRoots.length; i++) {
+        const obj = npcRoots[i];
+        const gy = getHeight(obj.position.x, obj.position.z);
+        dummy.position.set(obj.position.x, gy + 0.05, obj.position.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        npcShadowInst.setMatrixAt(i, dummy.matrix);
+      }
+      npcShadowInst.instanceMatrix.needsUpdate = true;
+    }
+  };
+  syncContactShadows();
+
+  // 11. Central Monument Golden Uplift Glow Cones & Dusk/Night Ambient Fireflies
+  const upliftGeo = new THREE.ConeGeometry(8.2, 19, 14, 1, true);
+  const upliftMat = new THREE.MeshBasicMaterial({
+    color: 0xfde68a,
+    transparent: true,
+    opacity: 0.04,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const upliftSpots: Array<[number, number, number]> = [
+    [0, 0, 1.15],
+    [16, 18, 0.72],
+    [-16, 18, 0.72],
+  ];
+  for (let i = 0; i < upliftSpots.length; i++) {
+    const [ux, uz, sc] = upliftSpots[i];
+    if (isWater(ux, uz) && i > 0) continue;
+    const uy = getHeight(ux, uz);
+    const m = new THREE.Mesh(upliftGeo, upliftMat);
+    m.name = 'StateMonumentUpliftGlow';
+    m.position.set(ux, uy + 9.2 * sc, uz);
+    m.scale.setScalar(sc);
+    group.add(m);
+  }
+
+  const ffCount = 44;
+  const ffBase = new Float32Array(ffCount * 3);
+  const ffPos = new Float32Array(ffCount * 3);
+  const ffPhase = new Float32Array(ffCount);
+  for (let i = 0; i < ffCount; i++) {
+    const r = 18 + rng() * 98;
+    const a = rng() * Math.PI * 2;
+    const fx = Math.cos(a) * r;
+    const fz = Math.sin(a) * r;
+    const fy = Math.max(waterLevel + 1.4, getHeight(fx, fz) + 1.3 + rng() * 3.8);
+    ffBase[i * 3] = fx;
+    ffBase[i * 3 + 1] = fy;
+    ffBase[i * 3 + 2] = fz;
+    ffPos[i * 3] = fx;
+    ffPos[i * 3 + 1] = fy;
+    ffPos[i * 3 + 2] = fz;
+    ffPhase[i] = rng() * Math.PI * 2;
+  }
+  const ffGeo = new THREE.BufferGeometry();
+  ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+  const ffMat = new THREE.PointsMaterial({
+    color: 0xd9f99d,
+    size: 0.72,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true,
+  });
+  const fireflies = new THREE.Points(ffGeo, ffMat);
+  fireflies.name = 'StateNightFireflies';
+  fireflies.frustumCulled = false;
+  group.add(fireflies);
+
+  // 12. State Airport Blinking Runway Approach Lights & Glowing Railway Platform Edge Strips
+  const runwayCount = 16; // 8 per side along x = -86 & -66, z = 10..80
+  const rwGeo = new THREE.SphereGeometry(0.32, 6, 6);
+  const rwMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const rwInst = new THREE.InstancedMesh(rwGeo, rwMat, runwayCount);
+  rwInst.name = 'StateRunwayApproachLights';
+  const rwColor = new THREE.Color();
+  let rwIdx = 0;
+  for (let i = 0; i < 8; i++) {
+    const rz = 10 + i * 10;
+    const sides = [-86, -66];
+    for (let s = 0; s < sides.length; s++) {
+      const rx = sides[s];
+      const ry = getHeight(rx, rz);
+      dummy.position.set(rx, ry + 0.34, rz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      rwInst.setMatrixAt(rwIdx, dummy.matrix);
+      rwColor.setHex(i === 0 || i === 7 ? 0xf59e0b : 0x38bdf8);
+      rwInst.setColorAt(rwIdx, rwColor);
+      rwIdx++;
+    }
+  }
+  rwInst.instanceMatrix.needsUpdate = true;
+  if (rwInst.instanceColor) rwInst.instanceColor.needsUpdate = true;
+  group.add(rwInst);
+
+  const railStripGeo = new THREE.BoxGeometry(0.28, 0.08, 38);
+  const railStripMat = new THREE.MeshBasicMaterial({
+    color: 0xfbbf24,
+    transparent: true,
+    opacity: 0.42,
+  });
+  const railStripX = [-126, -117];
+  for (let i = 0; i < railStripX.length; i++) {
+    const sx = railStripX[i];
+    const sy = getHeight(sx, 19);
+    const strip = new THREE.Mesh(railStripGeo, railStripMat);
+    strip.name = 'StateRailwayWarningStrip';
+    strip.position.set(sx, sy + 0.14, 19);
+    group.add(strip);
+  }
+
+  let shadowSyncAccum = 0;
   const baseMistOpacity = mistMat.opacity;
 
   return {
-    update(_dt: number, elapsed: number, isNight: boolean): void {
+    ramps,
+    update(dt: number, elapsed: number, isNight: boolean, isRaining = false): void {
       const nightVal = isNight ? 1 : 0;
       waterUniforms.uTime.value = elapsed;
       waterUniforms.uNight.value = nightVal;
       grassUniforms.uTime.value = elapsed;
       grassUniforms.uNight.value = nightVal;
-      mistMat.opacity = isNight ? baseMistOpacity * 0.42 : baseMistOpacity;
+      mistMat.opacity = isRaining
+        ? Math.min(0.42, baseMistOpacity * 1.45)
+        : isNight
+          ? baseMistOpacity * 0.42
+          : baseMistOpacity;
+      if (windowMat) {
+        windowMat.emissiveIntensity = isNight ? 1.08 : isRaining ? 0.34 : 0.14;
+      }
+      if (poolMat) {
+        poolMat.opacity = isNight ? 0.72 : isRaining ? 0.22 : 0.04;
+      }
+      if (bulbMat) {
+        bulbMat.color.setHex(isNight ? 0xfef08a : isRaining ? 0xfde68a : 0x94a3b8);
+      }
+
+      // Sync parked vehicle + dynamic NPC ground shadow discs (~15 Hz keeps mobile CPU icy cool)
+      shadowSyncAccum += dt;
+      if (shadowSyncAccum >= 0.065) {
+        shadowSyncAccum = 0;
+        syncContactShadows();
+      }
+
+      // Monument uplift glow cones brighten warmly at night / storm
+      upliftMat.opacity = isNight
+        ? 0.22 + Math.sin(elapsed * 1.4) * 0.03
+        : isRaining
+          ? 0.09
+          : 0.03;
+
+      // Ambient drifting fireflies at dusk/night
+      const ffTargetOp = isNight ? 0.85 : isRaining ? 0.18 : 0.0;
+      ffMat.opacity = ffTargetOp;
+      if (ffTargetOp > 0.02) {
+        const attr = ffGeo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < ffCount; i++) {
+          const ph = ffPhase[i];
+          attr.setXYZ(
+            i,
+            ffBase[i * 3] + Math.sin(elapsed * 0.7 + ph) * 2.1,
+            ffBase[i * 3 + 1] + Math.sin(elapsed * 1.5 + ph * 1.7) * 0.75,
+            ffBase[i * 3 + 2] + Math.cos(elapsed * 0.65 + ph) * 2.1,
+          );
+        }
+        attr.needsUpdate = true;
+      }
+
+      // Blinking wave runway approach lights + pulsing railway warning edge strip
+      const rwPulse = 0.55 + Math.sin(elapsed * 6.5) * 0.45;
+      rwMat.color.setHex(
+        isNight || isRaining
+          ? rwPulse > 0.5
+            ? 0xfef08a
+            : 0x38bdf8
+          : 0x64748b,
+      );
+      railStripMat.opacity = (isNight ? 0.78 : 0.36) + Math.sin(elapsed * 4.2) * 0.16;
     },
   };
 }

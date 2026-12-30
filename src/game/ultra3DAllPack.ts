@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getSoftCumulusCloudTexture } from './cloudTexture';
 import type { WeatherType } from './types';
 import type { WorldNpc, WorldVehicle } from './world';
 
@@ -285,22 +286,26 @@ export class Ultra3DAllPack {
   private buildVolumetricCloudsAndSkyFX(): void {
     this.cloudMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.95,
+      map: getSoftCumulusCloudTexture(),
+      roughness: 1.0,
       metalness: 0.0,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.8,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     });
-    const puffGeo = new THREE.SphereGeometry(1, 10, 8);
+    const puffGeo = new THREE.PlaneGeometry(2.5, 1.35);
+    puffGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < 18; i++) {
       const cg = new THREE.Group();
-      const puffs = 4 + (i % 3);
+      const puffs = 2;
       for (let p = 0; p < puffs; p++) {
         const m = new THREE.Mesh(puffGeo, this.cloudMat);
-        const rx = 5.5 + ((i * 7 + p * 3) % 6);
-        const ry = 2.4 + (p % 2) * 1.4;
-        const rz = 4.2 + ((i + p * 5) % 4);
-        m.scale.set(rx, ry, rz);
-        m.position.set((p - puffs * 0.5) * 4.5, (p % 2) * 1.2, (Math.sin(i + p) * 2.2));
+        const rx = 12 + ((i * 7 + p * 3) % 10);
+        const rz = 10 + ((i + p * 5) % 8);
+        m.scale.set(rx, 1, rz);
+        m.position.set((p - 0.5) * 9, p * 1.4, Math.sin(i + p) * 2.5);
+        m.rotation.y = (i + p) * 0.5;
         cg.add(m);
       }
       const x = -190 + (i * 27) % 400;

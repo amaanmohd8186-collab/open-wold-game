@@ -188,6 +188,8 @@ import {
   type GhostTrackId,
   type VisionMode,
 } from './bharatActionAndWeatherPack';
+import { BharatDrivingAndSkyPack } from './bharatDrivingAndSkyPack';
+import { BharatFullEffectsPack } from './bharatFullEffectsPack';
 
 const CinematicLensShader = {
   uniforms: {
@@ -1272,6 +1274,10 @@ export class LeonidaEngine {
   private ghatHills: GhatHillsAndNaturePack | null = null;
   private bikeIkRacing: BikeIkAndRacingPack | null = null;
   private actionWeatherPack: BharatActionAndWeatherPack | null = null;
+  private drivingAndSkyPack: BharatDrivingAndSkyPack | null = null;
+  private fullEffectsPack: BharatFullEffectsPack | null = null;
+  private lastUnderwaterFx = false;
+  private megaRampCooldown = 0;
   private pendingResizeRaf = 0;
   private lastResizeW = 0;
   private lastResizeH = 0;
@@ -2930,9 +2936,23 @@ export class LeonidaEngine {
         onSetWaypoint: (x, z, _label) => this.setCustomWaypoint(x, z),
         onThunderFlash: () => {
           this.lightningFlash = Math.max(this.lightningFlash, 0.85);
-          gameAudio.playExplosion();
+          gameAudio.playThunder();
         },
       },
+    );
+    this.drivingAndSkyPack = new BharatDrivingAndSkyPack(
+      this.scene,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      this.isTouchDevice,
+      () => {
+        gameAudio.playExplosion();
+        this.showBanner('SPIKE STRIP HIT!', 'Police roadblock slowed your tires!', 'alert');
+      },
+    );
+    this.fullEffectsPack = new BharatFullEffectsPack(
+      this.scene,
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      this.isTouchDevice,
     );
 
     // Pooled Spinning Brass Shell Casings (24 instances)
@@ -6270,7 +6290,9 @@ export class LeonidaEngine {
     this.funExtras?.syncBiome(built ? built.biome : 'main', (x, z) => this.world.getSurfaceHeight(x, z));
     for (const v of this.world.vehicles) {
       this.applyCustomVehicleToRig(v);
+      this.pbrPolish.applyToVehicle(v.rig);
     }
+    this.bikeIkRacing?.upgradeVehicles(this.world.vehicles);
     // Toggle auto winter parka/scarf on both protagonists for snowy biomes (Kashmir/Ladakh)
     const isCold = Boolean(built?.isCold);
     if (this.rigs.jason.winterCoatGroup) this.rigs.jason.winterCoatGroup.visible = isCold;
@@ -8469,6 +8491,7 @@ export class LeonidaEngine {
     gameAudio.playExplosion();
     gameAudio.playShockwaveBoom();
     this.trishul?.spawnShockwave(x, y, z, Math.max(0.9, radius / 8.5));
+    this.fullEffectsPack?.spawnShockwave(x, y, z, Math.max(9, radius * 1.15), 0xfef08a, 0.65);
     this.nextGenRealism?.blastPropsAt(x, y, z, Math.max(7.5, radius * 1.15), 18);
     this.nextGenWorldFX?.spawnBlastCrater(x, z, Math.max(2.6, radius * 0.45));
     this.gunfireAlertTimer = Math.max(this.gunfireAlertTimer, 7.5);
@@ -8604,6 +8627,7 @@ export class LeonidaEngine {
         const mx = veh.x + Math.sin(turretYaw) * 4.4;
         const mz = veh.z + Math.cos(turretYaw) * 4.4;
         this.spawnExplosiveProjectile('rpg', mx, floorY + 1.85, mz, turretYaw);
+        this.fullEffectsPack?.spawnTankCannonBlast(veh.x, floorY, veh.z, turretYaw);
         this.spawnBurst(mx, floorY + 1.85, mz, 14, 0xfbbf24, 6.2);
         this.emitHud();
         return;
@@ -8962,8 +8986,17 @@ export class LeonidaEngine {
       const deadeyeMul = this.specialActiveTimer > 0 && this.protagonist === 'lucia' ? 1.65 : 1.0;
       this.careerStats.shotsFired += 1;
       this.cityExtras?.scarePigeonsNear(originX, originZ, 32);
+      const tracerDist = Math.min(w.range, 62);
+      this.fullEffectsPack?.spawnTracer(
+        startX,
+        startY,
+        startZ,
+        startX + Math.sin(aimYaw) * tracerDist,
+        startY,
+        startZ + Math.cos(aimYaw) * tracerDist,
+      );
       if (this.trishul) {
-        const tracerLen = Math.min(w.range, 62);
+        const tracerLen = tracerDist;
         this.trishul.spawnTracer(
           startX,
           startY,
@@ -9579,6 +9612,7 @@ export class LeonidaEngine {
     gameAudio.playExplosion();
     gameAudio.playShockwaveBoom();
     this.trishul?.spawnShockwave(v.x, v.y + 0.3, v.z, 1.35);
+    this.fullEffectsPack?.spawnShockwave(v.x, v.y + 0.25, v.z, 13.5, 0xf97316, 0.7);
     this.nextGenRealism?.blastPropsAt(v.x, v.y + 0.35, v.z, 11.5, 22);
     this.nextGenWorldFX?.spawnBlastCrater(v.x, v.z, 4.2);
     this.nextGenWorldFX?.detachVehiclePart(v.x, v.y, v.z, v.vx, v.vz, true);
@@ -13311,6 +13345,75 @@ export class LeonidaEngine {
           this.damageNpc(npc, dmg, Math.atan2(npc.x - apX, npc.z - apZ), true);
         },
       });
+      this.drivingAndSkyPack?.update({
+        dt,
+        camera: this.camera,
+        playerX: apX,
+        playerZ: apZ,
+        currentVehicle: veh ?? null,
+        isBraking:
+          this.heldKeys.has('KeyS') ||
+          this.heldKeys.has('ArrowDown') ||
+          this.heldKeys.has('Space') ||
+          this.virtualInput.brake,
+        nitroActive: Boolean(this.nitroActive),
+        weather: this.weather,
+        gameTimeHours: this.gameTimeHours,
+        wantedStars: this.wantedStars,
+        biome: this.stateWorlds.active ? this.stateWorlds.active.biome : 'main',
+        phase: this.phase,
+        isIndoors: ngIndoors,
+      });
+      const fxWaterLevel = this.stateWorlds.active?.waterLevel ?? -0.05;
+      const fxIsNight = this.gameTimeHours < 6.2 || this.gameTimeHours >= 18.6;
+      const fxSpeed = veh ? Math.abs(veh.speed) : Math.hypot(this.playerVx, this.playerVz);
+      this.fullEffectsPack?.update({
+        dt,
+        playerX: apX,
+        playerY: veh ? veh.y : ngGround + this.playerY,
+        playerZ: apZ,
+        playerSpeed: fxSpeed,
+        playerHeading: veh ? veh.heading : this.playerHeading,
+        isInWater: this.isSwimming,
+        waterLevel: fxWaterLevel,
+        currentVehicle: veh ?? null,
+        isIndoors: ngIndoors,
+        isNight: fxIsNight,
+        wantedStars: this.wantedStars,
+      });
+      // Nitro boost subtle camera vibration / recoil punch
+      if (this.nitroActive && veh && Math.abs(veh.speed) > 10) {
+        this.cameraShake = Math.max(this.cameraShake, 0.08);
+      }
+      // Dispatch lightweight underwater screen FX toggle only on state change
+      const isUnderwaterNow =
+        this.phase === 'playing' &&
+        !ngIndoors &&
+        ((veh?.spec.kind === 'submarine' && veh.y < fxWaterLevel - 0.15) ||
+          this.camera.position.y < fxWaterLevel + 0.05);
+      if (isUnderwaterNow !== this.lastUnderwaterFx) {
+        this.lastUnderwaterFx = isUnderwaterNow;
+        window.dispatchEvent(new CustomEvent('bharat:underwater', { detail: isUnderwaterNow }));
+      }
+      // Mega Stunt Ramp launch check inside every Indian state map
+      if (this.megaRampCooldown > 0) this.megaRampCooldown = Math.max(0, this.megaRampCooldown - dt);
+      const stateRamps = this.stateWorlds.active?.visualRealism?.ramps;
+      if (stateRamps && veh && Math.abs(veh.speed) > 13 && this.megaRampCooldown <= 0 && !ngIndoors) {
+        for (let ri = 0; ri < stateRamps.length; ri++) {
+          const rp = stateRamps[ri];
+          if (Math.hypot(veh.x - rp.x, veh.z - rp.z) < 4.4) {
+            this.megaRampCooldown = 2.8;
+            veh.y = Math.max(veh.y, this.world.getSurfaceHeight(veh.x, veh.z)) + 1.8;
+            this.playerVy = Math.max(this.playerVy, 12.5);
+            this.cash += 750;
+            this.respect += 90;
+            this.pushPopup('+$750 Mega Stunt Jump!', 'gold');
+            this.showBanner(rp.label, 'BIG AIR! +$750 · +90 Respect', 'sunset');
+            this.emitHud();
+            break;
+          }
+        }
+      }
       this.gta4World?.update({
         dt,
         elapsed: this.elapsed,
@@ -23511,6 +23614,8 @@ export class LeonidaEngine {
     this.ghatHills?.dispose();
     this.bikeIkRacing?.dispose();
     this.actionWeatherPack?.dispose();
+    this.drivingAndSkyPack?.dispose();
+    this.fullEffectsPack?.dispose();
     this.spaceSystem.dispose();
     this.customMapSystem?.dispose();
     this.lobbyStage?.dispose();
