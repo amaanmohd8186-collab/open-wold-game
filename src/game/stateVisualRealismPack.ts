@@ -39,10 +39,10 @@ const BIOME_PALETTES: Record<Exclude<StateBiomeId, 'main'>, BiomeVisualPalette> 
     hillMid: 0x7c7454,
     hillHigh: 0x686153,
     hillPeak: 0x8b8372,
-    hillHeight: 46,
-    grassBase: 0x4d6b2b,
-    grassTip: 0x9ab046,
-    grassDensity: 1.0,
+    hillHeight: 58,
+    grassBase: 0x45732b,
+    grassTip: 0xa2b846,
+    grassDensity: 0.78,
     rockBase: 0x7a7267,
     rockAlt: 0x9c9182,
     mistHex: 0xdbeafe,
@@ -464,9 +464,10 @@ function buildHorizonHillRing(
 ): THREE.Mesh {
   const radSegs = 96;
   const ringSegs = 4;
-  const innerR = 335;
-  const midR = 415;
-  const outerR = 520;
+  const innerR = 278;
+  const midR = 358;
+  const outerR = 468;
+  const effectiveHillHeight = Math.max(54, pal.hillHeight);
   const verts: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
@@ -497,11 +498,11 @@ function buildHorizonHillRing(
         Math.cos(theta * 19 + seed * 0.37) * 0.17 +
         Math.sin(theta * 31 + rIdx * 1.4) * 0.1;
       const crest = Math.max(0.18, 0.62 + wave);
-      const y = waterLevel + skirtDrop + crest * pal.hillHeight * ridgeMask;
+      const y = waterLevel + skirtDrop + crest * effectiveHillHeight * ridgeMask;
 
       verts.push(x, y, z);
 
-      const hNorm = Math.max(0, Math.min(1, (y - waterLevel) / Math.max(12, pal.hillHeight)));
+      const hNorm = Math.max(0, Math.min(1, (y - waterLevel) / Math.max(12, effectiveHillHeight)));
       if (hNorm < 0.36) tmp.copy(cLow).lerp(cMid, hNorm / 0.36);
       else if (hNorm < 0.72) tmp.copy(cMid).lerp(cHigh, (hNorm - 0.36) / 0.36);
       else tmp.copy(cHigh).lerp(cPeak, (hNorm - 0.72) / 0.28);

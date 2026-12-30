@@ -3,6 +3,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { CharacterRig } from './models';
 import type { WorldNpc, WorldVehicle } from './world';
 import type { WeatherType } from './types';
+import { getSoftCumulusCloudTexture } from './cloudTexture';
 
 export interface PhotocinematicWorldUiState {
   volumetricRays: boolean;
@@ -103,8 +104,8 @@ export class PhotocinematicMasterPack {
   // Volumetric 3D Clouds & Sun God Rays
   private cloudDeckGroup = new THREE.Group();
   private cloudClusters: Array<{ group: THREE.Group; baseX: number; baseZ: number; speed: number; phase: number }> = [];
-  private cloudTopMat!: THREE.MeshStandardMaterial;
-  private cloudBottomMat!: THREE.MeshStandardMaterial;
+  private cloudTopMat!: THREE.MeshLambertMaterial;
+  private cloudBottomMat!: THREE.MeshLambertMaterial;
   private godRaysGroup = new THREE.Group();
   private godRayMats: THREE.MeshBasicMaterial[] = [];
 
@@ -253,45 +254,46 @@ export class PhotocinematicMasterPack {
   }
 
   private buildVolumetricCloudsAndGodRays(): void {
-    // 1. Soft-Lit 3D Cumulus Cloud Deck
+    // 1. Soft Feathered Volumetric Cumulus Cloud Deck (zero bumpy sphere clusters!)
+    const cloudTex = getSoftCumulusCloudTexture();
     this.cloudTopMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xfff3df,
-        emissive: 0xffb36b,
-        emissiveIntensity: 0.22,
-        roughness: 0.92,
-        metalness: 0,
+      new THREE.MeshLambertMaterial({
+        color: 0xffffff,
+        map: cloudTex,
+        emissive: 0xffd5a6,
+        emissiveIntensity: 0.16,
         transparent: true,
-        opacity: 0.86,
+        opacity: 0.68,
         depthWrite: false,
+        side: THREE.DoubleSide,
       }),
     );
     this.cloudBottomMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x7c8ca8,
-        roughness: 0.96,
-        metalness: 0,
+      new THREE.MeshLambertMaterial({
+        color: 0xe2e8f0,
+        map: cloudTex,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.44,
         depthWrite: false,
+        side: THREE.DoubleSide,
       }),
     );
 
-    const puffGeo = this.trackGeo(new THREE.IcosahedronGeometry(1, 2));
-    for (let i = 0; i < 18; i++) {
+    const puffGeo = this.trackGeo(new THREE.PlaneGeometry(2.5, 1.35));
+    for (let i = 0; i < 16; i++) {
       const g = new THREE.Group();
-      const bx = ((hash2D(i, 1, 505) - 0.5) * 340);
-      const bz = ((hash2D(i, 2, 505) - 0.5) * 340);
-      const by = 92 + hash2D(i, 3, 505) * 28;
-      const puffCount = 5 + (i % 4);
+      const bx = (hash2D(i, 1, 505) - 0.5) * 380;
+      const bz = (hash2D(i, 2, 505) - 0.5) * 380;
+      const by = 96 + hash2D(i, 3, 505) * 28;
+      const puffCount = 3;
       for (let p = 0; p < puffCount; p++) {
         const puff = new THREE.Mesh(puffGeo, p === 0 ? this.cloudBottomMat : this.cloudTopMat);
-        const s = 7.5 + hash2D(i, p + 10, 505) * 9.0;
-        puff.scale.set(s * 1.45, s * 0.62, s * 1.15);
+        const s = 9.0 + hash2D(i, p + 10, 505) * 8.0;
+        puff.scale.set(s * 1.35, s * 0.62, 1);
         puff.position.set(
-          (p - puffCount * 0.5) * 6.5,
-          p === 0 ? -1.8 : hash2D(i, p + 20, 505) * 3.2,
-          (hash2D(i, p + 30, 505) - 0.5) * 7.5,
+          (p - 1) * 7.5,
+          p === 0 ? -1.4 : hash2D(i, p + 20, 505) * 2.4,
+          (hash2D(i, p + 30, 505) - 0.5) * 3.5,
         );
         g.add(puff);
       }
@@ -595,16 +597,19 @@ export class PhotocinematicMasterPack {
       );
       const isNight = h >= 19.5 || h < 5.2;
 
-      this.cloudTopMat.color.setHex(isNight ? 0x263248 : goldenFactor > 0.35 ? 0xffd29d : 0xf8fafc);
-      this.cloudTopMat.emissive.setHex(isNight ? 0x0f172a : 0xff9e44);
-      this.cloudTopMat.emissiveIntensity = isNight ? 0.05 : 0.14 + goldenFactor * 0.38;
-      this.cloudBottomMat.color.setHex(isNight ? 0x111827 : isRain ? 0x475569 : 0x7b8ea8);
+      this.cloudTopMat.color.setHex(isNight ? 0x334155 : goldenFactor > 0.35 ? 0xffdfc2 : 0xffffff);
+      this.cloudTopMat.emissive.setHex(isNight ? 0x0f172a : 0xffb36b);
+      this.cloudTopMat.emissiveIntensity = isNight ? 0.04 : 0.1 + goldenFactor * 0.32;
+      this.cloudTopMat.opacity = isNight ? 0.28 : isRain ? 0.62 : 0.62;
+      this.cloudBottomMat.color.setHex(isNight ? 0x1e293b : isRain ? 0x64748b : 0xdbeafe);
+      this.cloudBottomMat.opacity = isNight ? 0.2 : isRain ? 0.48 : 0.36;
 
       for (const cl of this.cloudClusters) {
         let nx = cl.baseX + this.elapsed * cl.speed;
         nx = ((nx + 210) % 420) - 210;
         cl.group.position.x = nx + playerX * 0.25;
         cl.group.position.z = cl.baseZ + playerZ * 0.25;
+        cl.group.quaternion.copy(camera.quaternion);
       }
 
       this.godRaysGroup.position.set(

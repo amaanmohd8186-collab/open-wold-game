@@ -9,9 +9,12 @@ import { AsiaGymHUD } from './components/AsiaGymHUD';
 import { StoryOverlay } from './components/StoryOverlay';
 import { PauseModal } from './components/PauseModal';
 import { PHOTO_FILTER_CSS, PhotoModeOverlay } from './components/PhotoModeOverlay';
+import type { User } from 'firebase/auth';
+import { CloudLeaderboardModal, type CloudModalTab } from './components/CloudLeaderboardModal';
 import { StatsModal } from './components/StatsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './game/data';
+import { subscribeCloudAuth } from './game/cloudSync';
 import type { VisionMode } from './game/bharatActionAndWeatherPack';
 import type { LeonidaEngine } from './game/engine';
 import { SHARED_CUSTOM_MAP_HUD, type LobbySpawnId } from './game/starterData';
@@ -313,11 +316,18 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [itemIcons, setItemIcons] = useState<Record<string, string>>({});
   const [webglError, setWebglError] = useState<string | null>(null);
-  const [engineLoading, setEngineLoading] = useState(true);
+  const pendingLaunchRef = useRef<
+    null | { type: 'start'; who?: 'jason' | 'lucia'; spawnId?: LobbySpawnId } | { type: 'continue' }
+  >(null);
   const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(checkPortraitMobile);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [bazaarOpen, setBazaarOpen] = useState(false);
+  const [cloudModal, setCloudModal] = useState<{ open: boolean; tab: CloudModalTab }>({
+    open: false,
+    tab: 'leaderboard',
+  });
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [visionMode, setVisionMode] = useState<VisionMode>('normal');
   const [underwaterFx, setUnderwaterFx] = useState(false);
 
@@ -351,13 +361,37 @@ export default function App() {
     const onUnderwater = (ev: Event) => {
       setUnderwaterFx(Boolean((ev as CustomEvent<boolean>).detail));
     };
+    const onOpenCloudModal = (ev: Event) => {
+      const tab = (ev as CustomEvent<{ tab?: CloudModalTab }>).detail?.tab ?? 'leaderboard';
+      setCloudModal({ open: true, tab });
+    };
+    const onTeleportStuntPark = () => {
+      engineRef.current?.teleportToStuntArena();
+    };
+    const onStartStreetLeague = (ev: Event) => {
+      const mode = (ev as CustomEvent<{ mode?: 'drag' | 'drift' }>).detail?.mode ?? 'drag';
+      engineRef.current?.startStreetLeague(mode);
+    };
+    const onCancelStreetLeague = () => {
+      engineRef.current?.cancelStreetLeague();
+    };
+    const unsubAuth = subscribeCloudAuth((u) => setCloudUser(u));
     window.addEventListener('bharat:vision_mode', onVision);
     window.addEventListener('bharat:cycle_vision', onCycleVision);
     window.addEventListener('bharat:underwater', onUnderwater);
+    window.addEventListener('bharat:open_cloud_modal', onOpenCloudModal);
+    window.addEventListener('bharat:teleport_stunt_park', onTeleportStuntPark);
+    window.addEventListener('bharat:start_street_league', onStartStreetLeague);
+    window.addEventListener('bharat:cancel_street_league', onCancelStreetLeague);
     return () => {
+      unsubAuth();
       window.removeEventListener('bharat:vision_mode', onVision);
       window.removeEventListener('bharat:cycle_vision', onCycleVision);
       window.removeEventListener('bharat:underwater', onUnderwater);
+      window.removeEventListener('bharat:open_cloud_modal', onOpenCloudModal);
+      window.removeEventListener('bharat:teleport_stunt_park', onTeleportStuntPark);
+      window.removeEventListener('bharat:start_street_league', onStartStreetLeague);
+      window.removeEventListener('bharat:cancel_street_league', onCancelStreetLeague);
     };
   }, []);
 
@@ -389,7 +423,6 @@ export default function App() {
     let cancelled = false;
     let created: LeonidaEngine | null = null;
     let bootRaf = 0;
-    setEngineLoading(true);
     setWebglError(null);
 
     const boot = async () => {
@@ -403,7 +436,6 @@ export default function App() {
           },
           () => {
             if (cancelled) return;
-            setEngineLoading(false);
             setWebglError('WebGL2 3D context was lost or could not be initialized on this device.');
           },
         );
@@ -414,10 +446,17 @@ export default function App() {
         }
         engineRef.current = created;
         setItemIcons(created.getItem3dIcons());
-        setEngineLoading(false);
+        const pending = pendingLaunchRef.current;
+        if (pending) {
+          pendingLaunchRef.current = null;
+          if (pending.type === 'start') {
+            created.startGame(pending.who, pending.spawnId);
+          } else {
+            created.continueSavedCareer();
+          }
+        }
       } catch (err) {
         if (cancelled) return;
-        setEngineLoading(false);
         setWebglError(
           err instanceof Error ? err.message : 'Unable to initialize 3D WebGL engine.',
         );
@@ -443,14 +482,22 @@ export default function App() {
     if (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024) {
       void requestLandscapeFullscreen();
     }
-    engineRef.current?.startGame(who, spawnId);
+    if (engineRef.current) {
+      engineRef.current.startGame(who, spawnId);
+    } else {
+      pendingLaunchRef.current = { type: 'start', who, spawnId };
+    }
   };
 
   const handleContinueCareer = () => {
     if (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024) {
       void requestLandscapeFullscreen();
     }
-    engineRef.current?.continueSavedCareer();
+    if (engineRef.current) {
+      engineRef.current.continueSavedCareer();
+    } else {
+      pendingLaunchRef.current = { type: 'continue' };
+    }
   };
 
   if (webglError) {
@@ -517,18 +564,7 @@ export default function App() {
         />
       )}
 
-      {engineLoading && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-center bg-[#0b0e17] text-center">
-          <div className="font-display text-2xl font-black tracking-[0.14em] text-[#f8fafc] italic uppercase">
-            Bharat <span className="text-[#f5b851]">VI</span>
-          </div>
-          <div className="mt-2 text-xs font-medium tracking-[0.16em] text-[#cbd5e1]/80 uppercase">
-            Loading 3D WebGL...
-          </div>
-        </div>
-      )}
-
-      {!engineLoading && hud.phase === 'title' && (
+      {hud.phase === 'title' && (
         <TitleScreen
           hud={hud}
           itemIcons={itemIcons}
@@ -562,6 +598,8 @@ export default function App() {
           onUploadCustomMap={(files) => {
             void engineRef.current?.loadCustomMap(files);
           }}
+          cloudSignedIn={Boolean(cloudUser)}
+          onOpenCloudRanks={(tab) => setCloudModal({ open: true, tab })}
         />
       )}
 
@@ -887,6 +925,24 @@ export default function App() {
       )}
 
       {statsOpen && <StatsModal hud={hud} onClose={() => setStatsOpen(false)} />}
+
+      <CloudLeaderboardModal
+        open={cloudModal.open}
+        initialTab={cloudModal.tab}
+        user={cloudUser}
+        stuntState={hud.stuntChampionship}
+        multiplayerState={hud.multiplayer ?? null}
+        exportSnapshot={() => engineRef.current?.exportCareerSnapshot() ?? null}
+        onApplyCloudCareer={(data) => engineRef.current?.applyCloudCareerData(data)}
+        onLaunchStunt={(vehicleKind) => engineRef.current?.startStuntChampionship(vehicleKind)}
+        onTeleportStuntPark={() => engineRef.current?.teleportToStuntArena()}
+        onCreateRoom={(name) => engineRef.current?.createMultiplayerRoom(name)}
+        onJoinRoom={(code, name) => engineRef.current?.joinMultiplayerRoom(code, name)}
+        onLeaveRoom={() => engineRef.current?.leaveMultiplayerRoom()}
+        onSendMultiplayerEvent={(kind) => engineRef.current?.sendMultiplayerEvent(kind)}
+        onTeleportToPeer={(peerId) => engineRef.current?.teleportToMultiplayerPeer(peerId)}
+        onClose={() => setCloudModal((prev) => ({ ...prev, open: false }))}
+      />
 
       {(hud.phase === 'finale_choice' || hud.phase === 'ending') && (
         <FinaleModal

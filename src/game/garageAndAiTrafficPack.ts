@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildSculptedTrafficCar, getBeveledBoxGeometry } from './sculpted3DHelpers';
 import type { WorldNpc, WorldVehicle } from './world';
 
 export type NeonColorKey = 'off' | 'cyan' | 'magenta' | 'emerald' | 'amber' | 'crimson';
@@ -145,8 +146,6 @@ export class GarageAndAiTrafficPack {
 
   private buildSmartAiTraffic(): void {
     const colors = [0x0ea5e9, 0xf97316, 0x10b981, 0xf8fafc, 0xec4899, 0xeab308];
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.14, metalness: 0.8 });
 
     const laneDefs: Array<{ axis: 'x' | 'z'; sign: 1 | -1; laneBase: number; startPos: number; offset: number }> = [
       { axis: 'x', sign: 1, laneBase: -14, startPos: -46, offset: 2.2 },
@@ -158,39 +157,23 @@ export class GarageAndAiTrafficPack {
     ];
 
     laneDefs.forEach((def, idx) => {
-      const g = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({
-        color: colors[idx % colors.length],
-        roughness: 0.24,
-        metalness: 0.45,
+      const built = buildSculptedTrafficCar({
+        style: idx % 3 === 0 ? 'suv' : 'sedan',
+        colorHex: colors[idx % colors.length],
+        length: 4.1,
+        width: 1.9,
       });
-      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 4.1), bodyMat);
-      chassis.position.y = 0.68;
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.62, 2.2), glassMat);
-      cabin.position.set(0, 1.32, -0.15);
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.14, 1.95), bodyMat);
-      roof.position.set(0, 1.66, -0.15);
-      g.add(chassis, cabin, roof);
-
-      // Headlights & Taillights
-      const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
-      const tlMat = new THREE.MeshBasicMaterial({ color: 0xff2233 });
-      for (const sx of [-0.62, 0.62]) {
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.08), hlMat);
-        hl.position.set(sx, 0.72, 2.05);
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.08), tlMat);
-        tl.position.set(sx, 0.74, -2.05);
-        g.add(hl, tl);
-      }
+      const g = built.group;
+      const wheels = built.wheels;
 
       // Blinking Amber Turn-Signal Indicators
       const turnLMat = new THREE.MeshBasicMaterial({ color: 0x3b2504 });
       const turnRMat = new THREE.MeshBasicMaterial({ color: 0x3b2504 });
-      const indGeo = new THREE.BoxGeometry(0.18, 0.16, 0.12);
+      const indGeo = getBeveledBoxGeometry(0.18, 0.12, 0.1, 0.025, 0.01);
       const tlF = new THREE.Mesh(indGeo, turnLMat);
-      tlF.position.set(-0.92, 0.7, 1.98);
+      tlF.position.set(-0.9, 0.58, 1.98);
       const trF = new THREE.Mesh(indGeo, turnRMat);
-      trF.position.set(0.92, 0.7, 1.98);
+      trF.position.set(0.9, 0.58, 1.98);
       g.add(tlF, trF);
 
       // Expanding 3D Sonic Honk Ripple Ring above car roof
@@ -203,20 +186,8 @@ export class GarageAndAiTrafficPack {
       });
       const honkRing = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.92, 20), honkRingMat);
       honkRing.rotation.x = -Math.PI / 2;
-      honkRing.position.set(0, 2.15, 0);
+      honkRing.position.set(0, 2.05, 0);
       g.add(honkRing);
-
-      // Wheels
-      const wheels: THREE.Object3D[] = [];
-      for (const sx of [-0.95, 0.95]) {
-        for (const wz of [1.28, -1.28]) {
-          const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 12), wheelMat);
-          wh.rotation.z = Math.PI / 2;
-          wh.position.set(sx, 0.36, wz);
-          g.add(wh);
-          wheels.push(wh);
-        }
-      }
 
       const x = def.axis === 'x' ? def.startPos : def.laneBase + def.offset;
       const z = def.axis === 'z' ? def.startPos : def.laneBase + def.offset;

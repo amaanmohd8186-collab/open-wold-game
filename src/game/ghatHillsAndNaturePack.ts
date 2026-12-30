@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WeatherType } from './types';
+import { getSoftCumulusCloudTexture } from './cloudTexture';
 
 function hash2D(x: number, y: number, seed = 701): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
@@ -113,7 +114,7 @@ export class GhatHillsAndNaturePack {
   };
 
   private cloudGroup = new THREE.Group();
-  private cloudMat!: THREE.MeshStandardMaterial;
+  private cloudMat!: THREE.MeshBasicMaterial;
   private disposed = false;
 
   // Spatial bounding box for quick O(1) region rejection
@@ -614,27 +615,29 @@ export class GhatHillsAndNaturePack {
   }
 
   private buildMountainMistClouds(): void {
-    const puffGeo = this.trackGeo(new THREE.IcosahedronGeometry(5.5, 1));
+    const puffGeo = this.trackGeo(new THREE.PlaneGeometry(19, 10.5));
     this.cloudMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshBasicMaterial({
         color: 0xf8fafc,
-        roughness: 0.95,
+        map: getSoftCumulusCloudTexture(),
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.36,
         depthWrite: false,
+        side: THREE.DoubleSide,
       }),
     );
     const anchors: Array<[number, number, number, number]> = [
       [-265, 22, -120, 1.4],
-      [-285, 25, -165, 1.7],
+      [-285, 25, -165, 1.65],
       [-235, 24, -195, 1.5],
-      [-250, 20, -82, 1.2],
+      [-250, 20, -82, 1.25],
     ];
     for (const [cx, cy, cz, sc] of anchors) {
-      for (let p = 0; p < 3; p++) {
+      for (let p = 0; p < 2; p++) {
         const m = new THREE.Mesh(puffGeo, this.cloudMat);
-        m.position.set(cx + (p - 1) * 5.2, cy + (p % 2) * 1.4, cz + (p - 1) * 2.5);
-        m.scale.set(sc * 1.45, sc * 0.52, sc);
+        m.position.set(cx + (p - 0.5) * 6.5, cy + (p % 2) * 1.4, cz + (p - 0.5) * 3.0);
+        m.scale.set(sc, sc * 0.9, 1);
+        m.rotation.y = p === 0 ? 0.35 : -0.75;
         this.cloudGroup.add(m);
       }
     }

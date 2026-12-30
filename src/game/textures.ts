@@ -126,17 +126,17 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   // 1. Crisp 512px Boulevard Asphalt + Tire Polishing + Normal/Roughness Maps
   const [roadCanvas, rCtx] = makeCanvas(512);
   rCtx.scale(0.5, 0.5);
-  rCtx.fillStyle = '#1b1f27';
+  rCtx.fillStyle = '#222731';
   rCtx.fillRect(0, 0, 1024, 1024);
 
   // Subtle dark rubber tire-wear grooves in both lanes
   const drawTireTrack = (cx: number) => {
-    const g = rCtx.createLinearGradient(cx - 48, 0, cx + 48, 0);
-    g.addColorStop(0, 'rgba(8, 10, 14, 0)');
-    g.addColorStop(0.5, 'rgba(8, 10, 14, 0.34)');
-    g.addColorStop(1, 'rgba(8, 10, 14, 0)');
+    const g = rCtx.createLinearGradient(cx - 52, 0, cx + 52, 0);
+    g.addColorStop(0, 'rgba(10, 12, 16, 0)');
+    g.addColorStop(0.5, 'rgba(10, 12, 16, 0.44)');
+    g.addColorStop(1, 'rgba(10, 12, 16, 0)');
     rCtx.fillStyle = g;
-    rCtx.fillRect(cx - 48, 0, 96, 1024);
+    rCtx.fillRect(cx - 52, 0, 104, 1024);
   };
   drawTireTrack(190);
   drawTireTrack(320);
@@ -147,13 +147,13 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   for (let i = 0; i < 16000; i++) {
     const x = (i * 131 + (i % 13) * 19) % 1024;
     const y = (i * 271 + (i % 17) * 23) % 1024;
-    const v = 20 + (i % 28);
-    rCtx.fillStyle = i % 11 === 0 ? `rgb(${v + 18},${v + 20},${v + 24})` : `rgb(${v},${v + 2},${v + 5})`;
+    const v = 26 + (i % 34);
+    rCtx.fillStyle = i % 9 === 0 ? `rgb(${v + 24},${v + 26},${v + 30})` : `rgb(${v},${v + 2},${v + 6})`;
     rCtx.fillRect(x, y, 2, 2);
   }
 
   // Subtle hairline tar seams for realism
-  rCtx.strokeStyle = 'rgba(8, 10, 13, 0.55)';
+  rCtx.strokeStyle = 'rgba(8, 10, 13, 0.6)';
   rCtx.lineWidth = 2;
   for (let s = 0; s < 5; s++) {
     const sy = 110 + s * 195;
@@ -164,14 +164,24 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     rCtx.stroke();
   }
 
-  // Concrete road edge gutters & crisp white shoulder stripes
-  rCtx.fillStyle = '#7c8491';
+  // Concrete road edge gutters & curb ambient occlusion band + crisp white shoulder stripes
+  rCtx.fillStyle = '#858d99';
   rCtx.fillRect(0, 0, 26, 1024);
   rCtx.fillRect(998, 0, 26, 1024);
-  rCtx.fillStyle = '#475569';
-  rCtx.fillRect(26, 0, 8, 1024);
-  rCtx.fillRect(990, 0, 8, 1024);
-  rCtx.fillStyle = 'rgba(248, 250, 252, 0.88)';
+  rCtx.fillStyle = '#334155';
+  rCtx.fillRect(26, 0, 10, 1024);
+  rCtx.fillRect(988, 0, 10, 1024);
+  const aoL = rCtx.createLinearGradient(26, 0, 72, 0);
+  aoL.addColorStop(0, 'rgba(6, 8, 12, 0.45)');
+  aoL.addColorStop(1, 'rgba(6, 8, 12, 0)');
+  rCtx.fillStyle = aoL;
+  rCtx.fillRect(26, 0, 46, 1024);
+  const aoR = rCtx.createLinearGradient(998, 0, 952, 0);
+  aoR.addColorStop(0, 'rgba(6, 8, 12, 0.45)');
+  aoR.addColorStop(1, 'rgba(6, 8, 12, 0)');
+  rCtx.fillStyle = aoR;
+  rCtx.fillRect(952, 0, 46, 1024);
+  rCtx.fillStyle = 'rgba(248, 250, 252, 0.9)';
   rCtx.fillRect(46, 0, 10, 1024);
   rCtx.fillRect(968, 0, 10, 1024);
 

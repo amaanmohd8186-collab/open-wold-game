@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { CharacterRig, createNpcCharacter } from './models';
+import {
+  buildSculptedHumanFigure,
+  buildSculptedTrafficCar,
+  buildSculptedTrafficTruck,
+  getBeveledBoxGeometry,
+} from './sculpted3DHelpers';
 import { ProceduralTextureSet } from './textures';
 import { IndiaStateInfo, InteractiveSpot, StateBiomeId, VehicleKind } from './types';
 import type { ColliderBox, WorldVehicle } from './world';
@@ -142,7 +148,28 @@ export function createStateGroundTexture(biome: BiomeKey, owned: THREE.Texture[]
         ctx.lineTo(sx + (rng() - 0.5) * 68, sy + (rng() - 0.5) * 48);
         ctx.stroke();
       }
-    } else if (biome === 'varanasi' || biome === 'mumbai' || biome === 'kolkata' || biome === 'hyderabad') {
+    } else if (biome === 'hyderabad') {
+      // Natural Deccan earth, dry savanna grass mottling & weathered granite grit (zero grid lines!)
+      for (let i = 0; i < 420; i++) {
+        const px = rng() * 256;
+        const py = rng() * 256;
+        const rad = 4 + rng() * 14;
+        ctx.fillStyle =
+          i % 3 === 0
+            ? 'rgba(132, 168, 72, 0.14)'
+            : i % 3 === 1
+              ? 'rgba(180, 125, 64, 0.12)'
+              : 'rgba(120, 113, 108, 0.11)';
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < 720; i++) {
+        const v = Math.floor(135 + rng() * 95);
+        ctx.fillStyle = i % 2 === 0 ? `rgba(${v},${v - 8},${v - 16},0.22)` : 'rgba(92,126,56,0.2)';
+        ctx.fillRect(rng() * 256, rng() * 256, 1.8, 2 + rng() * 3.5);
+      }
+    } else if (biome === 'varanasi' || biome === 'mumbai' || biome === 'kolkata') {
       // Flagstone / weathered earth / plaza grit
       ctx.strokeStyle = 'rgba(90,85,78,0.16)';
       ctx.lineWidth = 1.5;
@@ -377,121 +404,82 @@ export interface BuildStateExtrasInput {
   spawnVehicle: (kind: VehicleKind, id: string, x: number, y: number, z: number, heading: number, color?: number) => WorldVehicle;
 }
 
-/** Build a smooth stylized low-poly road vehicle for state AI traffic/convoys (zero heavy draw calls). */
+/** Build sculpted 3D road vehicles, bikes & riders for state AI traffic/convoys (cached geometries). */
 function makeTrafficMesh(
   kind: 'bullet' | 'army_truck' | 'thar' | 'taxi' | 'suv' | 'truck',
 ): { group: THREE.Group; wheels: THREE.Object3D[]; riderPivot?: THREE.Object3D } {
-  const g = new THREE.Group();
-  const wheels: THREE.Object3D[] = [];
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.5 });
-  const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  const tlMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-  const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 10);
-  wGeo.rotateZ(Math.PI / 2);
-
   if (kind === 'bullet') {
+    const g = new THREE.Group();
+    const wheels: THREE.Object3D[] = [];
     const riderPivot = new THREE.Group();
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.4, metalness: 0.6 });
-    const tankMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.3, metalness: 0.55 });
-    const chrome = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, roughness: 0.25, metalness: 0.85 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.48, 1.55), frameMat);
-    body.position.set(0, 0.56, 0);
-    const tank = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.62), tankMat);
-    tank.position.set(0, 0.86, 0.26);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.06), chrome);
-    bar.position.set(0, 1.06, 0.64);
+    const tankMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.28, metalness: 0.6 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.9 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+    const chassis = new THREE.Mesh(getBeveledBoxGeometry(0.32, 0.36, 1.48, 0.08, 0.03), frameMat);
+    chassis.position.set(0, 0.56, 0);
+    const engineFin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.32, 10), chrome);
+    engineFin.position.set(0, 0.54, 0.08);
+    const tank = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), tankMat);
+    tank.scale.set(0.84, 0.68, 1.42);
+    tank.position.set(0, 0.88, 0.26);
+    const seat = new THREE.Mesh(getBeveledBoxGeometry(0.3, 0.13, 0.72, 0.05, 0.02), frameMat);
+    seat.position.set(0, 0.78, -0.25);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.76, 8), chrome);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(0, 1.04, 0.62);
     const hl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), hlMat);
     hl.position.set(0, 0.92, 0.86);
-    // Rider with jacket & helmet
-    const jacketMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.75 });
-    const helmMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.3, metalness: 0.3 });
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.28), jacketMat);
-    torso.position.set(0, 1.24, -0.08);
-    torso.rotation.x = 0.22;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), helmMat);
-    head.position.set(0, 1.66, 0.02);
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.42, 0.34), new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.8 }));
-    pack.position.set(0, 1.08, -0.62);
-    riderPivot.add(body, tank, bar, hl, torso, head, pack);
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.05, 8), chrome);
+    exhaust.rotation.x = Math.PI / 2;
+    exhaust.position.set(0.2, 0.34, -0.32);
+
+    const rider = buildSculptedHumanFigure({
+      shirtColor: 0x0f172a,
+      headgear: 'helmet',
+      headgearColor: 0xf97316,
+      pose: 'seated_moto',
+    });
+    rider.group.position.set(0, 0.82, -0.14);
+    rider.group.rotation.x = 0.2;
+
+    const pack = new THREE.Mesh(
+      getBeveledBoxGeometry(0.42, 0.4, 0.32, 0.05, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.75 }),
+    );
+    pack.position.set(0, 1.06, -0.62);
+    riderPivot.add(chassis, engineFin, tank, seat, bar, hl, exhaust, rider.group, pack);
+
     for (const wz of [-0.66, 0.68]) {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.14, 10), tireMat);
-      w.rotation.z = Math.PI / 2;
-      w.position.set(0, 0.32, wz);
-      riderPivot.add(w);
-      wheels.push(w);
+      const wPivot = new THREE.Group();
+      wPivot.position.set(0, 0.32, wz);
+      const tire = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.09, 8, 16), tireMat);
+      tire.rotation.y = Math.PI / 2;
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 10), chrome);
+      rim.rotation.z = Math.PI / 2;
+      wPivot.add(tire, rim);
+      riderPivot.add(wPivot);
+      wheels.push(wPivot);
     }
     g.add(riderPivot);
     return { group: g, wheels, riderPivot };
   }
 
   if (kind === 'army_truck' || kind === 'truck') {
-    const isArmy = kind === 'army_truck';
-    const cabMat = new THREE.MeshStandardMaterial({ color: isArmy ? 0x3f4f2f : 0xd97706, roughness: 0.78 });
-    const tarpMat = new THREE.MeshStandardMaterial({ color: isArmy ? 0x364526 : 0x1d4ed8, roughness: 0.88 });
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.25, 1.75, 2.05), cabMat);
-    cab.position.set(0, 1.38, 1.85);
-    const ws = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.68, 0.08), glassMat);
-    ws.position.set(0, 1.75, 2.86);
-    const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.15, 4.15), tarpMat);
-    cargo.position.set(0, 1.68, -1.35);
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.42, 6.2), tireMat);
-    chassis.position.set(0, 0.56, -0.15);
-    g.add(cab, ws, cargo, chassis);
-    for (const sx of [-0.75, 0.75]) {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.08), hlMat);
-      hl.position.set(sx, 0.95, 2.9);
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.08), tlMat);
-      tl.position.set(sx, 0.78, -3.44);
-      g.add(hl, tl);
-    }
-    for (const sx of [-1.14, 1.14]) {
-      for (const wz of [-2.4, -0.9, 1.85]) {
-        const w = new THREE.Mesh(wGeo, tireMat);
-        w.scale.set(1.25, 1.35, 1.35);
-        w.position.set(sx, 0.48, wz);
-        g.add(w);
-        wheels.push(w);
-      }
-    }
-    return { group: g, wheels };
+    return buildSculptedTrafficTruck(kind === 'army_truck');
   }
 
-  const col = kind === 'taxi' ? 0xfacc15 : kind === 'thar' ? 0xb91c1c : 0xe2e8f0;
-  const bodyMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.42, metalness: 0.28 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: kind === 'thar' ? 0x18181b : col, roughness: 0.5 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.78, 3.95), bodyMat);
-  body.position.set(0, 0.72, 0);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.68, kind === 'thar' ? 2.1 : 2.25), roofMat);
-  cabin.position.set(0, 1.42, -0.2);
-  const ws = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.52, 0.08), glassMat);
-  ws.position.set(0, 1.4, kind === 'thar' ? 0.86 : 0.94);
-  g.add(body, cabin, ws);
-  if (kind === 'thar') {
-    const rack = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.14, 1.6), tireMat);
-    rack.position.set(0, 1.82, -0.22);
-    const spare = new THREE.Mesh(wGeo, tireMat);
-    spare.rotation.z = 0;
-    spare.rotation.x = Math.PI / 2;
-    spare.position.set(0, 0.95, -2.06);
-    g.add(rack, spare);
-  }
-  for (const sx of [-0.62, 0.62]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.08), hlMat);
-    hl.position.set(sx, 0.78, 1.98);
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.08), tlMat);
-    tl.position.set(sx, 0.78, -1.98);
-    g.add(hl, tl);
-  }
-  for (const sx of [-0.94, 0.94]) {
-    for (const wz of [-1.25, 1.25]) {
-      const w = new THREE.Mesh(wGeo, tireMat);
-      w.position.set(sx, 0.36, wz);
-      g.add(w);
-      wheels.push(w);
-    }
-  }
-  return { group: g, wheels };
+  const built = buildSculptedTrafficCar({
+    style: kind === 'thar' ? 'thar' : kind === 'suv' ? 'suv' : 'sedan',
+    colorHex: kind === 'taxi' ? 0xfacc15 : kind === 'thar' ? 0xb91c1c : 0xe2e8f0,
+    roofColorHex: kind === 'thar' ? 0x18181b : undefined,
+    length: 3.95,
+    width: 1.88,
+    hasTaxiSign: kind === 'taxi',
+  });
+  return { group: built.group, wheels: built.wheels };
 }
 
 function makeWildlifeMesh(kind: WildlifeActor['kind']): Omit<WildlifeActor, 'cx' | 'cz' | 'radius' | 'angle' | 'speed' | 'phase' | 'baseY'> {
@@ -1266,10 +1254,21 @@ export function buildStateWorldExtras(input: BuildStateExtrasInput): StateWorldE
     }
   }
 
-  // Helper to build a row of traditional Indian market stalls with flapping awnings
+  // Helper to build a row of traditional 3D Indian market shops & upper chawl facades
   const addBazaarRow = (cx: number, cz: number, heading: number, count: number, wallHex: number, trimHex: number, title: string) => {
-    const wallMat = new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.8 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.65 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.78 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.62 });
+    const plinthMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.65 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x5c3415, roughness: 0.78 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xfde68a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.42,
+      roughness: 0.35,
+    });
+    const tankMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+    const acMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55 });
     const awningCols = [0xdc2626, 0x0284c7, 0xeab308, 0x16a34a, 0xea580c, 0x9333ea];
     const rx = Math.cos(heading);
     const rz = -Math.sin(heading);
@@ -1283,31 +1282,124 @@ export function buildStateWorldExtras(input: BuildStateExtrasInput): StateWorldE
       const sg = new THREE.Group();
       sg.position.set(sx, sy, sz);
       sg.rotation.y = heading;
-      const h = 4.2 + (i % 2) * 1.4;
-      const bld = new THREE.Mesh(new THREE.BoxGeometry(7.2, h, 5.4), wallMat);
-      bld.position.y = h * 0.5;
-      const band = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.55, 5.7), trimMat);
-      band.position.y = h - 0.15;
-      const door = new THREE.Mesh(
-        new THREE.BoxGeometry(2.6, 2.5, 0.18),
-        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfde68a : 0xfdba74 }),
-      );
-      door.position.set(0, 1.25, 2.72);
-      const awn = new THREE.Mesh(
-        new THREE.BoxGeometry(6.8, 0.1, 2.1),
-        new THREE.MeshStandardMaterial({ color: awningCols[i % awningCols.length], roughness: 0.78 }),
-      );
-      awn.position.set(0, 2.85, 3.65);
-      awn.rotation.x = 0.28;
-      flappingAwnings.push({ mesh: awn, phase: i * 1.1 });
-      if (h > 4.8) {
-        const balc = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.75, 0.95), trimMat);
-        balc.position.set(0, 3.9, 3.1);
-        sg.add(balc);
+      const h = 4.6 + (i % 2) * 1.8;
+
+      // Stepped stone foundation plinth
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(7.55, 0.38, 5.75), plinthMat);
+      plinth.position.y = 0.19;
+      plinth.castShadow = true;
+
+      // Beveled main building shell
+      const bld = new THREE.Mesh(getBeveledBoxGeometry(7.2, h - 0.34, 5.4, 0.12), wallMat);
+      bld.position.y = 0.34 + (h - 0.34) * 0.5;
+      bld.castShadow = true;
+      bld.receiveShadow = true;
+
+      // 4 corner structural pilasters + cornice parapet band
+      for (const px of [-3.48, 3.48]) {
+        for (const pz of [-2.58, 2.58]) {
+          const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.42, h, 0.42), trimMat);
+          pilaster.position.set(px, h * 0.5, pz);
+          sg.add(pilaster);
+        }
       }
-      sg.add(bld, band, door, awn);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.48, 5.8), trimMat);
+      band.position.y = h - 0.18;
+      // Rooftop parapet rim
+      const parapetF = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.42, 0.24), trimMat);
+      parapetF.position.set(0, h + 0.21, 2.62);
+      const parapetB = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.42, 0.24), trimMat);
+      parapetB.position.set(0, h + 0.21, -2.62);
+      sg.add(plinth, bld, band, parapetF, parapetB);
+
+      // Ground floor recessed glowing shop entrance + wooden frame + fascia signboard
+      const shopFrame = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.65, 0.28), frameMat);
+      shopFrame.position.set(0, 1.52, 2.66);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(2.9, 2.38, 0.16), glassMat);
+      door.position.set(0, 1.48, 2.75);
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(4.6, 0.62, 0.22),
+        new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          emissive: awningCols[(i + 1) % awningCols.length],
+          emissiveIntensity: 0.45,
+          roughness: 0.4,
+        }),
+      );
+      signBoard.position.set(0, 3.18, 2.82);
+      sg.add(shopFrame, door, signBoard);
+
+      // Striped sloped market awning + twin front iron support posts
+      const awnColor = awningCols[i % awningCols.length];
+      const awnMat = new THREE.MeshStandardMaterial({ color: awnColor, roughness: 0.72 });
+      const awn = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.12, 2.15), awnMat);
+      awn.position.set(0, 2.78, 3.72);
+      awn.rotation.x = 0.26;
+      awn.castShadow = true;
+      flappingAwnings.push({ mesh: awn, phase: i * 1.1 });
+      const awnTrim = new THREE.Mesh(new THREE.BoxGeometry(6.94, 0.18, 0.16), trimMat);
+      awnTrim.position.set(0, 2.48, 4.74);
+      sg.add(awn, awnTrim);
+      for (const px of [-3.15, 3.15]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 2.55, 6), metalMat);
+        post.position.set(px, 1.28, 4.65);
+        sg.add(post);
+      }
+
+      // Side & back recessed window bays + stone chajja sunshades (360-degree depth)
+      for (const sx of [-3.64, 3.64]) {
+        for (const wz of [-1.2, 1.2]) {
+          const wFrame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.28, 1.24), frameMat);
+          wFrame.position.set(sx, 2.35, wz);
+          const wGlass = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.04, 1.02), glassMat);
+          wGlass.position.set(sx + Math.sign(sx) * 0.05, 2.35, wz);
+          const chajja = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 1.48), trimMat);
+          chajja.position.set(sx + Math.sign(sx) * 0.14, 3.04, wz);
+          sg.add(wFrame, wGlass, chajja);
+        }
+      }
+      for (const bx of [-1.9, 1.9]) {
+        const bFrame = new THREE.Mesh(new THREE.BoxGeometry(1.36, 1.32, 0.16), frameMat);
+        bFrame.position.set(bx, 2.45, -2.72);
+        const bGlass = new THREE.Mesh(new THREE.BoxGeometry(1.12, 1.08, 0.08), glassMat);
+        bGlass.position.set(bx, 2.45, -2.77);
+        const bChajja = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.1, 0.42), trimMat);
+        bChajja.position.set(bx, 3.16, -2.86);
+        sg.add(bFrame, bGlass, bChajja);
+      }
+
+      // Upper balcony with vertical iron railings + twin 2nd-floor windows on taller buildings
+      if (h > 5.0) {
+        const balcSlab = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 1.25), trimMat);
+        balcSlab.position.set(0, 3.72, 3.32);
+        const railBar = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.08, 0.08), metalMat);
+        railBar.position.set(0, 4.48, 3.88);
+        sg.add(balcSlab, railBar);
+        for (let rxPos = -2.6; rxPos <= 2.61; rxPos += 0.65) {
+          const picket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.06), metalMat);
+          picket.position.set(rxPos, 4.12, 3.88);
+          sg.add(picket);
+        }
+        for (const ux of [-1.65, 1.65]) {
+          const uFrame = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.32, 0.18), frameMat);
+          uFrame.position.set(ux, 4.8, 2.71);
+          const uGlass = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.08, 0.1), glassMat);
+          uGlass.position.set(ux, 4.8, 2.77);
+          const uChajja = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.11, 0.46), trimMat);
+          uChajja.position.set(ux, 5.52, 2.88);
+          sg.add(uFrame, uGlass, uChajja);
+        }
+      }
+
+      // Rooftop black water tank + split-AC outdoor condenser unit
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.62, 1.05, 10), tankMat);
+      tank.position.set(-2.1 + (i % 3) * 1.4, h + 0.52, -1.2);
+      const acBox = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.56, 0.44), acMat);
+      acBox.position.set(2.55, 3.55, 2.88);
+      sg.add(tank, acBox);
+
       group.add(sg);
-      colliders.push({ minX: sx - 3.6, maxX: sx + 3.6, minZ: sz - 2.8, maxZ: sz + 2.8, maxY: sy + h, label: title });
+      colliders.push({ minX: sx - 3.7, maxX: sx + 3.7, minZ: sz - 2.9, maxZ: sz + 2.9, maxY: sy + h, label: title });
       if (i % 2 === 0) {
         addSeatedNpc(group, textures, sx + fx * 4.4, getHeight(sx + fx * 4.4, sz + fz * 4.4), sz + fz * 4.4, heading, awningCols[(i + 2) % awningCols.length], isCold, seatedNpcs, coldNpcAnchors, i);
       }
@@ -1652,7 +1744,31 @@ export function buildStateWorldExtras(input: BuildStateExtrasInput): StateWorldE
   const hutWallMat = new THREE.MeshStandardMaterial({ color: biome === 'rajasthan' ? 0xfed7aa : 0xf1f5f9, roughness: 0.85 });
   const hutRoofMat = new THREE.MeshStandardMaterial({ color: biome === 'ladakh' ? 0x7f1d1d : 0x9a3412, roughness: 0.82 });
   const treeTrunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 3.6, 6);
-  const treeCrownGeo = isCold ? new THREE.ConeGeometry(1.9, 5.2, 7) : new THREE.DodecahedronGeometry(2.1, 0);
+  const buildThreeTierPineGeo = (): THREE.BufferGeometry => {
+    const pos: number[] = [];
+    const norm: number[] = [];
+    const tiers = [
+      { r: 2.15, h: 2.7, y: -1.1 },
+      { r: 1.65, h: 2.4, y: 0.45 },
+      { r: 1.12, h: 2.1, y: 1.85 },
+    ];
+    for (const t of tiers) {
+      const g = new THREE.ConeGeometry(t.r, t.h, 7).toNonIndexed();
+      g.translate(0, t.y, 0);
+      const pAttr = g.getAttribute('position');
+      const nAttr = g.getAttribute('normal');
+      for (let k = 0; k < pAttr.count; k++) {
+        pos.push(pAttr.getX(k), pAttr.getY(k), pAttr.getZ(k));
+        norm.push(nAttr.getX(k), nAttr.getY(k), nAttr.getZ(k));
+      }
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+    return out;
+  };
+  const treeCrownGeo = isCold ? buildThreeTierPineGeo() : new THREE.DodecahedronGeometry(2.1, 0);
   let placedTrees = 0;
   let placedHuts = 0;
   for (let i = 0; i < 240 && (placedTrees < 75 || placedHuts < 18); i++) {
@@ -1736,39 +1852,26 @@ export function buildStateWorldExtras(input: BuildStateExtrasInput): StateWorldE
     });
   }
 
-  // 7b. Two Patrolling State Police SUVs (cruise calmly; actively chase when wantedStars > 0)
-  const polBodyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.25 });
-  const polStripeMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4 });
-  const polGlassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.6 });
-  const polWheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
-  const polWheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 10);
-  polWheelGeo.rotateZ(Math.PI / 2);
+  // 7b. Two Patrolling State Police SUVs (sculpted 3D SUVs; cruise calmly; chase when wantedStars > 0)
+  const polStripeMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.38 });
   for (let i = 0; i < 2; i++) {
-    const pg = new THREE.Group();
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.9, 4.35), polBodyMat);
-    chassis.position.y = 0.78;
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.26, 4.4), polStripeMat);
-    stripe.position.y = 0.68;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.72, 2.55), polBodyMat);
-    cabin.position.set(0, 1.54, -0.2);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.46, 2.1), polGlassMat);
-    glass.position.set(0, 1.56, -0.2);
+    const builtPol = buildSculptedTrafficCar({
+      style: 'suv',
+      colorHex: 0xf8fafc,
+      roofColorHex: 0xf8fafc,
+      length: 4.35,
+      width: 2.02,
+    });
+    const pg = builtPol.group;
+    const stripe = new THREE.Mesh(getBeveledBoxGeometry(1.94, 0.14, 3.3, 0.04, 0.015), polStripeMat);
+    stripe.position.set(0, 0.68, -0.05);
     const redBar = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
     const blueBar = new THREE.MeshBasicMaterial({ color: 0x1e3a8a });
-    const rLamp = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.24), redBar);
-    rLamp.position.set(-0.34, 1.98, 0.05);
-    const bLamp = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.24), blueBar);
-    bLamp.position.set(0.34, 1.98, 0.05);
-    const wheels: THREE.Object3D[] = [];
-    for (const wx of [-0.98, 0.98]) {
-      for (const wz of [-1.35, 1.35]) {
-        const w = new THREE.Mesh(polWheelGeo, polWheelMat);
-        w.position.set(wx, 0.42, wz);
-        pg.add(w);
-        wheels.push(w);
-      }
-    }
-    pg.add(chassis, stripe, cabin, glass, rLamp, bLamp);
+    const rLamp = new THREE.Mesh(getBeveledBoxGeometry(0.55, 0.14, 0.22, 0.04, 0.018), redBar);
+    rLamp.position.set(-0.34, 1.56, 0.05);
+    const bLamp = new THREE.Mesh(getBeveledBoxGeometry(0.55, 0.14, 0.22, 0.04, 0.018), blueBar);
+    bLamp.position.set(0.34, 1.56, 0.05);
+    pg.add(stripe, rLamp, bLamp);
     const pT = i === 0 ? 0.26 : 0.72;
     const ph = sampleLoopAt(outerLoop, pT, _vA);
     pg.position.set(_vA.x, _vA.y, _vA.z);
@@ -1776,7 +1879,7 @@ export function buildStateWorldExtras(input: BuildStateExtrasInput): StateWorldE
     group.add(pg);
     policeUnits.push({
       group: pg,
-      wheels,
+      wheels: builtPol.wheels,
       redBar,
       blueBar,
       x: _vA.x,

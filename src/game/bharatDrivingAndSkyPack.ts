@@ -480,13 +480,13 @@ export class BharatDrivingAndSkyPack {
     const arcX = Math.cos(sunAngle) * 210;
     this.sunHaloMesh.position.set(playerX + arcX, arcY, playerZ - 210);
     this.sunHaloMesh.quaternion.copy(camera.quaternion);
-    this.sunHaloMat.color.setHex(isNight ? 0xcbd5e1 : isSunset ? 0xfb923c : 0xfef9c3);
-    this.sunHaloMat.opacity = isRain ? 0.2 : isNight ? 0.45 : isSunset ? 0.85 : 0.68;
+    this.sunHaloMat.color.setHex(isNight ? 0xcbd5e1 : isSunset ? 0xfb923c : 0xfef3c7);
+    this.sunHaloMat.opacity = isRain ? 0.14 : isNight ? 0.26 : isSunset ? 0.58 : 0.42;
 
     this.cloudMat.color.setHex(
-      isRain ? 0x475569 : isNight ? 0x1e293b : isSunset ? 0xfdba74 : 0xf8fafc,
+      isRain ? 0x64748b : isNight ? 0x334155 : isSunset ? 0xffdfc2 : 0xffffff,
     );
-    this.cloudMat.opacity = isNight ? 0.16 : isRain ? 0.56 : 0.42;
+    this.cloudMat.opacity = isNight ? 0.18 : isRain ? 0.5 : 0.46;
     for (let i = 0; i < this.clouds.length; i++) {
       const c = this.clouds[i];
       c.angle += c.speed * dt;

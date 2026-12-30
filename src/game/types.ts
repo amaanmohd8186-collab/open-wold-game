@@ -1440,4 +1440,54 @@ export interface HudSnapshot {
   currentCityName?: string | null;
   regionalBag?: RegionalBagEntry[];
   regionalCollectedIds?: string[];
+  stuntChampionship?: StuntChampionshipHudState | null;
+  streetLeague?: {
+    active: boolean;
+    mode: 'drag' | 'drift';
+    phase: 'countdown' | 'racing' | 'done';
+    countdownSec: number;
+    position: number;
+    totalRacers: number;
+    progressPct: number;
+    driftScore: number;
+    elapsedSec: number;
+    bestDragSec: number;
+    bestDriftScore: number;
+    lastResult: string | null;
+  } | null;
+  multiplayer?: {
+    connected: boolean;
+    roomCode: string | null;
+    selfId: string | null;
+    peers: Array<{
+      id: string;
+      name: string;
+      protagonist: 'jason' | 'lucia';
+      x: number;
+      y: number;
+      z: number;
+      heading: number;
+      speedKmh: number;
+      vehicleKind: string | null;
+      stateId: string;
+      updatedAt: number;
+    }>;
+    lastError: string | null;
+    lastEvent: string | null;
+  } | null;
 }
+
+export interface StuntChampionshipHudState {
+  active: boolean;
+  insideArena: boolean;
+  mode: 'rickshaw' | 'thar_4x4' | 'free';
+  ringsCleared: number;
+  totalRings: number;
+  bestJumpDistM: number;
+  currentJumpDistM: number;
+  bestTimeSec: number;
+  runTimeSec: number;
+  flipsTotal: number;
+  lastBadge: string;
+}
+

@@ -778,37 +778,70 @@ function addLocalStall(
 ): void {
   const g = new THREE.Group();
   g.position.set(x, y, z);
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82 });
-  const awningMat = new THREE.MeshStandardMaterial({ color: awningHex, roughness: 0.72 });
-  const counter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.1, 1.4), woodMat);
-  counter.position.set(0, 0.55, 0);
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+  const trimWoodMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.82 });
+  const awningMat = new THREE.MeshStandardMaterial({ color: awningHex, roughness: 0.68 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.78, roughness: 0.28 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.35 });
+  const tawaMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.45 });
+  const emberMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.4 });
+
+  // Stone base apron + front wood counter with corner beams & stainless counter top
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, 1.85), trimWoodMat);
+  plinth.position.set(0, 0.07, 0);
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.05, 1.38), woodMat);
+  counter.position.set(0, 0.66, 0);
   counter.castShadow = true;
-  g.add(counter);
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(3.52, 0.09, 1.48), steelMat);
+  counterTop.position.set(0, 1.22, 0);
+  const backShelf = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.12, 0.45), trimWoodMat);
+  backShelf.position.set(0, 1.85, -0.52);
+  g.add(plinth, counter, counterTop, backShelf);
+
+  // Brass chai kettle / samovar, steaming pot, spice jars & glowing tawa
+  const samovar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.56, 10), brassMat);
+  samovar.position.set(-1.05, 1.54, 0.08);
+  const kettle = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), steelMat);
+  kettle.position.set(0.15, 1.46, 0.12);
+  const tawa = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.38, 0.08, 12), tawaMat);
+  tawa.position.set(0.95, 1.3, 0.1);
+  const coalGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.05, 10), emberMat);
+  coalGlow.position.set(0.95, 1.25, 0.1);
+  for (let j = -2; j <= 2; j++) {
+    const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.26, 8), j % 2 === 0 ? brassMat : steelMat);
+    jar.position.set(j * 0.48, 2.04, -0.5);
+    g.add(jar);
+  }
+  g.add(samovar, kettle, tawa, coalGlow);
+
   for (const sx of [-1.55, 1.55]) {
     for (const sz of [-0.55, 0.55]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.6, 6), woodMat);
-      p.position.set(sx, 1.3, sz);
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 2.7, 7), trimWoodMat);
+      p.position.set(sx, 1.38, sz);
       g.add(p);
     }
   }
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.25, 2.2), awningMat);
-  roof.position.set(0, 2.75, 0.08);
-  roof.rotation.x = 0.14;
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(4.05, 0.22, 2.35), awningMat);
+  roof.position.set(0, 2.78, 0.08);
+  roof.rotation.x = 0.16;
   roof.castShadow = true;
-  g.add(roof);
+  const valence = new THREE.Mesh(new THREE.BoxGeometry(4.06, 0.24, 0.12), trimWoodMat);
+  valence.position.set(0, 2.52, 1.22);
+  g.add(roof, valence);
+
   const tex = createSignTexture(title, subtitle, '#1c1917', accentHex);
   ownedTextures.push(tex);
-  const signCase = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.92, 0.18), woodMat);
-  signCase.position.set(0, 3.25, 0.8);
+  const signCase = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.94, 0.18), trimWoodMat);
+  signCase.position.set(0, 3.3, 0.8);
   const stallFaceMat = new THREE.MeshBasicMaterial({ map: tex });
   const sign = new THREE.Mesh(
-    new THREE.BoxGeometry(3.1, 0.72, 0.1),
+    new THREE.BoxGeometry(3.16, 0.74, 0.1),
     [woodMat, woodMat, woodMat, woodMat, stallFaceMat, woodMat],
   );
-  sign.position.set(0, 3.25, 0.92);
+  sign.position.set(0, 3.3, 0.92);
   g.add(signCase, sign);
   parent.add(g);
-  colliders?.push({ minX: x - 1.75, maxX: x + 1.75, minZ: z - 0.78, maxZ: z + 0.78, label: title });
+  colliders?.push({ minX: x - 1.8, maxX: x + 1.8, minZ: z - 0.82, maxZ: z + 0.82, label: title });
 
   spots.push({
     id: 'biome_local_stall',
@@ -1540,14 +1573,26 @@ function buildBiomeWorld(
       hemiSkyHex: 0xfde68a,
       hemiGroundHex: 0x78350f,
       fogHex: 0xfef3c7,
-      fogDensity: 0.0018,
+      fogDensity: 0.0016,
       sunTintHex: 0xfef08a,
     };
     rawHeight = (x, z) => {
       const flat = airportFlattenMask(x, z);
       const r = Math.hypot(x, z);
-      const rim = smoothstep(260, 410, r);
-      let h = 0.28 + rim * 12;
+      // Keep roads, Charminar plaza & city center cleanly level, while outer Deccan plateau rolls into granite hills
+      const roadClear =
+        Math.min(
+          Math.abs(x + 6),
+          Math.abs(z + 10),
+          z > 28 && z < 56 ? Math.abs(z - 42) : 999,
+        );
+      const roadFlatMask = smoothstep(8.5, 19.0, roadClear);
+      const outerMask = smoothstep(74, 128, r) * roadFlatMask;
+      const rim = smoothstep(205, 365, r);
+      const undulation =
+        Math.sin(x * 0.032 + z * 0.018) * Math.cos(z * 0.028 - x * 0.015) * 3.1 +
+        Math.sin(x * 0.082 - z * 0.068) * 1.15;
+      let h = 0.28 + Math.max(0, undulation + 1.1) * outerMask + rim * 22;
       // Hussain Sagar Lake centered at (58, -10)
       const ld = Math.hypot((x - 58) / 30, (z + 10) / 36);
       if (ld < 1.15) {
@@ -1570,7 +1615,17 @@ function buildBiomeWorld(
       else if (Math.abs(z + 10) < 6 && x >= -62 && x <= 34) out.setHex(0x475569); // Laad Bazaar E-W road
       else if (Math.hypot(x + 6, z + 10) < 18) out.setHex(0xd6d3d1); // Charminar stone plaza
       else if (x >= -64 && x <= -12 && Math.abs(z - 42) < 5.5) out.setHex(0x475569);
-      else out.setHex(0xca8a04).lerp(_tmpCol.setHex(0x65a30d), 0.48); // Deccan plateau earth & greens
+      else {
+        const patch = 0.5 + 0.5 * Math.sin(x * 0.045 + z * 0.038) * Math.cos(z * 0.052 - x * 0.029);
+        const trail = 0.5 + 0.5 * Math.sin(x * 0.095 - z * 0.088);
+        if (y > 4.2) {
+          out.setHex(0x78716c).lerp(_tmpCol.setHex(0x65a30d), 0.35); // Deccan granite slopes
+        } else if (trail > 0.78) {
+          out.setHex(0xa16227).lerp(_tmpCol.setHex(0xca8a04), 0.45); // Warm Deccan laterite earth
+        } else {
+          out.setHex(0xb49030).lerp(_tmpCol.setHex(0x3f7d32), 0.38 + patch * 0.48); // Savanna gold <-> monsoon scrub green
+        }
+      }
     };
     isDirtOrSandFn = (x, z) => Math.abs(x + 6) > 10 && Math.abs(z + 10) > 10;
     missionDef = {
@@ -2174,7 +2229,7 @@ function buildBiomeWorld(
     stalks.count = blooms.count = sCnt;
     group.add(stalks, blooms);
 
-    // 5. Colorful Punjabi Pind houses
+    // 5. Detailed 3D Punjabi Pind Houses (plinth, veranda, pillars, charpai, windows, chajjas & rooftop water tank)
     const pindColors = [0xfef08a, 0x99f6e4, 0xfed7aa, 0xfbcfe8, 0xbbf7d0];
     const houses: Array<[number, number]> = [
       [-28, 72],
@@ -2182,17 +2237,113 @@ function buildBiomeWorld(
       [2, 74],
       [14, 80],
     ];
+    const plinthMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.9 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.72 });
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65 });
+    const woodDoorMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.78 });
+    const winFrameMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 });
+    const winGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.55,
+      roughness: 0.25,
+    });
+    const tankMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.2 });
+    const ropeCotMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 });
+
     for (let i = 0; i < houses.length; i++) {
       const [hx, hz] = houses[i];
-      const hMat = new THREE.MeshStandardMaterial({ color: pindColors[i % pindColors.length], roughness: 0.8 });
-      const house = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.4, 6.2), hMat);
-      house.position.set(hx, 2.45, hz);
+      const hg = new THREE.Group();
+      hg.position.set(hx, 0, hz);
+
+      const hMat = new THREE.MeshStandardMaterial({ color: pindColors[i % pindColors.length], roughness: 0.78 });
+      // Stepped brick plinth
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.55, 7.2), plinthMat);
+      plinth.position.set(0, 0.28, 0.35);
+      plinth.receiveShadow = true;
+      hg.add(plinth);
+
+      // Main house mass
+      const house = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.1, 5.4), hMat);
+      house.position.set(0, 2.55, -0.35);
       house.castShadow = true;
-      group.add(house);
-      const para = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.7, 6.6), new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.72 }));
-      para.position.set(hx, 4.9, hz);
-      group.add(para);
-      colliders.push({ minX: hx - 3.7, maxX: hx + 3.7, minZ: hz - 3.2, maxZ: hz + 3.2, label: 'Pind House' });
+      house.receiveShadow = true;
+      hg.add(house);
+
+      // Covered front verandah roof + 4 pillars
+      const verandahRoof = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.22, 1.9), trimMat);
+      verandahRoof.position.set(0, 3.05, 3.05);
+      verandahRoof.castShadow = true;
+      hg.add(verandahRoof);
+      for (const px of [-3.3, -1.1, 1.1, 3.3]) {
+        const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 2.55, 10), pillarMat);
+        pil.position.set(px, 1.78, 3.72);
+        pil.castShadow = true;
+        hg.add(pil);
+      }
+
+      // Carved wooden double door + arch lintel
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.65, 2.45, 0.18), winFrameMat);
+      doorFrame.position.set(0, 1.76, 2.34);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.25, 0.16), woodDoorMat);
+      door.position.set(0, 1.72, 2.38);
+      const doorStep = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.2, 0.65), pillarMat);
+      doorStep.position.set(0, 0.56, 2.7);
+      hg.add(doorFrame, door, doorStep);
+
+      // Recessed glowing windows with chajja sunshades (front, sides & rear)
+      const winPositions: Array<[number, number, number, number]> = [
+        [-2.25, 2.15, 2.36, 0],
+        [2.25, 2.15, 2.36, 0],
+        [-2.25, 2.15, -3.06, Math.PI],
+        [2.25, 2.15, -3.06, Math.PI],
+        [3.62, 2.15, -0.35, Math.PI / 2],
+        [-3.62, 2.15, -0.35, -Math.PI / 2],
+      ];
+      for (const [wx, wy, wz, ry] of winPositions) {
+        const wg = new THREE.Group();
+        wg.position.set(wx, wy, wz);
+        wg.rotation.y = ry;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.15, 0.14), winFrameMat);
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.92), winGlassMat);
+        glass.position.z = 0.08;
+        const chajja = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.48), trimMat);
+        chajja.position.set(0, 0.66, 0.22);
+        chajja.rotation.x = 0.16;
+        wg.add(frame, glass, chajja);
+        hg.add(wg);
+      }
+
+      // Traditional charpai cot resting on the front verandah
+      const cot = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.12, 0.85), ropeCotMat);
+      cot.position.set(-2.15, 0.92, 3.12);
+      hg.add(cot);
+      for (const lx of [-2.82, -1.48]) {
+        for (const lz of [2.78, 3.46]) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.42, 6), woodDoorMat);
+          leg.position.set(lx, 0.72, lz);
+          hg.add(leg);
+        }
+      }
+
+      // Decorative terracotta parapet walls + rooftop Sintex-style water tank + brick chimney
+      const para = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.68, 5.8), trimMat);
+      para.position.set(0, 4.92, -0.35);
+      const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.16, 5.2), pillarMat);
+      roofDeck.position.set(0, 5.24, -0.35);
+      hg.add(para, roofDeck);
+
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.15, 16), tankMat);
+      tank.position.set(2.1, 5.9, -1.35);
+      tank.castShadow = true;
+      const tankLid = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.1, 16), trimMat);
+      tankLid.position.set(2.1, 6.5, -1.35);
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.35, 0.55), plinthMat);
+      chimney.position.set(-2.15, 5.95, -1.65);
+      hg.add(tank, tankLid, chimney);
+
+      group.add(hg);
+      colliders.push({ minX: hx - 3.9, maxX: hx + 3.9, minZ: hz - 3.2, maxZ: hz + 4.0, label: 'Pind House' });
     }
 
     addLocalStall(group, ownedTextures, spots, -34, 0.3, 52, 'AMRITSARI DHABA', 'Kulcha · Makki Roti · Lassi', 0xea580c, '#facc15', 'Eat Kulcha & Lassi', colliders);
@@ -2462,17 +2613,48 @@ function buildBiomeWorld(
     group.add(lotus, bTorso, bHead, bCrown);
     colliders.push({ minX: bx - 4.8, maxX: bx + 4.8, minZ: bz - 4.8, maxZ: bz + 4.8, label: 'Buddha Statue' });
 
-    // 4. Laad Bazaar colorful bangle stalls along E-W road
+    // 4. Laad Bazaar arched bangle shops along E-W road (sculpted open-front arcades)
     const awningCols = [0xec4899, 0xf59e0b, 0x06b6d4, 0x10b981];
+    const bazaarWallMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.76 });
+    const bazaarTrimMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
+    const bangleGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.55,
+      roughness: 0.35,
+    });
     for (let i = 0; i < 4; i++) {
       const sx = -40 + i * 10;
-      const stall = new THREE.Mesh(
-        new THREE.BoxGeometry(6.5, 3.8, 4.8),
-        new THREE.MeshStandardMaterial({ color: awningCols[i], roughness: 0.6 })
-      );
-      stall.position.set(sx, 1.9, -22);
-      group.add(stall);
-      colliders.push({ minX: sx - 3.4, maxX: sx + 3.4, minZ: -24.5, maxZ: -19.5, label: 'Laad Bazaar' });
+      const sg = new THREE.Group();
+      sg.position.set(sx, 0, -22);
+      const col = awningCols[i];
+      const awnMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.58 });
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.32, 5.2), bazaarTrimMat);
+      plinth.position.y = 0.16;
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(6.5, 3.9, 1.2), bazaarWallMat);
+      backWall.position.set(0, 2.15, -1.8);
+      backWall.castShadow = true;
+      const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.9, 4.8), bazaarWallMat);
+      sideL.position.set(-2.98, 2.15, 0);
+      const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.9, 4.8), bazaarWallMat);
+      sideR.position.set(2.98, 2.15, 0);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.38, 5.1), bazaarTrimMat);
+      roof.position.set(0, 4.2, 0);
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.14, 2.1), awnMat);
+      awning.position.set(0, 3.35, 3.25);
+      awning.rotation.x = 0.3;
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(5.3, 1.05, 0.95), bazaarTrimMat);
+      counter.position.set(0, 0.84, 1.65);
+      const signF = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.6, 0.18), awnMat);
+      signF.position.set(0, 4.55, 2.48);
+      sg.add(plinth, backWall, sideL, sideR, roof, awning, counter, signF);
+      for (const px of [-2.4, -0.8, 0.8, 2.4]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.07, 6, 12), i % 2 === 0 ? bangleGlowMat : awnMat);
+        ring.position.set(px, 2.7, 1.75);
+        sg.add(ring);
+      }
+      group.add(sg);
+      colliders.push({ minX: sx - 3.5, maxX: sx + 3.5, minZ: -24.6, maxZ: -19.4, label: 'Laad Bazaar' });
     }
 
     addInstancedPalms(group, 42, rawHeight, isWater, rng, (x, z) => Math.abs(x + 6) > 16 && Math.abs(z + 10) > 16 && Math.hypot(x - 58, z + 10) > 36, colliders);
@@ -2651,7 +2833,7 @@ function buildBiomeWorld(
     group.add(gg);
     colliders.push({ minX: -33, maxX: -27, minZ: 19, maxZ: 25, label: 'Ghanta Ghar' });
 
-    // 5. Kashmiri Sloping-Roof Timber Houses
+    // 5. Kashmiri Sloping-Roof Timber Chalets with Chimneys, Verandas & Recessed Windows
     const houseCoords = [
       { x: -34, z: -4, ry: 0.4 },
       { x: -20, z: -18, ry: 0.2 },
@@ -2660,26 +2842,84 @@ function buildBiomeWorld(
       { x: 14, z: 72, ry: -0.2 },
     ];
     const snowRoofMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 });
+    const stonePlinthMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88 });
+    const trimTimberMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.82 });
+    const chimneyBrickMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.86 });
     for (const hc of houseCoords) {
       const hy = getHeight(hc.x, hc.z);
       const hg = new THREE.Group();
       hg.position.set(hc.x, hy, hc.z);
       hg.rotation.y = hc.ry;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(7.5, 4.8, 6.2), cedarMat);
-      body.position.y = 2.4;
+
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(8.0, 0.55, 6.8), stonePlinthMat);
+      plinth.position.y = 0.275;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(7.5, 4.7, 6.2), cedarMat);
+      body.position.y = 2.85;
       body.castShadow = true;
-      hg.add(body);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(5.9, 3.6, 4), snowRoofMat);
+      body.receiveShadow = true;
+      hg.add(plinth, body);
+
+      // Corner timber log posts + horizontal eave timber beams
+      for (const px of [-3.65, 3.65]) {
+        for (const pz of [-3.0, 3.0]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.36, 4.85, 0.36), trimTimberMat);
+          post.position.set(px, 2.85, pz);
+          hg.add(post);
+        }
+      }
+      const trimBand = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.28, 6.6), trimTimberMat);
+      trimBand.position.y = 5.15;
+      hg.add(trimBand);
+
+      // Covered front timber veranda porch + carved door + steps
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.24, 1.5), trimTimberMat);
+      deck.position.set(0, 0.5, 3.78);
+      const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.2, 1.75), snowRoofMat);
+      porchRoof.position.set(0, 3.45, 3.8);
+      porchRoof.rotation.x = 0.16;
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.25, 0.16), trimTimberMat);
+      door.position.set(0, 1.65, 3.12);
+      hg.add(deck, porchRoof, door);
+      for (const vx of [-2.4, 2.4]) {
+        const vPost = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.9, 6), trimTimberMat);
+        vPost.position.set(vx, 1.98, 4.4);
+        hg.add(vPost);
+      }
+
+      // Recessed multi-pane glowing windows with frames & snowy window sills on front/back/sides
+      for (const wx of [-2.25, 2.25]) {
+        for (const wz of [3.12, -3.12]) {
+          const wFrame = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.18, 0.16), trimTimberMat);
+          wFrame.position.set(wx, 2.75, wz);
+          const wGlass = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.94, 0.1), hbWinMat);
+          wGlass.position.set(wx, 2.75, wz + Math.sign(wz) * 0.05);
+          hg.add(wFrame, wGlass);
+        }
+      }
+      for (const sx of [-3.78, 3.78]) {
+        for (const sz of [-1.4, 1.4]) {
+          const wFrame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.16, 1.38), trimTimberMat);
+          wFrame.position.set(sx, 2.75, sz);
+          const wGlass = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.92, 1.12), hbWinMat);
+          wGlass.position.set(sx + Math.sign(sx) * 0.05, 2.75, sz);
+          hg.add(wFrame, wGlass);
+        }
+      }
+
+      // Steep snow-laden gabled pyramid roof + stone chimney stack (aligned with smokeAnchors!)
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(6.15, 3.8, 4), snowRoofMat);
       roof.rotation.y = Math.PI / 4;
-      roof.scale.set(1.1, 1, 0.92);
-      roof.position.y = 6.6;
+      roof.scale.set(1.12, 1, 0.95);
+      roof.position.y = 6.95;
       roof.castShadow = true;
-      hg.add(roof);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 0.14), hbWinMat);
-      win.position.set(0, 2.7, 3.12);
-      hg.add(win);
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.6, 0.86), chimneyBrickMat);
+      chimney.position.set(1.7, 6.95, -0.8);
+      const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.18, 1.04), stonePlinthMat);
+      chimneyCap.position.set(1.7, 8.28, -0.8);
+      hg.add(roof, chimney, chimneyCap);
+
       group.add(hg);
-      colliders.push({ minX: hc.x - 4, maxX: hc.x + 4, minZ: hc.z - 3.5, maxZ: hc.z + 3.5 });
+      colliders.push({ minX: hc.x - 4.1, maxX: hc.x + 4.1, minZ: hc.z - 3.6, maxZ: hc.z + 3.6, label: 'Kashmiri Chalet' });
     }
 
     // 6. Gulmarg Gondola (Cable Car)
@@ -2737,19 +2977,45 @@ function buildBiomeWorld(
       staminaBoost: 0,
     });
 
-    // 7. Instanced Snow-Dusted Pines & Crimson/Gold Chinar Trees
+    // 7. Instanced 3-Tier Snow-Dusted Pines & Crimson/Gold Chinar Trees
+    const buildMergedTieredGeo = (tiers: Array<{ r: number; h: number; y: number }>) => {
+      const pos: number[] = [];
+      const norm: number[] = [];
+      for (const t of tiers) {
+        const g = new THREE.ConeGeometry(t.r, t.h, 7).toNonIndexed();
+        g.translate(0, t.y, 0);
+        const pAttr = g.getAttribute('position');
+        const nAttr = g.getAttribute('normal');
+        for (let k = 0; k < pAttr.count; k++) {
+          pos.push(pAttr.getX(k), pAttr.getY(k), pAttr.getZ(k));
+          norm.push(nAttr.getX(k), nAttr.getY(k), nAttr.getZ(k));
+        }
+        g.dispose();
+      }
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      out.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+      return out;
+    };
     const pineTrunks = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.24, 0.42, 4.2, 6),
       new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 }),
       140,
     );
     const pineCrowns = new THREE.InstancedMesh(
-      new THREE.ConeGeometry(2.4, 7.6, 7),
-      new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.8 }),
+      buildMergedTieredGeo([
+        { r: 2.65, h: 3.6, y: -1.7 },
+        { r: 2.05, h: 3.2, y: 0.35 },
+        { r: 1.4, h: 2.7, y: 2.2 },
+      ]),
+      new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.84 }),
       140,
     );
     const pineSnow = new THREE.InstancedMesh(
-      new THREE.ConeGeometry(1.75, 4.2, 7),
+      buildMergedTieredGeo([
+        { r: 1.85, h: 2.2, y: -1.2 },
+        { r: 1.25, h: 2.0, y: 0.55 },
+      ]),
       snowRoofMat,
       140,
     );

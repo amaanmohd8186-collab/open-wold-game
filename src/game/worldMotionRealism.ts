@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getSoftCumulusCloudTexture } from './cloudTexture';
 import { CharacterRig, createNpcCharacter } from './models';
+import { buildSculptedTrafficCar, getBeveledBoxGeometry } from './sculpted3DHelpers';
 import { ProceduralTextureSet } from './textures';
 import type { WeatherType } from './types';
 
@@ -73,6 +74,7 @@ export interface WorldMotionUpdateInput {
   getSurfaceHeight: (x: number, z: number) => number;
   coldNpcAnchors?: Array<{ x: number; y: number; z: number }>;
   waterfallMistOrigins?: Array<{ x: number; y: number; z: number }>;
+  cameraQuaternion?: THREE.Quaternion;
 }
 
 function makeSimpleSign(title: string, sub: string, bg: string, fg: string, border: string): THREE.CanvasTexture {
@@ -302,30 +304,21 @@ export class WorldMotionRealism {
     }
     this.cityGroup.add(tun);
 
-    // 4. Main City: Animated AI Refueling Car at RON Petrol Pump (46, 58)
-    this.fuelCar = new THREE.Group();
-    const fcBody = new THREE.Mesh(track(new THREE.BoxGeometry(1.85, 0.72, 3.8)), track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.38, metalness: 0.35 })));
-    fcBody.position.y = 0.68;
-    const fcCab = new THREE.Mesh(track(new THREE.BoxGeometry(1.6, 0.62, 2.1)), track(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.5 })));
-    fcCab.position.set(0, 1.32, -0.15);
+    // 4. Main City: Sculpted 3D Animated AI Refueling Car at RON Petrol Pump (46, 58)
+    const builtFuel = buildSculptedTrafficCar({
+      style: 'sedan',
+      colorHex: 0xe2e8f0,
+      length: 3.9,
+      width: 1.85,
+    });
+    this.fuelCar = builtFuel.group;
+    builtFuel.wheels.forEach((w) => this.fuelCarWheels.push(w));
     this.fuelBlinkMat = track(new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
     for (const sz of [-1.92, 1.92]) {
-      const bl = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.16, 0.08)), this.fuelBlinkMat);
-      bl.position.set(0.68, 0.74, sz);
+      const bl = new THREE.Mesh(getBeveledBoxGeometry(0.28, 0.14, 0.08, 0.025, 0.01), this.fuelBlinkMat);
+      bl.position.set(0.68, 0.62, sz);
       this.fuelCar.add(bl);
     }
-    const fwGeo = track(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 10));
-    fwGeo.rotateZ(Math.PI / 2);
-    const fwMat = track(new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 }));
-    for (const sx of [-0.9, 0.9]) {
-      for (const sz of [-1.2, 1.2]) {
-        const w = new THREE.Mesh(fwGeo, fwMat);
-        w.position.set(sx, 0.34, sz);
-        this.fuelCar.add(w);
-        this.fuelCarWheels.push(w);
-      }
-    }
-    this.fuelCar.add(fcBody, fcCab);
     this.fuelCar.rotation.y = Math.PI / 2;
     this.fuelCar.position.set(46, 0, 62.4);
     this.cityGroup.add(this.fuelCar);
@@ -382,34 +375,30 @@ export class WorldMotionRealism {
     // 3 Leaping Dolphins in Vice Bay
     for (let i = 0; i < 3; i++) addCityAnimal('dolphin', 136 + i * 8, -4 + i * 14, 10, 0.48, i * 2.1);
 
-    // 6. Universal Drifting Soft Fluffy Cumulus Clouds (no boxy spheres!)
+    // 6. Universal Drifting Soft Fluffy Cumulus Billboards (never flat grey saucers!)
     this.cloudMat = track(
       new THREE.MeshLambertMaterial({
         color: 0xffffff,
         map: getSoftCumulusCloudTexture(),
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.62,
         depthWrite: false,
         side: THREE.DoubleSide,
       }),
     );
-    const puffGeo = track(new THREE.PlaneGeometry(2.6, 1.35));
-    puffGeo.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 18; i++) {
+    const puffGeo = track(new THREE.PlaneGeometry(2.5, 1.3));
+    for (let i = 0; i < 16; i++) {
       const cg = new THREE.Group();
-      const puffs = 2;
-      for (let p = 0; p < puffs; p++) {
+      for (let p = 0; p < 2; p++) {
         const m = new THREE.Mesh(puffGeo, this.cloudMat);
-        const rx = 20 + ((i * 7 + p * 5) % 16);
-        const rz = 16 + ((i * 3 + p * 9) % 14);
-        m.scale.set(rx, 1, rz);
-        m.position.set((p - 0.5) * 14, p * 2.2, ((p * 11) % 9) - 4);
-        m.rotation.y = (i + p) * 0.65;
+        const rx = 18 + ((i * 7 + p * 5) % 14);
+        m.scale.set(rx * 1.15, rx * 0.6, 1);
+        m.position.set((p - 0.5) * 14, p * 2.4, p * 1.2);
         cg.add(m);
       }
       const cx = ((i * 97) % 720) - 360;
       const cz = ((i * 173) % 720) - 360;
-      const cy = 146 + (i % 6) * 11;
+      const cy = 148 + (i % 6) * 11;
       cg.position.set(cx, cy, cz);
       this.fxGroup.add(cg);
       this.clouds.push({ group: cg, x: cx, y: cy, z: cz, speed: 1.8 + (i % 5) * 0.65 });
@@ -556,6 +545,9 @@ export class WorldMotionRealism {
       if (c.z - playerZ > 420) c.z -= 840;
       else if (c.z - playerZ < -420) c.z += 840;
       c.group.position.set(c.x, c.y, c.z);
+      if (input.cameraQuaternion) {
+        c.group.quaternion.copy(input.cameraQuaternion);
+      }
     }
 
     // 2. Main City Street Life, Petrol Pump AI Car & Wildlife

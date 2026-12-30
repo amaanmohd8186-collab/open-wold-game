@@ -65,6 +65,7 @@ export interface WorldFXUpdateInput {
     rig: VehicleRig;
   } | null;
   getSurfaceHeight: (x: number, z: number) => number;
+  cameraQuat?: THREE.Quaternion;
 }
 
 const _pos = new THREE.Vector3();
@@ -265,16 +266,15 @@ export class NextGenWorldFX {
       });
     }
 
-    // ── Drifting Soft Fluffy Cumulus Clouds (no boxy/faceted polygons!) ──
-    const cloudGeo = new THREE.PlaneGeometry(2.4, 1.35);
-    cloudGeo.rotateX(-Math.PI / 2);
+    // ── Drifting Soft Fluffy Cumulus Billboards (never horizontal flat saucers!) ──
+    const cloudGeo = new THREE.PlaneGeometry(2.4, 1.25);
     this.cloudMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: getSoftCumulusCloudTexture(),
       roughness: 1.0,
       metalness: 0,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.56,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
@@ -429,23 +429,23 @@ export class NextGenWorldFX {
     const isSunset = gameTimeHours >= 16.5 && gameTimeHours < 19.6;
     const isNight = gameTimeHours >= 19.6 || gameTimeHours < 5.0;
     if (weather === 'storm') {
-      _col.setHex(this.lightningFlash > 0.2 ? 0xcbd5e1 : 0x334155);
-      this.cloudMat.opacity = 0.88;
-    } else if (weather === 'rain') {
-      _col.setHex(0x64748b);
-      this.cloudMat.opacity = 0.82;
-    } else if (isSunset) {
-      _col.setHex(0xfdba74);
-      this.cloudMat.opacity = 0.72;
-    } else if (isDawn) {
-      _col.setHex(0xfecdd3);
+      _col.setHex(this.lightningFlash > 0.2 ? 0xcbd5e1 : 0x475569);
       this.cloudMat.opacity = 0.68;
-    } else if (isNight) {
-      _col.setHex(0x1e293b);
+    } else if (weather === 'rain') {
+      _col.setHex(0x94a3b8);
+      this.cloudMat.opacity = 0.62;
+    } else if (isSunset) {
+      _col.setHex(0xffdfc2);
+      this.cloudMat.opacity = 0.54;
+    } else if (isDawn) {
+      _col.setHex(0xffe4e6);
       this.cloudMat.opacity = 0.52;
+    } else if (isNight) {
+      _col.setHex(0x334155);
+      this.cloudMat.opacity = 0.34;
     } else {
-      _col.setHex(0xf8fafc);
-      this.cloudMat.opacity = 0.7;
+      _col.setHex(0xffffff);
+      this.cloudMat.opacity = 0.52;
     }
     this.cloudMat.color.copy(_col);
     for (let i = 0; i < this.clouds.length; i++) {
@@ -453,9 +453,13 @@ export class NextGenWorldFX {
       c.x += c.speed * (weather === 'storm' ? 2.6 : 1.0) * dt;
       if (c.x > 260) c.x = -260;
       _pos.set(c.x, c.y, c.z);
-      _euler.set(0, c.rotY, 0);
-      _quat.setFromEuler(_euler);
-      _scale.set(c.sx, c.sy, c.sz);
+      if (input.cameraQuat) {
+        _quat.copy(input.cameraQuat);
+      } else {
+        _euler.set(0, c.rotY, 0);
+        _quat.setFromEuler(_euler);
+      }
+      _scale.set(c.sx * 1.15, c.sx * 0.55, 1);
       _mat.compose(_pos, _quat, _scale);
       this.cloudMesh.setMatrixAt(i, _mat);
     }

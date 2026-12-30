@@ -21,7 +21,6 @@ import {
   DoorOpen,
   Dumbbell,
   Eye,
-  EyeOff,
   Flag,
   Gamepad2,
   Hand,
@@ -614,6 +613,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   itemIcons,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [transitHudCollapsed, setTransitHudCollapsed] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -622,13 +622,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [heistPlannerOpen, setHeistPlannerOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideTab, setGuideTab] = useState<'progress' | 'controls'>('progress');
-  const [showQuickTips, setShowQuickTips] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('bharat_vi_tips_seen_v1') !== '1';
-    } catch {
-      return false;
-    }
-  });
+  const [showQuickTips, setShowQuickTips] = useState(false);
   const [touchMode, setTouchMode] = useState<boolean>(isCompactTouchDevice);
   const lastOpenMapSignalRef = useRef(hud.openMapSignal);
   const lastHeistSignalRef = useRef(hud.gta6.openHeistPlannerSignal);
@@ -703,6 +697,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         setMapOpen(false);
         setPhoneOpen(false);
         setGuideOpen(false);
+        setToolsMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -808,6 +803,55 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-0 border-[3px] border-[#22d3ee]/45 shadow-[inset_0_0_85px_rgba(34,211,238,0.28)]"
         />
+      )}
+      {/* Compact Live Stunt Park Scorebar (shown only inside arena) */}
+      {hud.stuntChampionship?.insideArena && !hud.streetLeague?.active && !hud.outcomeOverlay && (
+        <div className="pointer-events-none fixed top-2.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-cyan-400/45 bg-[#090d16]/88 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-xl backdrop-blur-md">
+          <span className="text-cyan-300 uppercase tracking-wider">Stunt Park</span>
+          <span className="text-white/25">|</span>
+          <span>
+            Rings <span className="font-mono-num text-cyan-200">{hud.stuntChampionship.ringsCleared}/{hud.stuntChampionship.totalRings}</span>
+          </span>
+          <span>
+            Jump <span className="font-mono-num text-amber-300">{hud.stuntChampionship.currentJumpDistM}m</span>
+          </span>
+          <span className="hidden sm:inline">
+            Best <span className="font-mono-num text-emerald-300">{hud.stuntChampionship.bestJumpDistM}m</span>
+          </span>
+          {hud.stuntChampionship.runTimeSec > 0 && (
+            <span className="font-mono-num text-slate-300">{hud.stuntChampionship.runTimeSec.toFixed(1)}s</span>
+          )}
+        </div>
+      )}
+      {/* Compact Live Street Drag & Drift League Overlay */}
+      {hud.streetLeague?.active && !hud.outcomeOverlay && (
+        <div className="pointer-events-auto fixed top-2.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-rose-400/50 bg-[#090d16]/92 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-xl backdrop-blur-md">
+          <span className="font-bold tracking-wider text-rose-300 uppercase">
+            {hud.streetLeague.mode === 'drag' ? 'Drag Race' : 'Drift League'}
+          </span>
+          <span className="text-white/25">|</span>
+          {hud.streetLeague.phase === 'countdown' ? (
+            <span className="font-display text-sm font-extrabold text-amber-300">
+              {hud.streetLeague.countdownSec > 0 ? `START IN ${hud.streetLeague.countdownSec}` : 'GO!'}
+            </span>
+          ) : hud.streetLeague.phase === 'done' ? (
+            <span className="font-bold text-emerald-300">{hud.streetLeague.lastResult || 'Finished!'}</span>
+          ) : hud.streetLeague.mode === 'drag' ? (
+            <span className="font-mono-num text-cyan-200">{hud.streetLeague.elapsedSec.toFixed(1)}s</span>
+          ) : (
+            <>
+              <span className="font-mono-num text-amber-300">{hud.streetLeague.driftScore} pts</span>
+              <span className="font-mono-num text-slate-300">{Math.max(0, Math.round(32 - hud.streetLeague.elapsedSec))}s</span>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('bharat:cancel_street_league'))}
+            className="cursor-pointer rounded border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-white/20"
+          >
+            Exit
+          </button>
+        </div>
       )}
       {/* Slow-Motion Radial Weapon Wheel Overlay (Hold Q or Wheel button) */}
       {hud.weaponWheelOpen && !hud.outcomeOverlay && (
@@ -1534,6 +1578,66 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     <span>Lal Batti {hud.vipSirenOn ? 'ON' : 'OFF'}</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent('bharat:toggle_story'));
+                  }}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-amber-400/35 bg-[#141c2b] px-1 text-xs font-medium text-amber-200"
+                >
+                  <span>Story</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent('bharat:toggle_asia_gym'));
+                  }}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-orange-400/35 bg-[#141c2b] px-1 text-xs font-medium text-amber-200"
+                >
+                  <span>Bharat Hub</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent('bharat:open_bazaar'));
+                  }}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-amber-400/35 bg-[#141c2b] px-1 text-xs font-medium text-amber-300"
+                >
+                  <span>Cities Bazaar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent('bharat:toggle_pro_pack'));
+                  }}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-cyan-400/35 bg-[#141c2b] px-1 text-xs font-medium text-cyan-200"
+                >
+                  <span>Pro Pack</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent('bharat:launch_space'));
+                  }}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-orange-500/35 bg-[#141c2b] px-1 text-xs font-medium text-orange-300"
+                >
+                  <span>Moon / Space</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent('bharat:cycle_vision'));
+                  }}
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-emerald-400/35 bg-[#141c2b] px-1 text-xs font-medium text-emerald-200"
+                >
+                  <span>Optics</span>
+                </button>
               </div>
               {hud.lastFailedChapterId && (
                 <button
@@ -1903,16 +2007,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
         </div>
 
-        {/* Top-Right Sleek GTA 6 Translucent Status Cluster */}
+        {/* Top-Right Compact GTA Status Cluster */}
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <div className="w-[148px] max-w-[42vw] rounded-xl border border-white/10 bg-[#080d17]/78 px-2 py-1 text-right shadow-lg sm:w-[196px] sm:max-w-none sm:px-2.5 sm:py-1.5 [@media(max-height:500px)]:w-[158px]">
+          <div className="w-[144px] max-w-[42vw] rounded-xl border border-white/10 bg-[#080d17]/74 px-2 py-1 text-right shadow-lg sm:w-[178px] sm:max-w-none sm:px-2.5 sm:py-1.5 [@media(max-height:500px)]:w-[152px]">
             <div className="flex items-center justify-between gap-1 sm:gap-1.5">
               {/* Weapon Tile */}
               <button
                 type="button"
                 onClick={onCycleWeapon}
                 title="Cycle Weapon (Q / Wheel)"
-                className="pointer-events-auto flex h-7 min-w-[42px] cursor-pointer items-center justify-center gap-0.5 rounded-lg border border-white/15 bg-white/8 px-1 hover:border-[#22d3ee] sm:h-9 sm:min-w-[64px] sm:gap-1 sm:px-1.5"
+                className="pointer-events-auto flex h-7 min-w-[40px] cursor-pointer items-center justify-center gap-0.5 rounded-lg border border-white/15 bg-white/8 px-1 hover:border-[#22d3ee] sm:h-8 sm:min-w-[58px] sm:gap-1 sm:px-1.5"
               >
                 {activeWeapon && (
                   <Item3dThumb id={activeWeapon.id} icons={itemIcons} label={activeWeapon.shortName} size="xs" />
@@ -1946,7 +2050,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       {hud.protagonist === 'jason' ? 'Arjun' : 'Kavya'}
                     </button>
                   </div>
-                  <div className="font-mono-num truncate text-xs font-black leading-tight tracking-tight text-[#4ade80] sm:text-base [@media(max-height:500px)]:text-[13px]">
+                  <div className="font-mono-num truncate text-xs font-black leading-tight tracking-tight text-[#4ade80] sm:text-sm [@media(max-height:500px)]:text-[13px]">
                     ${hud.cash.toLocaleString()}
                   </div>
                 </div>
@@ -1974,8 +2078,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </button>
             )}
 
-            {/* Slim GTA 6 Side-by-Side Health & Armor Bars */}
-            <div className="mt-1 space-y-0.5 sm:mt-1.5 sm:space-y-1">
+            {/* Slim Health & Armor Bars */}
+            <div className="mt-1 space-y-0.5 sm:mt-1.5">
               <div className="grid grid-cols-2 gap-1.5">
                 <div className="flex items-center gap-1">
                   <span className="font-mono-num text-[7.5px] font-bold text-emerald-300">HP</span>
@@ -1998,21 +2102,23 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </div>
                 </div>
               </div>
-              <div className="hidden items-center justify-end gap-1 sm:flex sm:gap-1.5 [@media(max-height:500px)]:hidden">
-                <span className="text-[9px] font-bold text-[#67e8f9]">STM</span>
-                <div className="h-1.5 w-24 overflow-hidden rounded-sm bg-white/15">
-                  <div
-                    className="h-full bg-[#22d3ee] transition-[width] duration-100"
-                    style={{ width: `${hud.stamina}%` }}
-                  />
+              {hud.stamina < 97 && (
+                <div className="hidden items-center justify-end gap-1 sm:flex sm:gap-1.5 [@media(max-height:500px)]:hidden">
+                  <span className="text-[8px] font-bold text-[#67e8f9]">STM</span>
+                  <div className="h-1 w-24 overflow-hidden rounded-full bg-white/15">
+                    <div
+                      className="h-full bg-[#22d3ee] transition-[width] duration-100"
+                      style={{ width: `${hud.stamina}%` }}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
               {(hud.isSwimming || hud.isDiving || hud.oxygen < 99) && (
                 <div className="flex items-center justify-end gap-1 sm:gap-1.5">
                   <span className="font-mono-num text-[8px] font-bold text-[#38bdf8] sm:text-[9px]">
                     O2 {hud.oxygen}%
                   </span>
-                  <div className="h-1.5 w-14 overflow-hidden rounded-sm bg-white/15 sm:w-24">
+                  <div className="h-1 w-14 overflow-hidden rounded-full bg-white/15 sm:w-24">
                     <div
                       className={`h-full transition-[width] duration-100 ${
                         hud.oxygen < 25 ? 'bg-[#f43f5e]' : 'bg-[#38bdf8]'
@@ -2029,45 +2135,39 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </span>
                 </div>
               )}
-              <div className="hidden items-center justify-between gap-1 pt-0.5 font-mono-num text-[8px] font-bold text-[#cbd5e1]/85 sm:flex [@media(max-height:500px)]:hidden">
-                <span className="text-[#fb923c]">MUS {Math.round(hud.muscle)}%</span>
-                <span className="text-[#fde047]">FAT {Math.round(hud.fat)}%</span>
-                <span className="text-[#4ade80]">TAG {hud.sprayTagsPainted}/{hud.totalSprayTags}</span>
-                <span className="text-[#34d399]">OG {hud.groveHomieCount}/3</span>
+            </div>
+
+            {/* Special Skill Badge (Shown only when Ready or Active) */}
+            {(hud.specialActive || hud.specialMeter >= 100) && (
+              <button
+                type="button"
+                onClick={onActivateSpecial}
+                title="Trigger Signature Skill (T)"
+                className={`pointer-events-auto mt-1 flex w-full cursor-pointer items-center justify-between gap-1 rounded border px-1.5 py-0.5 text-[8px] font-bold sm:text-[9px] [@media(max-height:500px)]:hidden ${
+                  hud.specialActive
+                    ? 'border-[#fbbf24] bg-[#fbbf24]/25 text-[#fde68a]'
+                    : 'border-[#22d3ee] bg-[#22d3ee]/20 text-[#ecfeff]'
+                }`}
+              >
+                <span className="flex items-center gap-0.5 truncate">
+                  <Zap className="h-2.5 w-2.5 shrink-0 text-[#fbbf24]" />
+                  <span className="truncate">{hud.protagonist === 'jason' ? 'WHEELMAN [T]' : 'DEADEYE [T]'}</span>
+                </span>
+                <span className="font-mono-num shrink-0">{hud.specialActive ? 'ON' : 'READY'}</span>
+              </button>
+            )}
+
+            {/* Wanted Stars (Shown ONLY when wanted or chopper active) */}
+            {(hud.wantedStars > 0 || hud.policeChopperActive) && (
+              <div
+                className="mt-1 flex items-center justify-end gap-0.5 sm:mt-1.5 sm:gap-1"
+                aria-label={`Wanted level ${hud.wantedStars} of 6`}
+              >
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <WantedStar key={n} active={n <= hud.wantedStars} icons={itemIcons} />
+                ))}
               </div>
-            </div>
-
-            {/* Signature Special Skill Trigger */}
-            <button
-              type="button"
-              onClick={onActivateSpecial}
-              title="Trigger Signature Skill (T)"
-              className={`pointer-events-auto mt-1 flex w-full cursor-pointer items-center justify-between gap-1 rounded border px-1 py-0.5 text-[8px] font-bold sm:mt-1.5 sm:px-1.5 sm:text-[9px] [@media(max-height:500px)]:hidden ${
-                hud.specialActive
-                  ? 'border-[#fbbf24] bg-[#fbbf24]/25 text-[#fde68a]'
-                  : hud.specialMeter >= 100
-                    ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-[#ecfeff]'
-                    : 'border-white/10 bg-[#141c2b] text-[#94a3b8]'
-              }`}
-            >
-              <span className="flex items-center gap-0.5 truncate sm:gap-1">
-                <Zap className="h-2.5 w-2.5 shrink-0 text-[#fbbf24] sm:h-3 sm:w-3" />
-                <span className="truncate">{hud.protagonist === 'jason' ? 'WHEELMAN' : 'DEADEYE'}</span>
-              </span>
-              <span className="font-mono-num shrink-0">
-                {hud.specialActive ? 'ON' : `${Math.round(hud.specialMeter)}%`}
-              </span>
-            </button>
-
-            {/* 6 Wanted Stars Directly Below Bars */}
-            <div
-              className="mt-1 flex items-center justify-end gap-0.5 sm:mt-1.5 sm:gap-1"
-              aria-label={`Wanted level ${hud.wantedStars} of 6`}
-            >
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <WantedStar key={n} active={n <= hud.wantedStars} icons={itemIcons} />
-              ))}
-            </div>
+            )}
 
             {(hud.wantedStars >= 6 || hud.policeChopperActive) && (
               <div className="mt-0.5 flex items-center justify-end gap-1 sm:mt-1">
@@ -2381,7 +2481,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 gpsRoute={hud.gpsRoute}
                 onOpenWorldMap={() => setMapOpen(true)}
               />
-              <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-lg border border-white/12 bg-[#0b101a]/86 px-1.5 py-1 shadow-md">
+              <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-lg border border-white/10 bg-[#080d17]/74 px-1.5 py-1 shadow-md">
                 {hud.inventory.map((item) => {
                   const hotkeyMap: Record<InventoryItemId, string> = {
                     chai: 'Y',
@@ -2409,145 +2509,55 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     </button>
                   );
                 })}
-                <button
-                  type="button"
-                  onClick={onTogglePartnerMode}
-                  title="Toggle Partner AI Mode (G)"
-                  className="cursor-pointer rounded border border-[#34d399]/40 bg-[#141c2b] px-1.5 py-0.5 text-[10px] font-semibold text-[#6ee7b7] whitespace-nowrap"
-                >
-                  [G] {hud.partnerMode === 'follow' ? 'Follow' : 'Hold'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleCrouch}
-                  className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
-                    hud.isCrouching
-                      ? 'border-[#22d3ee] bg-[#22d3ee]/20 text-[#ecfeff]'
-                      : 'border-white/12 bg-[#141c2b] text-[#cbd5e1]'
-                  }`}
-                >
-                  [X]
-                </button>
-                <button
-                  type="button"
-                  onClick={onDodgeRoll}
-                  title="Dodge Roll (V)"
-                  className="cursor-pointer rounded border border-white/12 bg-[#141c2b] px-1.5 py-0.5 text-[10px] font-semibold text-[#fde68a] whitespace-nowrap"
-                >
-                  [V]
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleDualWield}
-                  title="Toggle Dual-Wield Akimbo (Z)"
-                  className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
-                    hud.dualWield
-                      ? 'border-[#f43f5e] bg-[#f43f5e]/25 text-[#fecdd3]'
-                      : 'border-white/12 bg-[#141c2b] text-[#e2e8f0]'
-                  }`}
-                >
-                  [Z] Dual
-                </button>
-                {hud.mode === 'driving' && (
+                {hud.mode === 'driving' && onSetTurnSignal && (
                   <>
                     <button
                       type="button"
-                      onClick={onTriggerHydraulics}
-                      title="Bounce Car Hydraulics (L)"
-                      className="cursor-pointer rounded border border-[#22d3ee]/40 bg-[#141c2b] px-1.5 py-0.5 text-[10px] font-semibold text-[#67e8f9] whitespace-nowrap"
+                      onClick={() => onSetTurnSignal(hud.turnSignal === 'left' ? 'off' : 'left')}
+                      title="Left Indicator ([)"
+                      className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                        hud.turnSignal === 'left' || hud.turnSignal === 'hazard'
+                          ? 'border-[#f59e0b] bg-[#f59e0b] text-[#0b101a]'
+                          : 'border-white/15 bg-[#141c2b] text-[#fbbf24]'
+                      }`}
                     >
-                      [L] Bounce
+                      ◀
                     </button>
                     <button
                       type="button"
-                      onClick={onToggleVipSiren}
-                      title="Toggle VIP Lal Batti Siren & Traffic Clear (V)"
-                      className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
-                        hud.vipSirenOn
-                          ? 'animate-pulse border-[#ef4444] bg-[#ef4444]/25 text-[#fca5a5]'
-                          : 'border-white/15 bg-[#141c2b] text-[#fde68a]'
+                      onClick={() => onSetTurnSignal(hud.turnSignal === 'right' ? 'off' : 'right')}
+                      title="Right Indicator (])"
+                      className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                        hud.turnSignal === 'right' || hud.turnSignal === 'hazard'
+                          ? 'border-[#f59e0b] bg-[#f59e0b] text-[#0b101a]'
+                          : 'border-white/15 bg-[#141c2b] text-[#fbbf24]'
                       }`}
                     >
-                      [V] Lal Batti {hud.vipSirenOn ? 'ON' : ''}
+                      ▶
                     </button>
-                    {onSetTurnSignal && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onSetTurnSignal(hud.turnSignal === 'left' ? 'off' : 'left')}
-                          title="Left Indicator ([)"
-                          className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-bold ${
-                            hud.turnSignal === 'left' || hud.turnSignal === 'hazard'
-                              ? 'border-[#f59e0b] bg-[#f59e0b] text-[#0b101a]'
-                              : 'border-white/15 bg-[#141c2b] text-[#fbbf24]'
-                          }`}
-                        >
-                          ◀
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onSetTurnSignal(hud.turnSignal === 'hazard' ? 'off' : 'hazard')}
-                          title="Hazard Lights (\)"
-                          className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-bold ${
-                            hud.turnSignal === 'hazard'
-                              ? 'border-[#ef4444] bg-[#ef4444] text-white'
-                              : 'border-white/15 bg-[#141c2b] text-[#fca5a5]'
-                          }`}
-                        >
-                          !
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onSetTurnSignal(hud.turnSignal === 'right' ? 'off' : 'right')}
-                          title="Right Indicator (])"
-                          className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-bold ${
-                            hud.turnSignal === 'right' || hud.turnSignal === 'hazard'
-                              ? 'border-[#f59e0b] bg-[#f59e0b] text-[#0b101a]'
-                              : 'border-white/15 bg-[#141c2b] text-[#fbbf24]'
-                          }`}
-                        >
-                          ▶
-                        </button>
-                      </>
-                    )}
-                    {onToggleSeatbelt &&
-                      hud.vehicleKind !== 'bike' &&
-                      hud.vehicleKind !== 'superbike' &&
-                      hud.vehicleKind !== 'bullet_350' &&
-                      hud.vehicleKind !== 'bmx' &&
-                      hud.vehicleKind !== 'pizza_boy' &&
-                      hud.vehicleKind !== 'quad_bike' && (
-                        <button
-                          type="button"
-                          onClick={onToggleSeatbelt}
-                          title="Toggle Seatbelt (.)"
-                          className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
-                            hud.seatbeltOn
-                              ? 'border-[#34d399] bg-[#064e3b] text-[#6ee7b7]'
-                              : 'border-[#f59e0b]/60 bg-[#141c2b] text-[#fde68a]'
-                          }`}
-                        >
-                          [.] {hud.seatbeltOn ? 'Belt ON' : 'Belt'}
-                        </button>
-                      )}
-                    {onLookBehind && (
-                      <button
-                        type="button"
-                        onPointerDown={() => onLookBehind(true)}
-                        onPointerUp={() => onLookBehind(false)}
-                        onPointerLeave={() => onLookBehind(false)}
-                        title="Hold to Look Behind (` or ,)"
-                        className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
-                          hud.lookBehind
-                            ? 'border-[#22d3ee] bg-[#0891b2] text-white'
-                            : 'border-white/15 bg-[#141c2b] text-[#cbd5e1]'
-                        }`}
-                      >
-                        [`] Rear
-                      </button>
-                    )}
                   </>
                 )}
+                {hud.mode === 'driving' &&
+                  onToggleSeatbelt &&
+                  hud.vehicleKind !== 'bike' &&
+                  hud.vehicleKind !== 'superbike' &&
+                  hud.vehicleKind !== 'bullet_350' &&
+                  hud.vehicleKind !== 'bmx' &&
+                  hud.vehicleKind !== 'pizza_boy' &&
+                  hud.vehicleKind !== 'quad_bike' && (
+                    <button
+                      type="button"
+                      onClick={onToggleSeatbelt}
+                      title="Toggle Seatbelt (.)"
+                      className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                        hud.seatbeltOn
+                          ? 'border-[#34d399] bg-[#064e3b] text-[#6ee7b7]'
+                          : 'border-[#f59e0b]/60 bg-[#141c2b] text-[#fde68a]'
+                      }`}
+                    >
+                      {hud.seatbeltOn ? 'Belt ON' : 'Belt [.]'}
+                    </button>
+                  )}
                 {hud.sharpshooterActive && (
                   <span className="rounded bg-[#facc15]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#fde047]">
                     +15% DMG
@@ -2556,15 +2566,324 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             </div>
 
-            <div className="pointer-events-auto flex flex-col items-center">
-              <div className={`mb-1 flex flex-wrap items-center justify-center gap-1.5 ${hud.hudMinimal ? 'hidden' : ''}`}>
+            <div className="pointer-events-auto relative flex flex-col items-center">
+              {/* Consolidated Tools Drawer (replaces 15+ scattered floating pills) */}
+              {toolsMenuOpen && !hud.hudMinimal && (
+                <div className="mb-2 flex w-[min(92vw,420px)] flex-col gap-2 rounded-xl border border-white/15 bg-[#080d17]/95 p-3 text-xs text-white shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <span className="text-[11px] font-bold tracking-wide text-[#f5b851] uppercase">
+                      Bharat Modes &amp; Quick Tools
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setToolsMenuOpen(false)}
+                      className="cursor-pointer rounded p-0.5 text-slate-400 hover:text-white"
+                      aria-label="Close tools menu"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:toggle_story'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-amber-400/35 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-amber-200 hover:border-amber-300"
+                    >
+                      Story Mode
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:open_bazaar'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-amber-400/35 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-amber-300 hover:border-amber-300"
+                    >
+                      {hud.currentCityName ? hud.currentCityName.split(' ')[0] : 'Cities'} Bazaar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:toggle_asia_gym'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-orange-400/35 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-orange-200 hover:border-orange-300"
+                    >
+                      Bharat Hub
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:toggle_pro_pack'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-cyan-400/35 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-cyan-200 hover:border-cyan-300"
+                    >
+                      Pro Pack
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:launch_space'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-orange-500/35 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-orange-300 hover:border-orange-400"
+                    >
+                      Moon / Space
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:cycle_vision'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-emerald-400/35 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-emerald-200 hover:border-emerald-300"
+                    >
+                      Optics Mode
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.dispatchEvent(new CustomEvent('bharat:take_postcard'))}
+                      className="cursor-pointer rounded-lg border border-white/15 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-amber-100 hover:border-amber-300"
+                    >
+                      Selfie ({hud.postcardCount ?? 0})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:open_album'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-white/15 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-sky-200 hover:border-sky-300"
+                    >
+                      Postcard Album
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.dispatchEvent(new CustomEvent('bharat:cycle_horn'))}
+                      className="cursor-pointer rounded-lg border border-white/15 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-emerald-200 hover:border-emerald-300"
+                    >
+                      Musical Horn
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        onOpenPhotoMode();
+                      }}
+                      className="cursor-pointer rounded-lg border border-white/15 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:border-cyan-300"
+                    >
+                      Photo Drone
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        onOpenStats();
+                      }}
+                      className="cursor-pointer rounded-lg border border-white/15 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-amber-200 hover:border-amber-300"
+                    >
+                      Career Stats
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setGuideTab('progress');
+                        setGuideOpen(true);
+                      }}
+                      className="cursor-pointer rounded-lg border border-white/15 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-amber-200 hover:border-amber-300"
+                    >
+                      Guide ({hud.completion?.percent ?? 0}%)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:open_cloud_modal', { detail: { tab: 'stunt' } }));
+                      }}
+                      className="cursor-pointer rounded-lg border border-cyan-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-cyan-200 hover:border-cyan-300"
+                    >
+                      Stunt Park
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:open_cloud_modal', { detail: { tab: 'leaderboard' } }));
+                      }}
+                      className="cursor-pointer rounded-lg border border-amber-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-amber-200 hover:border-amber-300"
+                    >
+                      Cloud &amp; Ranks
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:start_street_league', { detail: { mode: 'drag' } }));
+                      }}
+                      className="cursor-pointer rounded-lg border border-rose-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-rose-200 hover:border-rose-300"
+                    >
+                      Drag Race
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:start_street_league', { detail: { mode: 'drift' } }));
+                      }}
+                      className="cursor-pointer rounded-lg border border-fuchsia-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-fuchsia-200 hover:border-fuchsia-300"
+                    >
+                      Drift League
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:open_cloud_modal', { detail: { tab: 'multiplayer' } }));
+                      }}
+                      className="cursor-pointer rounded-lg border border-emerald-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-emerald-200 hover:border-emerald-300"
+                    >
+                      Co-op Room
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleK9}
+                      className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+                        hud.k9Active
+                          ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                          : 'border-white/15 bg-[#141c2b] text-slate-300'
+                      }`}
+                    >
+                      K9 Rex: {hud.k9Active ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleFestivalMode}
+                      className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+                        hud.festivalMode
+                          ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                          : 'border-white/15 bg-[#141c2b] text-slate-300'
+                      }`}
+                    >
+                      Diwali: {hud.festivalMode ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleAutoDrs}
+                      className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+                        hud.autoDrs
+                          ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                          : 'border-white/15 bg-[#141c2b] text-slate-300'
+                      }`}
+                    >
+                      Auto-DRS: {hud.autoDrs ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onTogglePartnerMode}
+                      className="cursor-pointer rounded-lg border border-white/15 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-emerald-200"
+                    >
+                      Partner: {hud.partnerMode === 'follow' ? 'Follow' : 'Hold'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleDualWield}
+                      className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+                        hud.dualWield
+                          ? 'border-rose-400 bg-rose-500/20 text-rose-200'
+                          : 'border-white/15 bg-[#141c2b] text-slate-300'
+                      }`}
+                    >
+                      Dual-Wield: {hud.dualWield ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleCrouch}
+                      className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+                        hud.isCrouching
+                          ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                          : 'border-white/15 bg-[#141c2b] text-slate-300'
+                      }`}
+                    >
+                      Crouch [X]
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onDodgeRoll}
+                      className="cursor-pointer rounded-lg border border-white/15 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-amber-100"
+                    >
+                      Dodge Roll [V]
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleHudMinimal}
+                      className="cursor-pointer rounded-lg border border-white/15 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:border-cyan-300"
+                    >
+                      Clean HUD
+                    </button>
+                    {hud.mode === 'driving' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={onTriggerHydraulics}
+                          className="cursor-pointer rounded-lg border border-cyan-400/35 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-cyan-200"
+                        >
+                          Hydraulics [L]
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onToggleVipSiren}
+                          className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+                            hud.vipSirenOn
+                              ? 'border-rose-400 bg-rose-500/25 text-rose-200'
+                              : 'border-white/15 bg-[#141c2b] text-amber-200'
+                          }`}
+                        >
+                          Lal Batti: {hud.vipSirenOn ? 'ON' : 'OFF'}
+                        </button>
+                        {onSetTurnSignal && (
+                          <button
+                            type="button"
+                            onClick={() => onSetTurnSignal(hud.turnSignal === 'hazard' ? 'off' : 'hazard')}
+                            className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+                              hud.turnSignal === 'hazard'
+                                ? 'border-rose-400 bg-rose-500/25 text-rose-200'
+                                : 'border-white/15 bg-[#141c2b] text-slate-300'
+                            }`}
+                          >
+                            Hazard Lights
+                          </button>
+                        )}
+                        {onLookBehind && (
+                          <button
+                            type="button"
+                            onPointerDown={() => onLookBehind(true)}
+                            onPointerUp={() => onLookBehind(false)}
+                            onPointerLeave={() => onLookBehind(false)}
+                            className="cursor-pointer rounded-lg border border-white/15 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-slate-200"
+                          >
+                            Hold Rear View
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Sleek 5-Button Unified Bottom Dock */}
+              <div className={`mb-1 flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#080d17]/74 p-1 shadow-lg ${hud.hudMinimal ? 'hidden' : ''}`}>
                 <button
                   type="button"
                   onClick={() => onToggleWeaponWheel(!hud.weaponWheelOpen)}
-                  className={`flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${
+                  className={`flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10.5px] font-semibold ${
                     hud.weaponWheelOpen
-                      ? 'border-[#f43f5e] bg-[#f43f5e] text-white'
-                      : 'border-[#f43f5e]/40 bg-[#0b101a]/88 text-[#fda4af] hover:border-[#f43f5e]'
+                      ? 'bg-[#f43f5e] text-white'
+                      : 'text-[#fda4af] hover:bg-white/10'
                   }`}
                 >
                   <Crosshair className="h-3 w-3" />
@@ -2573,101 +2892,48 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={() => setMapOpen(true)}
-                  className="cursor-pointer rounded-lg border border-[#facc15]/40 bg-[#0b101a]/88 px-2.5 py-1 text-[10px] font-semibold text-[#facc15] hover:border-[#facc15]"
+                  className="flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10.5px] font-semibold text-[#facc15] hover:bg-white/10"
                 >
-                  Map [M]
+                  <MapIcon className="h-3 w-3" />
+                  <span>Map [M]</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPhoneOpen(true)}
-                  className="cursor-pointer rounded-lg border border-[#22d3ee]/40 bg-[#0b101a]/88 px-2.5 py-1 text-[10px] font-semibold text-[#22d3ee] hover:border-[#22d3ee]"
+                  className="flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10.5px] font-semibold text-[#22d3ee] hover:bg-white/10"
                 >
-                  Phone [P]
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenPhotoMode}
-                  title="Photo Drone (Shift+P)"
-                  className="cursor-pointer rounded-lg border border-white/15 bg-[#0b101a]/88 px-2.5 py-1 text-[10px] font-semibold text-[#e2e8f0] hover:border-[#22d3ee]"
-                >
-                  Photo
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenStats}
-                  title="Career Stats & Trophies"
-                  className="cursor-pointer rounded-lg border border-white/15 bg-[#0b101a]/88 px-2.5 py-1 text-[10px] font-semibold text-[#fde68a] hover:border-[#fbbf24]"
-                >
-                  Stats
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleK9}
-                  title="Deploy / Recall K9 Companion Rex (Shift+B)"
-                  className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${
-                    hud.k9Active
-                      ? 'border-[#34d399] bg-[#10b981]/20 text-[#6ee7b7]'
-                      : 'border-white/15 bg-[#0b101a]/88 text-[#cbd5e1]'
-                  }`}
-                >
-                  K9 {hud.k9Active ? 'ON' : 'OFF'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleFestivalMode}
-                  title="Toggle Diwali Sky Lanterns across Vice City"
-                  className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${
-                    hud.festivalMode
-                      ? 'border-[#fbbf24] bg-[#fbbf24]/20 text-[#fde68a]'
-                      : 'border-white/15 bg-[#0b101a]/88 text-[#cbd5e1]'
-                  }`}
-                >
-                  Diwali {hud.festivalMode ? 'ON' : 'OFF'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleAutoDrs}
-                  title="Toggle Dynamic Resolution 60 FPS Lock"
-                  className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${
-                    hud.autoDrs
-                      ? 'border-[#10b981] bg-[#10b981]/20 text-[#6ee7b7]'
-                      : 'border-white/15 bg-[#0b101a]/88 text-[#cbd5e1]'
-                  }`}
-                >
-                  Auto-DRS {hud.autoDrs ? 'ON' : 'OFF'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleHudMinimal}
-                  title="Minimal Clean HUD (Shift+H)"
-                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-[#0b101a]/88 px-2 py-1 text-[10px] font-medium text-[#cbd5e1] hover:text-white"
-                >
-                  <EyeOff className="h-3 w-3" />
-                  <span>Clean</span>
+                  <Smartphone className="h-3 w-3" />
+                  <span>Phone [P]</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setGuideTab('progress');
-                    setGuideOpen(true);
+                    setToolsMenuOpen((v) => !v);
+                    setDockOpen(false);
                   }}
-                  title="100% Progress & Controls Guide (F1)"
-                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400/45 bg-[#0b101a] px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:border-amber-300 hover:text-white"
+                  className={`flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10.5px] font-semibold ${
+                    toolsMenuOpen ? 'bg-[#f5b851] text-[#080d17]' : 'text-[#fde68a] hover:bg-white/10'
+                  }`}
                 >
-                  <Trophy className="h-3 w-3 text-amber-400" />
-                  <span>Guide · {hud.completion?.percent ?? 0}%</span>
+                  <Sparkles className="h-3 w-3" />
+                  <span>Tools</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDockOpen((v) => !v)}
-                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/20 bg-[#0b101a]/90 px-2.5 py-1 text-[10px] font-medium text-[#e2e8f0] hover:text-white"
+                  onClick={() => {
+                    setDockOpen((v) => !v);
+                    setToolsMenuOpen(false);
+                  }}
+                  className={`flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10.5px] font-medium ${
+                    dockOpen ? 'bg-white/15 text-white' : 'text-[#e2e8f0] hover:bg-white/10'
+                  }`}
                 >
                   {dockOpen ? (
                     <ChevronDown className="h-3 w-3" />
                   ) : (
                     <ChevronUp className="h-3 w-3" />
                   )}
-                  <span>{dockOpen ? 'Hide Controls' : 'Controls'}</span>
+                  <span>Controls</span>
                 </button>
               </div>
 
@@ -2970,7 +3236,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </div>
               )}
 
-              <div className="min-w-[116px] rounded-xl border border-[#f43f5e]/35 bg-[#0b101a]/90 px-2.5 py-1.5 text-right shadow-lg sm:min-w-[144px] sm:px-3.5 sm:py-2.5">
+              {(hud.mode === 'driving' ||
+                hud.isRidingMetro ||
+                hud.isClimbingLadder ||
+                hud.isSliding ||
+                hud.isRidingFerris ||
+                hud.isParachuting ||
+                hud.isZiplining ||
+                hud.isSwimming) && (
+              <div className="min-w-[116px] rounded-xl border border-white/12 bg-[#080d17]/78 px-2.5 py-1.5 text-right shadow-lg sm:min-w-[144px] sm:px-3.5 sm:py-2">
                 {hud.mode === 'driving' ? (
                   <>
                     <div className="flex items-baseline justify-end gap-1.5 sm:gap-2">
@@ -3254,17 +3528,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       X/Ctrl Dive · Space Rise · Shift Fast · F Boat
                     </div>
                   </>
-                ) : (
-                  <>
-                    <div className="font-display text-sm font-bold tracking-wide text-[#f8fafc]">
-                      {activeWeapon?.name ?? 'ON FOOT'}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-[#cbd5e1]/75">
-                      LMB Fire · Q/Wheel Switch · RMB {hud.equippedWeapon === 'sniper' ? 'Scope' : 'Aim'}
-                    </div>
-                  </>
-                )}
+                ) : null}
               </div>
+              )}
             </div>
           </div>
         )}

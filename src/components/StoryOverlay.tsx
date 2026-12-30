@@ -48,11 +48,24 @@ export function StoryOverlay({ visible, getEngine }: StoryOverlayProps) {
     return () => window.clearInterval(id);
   }, [visible, getEngine]);
 
+  useEffect(() => {
+    const onToggleStory = () => {
+      const e = getEngine();
+      const st = e?.getBharatStoryState?.();
+      if (!st?.started) {
+        e?.startBharatStory?.();
+      } else {
+        e?.toggleBharatStoryJournal?.();
+      }
+    };
+    window.addEventListener('bharat:toggle_story', onToggleStory);
+    return () => window.removeEventListener('bharat:toggle_story', onToggleStory);
+  }, [getEngine]);
+
   if (!visible || !story) return null;
 
   const ch = story.activeChapter;
   const eng = () => getEngine();
-  const doneCount = story.completedIds.length;
   const chosenEndingDef = story.selectedEnding
     ? STORY_ENDINGS.find((e) => e.id === story.selectedEnding) ?? null
     : null;
@@ -65,42 +78,28 @@ export function StoryOverlay({ visible, getEngine }: StoryOverlayProps) {
 
   return (
     <>
-      {/* Sleek GTA-6 Left Pill tucked below Minimap (collapsed by default so zero overlap) */}
-      <div className="fixed left-2 top-[102px] z-20 flex flex-col gap-1 sm:left-3 sm:top-[126px]">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => {
-              if (!story.started) {
-                eng()?.startBharatStory?.();
-              } else {
-                eng()?.toggleBharatStoryJournal?.();
-              }
-            }}
-            className="flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-2.5 py-1 text-[10px] font-bold tracking-wide text-amber-200 transition hover:border-amber-300/70 hover:bg-black/88"
-          >
-            <BookOpen className="h-3 w-3 text-amber-400" />
-            <span>
-              {story.started && ch
-                ? `CH ${ch.id} · ${story.distToTargetM}m`
-                : story.started
-                  ? `STORY ${doneCount}/${STORY_CHAPTERS.length}`
-                  : 'STORY'}
-            </span>
-            {!story.started && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" />}
-          </button>
+      {/* Show compact floating chapter chip ONLY when a story chapter is actively in progress */}
+      {story.started && ch && (
+        <div className="fixed left-3 top-3 z-20 flex flex-col gap-1 sm:left-4 sm:top-4">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => eng()?.toggleBharatStoryJournal?.()}
+              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-[#080d17]/78 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-amber-200 transition hover:border-amber-300/70"
+            >
+              <BookOpen className="h-3 w-3 text-amber-400" />
+              <span>CH {ch.id} · {story.distToTargetM}m</span>
+            </button>
 
-          {story.started && ch && (
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
               aria-label={expanded ? 'Collapse story card' : 'Expand story card'}
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/75 text-white/80 hover:border-amber-300/60 hover:text-white"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-[#080d17]/78 text-white/80 hover:border-amber-300/60 hover:text-white"
             >
               {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
             </button>
-          )}
-        </div>
+          </div>
 
         {/* Expandable Compact Objective Card */}
         {expanded && story.started && ch && !story.introCardOpen && !story.journalOpen && !story.endingModalOpen && (
@@ -148,7 +147,8 @@ export function StoryOverlay({ visible, getEngine }: StoryOverlayProps) {
             </div>
           </div>
         )}
-      </div>
+        </div>
+      )}
 
       {/* Cinematic Chapter Intro Card */}
       {story.introCardOpen && ch && (

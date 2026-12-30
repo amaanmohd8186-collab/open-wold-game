@@ -1,0 +1,221 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated player account profile with PII strictly isolated to owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160,
+          "description": "Verified Google account email."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Player handle displayed in profile and synced to leaderboard."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional Google profile avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "CloudSave": {
+      "title": "CloudSave",
+      "description": "Persistent open-world career state synced for a signed-in player.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "protagonist": {
+          "type": "string",
+          "enum": ["jason", "lucia"],
+          "maxLength": 16,
+          "description": "Active playable protagonist."
+        },
+        "cash": {
+          "type": "number",
+          "description": "Current wallet cash."
+        },
+        "respect": {
+          "type": "number",
+          "description": "Current street respect points."
+        },
+        "kills": {
+          "type": "integer",
+          "description": "Total neutralized hostiles."
+        },
+        "fitnessLevel": {
+          "type": "integer",
+          "description": "Gym & stamina progression level."
+        },
+        "activeStateId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Last saved state/region identifier."
+        },
+        "stuntBestM": {
+          "type": "number",
+          "description": "Longest Mega-Ramp Stunt Championship jump in meters."
+        },
+        "driftBest": {
+          "type": "number",
+          "description": "Highest single drift combo score."
+        },
+        "timeTrialBestSec": {
+          "type": "number",
+          "description": "Fastest circuit/stunt lap time in seconds (0 if unset)."
+        },
+        "stuntRingsCleared": {
+          "type": "integer",
+          "description": "Total Mega-Ramp glowing stunt rings cleared."
+        },
+        "completedChapters": {
+          "type": "array",
+          "description": "Bounded list of completed story chapter IDs (max 50)."
+        },
+        "ownedProperties": {
+          "type": "array",
+          "description": "Bounded list of owned property IDs (max 50)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "protagonist",
+        "cash",
+        "respect",
+        "kills",
+        "fitnessLevel",
+        "activeStateId",
+        "stuntBestM",
+        "driftBest",
+        "timeTrialBestSec",
+        "stuntRingsCleared",
+        "completedChapters",
+        "ownedProperties",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII stunt championship & open-world hall-of-fame record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Public player handle."
+        },
+        "stuntBestM": {
+          "type": "number",
+          "description": "Best mega-ramp jump distance in meters."
+        },
+        "bestCash": {
+          "type": "number",
+          "description": "Peak cash balance recorded."
+        },
+        "driftBest": {
+          "type": "number",
+          "description": "Highest drift combo points."
+        },
+        "timeTrialBestSec": {
+          "type": "number",
+          "description": "Best stunt track time in seconds (0 if not set)."
+        },
+        "stuntRingsCleared": {
+          "type": "integer",
+          "description": "Total championship stunt rings cleared."
+        },
+        "vehicleUsed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Vehicle name used for the best stunt run."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "stuntBestM",
+        "bestCash",
+        "driftBest",
+        "timeTrialBestSec",
+        "stuntRingsCleared",
+        "vehicleUsed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profile containing PII; restricted strictly to document owner or admin."
+    },
+    "/users/{userId}/saves/{saveId}": {
+      "schema": { "$ref": "#/entities/CloudSave" },
+      "description": "Player cloud save career slots gated on parent user profile ownership."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII stunt championship and career leaderboard entries."
+    }
+  }
+}

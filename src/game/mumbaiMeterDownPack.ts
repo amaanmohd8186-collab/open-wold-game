@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+import {
+  buildSculptedHumanFigure,
+  buildSculptedTrafficAuto,
+  buildSculptedTrafficTruck,
+  getBeveledBoxGeometry,
+} from './sculpted3DHelpers';
 
 export interface MeterDownUiState {
   active: boolean;
@@ -122,7 +128,7 @@ export class MumbaiMeterDownPack {
   private lastBreakerIdx = -1;
   private lastBreakerAt = -10;
   private passengerGroup!: THREE.Group;
-  private passengerArmR!: THREE.Mesh;
+  private passengerArmR!: THREE.Object3D;
   private pigeonSoundCooldown = 0;
 
   // Monsoon Puddles, Tire Splash Particles & Wind-Swaying Laundry
@@ -274,6 +280,86 @@ export class MumbaiMeterDownPack {
     return t;
   }
 
+  private makeChawlPlasterTex(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#f3f1ec';
+      ctx.fillRect(0, 0, 256, 256);
+      // Subtle floor slab bands + monsoon plaster stain mottling
+      for (let y = 0; y < 256; y += 64) {
+        ctx.fillStyle = 'rgba(100,90,78,0.12)';
+        ctx.fillRect(0, y, 256, 5);
+        ctx.fillStyle = 'rgba(255,255,255,0.14)';
+        ctx.fillRect(0, y + 5, 256, 3);
+      }
+      for (let i = 0; i < 2400; i++) {
+        const x = (i * 113 + (i % 7) * 19) % 256;
+        const y = (i * 199 + (i % 11) * 17) % 256;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(60,55,48,0.08)' : 'rgba(255,255,255,0.11)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(2, 2);
+    this.ownedTextures.push(t);
+    return t;
+  }
+
+  private makeChawlWindowTex(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, 128, 128);
+      for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < 3; col++) {
+          const wx = col * 42 + 6;
+          const wy = row * 62 + 8;
+          const ww = 30;
+          const wh = 44;
+          // Recessed stone surround & sunshade top
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+          // Glass pane gradient
+          const lit = (row + col * 2) % 3 === 0;
+          const g = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+          if (lit) {
+            g.addColorStop(0, '#fde68a');
+            g.addColorStop(1, '#b45309');
+          } else {
+            g.addColorStop(0, '#38bdf8');
+            g.addColorStop(0.5, '#1e3a5f');
+            g.addColorStop(1, '#0f172a');
+          }
+          ctx.fillStyle = g;
+          ctx.fillRect(wx, wy, ww, wh);
+          // Cream window bars & grille
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
+          ctx.fillRect(wx, wy + wh * 0.52 - 1, ww, 2);
+          // Projecting chajja sunshade shadow above & sill below
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(wx - 3, wy - 5, ww + 6, 3.5);
+          ctx.fillStyle = 'rgba(15,23,42,0.34)';
+          ctx.fillRect(wx - 3, wy + wh + 2, ww + 6, 3);
+        }
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    this.ownedTextures.push(t);
+    return t;
+  }
+
   private buildMumbaiSuburbCorridor(): void {
     const gy = this.getSurfaceHeight(this.laneCenterX, 0);
     const roadMat = new THREE.MeshStandardMaterial({ color: 0x262932, roughness: 0.88, metalness: 0.06 });
@@ -300,8 +386,25 @@ export class MumbaiMeterDownPack {
       this.root.add(walk);
     }
 
-    // Pastel Mumbai Chawl & Tenement Buildings lining both sides
+    // Pastel Mumbai Chawl & Tenement Buildings lining both sides (textured stucco + 4-side windows + roof tanks)
     const wallPalette = [0xfde68a, 0xfecdd3, 0xbae6fd, 0xd9f99d, 0xfed7aa, 0xe2e8f0];
+    const plasterTex = this.makeChawlPlasterTex();
+    const winTex = this.makeChawlWindowTex();
+    const chawlWinMat = new THREE.MeshStandardMaterial({
+      map: winTex,
+      transparent: true,
+      alphaTest: 0.15,
+      roughness: 0.28,
+      metalness: 0.35,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const plinthMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92 });
+    const parapetMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 });
+    const tankMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 });
+    const winSidePlaneGeo = new THREE.PlaneGeometry(1, 1);
+
     const shopSigns = [
       { t: 'लक्ष्मी वस्त्र भांडार', s: 'SAREE & SUITS • DADAR', bg: '#7f1d1d', fg: '#fde047', bd: '#f97316' },
       { t: 'अमृततुल्य चहा', s: 'SPECIAL MASALA CHAI • VADA PAV', bg: '#064e3b', fg: '#ffffff', bd: '#fbbf24' },
@@ -316,6 +419,7 @@ export class MumbaiMeterDownPack {
     for (const side of [-1, 1]) {
       const facadeX = this.laneCenterX + side * 12.2;
       const faceInward = -side; // points into road
+      const faceOutward = side; // points outward toward highway/drone camera
       for (let z = -54; z <= 54; z += 18) {
         const floors = 3 + ((Math.abs(z) + (side > 0 ? 1 : 0)) % 2);
         const bH = floors * 3.8 + 1.2;
@@ -323,7 +427,8 @@ export class MumbaiMeterDownPack {
         const bD = 17.2;
         const wallMat = new THREE.MeshStandardMaterial({
           color: wallPalette[signIdx % wallPalette.length],
-          roughness: 0.78,
+          map: plasterTex,
+          roughness: 0.86,
         });
 
         const bg = new THREE.Group();
@@ -331,40 +436,99 @@ export class MumbaiMeterDownPack {
 
         const body = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), wallMat);
         body.position.y = bH * 0.5;
+        body.castShadow = true;
+        body.receiveShadow = true;
         bg.add(body);
 
-        // Ground-floor shop shutter + storefront awning + glowing Hindi/Marathi signboard
+        // Granite base plinth & overhanging terrace parapet wall
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.36, 0.55, bD + 0.36), plinthMat);
+        plinth.position.y = 0.275;
+        const parapet = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.45, 0.52, bD + 0.45), parapetMat);
+        parapet.position.y = bH + 0.24;
+        parapet.castShadow = true;
+        // Rooftop staircase mumty & Sintex water tank silhouette
+        const mumty = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.55, 3.2), wallMat);
+        mumty.position.set(faceOutward * 0.9, bH + 0.9, -4.4);
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.78, 1.45, 10), tankMat);
+        tank.position.set(faceInward * 1.1, bH + 0.95, 3.8);
+        bg.add(plinth, parapet, mumty, tank);
+
+        // Deep recessed architectural window grids on OUTER flyover-facing wall & end walls + corner concrete columns
+        const winH = Math.max(3.2, bH - 1.6);
+        const winY = 0.9 + winH * 0.5;
+        const outerWin = new THREE.Mesh(winSidePlaneGeo, chawlWinMat);
+        outerWin.position.set(faceOutward * (bW * 0.5 + 0.06), winY, 0);
+        outerWin.rotation.y = faceOutward > 0 ? Math.PI / 2 : -Math.PI / 2;
+        outerWin.scale.set(bD * 0.84, winH, 1);
+        bg.add(outerWin);
+        for (const ez of [-1, 1]) {
+          const endWin = new THREE.Mesh(winSidePlaneGeo, chawlWinMat);
+          endWin.position.set(0, winY, ez * (bD * 0.5 + 0.06));
+          endWin.rotation.y = ez > 0 ? 0 : Math.PI;
+          endWin.scale.set(bW * 0.74, winH, 1);
+          bg.add(endWin);
+        }
+        // Structural vertical corner pilasters + rooftop solar panel + pipe vents
+        for (const cx of [-bW * 0.5, bW * 0.5]) {
+          for (const cz of [-bD * 0.5, bD * 0.5]) {
+            const pil = new THREE.Mesh(new THREE.BoxGeometry(0.45, bH, 0.45), curbMat);
+            pil.position.set(cx, bH * 0.5, cz);
+            bg.add(pil);
+          }
+        }
+        const tank2 = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.68, 1.32, 10), tankMat);
+        tank2.position.set(faceOutward * 1.4, bH + 0.9, 5.2);
+        bg.add(tank2);
+
+        // Ground-floor shop shutter + storefront awning + glowing Hindi/Marathi signboard (street + highway sides!)
         const sc = shopSigns[signIdx % shopSigns.length];
         signIdx++;
         const sTex = this.makeSignTex(sc.t, sc.s, sc.bg, sc.fg, sc.bd);
-        const sBoard = new THREE.Mesh(
-          new THREE.BoxGeometry(0.18, 1.35, 11.2),
-          [new THREE.MeshBasicMaterial({ map: sTex }), new THREE.MeshBasicMaterial({ map: sTex }), ironMat, ironMat, ironMat, ironMat],
-        );
+        const sBoardMat = [new THREE.MeshBasicMaterial({ map: sTex }), new THREE.MeshBasicMaterial({ map: sTex }), ironMat, ironMat, ironMat, ironMat];
+        const sBoard = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.35, 11.2), sBoardMat);
         sBoard.position.set(faceInward * (bW * 0.5 + 0.14), 3.45, 0);
-        bg.add(sBoard);
+        const sBoardOut = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.2, 10.6), sBoardMat);
+        sBoardOut.position.set(faceOutward * (bW * 0.5 + 0.14), 3.45, 0);
+        bg.add(sBoard, sBoardOut);
 
-        const awn = new THREE.Mesh(
-          new THREE.BoxGeometry(1.7, 0.16, 12.0),
-          new THREE.MeshStandardMaterial({ color: awningColors[signIdx % awningColors.length], roughness: 0.55 }),
-        );
+        const awnCol = awningColors[signIdx % awningColors.length];
+        const awnMat = new THREE.MeshStandardMaterial({ color: awnCol, roughness: 0.55 });
+        const awn = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.16, 12.0), awnMat);
         awn.position.set(faceInward * (bW * 0.5 + 0.8), 2.55, 0);
         awn.rotation.z = faceInward * -0.22;
-        bg.add(awn);
+        const awnOut = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.16, 11.4), awnMat);
+        awnOut.position.set(faceOutward * (bW * 0.5 + 0.7), 2.55, 0);
+        awnOut.rotation.z = faceOutward * -0.22;
+        bg.add(awn, awnOut);
 
-        // Projecting balconies with iron railings, split-AC units & cleanly attached bamboo blinds (ZERO floating!)
+        // Projecting balconies with vertical iron railings, split-AC units & sun chajjas on BOTH faces!
         for (let fl = 1; fl < floors; fl++) {
           const fy = fl * 3.8 + 0.6;
+          // Street-facing balcony
           const balc = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.2, 9.6), curbMat);
           balc.position.set(faceInward * (bW * 0.5 + 0.68), fy, 0);
           const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.95, 9.6), ironMat);
           rail.position.set(faceInward * (bW * 0.5 + 1.32), fy + 0.55, 0);
-          bg.add(balc, rail);
+          // Flyover-facing full 3D balcony + vertical grille + sunshade chajja (fixes flat box look in aerial/flyover view!)
+          const backBalc = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.2, 11.8), curbMat);
+          backBalc.position.set(faceOutward * (bW * 0.5 + 0.58), fy, 0);
+          const backRailTop = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 11.8), ironMat);
+          backRailTop.position.set(faceOutward * (bW * 0.5 + 1.15), fy + 0.92, 0);
+          const backLedge = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 14.0), curbMat);
+          backLedge.position.set(faceOutward * (bW * 0.5 + 0.3), fy + 1.68, 0);
+          bg.add(balc, rail, backBalc, backRailTop, backLedge);
+          for (let bz = -5.4; bz <= 5.4; bz += 1.8) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.88, 0.1), ironMat);
+            post.position.set(faceOutward * (bW * 0.5 + 1.15), fy + 0.48, bz);
+            bg.add(post);
+          }
 
-          // Split AC outdoor box mounted straight onto building wall
+          // Split AC outdoor boxes mounted cleanly onto both walls
           const ac = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.62, 0.92), acMat);
           ac.position.set(faceInward * (bW * 0.5 + 0.22), fy + 1.65, -5.6);
-          bg.add(ac);
+          const acOut = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.62, 0.92), acMat);
+          acOut.position.set(faceOutward * (bW * 0.5 + 0.22), fy + 1.45, 5.2);
+          bg.add(ac, acOut);
 
           // Bamboo blind hung cleanly right beneath balcony slab (attached directly to beam above)
           if ((fl + signIdx) % 2 === 0) {
@@ -641,20 +805,12 @@ export class MumbaiMeterDownPack {
 
   private buildMumbaiTrafficAndCow(): void {
     const gy = this.getSurfaceHeight(this.laneCenterX, 0) + 0.13;
-    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.25 });
     const blackMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55 });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xc68642, roughness: 0.72 });
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
 
-    // 1. Authentic Kaali-Peeli Bajaj Auto-Rickshaws with Hindi bumper signs ("इज्जत रहा भाऊ")
+    // 1. Authentic Kaali-Peeli Bajaj Auto-Rickshaws with sculpted 3D canopy & seated driver
     for (const [idx, zPos, dir] of [[0, -28, 1], [1, 24, -1]] as const) {
-      const auto = new THREE.Group();
-      const lower = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.78, 2.35), blackMat);
-      lower.position.y = 0.62;
-      const mid = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.38, 2.38), yellowMat);
-      mid.position.y = 1.05;
-      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.72, 1.95), blackMat);
-      hood.position.set(0, 1.56, -0.18);
+      const auto = buildSculptedTrafficAuto(false);
       const plateTex = this.makeSignTex(
         idx === 0 ? 'इज्जत रहा भाऊ' : 'मेरा भारत महान',
         'MH 04 ZQ 4173 • CNG',
@@ -663,21 +819,15 @@ export class MumbaiMeterDownPack {
         '#f97316',
       );
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.32), new THREE.MeshBasicMaterial({ map: plateTex }));
-      plate.position.set(0, 0.78, -1.21);
+      plate.position.set(0, 0.78, -1.24);
       plate.rotation.y = Math.PI;
-      // Seated driver inside
-      const drvTorso = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.52, 0.24), new THREE.MeshStandardMaterial({ color: 0xcbd5e1 }));
-      drvTorso.position.set(0, 1.15, 0.35);
-      const drvHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), skinMat);
-      drvHead.position.set(0, 1.54, 0.35);
-      auto.add(lower, mid, hood, plate, drvTorso, drvHead);
-
-      for (const [wx, wz] of [[0, 0.85], [-0.66, -0.8], [0.66, -0.8]]) {
-        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 12), wheelMat);
-        w.rotation.z = Math.PI / 2;
-        w.position.set(wx, 0.24, wz);
-        auto.add(w);
-      }
+      const drv = buildSculptedHumanFigure({
+        shirtColor: 0xcbd5e1,
+        headgear: 'none',
+        pose: 'seated_drive',
+      });
+      drv.group.position.set(0, 0.78, 0.25);
+      auto.add(plate, drv.group);
 
       const laneX = this.laneCenterX + (dir > 0 ? 2.4 : -2.4);
       auto.position.set(laneX, gy, zPos);
@@ -686,66 +836,60 @@ export class MumbaiMeterDownPack {
       this.traffic.push({ group: auto, kind: 'auto', laneX, z: zPos, dir, speed: 6.5 });
     }
 
-    // 2. Mumbai Scooter Rider with Hands Properly Attached to Handlebars + Helmet
+    // 2. Mumbai Scooter Rider with sculpted body, contoured fairing & helmet
     const scoot = new THREE.Group();
-    const scootMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 });
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.72, 0.42), scootMat);
-    apron.position.set(0, 0.62, 0.48);
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 1.1), blackMat);
-    seat.position.set(0, 0.74, -0.22);
+    const scootMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32, metalness: 0.25 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.88 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+    const apron = new THREE.Mesh(getBeveledBoxGeometry(0.46, 0.68, 0.38, 0.1, 0.04), scootMat);
+    apron.position.set(0, 0.62, 0.46);
+    apron.rotation.x = -0.14;
+    const seat = new THREE.Mesh(getBeveledBoxGeometry(0.34, 0.22, 1.04, 0.07, 0.03), blackMat);
+    seat.position.set(0, 0.72, -0.22);
+    const floorDeck = new THREE.Mesh(getBeveledBoxGeometry(0.42, 0.12, 0.85, 0.05, 0.02), scootMat);
+    floorDeck.position.set(0, 0.34, 0.12);
     const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.68, 8), blackMat);
     hBar.rotation.z = Math.PI / 2;
     hBar.position.set(0, 1.04, 0.46);
-    const rTorso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.54, 0.24), new THREE.MeshStandardMaterial({ color: 0x0f766e }));
-    rTorso.position.set(0, 1.08, -0.14);
-    const rHelmet = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25 }));
-    rHelmet.position.set(0, 1.5, -0.08);
-    // Arms angled directly from shoulder sockets onto handlebar grips (zero floating hands!)
-    for (const sx of [-0.22, 0.22]) {
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.62, 8), skinMat);
-      arm.rotation.x = Math.PI / 2 - 0.06;
-      arm.rotation.z = sx > 0 ? -0.18 : 0.18;
-      arm.position.set(sx * 1.15, 1.08, 0.18);
-      scoot.add(arm);
+    const hlScoot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
+    hlScoot.position.set(0, 1.0, 0.64);
+    for (const wz of [-0.6, 0.56]) {
+      const w = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.06, 8, 14), tireMat);
+      w.rotation.y = Math.PI / 2;
+      w.position.set(0, 0.23, wz);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 10), chromeMat);
+      rim.rotation.z = Math.PI / 2;
+      rim.position.set(0, 0.23, wz);
+      scoot.add(w, rim);
     }
-    const scootTail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.05), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    const rider = buildSculptedHumanFigure({
+      shirtColor: 0x0f766e,
+      headgear: 'helmet',
+      headgearColor: 0x1e293b,
+      pose: 'seated_moto',
+    });
+    rider.group.position.set(0, 0.82, -0.14);
+    const scootTail = new THREE.Mesh(getBeveledBoxGeometry(0.18, 0.09, 0.05, 0.02, 0.008), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
     scootTail.position.set(0, 0.68, -0.78);
-    scoot.add(apron, seat, hBar, rTorso, rHelmet, scootTail);
+    scoot.add(apron, seat, floorDeck, hBar, hlScoot, rider.group, scootTail);
     scoot.position.set(this.laneCenterX + 1.4, gy, -8);
     this.root.add(scoot);
     this.traffic.push({ group: scoot, kind: 'scooter', laneX: this.laneCenterX + 1.4, z: -8, dir: 1, speed: 8.2 });
 
-    // 3. Detailed "नाशिक - मुंबई / सफर" Truck with Real 3D Driver inside Cab (not 2D cartoon!)
-    const truck = new THREE.Group();
-    const trOrange = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.42 });
-    const trGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
-    const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.3, 4.4), trOrange);
-    cargo.position.set(0, 1.85, -1.2);
-    const cabBack = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.75, 0.35), trOrange);
-    cabBack.position.set(0, 1.55, 1.25);
-    const cabDash = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.95, 1.35), trOrange);
-    cabDash.position.set(0, 1.15, 1.9);
-    const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.22, 1.55), trGold);
-    cabRoof.position.set(0, 2.48, 1.85);
+    // 3. Detailed Sculpted "नाशिक - मुंबई / सफर" Truck with Sculpted 3D Driver inside Cab
+    const truckBuilt = buildSculptedTrafficTruck(false, 0xea580c);
+    const truck = truckBuilt.group;
     const trHeaderTex = this.makeSignTex('नाशिक - मुंबई', 'सफर • HORN OK PLEASE', '#7f1d1d', '#fde047', '#22d3ee');
     const trHeader = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.45), new THREE.MeshBasicMaterial({ map: trHeaderTex }));
-    trHeader.position.set(0, 2.52, 2.65);
-    // 3D Driver seated inside cab with shoulders, cap, and arms gripping steering wheel
-    const tdBody = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.62, 0.34), new THREE.MeshStandardMaterial({ color: 0x3b82f6 }));
-    tdBody.position.set(-0.48, 1.78, 1.75);
-    const tdHead = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), skinMat);
-    tdHead.position.set(-0.48, 2.24, 1.78);
-    const tdCap = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.22, 0.08, 10), new THREE.MeshStandardMaterial({ color: 0x1e3a8a }));
-    tdCap.position.set(-0.48, 2.38, 1.78);
-    const tdWheel = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 14), blackMat);
-    tdWheel.position.set(-0.48, 1.76, 2.18);
-    for (const ax of [-0.66, -0.3]) {
-      const tArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.44, 8), skinMat);
-      tArm.rotation.x = Math.PI / 2;
-      tArm.position.set(ax, 1.84, 1.98);
-      truck.add(tArm);
-    }
-    truck.add(cargo, cabBack, cabDash, cabRoof, trHeader, tdBody, tdHead, tdCap, tdWheel);
+    trHeader.position.set(0, 2.28, 2.86);
+    const tdDriver = buildSculptedHumanFigure({
+      shirtColor: 0x3b82f6,
+      headgear: 'cap',
+      headgearColor: 0x1e3a8a,
+      pose: 'seated_drive',
+    });
+    tdDriver.group.position.set(-0.48, 1.42, 2.15);
+    truck.add(trHeader, tdDriver.group);
     truck.position.set(this.laneCenterX - 2.6, gy, 40);
     truck.rotation.y = Math.PI;
     this.root.add(truck);
@@ -757,7 +901,7 @@ export class MumbaiMeterDownPack {
     const cowCoat = new THREE.MeshStandardMaterial({ map: cowHideTex, roughness: 0.9 });
     const cowCream = new THREE.MeshStandardMaterial({ color: 0xf2ede4, roughness: 0.88 });
     const snoutMat = new THREE.MeshStandardMaterial({ color: 0x3f2e2b, roughness: 0.35 });
-    const cowBody = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.92, 1.95), cowCoat);
+    const cowBody = new THREE.Mesh(getBeveledBoxGeometry(0.95, 0.92, 1.95, 0.22, 0.1), cowCoat);
     cowBody.position.y = 1.18;
     const hump = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), cowCoat);
     hump.scale.set(0.9, 1.05, 1.2);
@@ -773,7 +917,7 @@ export class MumbaiMeterDownPack {
 
     for (const lx of [-0.34, 0.34]) {
       for (const lz of [-0.7, 0.7]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.82, 0.2), cowCream);
+        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.64, 5, 8), cowCream);
         leg.position.set(lx, 0.41, lz);
         this.cowGroup.add(leg);
         this.cowLegs.push(leg);
@@ -781,15 +925,15 @@ export class MumbaiMeterDownPack {
     }
     this.cowHead = new THREE.Group();
     this.cowHead.position.set(0, 1.4, 1.12);
-    const chBox = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.5, 0.68), cowCoat);
-    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.22), snoutMat);
+    const chBox = new THREE.Mesh(getBeveledBoxGeometry(0.52, 0.5, 0.68, 0.14, 0.06), cowCoat);
+    const snout = new THREE.Mesh(getBeveledBoxGeometry(0.34, 0.24, 0.22, 0.08, 0.03), snoutMat);
     snout.position.set(0, -0.09, 0.36);
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
     const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
     eyeL.position.set(-0.24, 0.08, 0.14);
     const eyeR = eyeL.clone();
     eyeR.position.x = 0.24;
-    this.cowEarL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.09), cowCoat);
+    this.cowEarL = new THREE.Mesh(getBeveledBoxGeometry(0.24, 0.11, 0.09, 0.04, 0.02), cowCoat);
     this.cowEarL.position.set(-0.34, 0.12, -0.06);
     this.cowEarR = this.cowEarL.clone();
     this.cowEarR.position.x = 0.34;
@@ -805,23 +949,20 @@ export class MumbaiMeterDownPack {
     this.cowGroup.rotation.y = -Math.PI / 2;
     this.root.add(this.cowGroup);
 
-    // 5. Waiting Mumbai Passenger at pickup curb waving arm ("Auto! Auto!")
-    this.passengerGroup = new THREE.Group();
-    const pShirt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.26), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.72 }));
-    pShirt.position.y = 1.18;
-    const pPants = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.78, 0.24), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 }));
-    pPants.position.y = 0.46;
-    const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), skinMat);
-    pHead.position.y = 1.62;
-    const pArmL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.11), skinMat);
-    pArmL.position.set(-0.28, 1.15, 0);
-    this.passengerArmR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.54, 0.11), skinMat);
-    this.passengerArmR.position.set(0.28, 1.56, 0);
-    this.passengerGroup.add(pPants, pShirt, pHead, pArmL, this.passengerArmR);
+    // 5. Sculpted Waiting Mumbai Passenger at pickup curb waving arm ("Auto! Auto!")
+    const passengerBuilt = buildSculptedHumanFigure({
+      shirtColor: 0x0284c7,
+      pantsColor: 0x1e293b,
+      headgear: 'none',
+      pose: 'standing_wave',
+    });
+    this.passengerGroup = passengerBuilt.group;
+    this.passengerArmR = passengerBuilt.armR;
     const dest = SUBURB_STOPS[this.destIdx];
     this.passengerGroup.position.set(this.laneCenterX + 6.4, gy + 0.12, dest.z);
     this.passengerGroup.rotation.y = -Math.PI / 2;
     this.root.add(this.passengerGroup);
+    void skinMat;
   }
 
   private buildDestinationBeacon(): void {
@@ -1230,7 +1371,7 @@ export class MumbaiMeterDownPack {
     this.scene.remove(this.root);
     this.root.traverse((obj) => {
       const m = obj as THREE.Mesh;
-      if (m.geometry) m.geometry.dispose();
+      if (m.geometry && !m.geometry.userData?.__sharedCachedGeo) m.geometry.dispose();
       if (m.material) {
         if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose());
         else m.material.dispose();

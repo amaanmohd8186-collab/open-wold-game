@@ -132,10 +132,96 @@ export class CustomMapSystem {
   private heightCacheKey = '';
   private heightCacheVal: number | null = null;
 
+  // Game Creator 3D Visual FX Rig (holographic spawn beacon, orbiting rings, atmospheric motes)
+  private readonly fxGroup = new THREE.Group();
+  private readonly spawnBeaconGroup = new THREE.Group();
+  private readonly spawnRingOuter: THREE.Mesh;
+  private readonly spawnRingInner: THREE.Mesh;
+  private readonly spawnCrystal: THREE.Mesh;
+  private readonly fxMotes: THREE.Points;
+  private readonly fxMoteGeo: THREE.BufferGeometry;
+  private readonly fxMoteMat: THREE.PointsMaterial;
+  private readonly fxMoteBase = new Float32Array(72 * 3);
+
   constructor(scene: THREE.Scene, textures: ProceduralTextureSet) {
     this.textures = textures;
     this.root.name = 'CustomMapSystemRoot';
-    this.root.add(this.mapContainer, this.fleetGroup);
+
+    // Build sculpted holographic spawn pedestal & floating directional crystal
+    const padMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.28,
+      metalness: 0.8,
+      envMapIntensity: 1.3,
+    });
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.95, 0.16, 32), padMat);
+    pad.position.y = 0.08;
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      transparent: true,
+      opacity: 0.16,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.45, 7.5, 24, 1, true), beamMat);
+    beam.position.y = 3.8;
+    this.spawnRingOuter = new THREE.Mesh(
+      new THREE.TorusGeometry(2.55, 0.06, 10, 48),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.9 }),
+    );
+    this.spawnRingOuter.rotation.x = Math.PI / 2;
+    this.spawnRingOuter.position.y = 0.22;
+
+    this.spawnRingInner = new THREE.Mesh(
+      new THREE.TorusGeometry(1.75, 0.045, 8, 36),
+      new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.85 }),
+    );
+    this.spawnRingInner.rotation.x = Math.PI / 2;
+    this.spawnRingInner.position.y = 0.38;
+
+    this.spawnCrystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.45, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x67e8f9,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 1.2,
+        roughness: 0.18,
+        metalness: 0.8,
+      }),
+    );
+    this.spawnCrystal.position.y = 3.2;
+    this.spawnBeaconGroup.add(pad, beam, this.spawnRingOuter, this.spawnRingInner, this.spawnCrystal);
+    this.fxGroup.add(this.spawnBeaconGroup);
+
+    // Ambient floating atmospheric motes across custom map world
+    const mPos = new Float32Array(72 * 3);
+    for (let i = 0; i < 72; i++) {
+      const rx = (Math.random() - 0.5) * 70;
+      const ry = 1.2 + Math.random() * 14;
+      const rz = (Math.random() - 0.5) * 70;
+      this.fxMoteBase[i * 3] = rx;
+      this.fxMoteBase[i * 3 + 1] = ry;
+      this.fxMoteBase[i * 3 + 2] = rz;
+      mPos[i * 3] = rx;
+      mPos[i * 3 + 1] = ry;
+      mPos[i * 3 + 2] = rz;
+    }
+    this.fxMoteGeo = new THREE.BufferGeometry();
+    this.fxMoteGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
+    this.fxMoteMat = new THREE.PointsMaterial({
+      color: 0xfde68a,
+      size: 0.42,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.fxMotes = new THREE.Points(this.fxMoteGeo, this.fxMoteMat);
+    this.fxMotes.frustumCulled = false;
+    this.fxGroup.add(this.fxMotes);
+
+    this.root.add(this.mapContainer, this.fleetGroup, this.fxGroup);
     this.root.visible = false;
     scene.add(this.root);
   }
@@ -306,6 +392,16 @@ export class CustomMapSystem {
           if (sm.map) sm.map.colorSpace = THREE.SRGBColorSpace;
           if (sm.emissiveMap) sm.emissiveMap.colorSpace = THREE.SRGBColorSpace;
           if (isThin && !sm.transparent) sm.side = THREE.DoubleSide;
+          // Auto PBR sheen & lighting polish so blocky/flat imported assets pop in 3D
+          if (typeof sm.roughness === 'number') {
+            if (!sm.roughnessMap && sm.roughness > 0.86) sm.roughness = 0.66;
+            sm.envMapIntensity = Math.max(sm.envMapIntensity ?? 1, 1.18);
+          }
+          const mName = `${mesh.name} ${sm.name ?? ''}`.toLowerCase();
+          if (/neon|lamp|light|emiss|glow|sign/.test(mName) && sm.color) {
+            sm.emissive?.copy(sm.color);
+            sm.emissiveIntensity = Math.max(sm.emissiveIntensity ?? 0, 1.15);
+          }
         }
       });
 
@@ -471,7 +567,30 @@ export class CustomMapSystem {
 
     // Pick a clean flat open spawn point near center
     this.computeSafeSpawn();
+    this.spawnBeaconGroup.position.set(this.bounds.spawnX, this.bounds.spawnY + 0.02, this.bounds.spawnZ);
+    this.fxMotes.position.set(this.bounds.spawnX, this.bounds.spawnY, this.bounds.spawnZ);
     this.syncStarterFleet(onApplyCustomVehicle);
+  }
+
+  public update(elapsed: number): void {
+    if (!this.rawRoot || !this.root.visible) return;
+    this.spawnRingOuter.rotation.z = elapsed * 0.9;
+    this.spawnRingInner.rotation.z = -elapsed * 1.4;
+    this.spawnCrystal.rotation.y = elapsed * 1.6;
+    this.spawnCrystal.position.y = 3.15 + Math.sin(elapsed * 2.2) * 0.25;
+    const pos = this.fxMoteGeo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < 72; i++) {
+      const bx = this.fxMoteBase[i * 3];
+      const by = this.fxMoteBase[i * 3 + 1];
+      const bz = this.fxMoteBase[i * 3 + 2];
+      pos.setXYZ(
+        i,
+        bx + Math.sin(elapsed * 0.6 + i) * 1.2,
+        ((by + elapsed * 0.55) % 14) + 0.6,
+        bz + Math.cos(elapsed * 0.5 + i * 0.7) * 1.2,
+      );
+    }
+    pos.needsUpdate = true;
   }
 
   private gatherCellMeshes(x: number, z: number, radius: number): THREE.Mesh[] {

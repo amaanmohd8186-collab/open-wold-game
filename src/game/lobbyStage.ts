@@ -534,6 +534,19 @@ export class LobbyShowcaseStage {
   private readonly rainY = new Float32Array(RAIN_COUNT);
   private readonly rainZ = new Float32Array(RAIN_COUNT);
 
+  // Game Creator Stage VFX: Volumetric spotlights, rotating holographic sweep rings & wheel dry-ice mist
+  private readonly stageSpotCones: THREE.Mesh[] = [];
+  private readonly holoSweepRing: THREE.Mesh;
+  private readonly holoSweepRingMat: THREE.MeshBasicMaterial;
+  private readonly heroHoloRing: THREE.Mesh;
+  private readonly heroHoloRingMat: THREE.MeshBasicMaterial;
+  private readonly mistGeo: THREE.BufferGeometry;
+  private readonly mistMat: THREE.PointsMaterial;
+  private readonly mistAngle = new Float32Array(28);
+  private readonly mistSpeed = new Float32Array(28);
+  private readonly mistPhase = new Float32Array(28);
+  private readonly bridgeBeacons: THREE.MeshBasicMaterial[] = [];
+
   private active = false;
   private preset: LobbyCameraPreset = 'duo';
   private curYaw = CAMERA_PRESETS.duo.yaw;
@@ -1236,6 +1249,93 @@ export class LobbyShowcaseStage {
     this.coolFillLight.position.set(-9.0, 4.8, -1.5);
     this.group.add(this.coolFillLight);
 
+    // 18. Game Creator Stage VFX: Volumetric Spotlight Cones, Holographic Sweep Rings & Wheel Dry-Ice Mist
+    const coneMatWarm = new THREE.MeshBasicMaterial({
+      color: 0xffd28a,
+      transparent: true,
+      opacity: 0.08,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const coneMatCyan = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.075,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const spotSpecs: Array<{ x: number; y: number; z: number; tx: number; ty: number; tz: number; mat: THREE.MeshBasicMaterial }> = [
+      { x: TURNTABLE_OFFSET_X + 1.8, y: 7.4, z: -2.2, tx: TURNTABLE_OFFSET_X, ty: TURNTABLE_TOP_Y, tz: TURNTABLE_OFFSET_Z, mat: coneMatCyan },
+      { x: -3.2, y: 7.2, z: -1.8, tx: JASON_SLOT.x, ty: DAIS_TOP_Y, tz: JASON_SLOT.z, mat: coneMatWarm },
+      { x: -1.2, y: 7.2, z: -1.6, tx: LUCIA_SLOT.x, ty: DAIS_TOP_Y, tz: LUCIA_SLOT.z, mat: coneMatWarm },
+    ];
+    for (const sp of spotSpecs) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.9, 7.6, 20, 1, true), sp.mat);
+      cone.position.set((sp.x + sp.tx) * 0.5, (sp.y + sp.ty) * 0.5, (sp.z + sp.tz) * 0.5);
+      cone.rotation.set(0.24, 0, (sp.tx - sp.x) * 0.14);
+      cone.renderOrder = 2;
+      this.group.add(cone);
+      this.stageSpotCones.push(cone);
+    }
+
+    this.holoSweepRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf5b851,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.holoSweepRing = new THREE.Mesh(new THREE.RingGeometry(2.78, 2.94, 64, 1, 0, Math.PI * 1.15), this.holoSweepRingMat);
+    this.holoSweepRing.rotation.x = -Math.PI / 2;
+    this.holoSweepRing.position.set(TURNTABLE_OFFSET_X, DAIS_TOP_Y + 0.04, TURNTABLE_OFFSET_Z);
+    this.group.add(this.holoSweepRing);
+
+    this.heroHoloRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.5,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.heroHoloRing = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.82, 48), this.heroHoloRingMat);
+    this.heroHoloRing.rotation.x = -Math.PI / 2;
+    this.heroHoloRing.position.set(JASON_SLOT.x, DAIS_TOP_Y + 0.035, JASON_SLOT.z);
+    this.group.add(this.heroHoloRing);
+
+    const mistPos = new Float32Array(28 * 3);
+    for (let i = 0; i < 28; i++) {
+      this.mistAngle[i] = (i / 28) * Math.PI * 2;
+      this.mistSpeed[i] = 0.25 + (i % 5) * 0.09;
+      this.mistPhase[i] = (i * 0.29) % 1;
+    }
+    this.mistGeo = new THREE.BufferGeometry();
+    this.mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPos, 3));
+    this.mistMat = new THREE.PointsMaterial({
+      color: 0xf8fafc,
+      size: 0.85,
+      map: bokehTex,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    const mistPoints = new THREE.Points(this.mistGeo, this.mistMat);
+    mistPoints.frustumCulled = false;
+    this.group.add(mistPoints);
+
+    // Subtle aviation strobe beacons on distant Bandra-Worli Sea Link pylons
+    const beaconGeo = new THREE.SphereGeometry(0.75, 8, 8);
+    for (const bx of [-48, -44]) {
+      const bm = new THREE.MeshBasicMaterial({ color: 0xff3b30, fog: false });
+      const b = new THREE.Mesh(beaconGeo, bm);
+      b.position.set(bx, 39.5, -74);
+      this.group.add(b);
+      this.bridgeBeacons.push(bm);
+    }
+
     scene.add(this.group);
   }
 
@@ -1509,6 +1609,40 @@ export class LobbyShowcaseStage {
       }
       this.showcaseRig.group.position.y = this.vehicleDropY;
       this.showcaseRig.bodyTilt.rotation.x = Math.sin(elapsed * 1.4) * 0.003;
+    }
+
+    // Animate Creator stage volumetric spotlights, holographic rings, mist & pylon beacons
+    this.holoSweepRing.rotation.z = elapsed * 1.15;
+    this.holoSweepRingMat.opacity = 0.42 + Math.sin(elapsed * 2.4) * 0.22;
+    this.holoSweepRingMat.color.copy(this.turntableRingMat.color);
+    const activeSlot = selected === 'jason' ? JASON_SLOT : LUCIA_SLOT;
+    this.heroHoloRing.position.set(activeSlot.x, DAIS_TOP_Y + 0.036, activeSlot.z);
+    const ringPulse = 0.92 + Math.sin(elapsed * 2.8) * 0.14;
+    this.heroHoloRing.scale.setScalar(ringPulse);
+    this.heroHoloRingMat.color.setHex(selected === 'lucia' ? 0xc084fc : 0xf5b851);
+    this.heroHoloRingMat.opacity = (isNight ? 0.65 : 0.42) + Math.sin(elapsed * 3.1) * 0.14;
+
+    const coneOpacity = isNight ? 0.12 : isDay ? 0.035 : 0.075;
+    for (let i = 0; i < this.stageSpotCones.length; i++) {
+      const mat = this.stageSpotCones[i].material as THREE.MeshBasicMaterial;
+      mat.opacity = coneOpacity + Math.sin(elapsed * 1.5 + i * 1.3) * 0.015;
+    }
+    const mistAttr = this.mistGeo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < 28; i++) {
+      const u = (elapsed * this.mistSpeed[i] + this.mistPhase[i]) % 1;
+      const a = this.mistAngle[i] + elapsed * 0.18;
+      const rad = 1.9 + u * 1.45;
+      mistAttr.setXYZ(
+        i,
+        TURNTABLE_OFFSET_X + Math.cos(a) * rad,
+        DAIS_TOP_Y + 0.14 + u * 0.55,
+        TURNTABLE_OFFSET_Z + Math.sin(a) * rad,
+      );
+    }
+    mistAttr.needsUpdate = true;
+    const beaconOn = Math.sin(elapsed * 4.5) > 0.35;
+    for (const bm of this.bridgeBeacons) {
+      bm.color.setHex(beaconOn ? 0xff453a : 0x551212);
     }
 
     // Animate fountain arching water droplets & expanding ripple ring

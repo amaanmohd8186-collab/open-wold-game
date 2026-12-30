@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CharacterRig, createNpcCharacter } from './models';
+import { buildSculptedTrafficCar } from './sculpted3DHelpers';
 import { ProceduralTextureSet } from './textures';
 import { Gta6StreetEventHudState } from './types';
 import type { ColliderBox, WorldNpc, WorldVehicle } from './world';
@@ -284,11 +285,11 @@ export class Gta6PoliceAndWorld {
     this.witnessPhoneMesh.visible = false;
     this.npcFxGroup.add(this.witnessPhoneMesh);
 
-    // 16 pooled rain umbrellas
+    // 26 pooled rain umbrellas for lively wet streets
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 });
     const canopyGeo = new THREE.ConeGeometry(0.72, 0.28, 10);
     const poleGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.05, 6);
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 26; i++) {
       const g = new THREE.Group();
       const canopy = new THREE.Mesh(
         canopyGeo,
@@ -587,8 +588,8 @@ export class Gta6PoliceAndWorld {
     return { ok: true, cash, respect: 20, followers: 0, shouldWitness: true };
   }
 
-  private spawnRoadblock(px: number, pz: number, heading: number): void {
-    const dist = 48 + Math.random() * 10;
+  private spawnRoadblock(px: number, pz: number, heading: number, wantedStars = 2): void {
+    const dist = (wantedStars >= 3 ? 36 : 48) + Math.random() * 10;
     const cx = Math.max(-105, Math.min(105, px + Math.sin(heading) * dist));
     const cz = Math.max(-105, Math.min(105, pz + Math.cos(heading) * dist));
 
@@ -651,6 +652,19 @@ export class Gta6PoliceAndWorld {
       const sp = new THREE.Mesh(spikeGeo, spikeMat);
       sp.position.set(i * 0.52, 0.16, 0);
       strip.add(sp);
+    }
+    // High-visibility warning cones bracketing the spike strip
+    const coneMat = new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xea580c,
+      emissiveIntensity: 0.45,
+      roughness: 0.45,
+    });
+    const coneGeo = new THREE.ConeGeometry(0.22, 0.56, 8);
+    for (const sideX of [-3.35, 3.35]) {
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.position.set(sideX, 0.28, 0);
+      strip.add(cone);
     }
     strip.position.set(spikeX, 0, spikeZ);
     strip.rotation.y = heading;
@@ -721,25 +735,14 @@ export class Gta6PoliceAndWorld {
       rewardCash = 650;
       title = 'Car Breakdown';
       subtitle = 'Driver ki madad karo [E] (+$650)';
-      const car = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(1.9, 0.85, 4.1),
-        new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.35, metalness: 0.5 })
-      );
-      body.position.y = 0.62;
-      const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(1.65, 0.68, 2.1),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25 })
-      );
-      cabin.position.set(0, 1.32, -0.2);
-      const hood = new THREE.Mesh(
-        new THREE.BoxGeometry(1.72, 0.1, 1.15),
-        new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.35 })
-      );
-      hood.position.set(0, 1.38, 1.25);
-      hood.rotation.x = -0.68;
-      car.add(body, cabin, hood);
-      g.add(car);
+      const builtCar = buildSculptedTrafficCar({
+        style: 'sedan',
+        colorHex: 0xeab308,
+        length: 4.1,
+        width: 1.9,
+        openHood: true,
+      });
+      g.add(builtCar.group);
       npcRig = createNpcCharacter(0xf8fafc, 0x1e3a8a, 0x8d5524, true, this.textures);
       npcRig.group.position.set(1.5, 0, 1.2);
       g.add(npcRig.group);
@@ -748,25 +751,17 @@ export class Gta6PoliceAndWorld {
       title = 'VIP Convoy!';
       subtitle = 'Convoy ke paas jaakar salute karo (+$1,000)';
       for (const zOff of [-3.2, 3.2]) {
-        const suv = new THREE.Group();
-        const body = new THREE.Mesh(
-          new THREE.BoxGeometry(2.05, 1.05, 4.4),
-          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.75 })
-        );
-        body.position.y = 0.78;
-        const roof = new THREE.Mesh(
-          new THREE.BoxGeometry(1.88, 0.72, 2.8),
-          new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.25 })
-        );
-        roof.position.set(0, 1.56, -0.25);
-        const beacon = new THREE.Mesh(
-          new THREE.BoxGeometry(0.42, 0.18, 0.26),
-          new THREE.MeshBasicMaterial({ color: zOff > 0 ? 0xf59e0b : 0x38bdf8 })
-        );
-        beacon.position.set(0, 2.02, 0.4);
-        suv.add(body, roof, beacon);
-        suv.position.z = zOff;
-        g.add(suv);
+        const builtSuv = buildSculptedTrafficCar({
+          style: 'suv',
+          colorHex: 0x0f172a,
+          roofColorHex: 0x111827,
+          length: 4.35,
+          width: 2.02,
+          hasRoofBeacon: true,
+          beaconColor: zOff > 0 ? 0xf59e0b : 0x38bdf8,
+        });
+        builtSuv.group.position.z = zOff;
+        g.add(builtSuv.group);
       }
       marker.position.y = 4.2;
     }
@@ -998,8 +993,10 @@ export class Gta6PoliceAndWorld {
     this.roadblockColliders = [];
     this.roadblockAheadM = null;
     if (input.wantedStars >= 2 && input.isPlaying) {
-      if (this.roadblocks.length < 2 && this.elapsed - this.lastRoadblockSpawnAt > 20) {
-        this.spawnRoadblock(input.playerX, input.playerZ, input.playerHeading);
+      const maxRoadblocks = input.wantedStars >= 3 ? 3 : 2;
+      const roadblockCooldown = input.wantedStars >= 3 ? 13 : 20;
+      if (this.roadblocks.length < maxRoadblocks && this.elapsed - this.lastRoadblockSpawnAt > roadblockCooldown) {
+        this.spawnRoadblock(input.playerX, input.playerZ, input.playerHeading, input.wantedStars);
       }
     } else if (this.roadblocks.length > 0) {
       this.clearRoadblocks();

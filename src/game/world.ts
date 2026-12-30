@@ -109,6 +109,7 @@ import {
   ZiplineRig,
 } from './models';
 import { ProceduralTextureSet } from './textures';
+import { getSoftSunCoronaTexture } from './cloudTexture';
 import {
   ChapterMissionDef,
   HornStyleId,
@@ -4935,8 +4936,16 @@ export function buildLeonidaWorld(
   addNightPool(-94, 5.5, -64, 0x22d3ee, 30, 5.5); // Sunshine Autos Showroom Glow
   addNightPool(104, 6.5, -92, 0xf43f5e, 34, 6); // North Point Vice Mall Glow
 
-  const celestialMat = new THREE.MeshBasicMaterial({ color: 0xffe4a0, fog: false });
-  const celestialOrb = new THREE.Mesh(new THREE.SphereGeometry(14, 18, 16), celestialMat);
+  const celestialMat = new THREE.MeshBasicMaterial({
+    color: 0xffe8b6,
+    map: getSoftSunCoronaTexture(),
+    transparent: true,
+    opacity: 0.96,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  });
+  const celestialOrb = new THREE.Mesh(new THREE.PlaneGeometry(78, 78), celestialMat);
   celestialOrb.position.set(220, 72, -80);
   scene.add(celestialOrb);
 

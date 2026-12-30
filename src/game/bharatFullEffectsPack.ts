@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { WorldVehicle } from './world';
+import type { WorldNpc, WorldVehicle } from './world';
 
 interface Puff {
   x: number;
@@ -12,6 +12,31 @@ interface Puff {
   maxLife: number;
   scale: number;
   color: number;
+}
+
+interface GlassShard {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  vrx: number;
+  vry: number;
+  life: number;
+  maxLife: number;
+  scale: number;
+}
+
+interface BulletHole {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  life: number;
 }
 
 interface RingFX {
@@ -30,14 +55,23 @@ interface TracerFX {
   maxLife: number;
 }
 
+export interface SmokeEmitterAnchor {
+  x: number;
+  y: number;
+  z: number;
+  kind: 'chimney' | 'steam';
+}
+
 /**
  * Full-Game Missing Effects Pack (Mobile 60 FPS Safe):
  * - #1 Boats/Jetski/Airboat white V-wake foam & side spray + Submarine bubble trail & sonar pulse ring
  * - #2 Jetpack twin thruster flames + smoke; Tank cannon muzzle flash/shockwave;
  *      Emergency Siren red/blue road bounce light pools; Tractor/Harvester/Monster heavy mud dust;
  *      Rickshaw/Desi Truck/Double Decker exhaust puffs & warm night aura
- * - #3 Player on-foot water ripple rings, sprint footstep dust puffs, soft contact shadow disc
- * - #4 Glowing bullet tracers & 3D explosion shockwave blast rings
+ * - #3 Player & NPC on-foot water ripple rings, footstep dust/rain splashes, soft contact shadow disc
+ * - #4 Glowing bullet tracers, vertical wall bullet-hole decals + concrete dust, 3D glass shatter shards,
+ *      broken headlight sparks, explosion shockwaves
+ * - #5 Ambient AI traffic exhaust + monsoon puddle splashes + Manali/Kashmir chimney smoke & chai stall steam
  * - #8 Interior ambient dust/steam motes & garage welding spark pops
  */
 export class BharatFullEffectsPack {
@@ -51,6 +85,18 @@ export class BharatFullEffectsPack {
   private readonly puffs: Puff[] = [];
   private puffCursor = 0;
   private hadPuff = false;
+
+  // Pooled 3D shattering glass shards (windshields, headlights, showroom/shop glass)
+  private glassInst!: THREE.InstancedMesh;
+  private readonly shards: GlassShard[] = [];
+  private shardCursor = 0;
+  private hadShard = false;
+
+  // Pooled vertical building/wall bullet-hole decals
+  private bulletHoleInst!: THREE.InstancedMesh;
+  private readonly bulletHoles: BulletHole[] = [];
+  private holeCursor = 0;
+  private hadHole = false;
 
   // Player soft contact shadow disc (visible across all maps!)
   private playerShadow!: THREE.Mesh;
@@ -75,11 +121,15 @@ export class BharatFullEffectsPack {
   private readonly tracers: TracerFX[] = [];
   private tracerCursor = 0;
 
-  // Subtle interior dust/steam motes & garage spark timer
+  // Subtle ambient throttled timers
   private interiorSteamTimer = 0;
   private sonarTimer = 0;
   private rippleTimer = 0;
   private footDustTimer = 0;
+  private trafficFxTimer = 0;
+  private npcFootTimer = 0;
+  private chimneySteamTimer = 0;
+  private headlightSparkTimer = 0;
   private elapsed = 0;
   private disposed = false;
 
@@ -93,6 +143,8 @@ export class BharatFullEffectsPack {
   ) {
     this.root.name = 'BharatFullEffectsPack';
     this.buildPuffPool();
+    this.buildGlassPool();
+    this.buildBulletHolePool();
     this.buildPlayerShadow();
     this.buildSirenPools();
     this.buildJetpackFlames();
@@ -129,7 +181,7 @@ export class BharatFullEffectsPack {
   }
 
   private buildPuffPool(): void {
-    const maxCount = this.isTouchDevice ? 48 : 76;
+    const maxCount = this.isTouchDevice ? 64 : 96;
     const geo = this.trackGeo(new THREE.IcosahedronGeometry(0.38, 0));
     const mat = this.trackMat(
       new THREE.MeshBasicMaterial({
@@ -151,6 +203,77 @@ export class BharatFullEffectsPack {
     }
     this.puffInst.instanceMatrix.needsUpdate = true;
     this.root.add(this.puffInst);
+  }
+
+  private buildGlassPool(): void {
+    const maxCount = this.isTouchDevice ? 36 : 56;
+    const geo = this.trackGeo(new THREE.TetrahedronGeometry(0.14, 0));
+    geo.scale(1.25, 0.24, 1.45);
+    const mat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xbae6fd,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.35,
+        roughness: 0.08,
+        metalness: 0.2,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+      }),
+    );
+    this.glassInst = new THREE.InstancedMesh(geo, mat, maxCount);
+    this.glassInst.frustumCulled = false;
+    this.glassInst.count = maxCount;
+    for (let i = 0; i < maxCount; i++) {
+      this.shards.push({
+        x: 0,
+        y: -999,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        rx: 0,
+        ry: 0,
+        rz: 0,
+        vrx: 0,
+        vry: 0,
+        life: 0,
+        maxLife: 1,
+        scale: 1,
+      });
+      this._dummy.scale.setScalar(0);
+      this._dummy.updateMatrix();
+      this.glassInst.setMatrixAt(i, this._dummy.matrix);
+    }
+    this.glassInst.instanceMatrix.needsUpdate = true;
+    this.root.add(this.glassInst);
+  }
+
+  private buildBulletHolePool(): void {
+    const maxCount = 32;
+    const geo = this.trackGeo(new THREE.CircleGeometry(0.12, 8));
+    const mat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x0f172a,
+        transparent: true,
+        opacity: 0.86,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+      }),
+    );
+    this.bulletHoleInst = new THREE.InstancedMesh(geo, mat, maxCount);
+    this.bulletHoleInst.frustumCulled = false;
+    this.bulletHoleInst.count = maxCount;
+    for (let i = 0; i < maxCount; i++) {
+      this.bulletHoles.push({ x: 0, y: -999, z: 0, yaw: 0, life: 0 });
+      this._dummy.scale.setScalar(0);
+      this._dummy.updateMatrix();
+      this.bulletHoleInst.setMatrixAt(i, this._dummy.matrix);
+    }
+    this.bulletHoleInst.instanceMatrix.needsUpdate = true;
+    this.root.add(this.bulletHoleInst);
   }
 
   private buildPlayerShadow(): void {
@@ -330,6 +453,116 @@ export class BharatFullEffectsPack {
     }
   }
 
+  public spawnMeleeHit(x: number, y: number, z: number, weaponId: string, isComboFinisher = false): void {
+    const col =
+      weaponId === 'chainsaw'
+        ? 0xf97316
+        : weaponId === 'katana'
+          ? 0x38bdf8
+          : isComboFinisher
+            ? 0xfacc15
+            : 0xfef3c7;
+    if (weaponId === 'katana' || isComboFinisher || weaponId === 'chainsaw') {
+      this.spawnShockwave(x, y - 0.15, z, isComboFinisher ? 3.2 : 2.1, col, 0.28);
+    }
+    const count = weaponId === 'chainsaw' ? 7 : 5;
+    for (let i = 0; i < count; i++) {
+      this.emitPuff(
+        x + (Math.random() - 0.5) * 0.35,
+        y + (Math.random() - 0.5) * 0.25,
+        z + (Math.random() - 0.5) * 0.35,
+        (Math.random() - 0.5) * 4.8,
+        1.2 + Math.random() * 2.4,
+        (Math.random() - 0.5) * 4.8,
+        col,
+        0.34,
+        0.26,
+      );
+    }
+  }
+
+  public spawnNpcImpactDust(x: number, y: number, z: number): void {
+    this.spawnShockwave(x, y, z, 2.4, 0xd6d3d1, 0.42);
+    for (let i = 0; i < 4; i++) {
+      this.emitPuff(
+        x + (Math.random() - 0.5) * 0.5,
+        y + 0.12,
+        z + (Math.random() - 0.5) * 0.5,
+        (Math.random() - 0.5) * 2.2,
+        0.9 + Math.random() * 1.1,
+        (Math.random() - 0.5) * 2.2,
+        0xd6d3d1,
+        0.62,
+        0.48,
+      );
+    }
+  }
+
+  public spawnGlassShatter(x: number, y: number, z: number, vx = 0, vz = 0, count = 8): void {
+    const n = Math.min(16, Math.max(2, count));
+    for (let i = 0; i < n; i++) {
+      const s = this.shards[this.shardCursor];
+      this.shardCursor = (this.shardCursor + 1) % this.shards.length;
+      s.x = x + (Math.random() - 0.5) * 0.7;
+      s.y = y + Math.random() * 0.35;
+      s.z = z + (Math.random() - 0.5) * 0.7;
+      s.vx = vx * 0.4 + (Math.random() - 0.5) * 5.2;
+      s.vy = 2.2 + Math.random() * 3.8;
+      s.vz = vz * 0.4 + (Math.random() - 0.5) * 5.2;
+      s.rx = Math.random() * Math.PI;
+      s.ry = Math.random() * Math.PI;
+      s.rz = Math.random() * Math.PI;
+      s.vrx = (Math.random() - 0.5) * 16;
+      s.vry = (Math.random() - 0.5) * 14;
+      s.scale = 0.7 + Math.random() * 0.9;
+      s.maxLife = 1.35 + Math.random() * 0.45;
+      s.life = s.maxLife;
+    }
+  }
+
+  public spawnHeadlightSpark(x: number, y: number, z: number): void {
+    for (let i = 0; i < 3; i++) {
+      this.emitPuff(
+        x + (Math.random() - 0.5) * 0.16,
+        y,
+        z + (Math.random() - 0.5) * 0.16,
+        (Math.random() - 0.5) * 2.8,
+        0.7 + Math.random() * 1.4,
+        (Math.random() - 0.5) * 2.8,
+        i === 0 ? 0xe0f2fe : 0xfacc15,
+        0.24,
+        0.24,
+      );
+    }
+  }
+
+  public spawnWallBulletImpact(x: number, y: number, z: number, nx: number, nz: number): void {
+    const len = Math.hypot(nx, nz) || 1;
+    const ux = nx / len;
+    const uz = nz / len;
+    const h = this.bulletHoles[this.holeCursor];
+    this.holeCursor = (this.holeCursor + 1) % this.bulletHoles.length;
+    h.x = x + ux * 0.06;
+    h.y = y;
+    h.z = z + uz * 0.06;
+    h.yaw = Math.atan2(ux, uz);
+    h.life = 14.0;
+    // Concrete dust plume + masonry chip sparks
+    for (let i = 0; i < 4; i++) {
+      this.emitPuff(
+        x + ux * 0.12,
+        y + (Math.random() - 0.5) * 0.15,
+        z + uz * 0.12,
+        ux * (1.2 + Math.random() * 2.2) + (Math.random() - 0.5) * 1.2,
+        0.8 + Math.random() * 1.4,
+        uz * (1.2 + Math.random() * 2.2) + (Math.random() - 0.5) * 1.2,
+        i === 0 ? 0xfef08a : 0xd6d3d1,
+        i === 0 ? 0.34 : 0.62,
+        i === 0 ? 0.22 : 0.55,
+      );
+    }
+  }
+
   public update(params: {
     dt: number;
     playerX: number;
@@ -343,6 +576,13 @@ export class BharatFullEffectsPack {
     isIndoors: boolean;
     isNight: boolean;
     wantedStars: number;
+    isPunctured?: boolean;
+    isWingsuitOrChute?: boolean;
+    weather?: string;
+    biome?: string;
+    vehicles?: WorldVehicle[];
+    npcs?: WorldNpc[];
+    smokeAnchors?: SmokeEmitterAnchor[];
   }): void {
     if (this.disposed) return;
     const {
@@ -358,7 +598,15 @@ export class BharatFullEffectsPack {
       isIndoors,
       isNight,
       wantedStars,
+      isPunctured = false,
+      isWingsuitOrChute = false,
+      weather = 'clear',
+      biome = 'main',
+      vehicles = [],
+      npcs = [],
+      smokeAnchors = [],
     } = params;
+    const isRain = weather === 'rain' || weather === 'storm';
     const footBackX = -Math.sin(playerHeading);
     const footBackZ = -Math.cos(playerHeading);
 
@@ -386,6 +634,13 @@ export class BharatFullEffectsPack {
             this.emitPuff(playerX, waterLevel + 0.12, playerZ, (Math.random() - 0.5) * 1.4, 1.4, (Math.random() - 0.5) * 1.4, 0xf0f9ff, 0.65, 0.42);
           }
         }
+      } else if (isWingsuitOrChute) {
+        if (Math.random() < 0.72) {
+          const wx = Math.cos(playerHeading) * 0.85;
+          const wz = -Math.sin(playerHeading) * 0.85;
+          this.emitPuff(playerX + wx, playerY + 1.15, playerZ + wz, footBackX * 2.2, 0.3, footBackZ * 2.2, 0xf8fafc, 0.44, 0.55);
+          this.emitPuff(playerX - wx, playerY + 1.15, playerZ - wz, footBackX * 2.2, 0.3, footBackZ * 2.2, 0xf8fafc, 0.44, 0.55);
+        }
       } else if (playerSpeed > 4.2) {
         this.footDustTimer -= dt;
         if (this.footDustTimer <= 0) {
@@ -397,10 +652,149 @@ export class BharatFullEffectsPack {
             footBackX * 0.55 + (Math.random() - 0.5) * 0.65,
             0.55 + Math.random() * 0.5,
             footBackZ * 0.55 + (Math.random() - 0.5) * 0.65,
-            0xd6d3d1,
-            0.52,
+            isRain ? 0xbae6fd : 0xd6d3d1,
+            isRain ? 0.44 : 0.52,
             0.38,
           );
+        }
+      }
+    }
+
+    // #5 Nearby NPC walking footstep dust & monsoon puddle splashes
+    if (!isIndoors && npcs.length > 0) {
+      this.npcFootTimer -= dt;
+      if (this.npcFootTimer <= 0) {
+        this.npcFootTimer = 0.16;
+        let nCount = 0;
+        for (let i = 0; i < npcs.length && nCount < 4; i++) {
+          const n = npcs[i];
+          if (n.state === 'downed' || n.pauseTimer > 0) continue;
+          const nd2 = (n.x - playerX) * (n.x - playerX) + (n.z - playerZ) * (n.z - playerZ);
+          if (nd2 > 26 * 26) continue;
+          if (Math.random() < (isRain ? 0.52 : 0.28)) {
+            nCount++;
+            this.emitPuff(
+              n.x + (Math.random() - 0.5) * 0.28,
+              this.getSurfaceHeight(n.x, n.z) + 0.08,
+              n.z + (Math.random() - 0.5) * 0.28,
+              (Math.random() - 0.5) * 0.7,
+              isRain ? 0.75 + Math.random() * 0.6 : 0.35 + Math.random() * 0.35,
+              (Math.random() - 0.5) * 0.7,
+              isRain ? 0xdbeafe : 0xd6d3d1,
+              isRain ? 0.34 : 0.32,
+              0.34,
+            );
+          }
+        }
+      }
+    }
+
+    // #5 Ambient AI Traffic Tailpipe Exhaust, Rain Puddle Tire Splashes & Broken Headlight Sparks
+    if (!isIndoors && vehicles.length > 0) {
+      this.trafficFxTimer -= dt;
+      this.headlightSparkTimer -= dt;
+      const emitTrafficNow = this.trafficFxTimer <= 0;
+      const emitSparkNow = this.headlightSparkTimer <= 0;
+      if (emitTrafficNow) this.trafficFxTimer = 0.14;
+      if (emitSparkNow) this.headlightSparkTimer = 0.24;
+
+      let tCount = 0;
+      for (let i = 0; i < vehicles.length; i++) {
+        const v = vehicles[i];
+        if (v.wrecked) continue;
+        const vd2 = (v.x - playerX) * (v.x - playerX) + (v.z - playerZ) * (v.z - playerZ);
+        if (vd2 > 46 * 46) continue;
+
+        const vhx = Math.sin(v.heading);
+        const vhz = Math.cos(v.heading);
+        const vrx = vhz;
+        const vrz = -vhx;
+        const vHalfW = v.spec.width * 0.44;
+        const vHalfL = v.spec.length * 0.48;
+        const vSpd = Math.abs(v.speed);
+
+        if (emitSparkNow && v.headlightBroken && vd2 < 32 * 32 && Math.random() < 0.7) {
+          const side = Math.random() < 0.5 ? 1 : -1;
+          this.spawnHeadlightSpark(
+            v.x + vhx * vHalfL + vrx * vHalfW * 0.68 * side,
+            v.y + 0.68,
+            v.z + vhz * vHalfL + vrz * vHalfW * 0.68 * side,
+          );
+        }
+
+        if (!emitTrafficNow || vSpd < 1.6 || tCount >= 5) continue;
+        const kind = v.spec.kind;
+        if (kind === 'boat' || kind === 'jetski' || kind === 'airboat' || kind === 'submarine' || kind === 'bmx') continue;
+        tCount++;
+        const tailX = v.x - vhx * vHalfL;
+        const tailZ = v.z - vhz * vHalfL;
+
+        // Ambient car / rickshaw / bike tailpipe exhaust
+        if (Math.random() < 0.58) {
+          this.emitPuff(
+            tailX + vrx * vHalfW * 0.45,
+            v.y + 0.34,
+            tailZ + vrz * vHalfW * 0.45,
+            -vhx * 0.8 + (Math.random() - 0.5) * 0.4,
+            0.55 + Math.random() * 0.45,
+            -vhz * 0.8 + (Math.random() - 0.5) * 0.4,
+            0x94a3b8,
+            0.38,
+            0.48,
+          );
+        }
+        // Monsoon rain puddle tire water spray
+        if (isRain && vSpd > 3.2 && Math.random() < 0.78) {
+          const side = Math.random() < 0.5 ? 1 : -1;
+          this.emitPuff(
+            tailX + vrx * vHalfW * side,
+            v.y + 0.14,
+            tailZ + vrz * vHalfW * side,
+            vrx * side * (1.2 + Math.random()) - vhx * 1.1,
+            1.15 + Math.random() * 1.0,
+            vrz * side * (1.2 + Math.random()) - vhz * 1.1,
+            0xe0f2fe,
+            0.52,
+            0.36,
+          );
+        }
+      }
+    }
+
+    // #5 Mountain Chimney Woodsmoke (Kashmir/Manali/Ladakh) & Chai/Dhaba Cooking Steam
+    if (!isIndoors && smokeAnchors.length > 0) {
+      this.chimneySteamTimer -= dt;
+      if (this.chimneySteamTimer <= 0) {
+        this.chimneySteamTimer = biome === 'kashmir' || biome === 'ladakh' || biome === 'northeast' ? 0.28 : 0.38;
+        for (let i = 0; i < smokeAnchors.length; i++) {
+          const a = smokeAnchors[i];
+          const ad2 = (a.x - playerX) * (a.x - playerX) + (a.z - playerZ) * (a.z - playerZ);
+          if (ad2 > 75 * 75) continue;
+          if (a.kind === 'chimney') {
+            this.emitPuff(
+              a.x + (Math.random() - 0.5) * 0.25,
+              a.y,
+              a.z + (Math.random() - 0.5) * 0.25,
+              0.35 + (Math.random() - 0.5) * 0.35,
+              1.65 + Math.random() * 0.55,
+              (Math.random() - 0.5) * 0.35,
+              0xe2e8f0,
+              0.92,
+              1.35,
+            );
+          } else {
+            this.emitPuff(
+              a.x + (Math.random() - 0.5) * 0.2,
+              a.y,
+              a.z + (Math.random() - 0.5) * 0.2,
+              (Math.random() - 0.5) * 0.25,
+              1.15 + Math.random() * 0.4,
+              (Math.random() - 0.5) * 0.25,
+              0xf8fafc,
+              0.46,
+              0.85,
+            );
+          }
         }
       }
     }
@@ -485,6 +879,23 @@ export class BharatFullEffectsPack {
         this.emitPuff(bx - rx * halfW, currentVehicle.y + 0.25, bz - rz * halfW, (Math.random() - 0.5) * 1.4, 1.35, (Math.random() - 0.5) * 1.4, 0xb08968, 1.3, 0.7);
       }
 
+      // #2 Punctured Tyre Metal Rim-Grinding Sparks & Shreds
+      if (isPunctured && spd > 2.4 && Math.random() < 0.85) {
+        for (const side of [-1, 1]) {
+          this.emitPuff(
+            bx + rx * halfW * side,
+            currentVehicle.y + 0.22,
+            bz + rz * halfW * side,
+            -hx * (2.5 + Math.random() * 3.0) + (Math.random() - 0.5) * 1.6,
+            1.4 + Math.random() * 2.1,
+            -hz * (2.5 + Math.random() * 3.0) + (Math.random() - 0.5) * 1.6,
+            Math.random() < 0.72 ? 0xf97316 : 0xfef08a,
+            0.32,
+            0.26,
+          );
+        }
+      }
+
       // #2 Rickshaw / Desi Truck / Double Decker exhaust puff
       if (
         (kind === 'rickshaw' || kind === 'desi_truck' || kind === 'double_decker') &&
@@ -556,6 +967,72 @@ export class BharatFullEffectsPack {
       if (this.puffInst.instanceColor) this.puffInst.instanceColor.needsUpdate = true;
     }
     this.hadPuff = anyPuff;
+
+    // Update pooled 3D shattering glass shards
+    let anyShard = false;
+    for (let i = 0; i < this.shards.length; i++) {
+      const s = this.shards[i];
+      if (s.life <= 0) {
+        if (this.hadShard) {
+          this._dummy.scale.setScalar(0);
+          this._dummy.updateMatrix();
+          this.glassInst.setMatrixAt(i, this._dummy.matrix);
+        }
+        continue;
+      }
+      anyShard = true;
+      s.life -= dt;
+      s.vy -= 18 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.z += s.vz * dt;
+      s.rx += s.vrx * dt;
+      s.ry += s.vry * dt;
+      const floorY = this.getSurfaceHeight(s.x, s.z) + 0.04;
+      if (s.y <= floorY) {
+        s.y = floorY;
+        s.vy = Math.abs(s.vy) > 1.3 ? -s.vy * 0.32 : 0;
+        s.vx *= 0.62;
+        s.vz *= 0.62;
+        s.vrx *= 0.5;
+        s.vry *= 0.5;
+      }
+      const sc = s.life > 0 ? s.scale * Math.min(1, s.life / 0.35) : 0;
+      this._dummy.position.set(s.x, s.y, s.z);
+      this._dummy.rotation.set(s.rx, s.ry, s.rz);
+      this._dummy.scale.setScalar(sc);
+      this._dummy.updateMatrix();
+      this.glassInst.setMatrixAt(i, this._dummy.matrix);
+    }
+    if (anyShard || this.hadShard) {
+      this.glassInst.instanceMatrix.needsUpdate = true;
+    }
+    this.hadShard = anyShard;
+
+    // Update pooled vertical bullet-hole decals
+    let anyHole = false;
+    for (let i = 0; i < this.bulletHoles.length; i++) {
+      const h = this.bulletHoles[i];
+      if (h.life <= 0) {
+        if (this.hadHole) {
+          this._dummy.scale.setScalar(0);
+          this._dummy.updateMatrix();
+          this.bulletHoleInst.setMatrixAt(i, this._dummy.matrix);
+        }
+        continue;
+      }
+      anyHole = true;
+      h.life -= dt;
+      this._dummy.position.set(h.x, h.y, h.z);
+      this._dummy.rotation.set(0, h.yaw, 0);
+      this._dummy.scale.setScalar(h.life > 0 ? Math.min(1, h.life / 1.5) : 0);
+      this._dummy.updateMatrix();
+      this.bulletHoleInst.setMatrixAt(i, this._dummy.matrix);
+    }
+    if (anyHole || this.hadHole) {
+      this.bulletHoleInst.instanceMatrix.needsUpdate = true;
+    }
+    this.hadHole = anyHole;
 
     // Update expanding shockwave/ripple/sonar rings
     for (let i = 0; i < this.rings.length; i++) {

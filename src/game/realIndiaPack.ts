@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+import {
+  buildSculptedHumanFigure,
+  buildSculptedTrafficAuto,
+  buildSculptedTrafficCar,
+  buildSculptedTrafficTruck,
+} from './sculpted3DHelpers';
 import type { WeatherType } from './types';
 import type { WorldVehicle } from './world';
 
@@ -228,39 +234,12 @@ export class RealIndiaAndNpcPack {
     armL: THREE.Object3D;
     armR: THREE.Object3D;
   } {
-    const g = new THREE.Group();
-    const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.72 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xc68b59, roughness: 0.72 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.28), shirtMat);
-    torso.position.y = 0.28;
-    g.add(torso);
-
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 0.68, 0);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), skinMat);
-    headGroup.add(head);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.1, 10), hairMat);
-    cap.position.y = 0.12;
-    headGroup.add(cap);
-    g.add(headGroup);
-
-    const armL = new THREE.Group();
-    armL.position.set(-0.26, 0.46, 0.08);
-    const mL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.42), shirtMat);
-    mL.position.z = 0.2;
-    armL.add(mL);
-    g.add(armL);
-
-    const armR = new THREE.Group();
-    armR.position.set(0.26, 0.46, 0.08);
-    const mR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.42), shirtMat);
-    mR.position.z = 0.2;
-    armR.add(mR);
-    g.add(armR);
-
-    return { group: g, head: headGroup, armL, armR };
+    return buildSculptedHumanFigure({
+      shirtColor,
+      headgear: 'cap',
+      headgearColor: 0x111827,
+      pose: 'seated_drive',
+    });
   }
 
   private buildTollPlazaAndBreakers(): void {
@@ -360,25 +339,20 @@ export class RealIndiaAndNpcPack {
     beaconB.position.set(-5.5, 2.55, -1.2);
     g.add(beaconR, beaconB);
 
-    // 3D Traffic Constable NPC
-    const cop = new THREE.Group();
+    // Sculpted 3D Traffic Constable NPC
+    const copBuilt = buildSculptedHumanFigure({
+      shirtColor: 0xb48a5a,
+      pantsColor: 0x8f6b43,
+      headgear: 'police_cap',
+      headgearColor: 0x1e3a8a,
+      pose: 'standing_wave',
+    });
+    const cop = copBuilt.group;
     cop.position.set(-3.8, 0, 1.2);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.35, 0.32), khakiMat);
-    body.position.y = 0.72;
-    cop.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), skinMat);
-    head.position.y = 1.62;
-    cop.add(head);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.14, 10), new THREE.MeshStandardMaterial({ color: 0x1e3a8a }));
-    cap.position.y = 1.8;
-    cop.add(cap);
-    this.policeArm = new THREE.Group();
-    this.policeArm.position.set(0.35, 1.35, 0);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.14), khakiMat);
-    arm.position.y = 0.22;
-    this.policeArm.add(arm);
-    cop.add(this.policeArm);
+    this.policeArm = copBuilt.armR;
     g.add(cop);
+    void khakiMat;
+    void skinMat;
 
     this.root.add(g);
   }
@@ -882,60 +856,26 @@ export class RealIndiaAndNpcPack {
       },
     ];
 
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, roughness: 0.1 });
-
     for (const sp of specs) {
-      const vg = new THREE.Group();
-      const wheels: THREE.Object3D[] = [];
-      const bodyMat = new THREE.MeshStandardMaterial({ color: sp.bodyColor, roughness: 0.35, metalness: 0.32 });
-      const roofMat = new THREE.MeshStandardMaterial({ color: sp.roofColor, roughness: 0.45 });
-
+      let vg: THREE.Group;
+      let wheels: THREE.Object3D[] = [];
       if (sp.kind === 'auto') {
-        const lower = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 2.5), bodyMat);
-        lower.position.y = 0.65;
-        const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.72, 2.1), roofMat);
-        canopy.position.set(0, 1.48, -0.1);
-        const shield = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.6, 0.08), glassMat);
-        shield.position.set(0, 1.25, 1.15);
-        vg.add(lower, canopy, shield);
+        vg = buildSculptedTrafficAuto(true);
       } else if (sp.kind === 'truck') {
-        const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.9, 2.1), bodyMat);
-        cab.position.set(0, 1.35, 1.6);
-        const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.1, 4.2), roofMat);
-        cargo.position.set(0, 1.65, -1.6);
-        vg.add(cab, cargo);
+        const tr = buildSculptedTrafficTruck(false, sp.bodyColor);
+        vg = tr.group;
+        wheels = tr.wheels;
       } else {
-        const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 4.1), bodyMat);
-        chassis.position.y = 0.65;
-        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.66, 2.1), roofMat);
-        cabin.position.set(0, 1.3, -0.15);
-        const glass = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.56, 1.95), glassMat);
-        glass.position.set(0, 1.28, -0.15);
-        vg.add(chassis, cabin, glass);
-      }
-
-      // Wheels
-      const wGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12);
-      wGeo.rotateZ(Math.PI / 2);
-      const wheelOffsets: Array<[number, number]> =
-        sp.kind === 'auto'
-          ? [
-              [0, 1.0],
-              [-0.72, -0.85],
-              [0.72, -0.85],
-            ]
-          : [
-              [-0.95, 1.35],
-              [0.95, 1.35],
-              [-0.95, -1.35],
-              [0.95, -1.35],
-            ];
-      for (const [wx, wz] of wheelOffsets) {
-        const wm = new THREE.Mesh(wGeo, tireMat);
-        wm.position.set(wx, 0.34, wz);
-        vg.add(wm);
-        wheels.push(wm);
+        const car = buildSculptedTrafficCar({
+          style: 'sedan',
+          colorHex: sp.bodyColor,
+          roofColorHex: sp.roofColor,
+          length: 4.1,
+          width: 1.9,
+          hasTaxiSign: sp.kind === 'taxi',
+        });
+        vg = car.group;
+        wheels = car.wheels;
       }
 
       // Visible 3D Seated NPC Driver inside the vehicle!
@@ -1407,7 +1347,7 @@ export class RealIndiaAndNpcPack {
     this.worldGroup.remove(this.root);
     this.root.traverse((obj) => {
       const m = obj as THREE.Mesh;
-      if (m.geometry) m.geometry.dispose();
+      if (m.geometry && !m.geometry.userData?.__sharedCachedGeo) m.geometry.dispose();
       if (m.material) {
         if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose());
         else m.material.dispose();

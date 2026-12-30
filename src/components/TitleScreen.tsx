@@ -21,6 +21,7 @@ import {
   Sun,
   Sunrise,
   Sunset,
+  Trophy,
   Upload,
   User,
   Volume2,
@@ -82,6 +83,8 @@ interface TitleScreenProps {
   onToggleMute: () => void;
   onUploadGlb: (who: ProtagonistId, files: File | File[]) => void;
   onUploadCustomMap: (files: File | File[]) => void;
+  cloudSignedIn?: boolean;
+  onOpenCloudRanks?: (tab: 'cloud' | 'leaderboard' | 'stunt') => void;
 }
 
 const OUTFITS: Array<{ id: OutfitId; label: string; swatch: string }> = [
@@ -341,6 +344,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onToggleMute,
   onUploadGlb,
   onUploadCustomMap,
+  cloudSignedIn,
+  onOpenCloudRanks,
 }) => {
   const [activeTab, setActiveTab] = useState<LobbyTab>('play');
   const [spawnId, setSpawnId] = useState<LobbySpawnId>('ocean_drive');
@@ -668,6 +673,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-transparent bg-[#14181f]/28 text-white/92 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)] transition-colors hover:border-white/30 hover:bg-[#14181f]/60 active:scale-[0.95] sm:h-9 sm:w-9"
           >
             <EyeOff className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenCloudRanks?.('leaderboard')}
+            aria-label="Cloud Save & Global Ranks"
+            title={cloudSignedIn ? 'Cloud Synced · Global Ranks' : 'Cloud Save · Ranks · Stunt Park'}
+            className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border transition-colors active:scale-[0.95] sm:h-9 sm:w-9 ${
+              cloudSignedIn
+                ? 'border-emerald-400/60 bg-[#14181f]/75 text-emerald-300'
+                : 'border-transparent bg-[#14181f]/28 text-[#f5b851] drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)] hover:border-white/30 hover:bg-[#14181f]/60'
+            }`}
+          >
+            <Trophy className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
           <button
             type="button"
