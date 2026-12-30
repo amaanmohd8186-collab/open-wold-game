@@ -2847,6 +2847,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('bharat:open_car_mods'));
+                      }}
+                      className="cursor-pointer rounded-lg border border-cyan-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-semibold text-cyan-200 hover:border-cyan-300"
+                    >
+                      Car Mods
+                    </button>
+                    <button
+                      type="button"
                       onClick={onToggleK9}
                       className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
                         hud.k9Active

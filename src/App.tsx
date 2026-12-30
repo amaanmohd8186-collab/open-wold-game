@@ -11,6 +11,8 @@ import { PauseModal } from './components/PauseModal';
 import { PHOTO_FILTER_CSS, PhotoModeOverlay } from './components/PhotoModeOverlay';
 import type { User } from 'firebase/auth';
 import { CloudLeaderboardModal, type CloudModalTab } from './components/CloudLeaderboardModal';
+import { CarModGarageModal } from './components/CarModGarageModal';
+import type { CarModConfig } from './game/carModGaragePack';
 import { StatsModal } from './components/StatsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './game/data';
@@ -327,6 +329,13 @@ export default function App() {
     open: false,
     tab: 'leaderboard',
   });
+  const [carModsOpen, setCarModsOpen] = useState(false);
+  const [carModCfg, setCarModCfg] = useState<CarModConfig>({
+    paintHex: null,
+    underglowHex: null,
+    rimFinish: 'stock',
+    exhaustFlameHex: 0x38bdf8,
+  });
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [visionMode, setVisionMode] = useState<VisionMode>('normal');
   const [underwaterFx, setUnderwaterFx] = useState(false);
@@ -385,6 +394,13 @@ export default function App() {
       const finish = (ev as CustomEvent<{ finish?: 'natural' | 'matte' | 'studio_glow' }>).detail?.finish ?? 'natural';
       engineRef.current?.setSkinFinish(finish);
     };
+    const onOpenCarMods = () => {
+      const current = engineRef.current?.getActiveCarMod();
+      if (current) setCarModCfg(current);
+      engineRef.current?.unlockSpatialAudio();
+      setCarModsOpen(true);
+    };
+    const onFirstGesture = () => engineRef.current?.unlockSpatialAudio();
     const unsubAuth = subscribeCloudAuth((u) => setCloudUser(u));
     window.addEventListener('bharat:vision_mode', onVision);
     window.addEventListener('bharat:cycle_vision', onCycleVision);
@@ -400,6 +416,8 @@ export default function App() {
     window.addEventListener('bharat:cinematic_replay', onCinReplay);
     window.addEventListener('bharat:cinematic_stop_replay', onCinStopReplay);
     window.addEventListener('bharat:set_skin_finish', onSetSkinFinish);
+    window.addEventListener('bharat:open_car_mods', onOpenCarMods);
+    window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
     return () => {
       unsubAuth();
       window.removeEventListener('bharat:vision_mode', onVision);
@@ -416,6 +434,8 @@ export default function App() {
       window.removeEventListener('bharat:cinematic_replay', onCinReplay);
       window.removeEventListener('bharat:cinematic_stop_replay', onCinStopReplay);
       window.removeEventListener('bharat:set_skin_finish', onSetSkinFinish);
+      window.removeEventListener('bharat:open_car_mods', onOpenCarMods);
+      window.removeEventListener('pointerdown', onFirstGesture);
     };
   }, []);
 
@@ -965,7 +985,22 @@ export default function App() {
         onLeaveRoom={() => engineRef.current?.leaveMultiplayerRoom()}
         onSendMultiplayerEvent={(kind) => engineRef.current?.sendMultiplayerEvent(kind)}
         onTeleportToPeer={(peerId) => engineRef.current?.teleportToMultiplayerPeer(peerId)}
+        onStartCoopRace={(mode) => {
+          setCloudModal((prev) => ({ ...prev, open: false }));
+          engineRef.current?.startCoopRace(mode);
+        }}
         onClose={() => setCloudModal((prev) => ({ ...prev, open: false }))}
+      />
+
+      <CarModGarageModal
+        open={carModsOpen}
+        vehicleName={hud.vehicleName || 'Drive a vehicle to mod'}
+        config={carModCfg}
+        onUpdate={(patch) => {
+          const next = engineRef.current?.applyCarMod(patch);
+          if (next) setCarModCfg(next);
+        }}
+        onClose={() => setCarModsOpen(false)}
       />
 
       {(hud.phase === 'finale_choice' || hud.phase === 'ending') && (

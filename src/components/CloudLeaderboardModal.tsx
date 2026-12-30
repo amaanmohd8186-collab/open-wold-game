@@ -47,6 +47,7 @@ interface CloudLeaderboardModalProps {
   onJoinRoom?: (code: string, name: string) => void;
   onLeaveRoom?: () => void;
   onSendMultiplayerEvent?: (kind: 'horn' | 'wave') => void;
+  onStartCoopRace?: (mode: 'drag' | 'drift') => void;
   onTeleportToPeer?: (peerId: string) => void;
   onClose: () => void;
 }
@@ -65,6 +66,7 @@ export function CloudLeaderboardModal({
   onJoinRoom,
   onLeaveRoom,
   onSendMultiplayerEvent,
+  onStartCoopRace,
   onTeleportToPeer,
   onClose,
 }: CloudLeaderboardModalProps) {
@@ -556,6 +558,29 @@ export function CloudLeaderboardModal({
                   >
                     <Hand className="h-3.5 w-3.5" />
                     <span>Wave Hi</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onStartCoopRace?.('drag');
+                      onClose();
+                    }}
+                    className="cursor-pointer rounded-xl border border-rose-400/45 bg-rose-500/20 py-2 text-xs font-bold text-rose-100 hover:bg-rose-500/30"
+                  >
+                    Start Co-op Drag
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onStartCoopRace?.('drift');
+                      onClose();
+                    }}
+                    className="cursor-pointer rounded-xl border border-fuchsia-400/45 bg-fuchsia-500/20 py-2 text-xs font-bold text-fuchsia-100 hover:bg-fuchsia-500/30"
+                  >
+                    Start Drift Battle
                   </button>
                 </div>
 

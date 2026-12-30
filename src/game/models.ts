@@ -2371,10 +2371,43 @@ export function createNpcCharacter(
   const hairPalette = [0x14110f, 0x291c14, 0x4a2f1d, 0x714423, 0x27272a];
   const hairHex = roleHint === 'police' ? 0x18181b : hairPalette[seed % hairPalette.length];
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.56 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.74 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsHex, roughness: 0.8 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: hairHex, roughness: 0.62 });
+  const npcPbr = getUltraCharacterPBRSet();
+  const skinMat = new THREE.MeshPhysicalMaterial({
+    color: skinHex,
+    roughness: 0.6,
+    metalness: 0.0,
+    normalMap: npcPbr.skinNormalMap,
+    normalScale: new THREE.Vector2(0.38, 0.38),
+    roughnessMap: npcPbr.skinRoughnessMap,
+    sheen: 0.32,
+    sheenRoughness: 0.68,
+    sheenColor: new THREE.Color(0xffbfa3),
+  });
+  const shirtMat = new THREE.MeshPhysicalMaterial({
+    color: shirtHex,
+    roughness: 0.76,
+    normalMap: npcPbr.fabricNormalMap,
+    normalScale: new THREE.Vector2(0.36, 0.36),
+    sheen: 0.28,
+    sheenRoughness: 0.75,
+  });
+  const pantsMat = new THREE.MeshPhysicalMaterial({
+    color: pantsHex,
+    roughness: 0.82,
+    normalMap: npcPbr.fabricNormalMap,
+    normalScale: new THREE.Vector2(0.4, 0.4),
+    sheen: 0.22,
+    sheenRoughness: 0.78,
+  });
+  const hairMat = new THREE.MeshPhysicalMaterial({
+    color: hairHex,
+    roughness: 0.5,
+    metalness: 0.06,
+    normalMap: npcPbr.hairNormalMap,
+    normalScale: new THREE.Vector2(0.48, 0.48),
+    clearcoat: 0.2,
+    sheen: 0.25,
+  });
   const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
   const soleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.68 });
   const leatherMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.45, metalness: 0.15 });

@@ -196,6 +196,8 @@ import { MultiplayerClient, type MultiplayerStatus } from './multiplayerClient';
 import { BharatCinematicPack, type ColorGradeId, type ReplayFrame } from './bharatCinematicPack';
 import { upgradeFlatPlanesTo3D } from './upgrade3DDepth';
 import { applySkinFinishToMaterial, type SkinFinishId } from './ultraSkinAndFabricPBR';
+import { SpatialAudioPack } from './spatialAudioPack';
+import { CarModGaragePack, type CarModConfig } from './carModGaragePack';
 
 const CinematicLensShader = {
   uniforms: {
@@ -1385,6 +1387,9 @@ export class LeonidaEngine {
   private stuntChampionship: BharatStuntChampionshipPack | null = null;
   private expansionPack: BharatGameplayExpansionPack | null = null;
   private cinematicPack: BharatCinematicPack | null = null;
+  private spatialAudio = new SpatialAudioPack();
+  private carMods = new CarModGaragePack();
+  private lastModdedVeh: WorldVehicle | null = null;
   private lastReplayFrame: ReplayFrame | null = null;
   private multiplayer: MultiplayerClient | null = null;
   private mpStatus: MultiplayerStatus = {
@@ -3162,6 +3167,9 @@ export class LeonidaEngine {
             `${mode === 'drag' ? `${metricValue}s` : `${metricValue} pts`} · +$${prize.toLocaleString()}`,
             position === 1 ? 'neon' : 'sunset',
           );
+          if (this.multiplayer && this.mpStatus.roomCode) {
+            this.multiplayer.sendCoopRace('coop:race_finish', mode, metricValue);
+          }
           this.saveCareer();
         },
         onSwatDeployed: (count) => {
@@ -3208,6 +3216,23 @@ export class LeonidaEngine {
           const entry = this.remotePeerRigs.get(ev.id);
           if (entry) entry.waveTimer = 2.4;
           this.pushPopup(`${ev.name} waved hello!`, 'cyan');
+        }
+      },
+      onCoopRaceEvent: (ev) => {
+        if (ev.type === 'coop:race_start') {
+          if (ev.id !== this.mpStatus.selfId) {
+            this.showBanner(
+              `${ev.name.toUpperCase()} STARTED ${ev.mode.toUpperCase()}!`,
+              'Joining Co-op heat!',
+              'sunset',
+            );
+            if (!this.expansionPack?.getLeagueHud().active) {
+              this.startStreetLeague(ev.mode);
+            }
+          }
+        } else if (ev.type === 'coop:race_finish' && ev.id !== this.mpStatus.selfId) {
+          const scoreTxt = ev.mode === 'drag' ? `${ev.score}s` : `${Math.round(ev.score)} pts`;
+          this.pushPopup(`${ev.name} finished ${ev.mode.toUpperCase()}: ${scoreTxt}!`, 'gold');
         }
       },
     });
@@ -13266,6 +13291,45 @@ export class LeonidaEngine {
       chopperZ: this.chopperZ,
       carWashActive: this.carWashTimer > 0,
     });
+    let nearestTrafficDistM = 999;
+    let nearestTrafficSide = 0;
+    if (veh && speedKmhNow > 68) {
+      const fwdX = Math.sin(veh.heading);
+      const fwdZ = Math.cos(veh.heading);
+      const rightX = Math.cos(veh.heading);
+      const rightZ = -Math.sin(veh.heading);
+      for (let i = 0; i < this.world.vehicles.length; i++) {
+        const other = this.world.vehicles[i];
+        if (other === veh) continue;
+        const dx = other.x - veh.x;
+        const dz = other.z - veh.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < nearestTrafficDistM * nearestTrafficDistM && d2 < 48) {
+          const dist = Math.sqrt(d2);
+          if (Math.abs(dx * fwdX + dz * fwdZ) <= dist * 0.92) {
+            nearestTrafficDistM = dist;
+            nearestTrafficSide = Math.max(-0.85, Math.min(0.85, (dx * rightX + dz * rightZ) / Math.max(0.1, dist)));
+          }
+        }
+      }
+    }
+    this.spatialAudio.update({
+      dt,
+      muted: gameAudio.isMuted(),
+      isDriving: Boolean(veh),
+      isRaining: this.weather === 'rain' || this.weather === 'storm',
+      isStorm: this.weather === 'storm',
+      isIndoorsOrTunnel: this.activeInterior !== null || this.activeGta6Interior !== null,
+      speedKmh: speedKmhNow,
+      nearestTrafficDistM,
+      nearestTrafficSide,
+    });
+    if (veh && this.lastModdedVeh !== veh) {
+      this.lastModdedVeh = veh;
+      this.syncVehicleModVisuals(veh);
+    } else if (!veh && this.lastModdedVeh) {
+      this.lastModdedVeh = null;
+    }
     if (this.multiplayer && this.mpStatus.roomCode) {
       this.multiplayer.sendState({
         x: apX,
@@ -24094,6 +24158,8 @@ export class LeonidaEngine {
     this.stuntChampionship?.dispose();
     this.expansionPack?.dispose();
     this.cinematicPack?.dispose();
+    this.spatialAudio.dispose();
+    this.carMods.dispose();
     this.multiplayer?.dispose();
     this.clearRemotePeerRigs();
     this.realIndia?.dispose();
@@ -28340,5 +28406,64 @@ export class LeonidaEngine {
       `Skin Finish: ${finish === 'studio_glow' ? 'Studio Glow' : finish === 'matte' ? 'Soft Matte' : 'Natural PBR'}`,
       'cyan',
     );
+  }
+
+  public unlockSpatialAudio(): void {
+    this.spatialAudio.unlock();
+  }
+
+  public startCoopRace(mode: 'drag' | 'drift'): void {
+    this.spatialAudio.unlock();
+    this.startStreetLeague(mode);
+    if (this.multiplayer && this.mpStatus.roomCode) {
+      this.multiplayer.sendCoopRace('coop:race_start', mode, 0);
+      this.pushPopup(`Co-op ${mode.toUpperCase()} invite sent to room!`, 'gold');
+    } else {
+      this.pushPopup('Join or create a Co-op room to race friends live!', 'cyan');
+    }
+  }
+
+  private syncVehicleModVisuals(veh: WorldVehicle): void {
+    const cfg = this.carMods.applyToVehicle(veh.spec.kind, veh.rig.group, veh.rig.paintMat);
+    const rim = veh.rig.rimMat;
+    if (rim) {
+      if (rim.userData.origColor === undefined) {
+        rim.userData.origColor = rim.color.getHex();
+        rim.userData.origMetal = rim.metalness;
+        rim.userData.origRough = rim.roughness;
+      }
+      if (cfg.rimFinish === 'stock') {
+        rim.color.setHex(rim.userData.origColor as number);
+        rim.metalness = rim.userData.origMetal as number;
+        rim.roughness = rim.userData.origRough as number;
+      } else {
+        const hex = cfg.rimFinish === 'gold' ? 0xfbbf24 : cfg.rimFinish === 'chrome' ? 0xe2e8f0 : 0x18181b;
+        rim.color.setHex(hex);
+        rim.metalness = cfg.rimFinish === 'matte_black' ? 0.25 : 0.94;
+        rim.roughness = cfg.rimFinish === 'matte_black' ? 0.72 : 0.16;
+      }
+      rim.needsUpdate = true;
+    }
+    const flame = veh.rig.exhaustOuterMat;
+    if (flame) {
+      flame.color.setHex(cfg.exhaustFlameHex);
+      flame.needsUpdate = true;
+    }
+  }
+
+  public getActiveCarMod(): CarModConfig {
+    return this.carMods.getConfig(this.currentVehicle?.spec.kind ?? 'pegassi');
+  }
+
+  public applyCarMod(patch: Partial<CarModConfig>): CarModConfig {
+    this.spatialAudio.unlock();
+    const kind = this.currentVehicle?.spec.kind ?? 'pegassi';
+    const next = this.carMods.updateConfig(kind, patch);
+    if (this.currentVehicle) {
+      this.syncVehicleModVisuals(this.currentVehicle);
+    } else {
+      this.pushPopup('Mod saved! Hop in that vehicle to see it live.', 'cyan');
+    }
+    return next;
   }
 }

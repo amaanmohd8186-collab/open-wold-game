@@ -24,6 +24,13 @@ export interface MultiplayerStatus {
 export interface MultiplayerCallbacks {
   onStatusChange: (status: MultiplayerStatus) => void;
   onPeerEvent?: (ev: { id: string; name: string; kind: string; x: number; y: number; z: number }) => void;
+  onCoopRaceEvent?: (ev: {
+    type: 'coop:race_start' | 'coop:race_score' | 'coop:race_finish';
+    id: string;
+    name: string;
+    mode: 'drag' | 'drift';
+    score: number;
+  }) => void;
 }
 
 export class MultiplayerClient {
@@ -138,6 +145,17 @@ export class MultiplayerClient {
           z: Number(msg.z ?? 0),
         });
         this.emit();
+      } else if (type === 'coop:race_start' || type === 'coop:race_score' || type === 'coop:race_finish') {
+        const mode = msg.mode === 'drift' ? 'drift' : 'drag';
+        const score = Number(msg.score ?? 0);
+        const name = String(msg.name ?? 'Friend');
+        const id = String(msg.id ?? '');
+        if (type === 'coop:race_start') this.lastEvent = `${name} started Co-op ${mode.toUpperCase()}!`;
+        else if (type === 'coop:race_finish') {
+          this.lastEvent = `${name} finished ${mode.toUpperCase()}: ${mode === 'drag' ? `${score.toFixed(1)}s` : `${Math.round(score)} pts`}`;
+        }
+        this.cb.onCoopRaceEvent?.({ type, id, name, mode, score });
+        this.emit();
       }
     };
 
@@ -204,6 +222,15 @@ export class MultiplayerClient {
   public sendEvent(kind: 'horn' | 'wave'): void {
     if (!this.roomCode || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.ws.send(JSON.stringify({ type: 'player:event', kind }));
+  }
+
+  public sendCoopRace(
+    type: 'coop:race_start' | 'coop:race_score' | 'coop:race_finish',
+    mode: 'drag' | 'drift',
+    score = 0,
+  ): void {
+    if (!this.roomCode || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.ws.send(JSON.stringify({ type, mode, score }));
   }
 
   public dispose(): void {

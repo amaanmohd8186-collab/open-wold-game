@@ -217,6 +217,23 @@ async function start(): Promise<void> {
           },
           client,
         );
+        return;
+      }
+
+      if (
+        (type === 'coop:race_start' || type === 'coop:race_score' || type === 'coop:race_finish') &&
+        client.roomCode
+      ) {
+        const mode = msg.mode === 'drift' ? 'drift' : 'drag';
+        const score = typeof msg.score === 'number' && Number.isFinite(msg.score) ? msg.score : 0;
+        broadcastRoom(client.roomCode, {
+          type,
+          id: client.id,
+          name: client.peer.name,
+          mode,
+          score,
+          ts: Date.now(),
+        });
       }
     });
 
