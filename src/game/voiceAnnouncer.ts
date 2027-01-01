@@ -1,9 +1,86 @@
-// Offline Hindi/English voice announcer using the browser's built-in SpeechSynthesis API.
-// Zero network requests, zero downloads, fully guarded for unsupported/sandboxed browsers.
+// Voice announcer with automatic ElevenLabs custom MP3 support (/public/voices/*.mp3)
+// and graceful fallback to the browser's built-in SpeechSynthesis API.
 
 const VOICE_MUTE_KEY = 'leonida_voice_muted_v1';
 
 export type VoicePriority = 'low' | 'normal' | 'high';
+
+const VOICE_CLIP_LOOKUP: Record<string, string> = {
+  'all units! suspect spotted. picha karo aur ghera bandi karo!': 'police_dispatch',
+  'control room! aage roadblock aur spike strip laga di gayi hai.': 'police_roadblock',
+  'suspect ke tyre puncture ho gaye hain! move in!': 'police_spikes',
+  'arre! koi police ko phone kar raha hai! jaldi roko!': 'police_witness',
+  'haath upar! thana le chalo, fine bhar kar chhod diya jayega.': 'police_surrender',
+  'theek hai bhai, is baar jaane de rahe hain. sambhal kar chalna.': 'police_bribe',
+  'all units stand down. suspect nazar se gayab ho gaya hai.': 'police_cleared',
+  'arey! nakabandi tod di! police peeche lag gayi hai!': 'police_nakabandi',
+  'dhyan se! speed camera se e-challan kat gaya hai.': 'police_echallan',
+  'checking complete. bharat upi se fine clear ho gaya.': 'police_checking_done',
+  'namaste bhai! kya haal hain?': 'npc_greet_1',
+  'are waah, bilkul hero lag rahe ho!': 'npc_greet_2',
+  'ram ram ji!': 'npc_greet_3',
+  'bachao! mujhe mat maarna!': 'npc_threaten_1',
+  'arre baap re, chhod do mujhe!': 'npc_threaten_2',
+  'ye lo saara cash, bas jaane do!': 'npc_rob_1',
+  'please! mera purse mat lo!': 'npc_rob_2',
+  'theek hai, phone rakh raha hoon! kisi ko nahi bolunga!': 'npc_intimidate',
+  'bhai kya stunt tha! reel viral ho jayegi!': 'npc_film',
+  'haath upar! jaldi saara cash bag mein daalo!': 'npc_holdup',
+  'gaadi bilkul chamak gayi hai! safe drive karein.': 'street_carwash',
+  'shabash! chhupa hua khazana mil gaya!': 'street_treasure',
+  'atm se paanch sau rupaye nikal gaye.': 'street_atm',
+  'delivery complete! bharat upi par tip aa gayi.': 'street_delivery',
+  'puncture ban gaya bhai! gaadi ready hai.': 'street_puncture',
+  'wah! garam cutting chai pi kar maza aa gaya!': 'street_chai',
+  'voice announcements chalu ho gaye hain.': 'voice_on',
+  'getaway car ready hai! ab vault ke paas jaakar breach karo!': 'heist_car_ready',
+  'silent hack chal raha hai... thoda intezar karo!': 'heist_hack',
+  'vault udd gaya! paisa le kar safehouse bhaago!': 'heist_breach_loud',
+  'vault khul gaya! chup-chaap drop-off par pahucho!': 'heist_breach_stealth',
+  'vikram six launchpad ready hai! rocket dabakar chaand par jayein.': 'space_ready',
+  'three, two, one... liftoff! rocket antariksh ki taraf badh raha hai!': 'space_liftoff',
+  'hum antariksh mein pahunch gaye! poora solar system dekhein ya chaand par land karein.': 'space_orbit',
+  'mubarak ho! hum chaand par land kar chuke hain!': 'space_moon_land',
+  'chaand par bharat ka tiranga lehra gaya! jai hind!': 'space_flag',
+  'bharat mein wapsi mubarak ho!': 'space_return',
+  'shandar selfie! postcard album mein save ho gayi hai.': 'space_selfie',
+  'baraat dj truck hijack ho gaya! nacho aur bhaago!': 'empire_baraat_hijack',
+  'armored cash convoy highway par nikal chuka hai! gher lo!': 'empire_convoy',
+  'alert! rival gang tumhare mohalla turf par raid kar rahi hai!': 'empire_raid',
+  'bho-kaata! patang kat gayi!': 'empire_bhokaata',
+  'delivery aur contract safal! bharat upi par bonus aa gaya!': 'empire_contract_done',
+  'akash diya sky lanterns aasman mein chhod diye gaye hain!': 'empire_lanterns',
+  'savdhaan! underworld boss maidan mein utar aaya hai!': 'boss_spawn',
+  'khatam! underworld boss knockout ho gaya!': 'boss_ko',
+  'kabaddi kabaddi! defenders ko chhu kar wapas line par aao!': 'kabaddi_raid',
+};
+
+const BUILTIN_VOICE_FILES: Record<string, string> = {
+  voice_on: '/assets/aistudio/Bighnesh-king-2027-01-01-20-45-Voice-announcements-chalu-ho-gaye-hain_fbbad81e.mp3',
+  street_puncture: '/assets/aistudio/Bighnesh-king-2027-01-01-20-44-Puncture-ban-gaya-bhai_-Gaadi-ready-hai_f1125d79.mp3',
+  street_delivery: '/assets/aistudio/Bighnesh-king-2027-01-01-20-44-Delivery-complete_-Bharat-UPI-par-tip-aa-gayi_3d5b964a.mp3',
+  street_atm: '/assets/aistudio/Bighnesh-king-2027-01-01-20-43-ATM-se-paanch-sau-rupaye-nikal-gaye_7f25c7f6.mp3',
+  street_treasure: '/assets/aistudio/Bighnesh-king-2027-01-01-20-43-Shabash_-Chhupa-hua-khazana-mil-gaya__65cb5417.mp3',
+  street_carwash: '/assets/aistudio/Bighnesh-king-2027-01-01-20-42-Gaadi-bilkul-chamak-gayi-hai_-Safe-drive-karein_cf4e8621.mp3',
+  npc_holdup: '/assets/aistudio/salman-khan-2027-01-01-20-38-Haath-upar_-Jaldi-saara-cash-bag-mein-daalo__c23584eb.mp3',
+  npc_film: '/assets/aistudio/salman-khan-2027-01-01-20-38-Bhai-kya-stunt-tha_-Reel-viral-ho-jayegi__162ec95d.mp3',
+  npc_intimidate: '/assets/aistudio/salman-khan-2027-01-01-20-37-Theek-hai_-phone-rakh-raha-hoon_-Kisi-ko-nahi-bo_b5518705.mp3',
+  npc_rob_2: '/assets/aistudio/salman-khan-2027-01-01-20-37-Please_-Mera-purse-mat-lo__19f6a189.mp3',
+  npc_rob_1: '/assets/aistudio/salman-khan-2027-01-01-20-36-Ye-lo-saara-cash_-bas-jaane-do__712513f4.mp3',
+  npc_threaten_2: '/assets/aistudio/Narendra-Modi-2027-01-01-20-35-Arre-baap-re_-chhod-do-mujhe__68c22cfc.mp3',
+  npc_greet_3: '/assets/aistudio/Narendra-Modi-2027-01-01-20-34-Ram-Ram-ji__5ae6f895.mp3',
+  npc_greet_2: '/assets/aistudio/Narendra-Modi-2027-01-01-20-34-Are-waah_-bilkul-hero-lag-rahe-ho__85dcb8b0.mp3',
+  npc_greet_1: '/assets/aistudio/Narendra-Modi-2027-01-01-20-33-Namaste-bhai_-Kya-haal-hain_387cdd4b.mp3',
+  police_checking_done: '/assets/aistudio/____-____-anuj-and-dn-Yadav-2027-01-01-20-29-Checking-complete.-Bharat-UPI-se-fine-clear-ho-g_9a07d756.mp3',
+  police_echallan: '/assets/aistudio/____-____-anuj-and-dn-Yadav-2027-01-01-20-28-Dhyan-se_-Speed-camera-se-E-Challan-kat-gaya-hai_d294f055.mp3',
+  police_nakabandi: '/assets/aistudio/____-____-anuj-and-dn-Yadav-2027-01-01-20-28-Arey_-Nakabandi-tod-di_-Police-peeche-lag-gayi-h_1f12e54e.mp3',
+  police_cleared: '/assets/aistudio/____-____-anuj-and-dn-Yadav-2027-01-01-20-27-All-units-stand-down.-Suspect-nazar-se-gayab-ho_7564c885.mp3',
+  police_surrender: '/assets/aistudio/____-____-anuj-and-dn-Yadav-2027-01-01-20-26-Haath-upar_-Thana-le-chalo_-fine-bhar-kar-chhod_6ffe8a02.mp3',
+  police_witness: '/assets/aistudio/____-____-anuj-and-dn-Yadav-2027-01-01-20-26-Arre_-Koi-police-ko-phone-kar-raha-hai_-Jaldi-ro_a84cc06a.mp3',
+  police_spikes: '/assets/aistudio/____-____-anuj-and-dn-Yadav-2027-01-01-20-25-Suspect-ke-tyre-puncture-ho-gaye-hain_-Move-in__0013b534.mp3',
+  police_roadblock: '/assets/aistudio/____-____-anuj-and-dn-Yadav-2027-01-01-20-25-Control-room_-Aage-roadblock-aur-spike-strip-lag_ea26053b.mp3',
+  police_dispatch: '/assets/aistudio/____-____-anuj-and-dn-Yadav-2027-01-01-20-16-All-units_-Suspect-spotted.-Picha-karo-aur-ghera_2613edb9.mp3',
+};
 
 export class VoiceAnnouncer {
   private muted = false;
@@ -13,6 +90,10 @@ export class VoiceAnnouncer {
   private lastCategoryAt = new Map<string, number>();
   private voicesListenerAttached = false;
   private disposed = false;
+  private customClips = new Set<string>(Object.keys(BUILTIN_VOICE_FILES));
+  private activeAudio: HTMLAudioElement | null = null;
+  private manifestLoaded = false;
+  private failedClips = new Set<string>();
 
   constructor() {
     try {
@@ -21,6 +102,63 @@ export class VoiceAnnouncer {
       this.muted = false;
     }
     this.loadVoices();
+    void this.loadCustomManifest();
+  }
+
+  private async loadCustomManifest(): Promise<void> {
+    if (this.manifestLoaded || this.disposed || typeof fetch !== 'function') return;
+    this.manifestLoaded = true;
+    try {
+      const res = await fetch('/voices/manifest.json', { cache: 'no-cache' });
+      if (!res.ok) return;
+      const data = (await res.json()) as { clips?: unknown };
+      if (Array.isArray(data?.clips)) {
+        for (const id of data.clips) {
+          if (typeof id === 'string' && /^[a-z0-9_-]{1,64}$/i.test(id.trim())) {
+            this.customClips.add(id.trim().toLowerCase());
+          }
+        }
+      }
+    } catch {
+      // Optional custom MP3 manifest; ignore cleanly if unavailable
+    }
+  }
+
+  private tryPlayCustomClip(clipId: string, priority: VoicePriority, volume: number): boolean {
+    if (
+      this.disposed ||
+      this.failedClips.has(clipId) ||
+      !this.customClips.has(clipId) ||
+      typeof Audio === 'undefined'
+    ) {
+      return false;
+    }
+    const url = BUILTIN_VOICE_FILES[clipId] ?? `/voices/${clipId}.mp3`;
+    try {
+      if (priority === 'high' && this.activeAudio) {
+        this.activeAudio.pause();
+        this.activeAudio.currentTime = 0;
+        this.activeAudio = null;
+      } else if (priority === 'low' && this.activeAudio && !this.activeAudio.ended && !this.activeAudio.paused) {
+        return true;
+      }
+      const audio = new Audio(url);
+      audio.volume = Math.max(0.15, Math.min(1, volume));
+      audio.onended = () => {
+        if (this.activeAudio === audio) this.activeAudio = null;
+      };
+      audio.onerror = () => {
+        this.failedClips.add(clipId);
+        if (this.activeAudio === audio) this.activeAudio = null;
+      };
+      this.activeAudio = audio;
+      void audio.play().catch(() => {
+        if (this.activeAudio === audio) this.activeAudio = null;
+      });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private getSynth(): SpeechSynthesis | null {
@@ -99,9 +237,15 @@ export class VoiceAnnouncer {
     if (muted) this.stop();
   }
 
+  public playClipById(clipId: string, volume = 0.9, priority: VoicePriority = 'high'): boolean {
+    if (this.muted || this.globalMuted || this.disposed) return false;
+    return this.tryPlayCustomClip(clipId.toLowerCase(), priority, volume);
+  }
+
   public speak(
     text: string,
     opts?: {
+      clipId?: string;
       category?: string;
       priority?: VoicePriority;
       preferHindi?: boolean;
@@ -114,8 +258,6 @@ export class VoiceAnnouncer {
     if (this.muted || this.globalMuted || this.disposed) return;
     const clean = text.trim();
     if (!clean) return;
-    const synth = this.getSynth();
-    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
 
     const now = performance.now();
     const priority: VoicePriority = opts?.priority ?? 'normal';
@@ -124,6 +266,16 @@ export class VoiceAnnouncer {
 
     const lastCat = this.lastCategoryAt.get(category) ?? 0;
     if (now - lastCat < cooldownMs) return;
+
+    const mappedClip = opts?.clipId?.toLowerCase() ?? VOICE_CLIP_LOOKUP[clean.toLowerCase()];
+    if (mappedClip && this.tryPlayCustomClip(mappedClip, priority, opts?.volume ?? 0.9)) {
+      this.lastSpokenAt = now;
+      this.lastCategoryAt.set(category, now);
+      return;
+    }
+
+    const synth = this.getSynth();
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
 
     if (priority === 'low' && (synth.speaking || now - this.lastSpokenAt < 2600)) return;
     if (priority === 'normal' && synth.speaking && now - this.lastSpokenAt < 2200) return;
@@ -343,6 +495,15 @@ export class VoiceAnnouncer {
   }
 
   public stop(): void {
+    if (this.activeAudio) {
+      try {
+        this.activeAudio.pause();
+        this.activeAudio.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+      this.activeAudio = null;
+    }
     const synth = this.getSynth();
     if (!synth) return;
     try {

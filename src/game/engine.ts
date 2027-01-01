@@ -133,6 +133,11 @@ import {
   type MegaExpansionSaveData,
 } from './bharatMegaExpansionPack';
 import {
+  BharatNextGenActionPack,
+  type BossId,
+  type NextGenSaveData,
+} from './bharatNextGenActionPack';
+import {
   ISRO_OFFICE_ANCHOR,
   ISROOfficeSystem,
   type ISROOfficeUiState,
@@ -1453,6 +1458,10 @@ export class LeonidaEngine {
   private megaHijackEdge = false;
   private megaTurfsCache: TurfZoneState[] = [];
   private megaTurfsCacheAt = -1;
+  private nextGenAction: BharatNextGenActionPack | null = null;
+  private pendingNextGenSaveData: Partial<NextGenSaveData> | null = null;
+  private chopperSpotlightLock = 0;
+  private swatDropCooldown = 0;
   private destructiblesBroken = 0;
   private bulletTimeActive = false;
   private focusMeter = 100;
@@ -3476,6 +3485,14 @@ export class LeonidaEngine {
               else if (kind === 'hydraulic') gameAudio.playJcbHydraulic();
               else if (kind === 'zipline') gameAudio.playZiplineWhoosh();
             },
+            onVoice: (line) => {
+              this.voiceAnnouncer?.speak(line, {
+                category: 'empire',
+                priority: 'normal',
+                preferHindi: true,
+                cooldownMs: 2400,
+              });
+            },
             onSaveCareer: () => this.saveCareer(),
           },
         );
@@ -3499,6 +3516,99 @@ export class LeonidaEngine {
           });
         });
         this.mainWorldGroup.add(this.megaExpansion.root);
+      },
+      () => {
+        this.nextGenAction = new BharatNextGenActionPack(
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          {
+            onAddCash: (amount, reason) => {
+              this.cash = Math.max(0, this.cash + amount);
+              this.careerStats.cashEarned += Math.max(0, amount);
+              if (amount > 0 && reason) this.pushPopup(`+$${amount.toLocaleString()} ${reason}`, 'gold');
+              this.emitHud();
+            },
+            onAddRespect: (amount) => {
+              this.respect += amount;
+              this.emitHud();
+            },
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onPopup: (text, tone) => this.pushPopup(text, tone),
+            onBurst: (x, y, z, count, colorHex, speed) => this.spawnBurst(x, y, z, count, colorHex, speed),
+            onSetWaypoint: (x, z) => this.setCustomWaypoint(x, z),
+            onSpawnBossUnit: (opts) => {
+              const sy = this.world.getSurfaceHeight(opts.x, opts.z);
+              const rig = createNpcCharacter(
+                opts.topColor,
+                0x0f172a,
+                0xb47b56,
+                false,
+                this.textures,
+                opts.weapon,
+                'gang',
+                opts.accentColor,
+              );
+              if (opts.isBoss) {
+                rig.group.scale.setScalar(1.16);
+              }
+              rig.group.position.set(opts.x, sy, opts.z);
+              this.scene.add(rig.group);
+              this.world.npcs.push({
+                id: opts.id,
+                role: 'gang',
+                archetype: 'gang',
+                rig,
+                x: opts.x,
+                z: opts.z,
+                homeX: opts.x,
+                homeZ: opts.z,
+                heading: -Math.PI / 2,
+                lookYaw: 0,
+                walkCycle: 0,
+                speed: opts.isBoss ? 4.4 : 3.7,
+                hp: opts.hp,
+                maxHp: opts.hp,
+                state: 'fighting',
+                reactionState: 'none',
+                reactionTimer: 0,
+                chatterCooldown: 5,
+                weapon: opts.weapon,
+                downedTimer: 0,
+                attackCooldown: opts.isBoss ? 0.38 : 0.55,
+                missionEnemy: opts.isBoss,
+                waypoints: [{ x: opts.x, z: opts.z }],
+                wpIndex: 0,
+                pauseTimer: 0,
+              });
+            },
+            onTriggerBossKo: (bx, bz) => {
+              this.cinematicPack?.triggerHitstop(0.068);
+              this.slowMoTimer = Math.max(this.slowMoTimer, 1.15);
+              this.cameraShake = Math.max(this.cameraShake, 0.72);
+              this.spawnBurst(bx, this.world.getSurfaceHeight(bx, bz) + 1.4, bz, 28, 0xfacc15, 7.2);
+            },
+            onPlaySfx: (kind) => {
+              if (kind === 'bass') gameAudio.playTrunkBassDrop();
+              else if (kind === 'whistle') gameAudio.playKabaddiWhistle();
+              else if (kind === 'boss_ko') gameAudio.playBossKoImpact();
+              else if (kind === 'ramp') gameAudio.playRampDeploy();
+              else if (kind === 'cash') gameAudio.playCashRegister();
+            },
+            onVoice: (line) => {
+              this.voiceAnnouncer?.speak(line, {
+                category: 'nextgen',
+                priority: 'high',
+                preferHindi: true,
+                cooldownMs: 1800,
+              });
+            },
+            onSaveCareer: () => this.saveCareer(),
+          },
+        );
+        if (this.pendingNextGenSaveData) {
+          this.nextGenAction.loadSaveData(this.pendingNextGenSaveData);
+          this.pendingNextGenSaveData = null;
+        }
+        this.mainWorldGroup.add(this.nextGenAction.root);
       },
       () => {
         // Upgrade flat vertical 2D PlaneGeometry signs, banners, screens & windows across main city, interiors, lobby & cockpit (skipping transparent windshields/glows)
@@ -4499,6 +4609,7 @@ export class LeonidaEngine {
         stuntBestM: this.stuntChampionship?.getHudState().bestJumpDistM ?? 0,
         stuntBestTimeSec: this.stuntChampionship?.getHudState().bestTimeSec ?? 0,
         megaExpansion: this.megaExpansion?.getSaveData() ?? this.pendingMegaSaveData ?? undefined,
+        nextGenAction: this.nextGenAction?.getSaveData() ?? this.pendingNextGenSaveData ?? undefined,
       };
       window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -4527,6 +4638,10 @@ export class LeonidaEngine {
         if (data.megaExpansion) {
           if (this.megaExpansion) this.megaExpansion.loadSaveData(data.megaExpansion);
           else this.pendingMegaSaveData = data.megaExpansion;
+        }
+        if (data.nextGenAction) {
+          if (this.nextGenAction) this.nextGenAction.loadSaveData(data.nextGenAction);
+          else this.pendingNextGenSaveData = data.nextGenAction;
         }
         if (typeof data.respect === 'number') this.respect = data.respect;
         if (typeof data.kills === 'number') this.kills = data.kills;
@@ -4733,6 +4848,145 @@ export class LeonidaEngine {
   public launchSkyLanterns(): void {
     gameAudio.init();
     this.megaExpansion?.launchSkyLanterns(this.playerX, this.playerZ);
+    this.emitHud();
+  }
+
+  public startBossArena(bossId?: BossId): void {
+    gameAudio.init();
+    if (!this.nextGenAction) return;
+    if (this.stateWorlds?.active) this.applyStateWorldSwap('delhi');
+    if (this.activeGta6Interior) this.exitGta6Interior();
+    if (this.activeInterior) this.exitInterior();
+    if (this.phase !== 'playing') this.startGame(this.protagonist);
+    if (this.currentVehicle) {
+      this.currentVehicle.speed = 0;
+      this.currentVehicle = null;
+      gameAudio.updateDrivingAudio(false, 0, false);
+    }
+    const targetId = bossId ?? this.nextGenAction.getNextBossToFight().id;
+    const spawn = this.nextGenAction.startBossFight(targetId);
+    if (spawn) {
+      this.playerX = spawn.spawnPlayerX;
+      this.playerZ = spawn.spawnPlayerZ;
+      this.playerY = 0;
+      this.playerHeading = spawn.heading;
+    }
+    this.emitHud();
+  }
+
+  public toggleMonsoonFlood(): void {
+    gameAudio.init();
+    if (!this.nextGenAction) return;
+    const active = this.nextGenAction.toggleMonsoonFlood();
+    if (active && this.weather === 'clear') {
+      this.weather = 'storm';
+    } else if (!active && this.weather !== 'clear') {
+      this.weather = 'clear';
+    }
+    this.emitHud();
+  }
+
+  public toggleTrunkBass(): void {
+    gameAudio.init();
+    this.nextGenAction?.toggleTrunkBass(Boolean(this.currentVehicle));
+    this.emitHud();
+  }
+
+  public cycleVehicleWrap(): void {
+    gameAudio.init();
+    const order = [
+      'none',
+      'twin_stripes',
+      'tricolor',
+      'carbon_hood',
+      'neon_side',
+      'royal_tiger',
+      'gold_bullion',
+      'police_spec',
+    ] as const;
+    const kind = this.currentVehicle?.spec.kind ?? 'pegassi';
+    const cur = this.carMods.getConfig(kind).livery;
+    const idx = Math.max(0, order.indexOf(cur));
+    const next = order[(idx + 1) % order.length];
+    this.applyCarMod({ livery: next });
+    this.pushPopup(`Wrap Applied: ${next.replace('_', ' ').toUpperCase()}`, 'cyan');
+    this.emitHud();
+  }
+
+  public deployPortableRamp(): void {
+    gameAudio.init();
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const heading = this.currentVehicle ? this.currentVehicle.heading : this.playerHeading;
+    this.nextGenAction?.deployPortableRamp(px, pz, heading);
+    this.emitHud();
+  }
+
+  public quickRepairAndArmor(): void {
+    gameAudio.init();
+    this.health = this.maxHealth;
+    this.armor = 100;
+    this.vehiclePuncturedTimer = 0;
+    if (this.currentVehicle) {
+      this.currentVehicle.hp = this.currentVehicle.maxHp;
+      this.currentVehicle.fuel = this.currentVehicle.maxFuel;
+      this.currentVehicle.wrecked = false;
+      this.currentVehicle.headlightBroken = false;
+      this.currentVehicle.hoodPopped = 0;
+    }
+    gameAudio.playPunctureRepair();
+    this.spawnBurst(this.playerX, 1.2, this.playerZ, 14, 0x34d399, 4.6);
+    this.showBanner('FULL ARMOR & AUTO REPAIR!', 'Health 100% · Vest 100% · Vehicle Restored!', 'neon');
+    this.emitHud();
+  }
+
+  public launchNightLeague(mode: 'drag' | 'drift'): void {
+    gameAudio.init();
+    this.gameTimeHours = 22.4;
+    this.dayCycleAuto = false;
+    this.startStreetLeague(mode);
+  }
+
+  public toggleKabaddiMatch(): void {
+    gameAudio.init();
+    if (!this.nextGenAction) return;
+    if (this.stateWorlds?.active) this.applyStateWorldSwap('delhi');
+    if (this.activeGta6Interior) this.exitGta6Interior();
+    if (this.activeInterior) this.exitInterior();
+    if (this.phase !== 'playing') this.startGame(this.protagonist);
+    if (this.currentVehicle) {
+      this.currentVehicle.speed = 0;
+      this.currentVehicle = null;
+      gameAudio.updateDrivingAudio(false, 0, false);
+    }
+    const res = this.nextGenAction.toggleKabaddiMatch(this.playerX, this.playerZ);
+    if (res.movePlayerToCourt) {
+      this.playerX = res.movePlayerToCourt.x;
+      this.playerZ = res.movePlayerToCourt.z;
+      this.playerY = 0;
+      this.playerHeading = Math.PI / 2;
+    }
+    this.emitHud();
+  }
+
+  public startStreetCricketQuick(): void {
+    gameAudio.init();
+    if (this.stateWorlds?.active) this.applyStateWorldSwap('delhi');
+    if (this.activeGta6Interior) this.exitGta6Interior();
+    if (this.activeInterior) this.exitInterior();
+    if (this.phase !== 'playing') this.startGame(this.protagonist);
+    this.startGullyCricket();
+  }
+
+  public spawnHighTorqueToy(kind: 'thar_4x4' | 'mafia_suv'): void {
+    gameAudio.init();
+    const sx = this.playerX + Math.sin(this.playerHeading) * 6.0;
+    const sz = this.playerZ + Math.cos(this.playerHeading) * 6.0;
+    const veh = this.spawnOrMoveShowroomVehicle(kind, sx, sz, true);
+    veh.heading = this.playerHeading;
+    veh.turbo = true;
+    veh.neon = true;
+    this.pushPopup(`${kind === 'thar_4x4' ? 'Thar 4x4 Monsoon Rig' : 'Mafia SUV'} Ready!`, 'gold');
     this.emitHud();
   }
 
@@ -13251,18 +13505,18 @@ export class LeonidaEngine {
     if (Math.abs(this.wetness - targetWet) > 0.002) {
       const rate = targetWet > this.wetness ? 0.42 : 0.22;
       this.wetness = THREE.MathUtils.lerp(this.wetness, targetWet, Math.min(1, dt * rate));
-      const roadRough = THREE.MathUtils.lerp(0.85, 0.16, this.wetness);
-      const roadMetal = THREE.MathUtils.lerp(0.06, 0.56, this.wetness);
-      const roadEnv = 1.0 + this.wetness * 1.15;
+      const roadRough = THREE.MathUtils.lerp(0.85, 0.1, this.wetness);
+      const roadMetal = THREE.MathUtils.lerp(0.06, 0.64, this.wetness);
+      const roadEnv = 1.0 + this.wetness * 1.45;
       for (const rm of this.world.roadMaterials) {
         rm.roughness = roadRough;
         rm.metalness = roadMetal;
         rm.envMapIntensity = roadEnv;
       }
-      this.world.sidewalkMat.roughness = THREE.MathUtils.lerp(0.85, 0.28, this.wetness);
-      this.world.sidewalkMat.envMapIntensity = 0.85 + this.wetness * 0.6;
-      this.world.puddleMat.opacity = this.wetness * 0.62;
-      this.world.puddleMat.envMapIntensity = 1.2 + this.wetness * 1.3;
+      this.world.sidewalkMat.roughness = THREE.MathUtils.lerp(0.85, 0.24, this.wetness);
+      this.world.sidewalkMat.envMapIntensity = 0.85 + this.wetness * 0.72;
+      this.world.puddleMat.opacity = this.wetness * 0.72;
+      this.world.puddleMat.envMapIntensity = 1.2 + this.wetness * 1.5;
     }
 
     const rainInt =
@@ -14143,6 +14397,7 @@ export class LeonidaEngine {
       chopperZ: this.chopperZ,
       carWashActive: this.carWashTimer > 0,
     });
+    const frameActionEdge = this.megaActionEdge;
     if (this.megaExpansion) {
       const steerIn =
         (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight') ? 1 : 0) -
@@ -14184,7 +14439,7 @@ export class LeonidaEngine {
         turfs: turfsLite,
         steerInput: steerIn,
         throttleInput: thrIn,
-        actionPressed: this.megaActionEdge,
+        actionPressed: frameActionEdge,
         hijackPressed: this.megaHijackEdge,
       });
       this.megaActionEdge = false;
@@ -14195,6 +14450,32 @@ export class LeonidaEngine {
         this.playerY = 2.6;
         this.playerHeading = megaOut.hijackedDelta.heading;
       }
+    }
+    this.megaActionEdge = false;
+    this.megaHijackEdge = false;
+    if (this.nextGenAction) {
+      const ngLivery = this.carMods.getConfig(veh?.spec.kind ?? 'pegassi').livery;
+      this.nextGenAction.update({
+        dt,
+        elapsed: this.elapsed,
+        isMainOutdoor: isMainOutdoor && !this.customMapSystem?.isReplacingCity(),
+        wetness: this.wetness,
+        playerX: apX,
+        playerY: veh ? veh.y : this.world.getSurfaceHeight(apX, apZ) + this.playerY,
+        playerZ: apZ,
+        playerHeading: veh ? veh.heading : this.playerHeading,
+        isDriving: Boolean(veh),
+        vehicleKind: veh ? veh.spec.kind : null,
+        vehicleSpeed: veh ? veh.speed : 0,
+        actionPressed: frameActionEdge,
+        bossNpcHpLookup: (npcId) => {
+          const found = this.world.npcs.find((n) => n.id === npcId);
+          if (!found) return null;
+          return { alive: found.state !== 'downed', hp: found.hp, maxHp: found.maxHp, x: found.x, z: found.z };
+        },
+        chopperSpotlightLockPct: this.chopperSpotlightLock,
+        activeLivery: ngLivery,
+      });
     }
     let nearestTrafficDistM = 999;
     let nearestTrafficSide = 0;
@@ -18656,8 +18937,20 @@ export class LeonidaEngine {
     const garageTune = this.garageAi?.getPerformanceMultipliers() ?? { accelMul: 1, maxSpdMul: 1, gripMul: 1, brakeMul: 1 };
     const drivingSkillMul = 1 + (this.skills.driving / 100) * 0.12;
     const accelMul = (v.turbo ? 1.28 : 1.0) * (this.nitroActive ? 1.55 : 1.0) * (punctured ? 0.65 : 1.0) * (jasonWheelmanActive ? 1.22 : 1.0) * drivingSkillMul * fuelMul * garageTune.accelMul;
-    const waterDrag = !isAirCraft && !isWaterCraft ? (this.indiaLifePack?.getWaterDragFactor() ?? 1.0) : 1.0;
+    const baseWaterDrag = !isAirCraft && !isWaterCraft ? (this.indiaLifePack?.getWaterDragFactor() ?? 1.0) : 1.0;
+    const monsoonWading = this.nextGenAction?.getWadingInfo(spec.kind, isAirCraft, isWaterCraft, v.x, v.z);
+    const waterDrag = baseWaterDrag * (1 - (monsoonWading?.waterDrag ?? 0));
     const maxSpd = spec.maxSpeed * (v.turbo ? 1.25 : 1.0) * (this.nitroActive ? 1.28 : 1.0) * (punctured ? 0.56 : 1.0) * (jasonWheelmanActive ? 1.15 : 1.0) * fuelMul * waterDrag * garageTune.maxSpdMul;
+    if (monsoonWading && monsoonWading.floodDepthHere > 0.04 && Math.abs(v.speed) > 4.5 && Math.random() < monsoonWading.splashChance) {
+      this.spawnBurst(
+        v.x - Math.sin(v.heading) * (spec.length * 0.35),
+        v.y + 0.18,
+        v.z - Math.cos(v.heading) * (spec.length * 0.35),
+        2,
+        0xe0f2fe,
+        2.6 + Math.min(3.5, Math.abs(v.speed) * 0.14),
+      );
+    }
 
     const isWheelieBike = isBike || spec.kind === 'pizza_boy';
     const shiftHeld = this.heldKeys.has('ShiftLeft') || this.heldKeys.has('ShiftRight') || this.virtualWheelie;
@@ -18887,7 +19180,8 @@ export class LeonidaEngine {
       }
       v.rig.shadow.position.y = floorY + 0.03 - v.y;
     } else if (isWaterCraft) {
-      nx = THREE.MathUtils.clamp(nx, isAirboat ? -124 : 102, 335);
+      const canFloodStreetBoat = Boolean(monsoonWading?.canBoatFloat);
+      nx = THREE.MathUtils.clamp(nx, isAirboat || canFloodStreetBoat ? -124 : 102, 335);
       nz = THREE.MathUtils.clamp(nz, -135, 222);
 
       const pushOutBox = (minX: number, maxX: number, minZ: number, maxZ: number, damp: number) => {
@@ -18905,7 +19199,19 @@ export class LeonidaEngine {
         }
       };
 
-      if (isAirboat) {
+      if (canFloodStreetBoat) {
+        const floodBoatRes = this.resolveVehicleObbVsColliders(
+          nx,
+          nz,
+          v.heading,
+          spec.width * 0.48,
+          spec.length * 0.48,
+          this.world.colliders,
+          false,
+        );
+        nx = floodBoatRes.x;
+        nz = floodBoatRes.z;
+      } else if (isAirboat) {
         pushOutBox(-94.5, 92.5, -94.5, 94.5, 0.45);
         pushOutBox(90, 126, -124, -82, 0.45);
         pushOutBox(142, 204, -146, -88, 0.45);
@@ -19151,13 +19457,14 @@ export class LeonidaEngine {
           other.flipRoll += (Math.random() > 0.5 ? 1 : -1) * Math.min(0.65, impactSpd * shareB * 0.024);
           other.rig.group.position.set(other.x, other.y, other.z);
 
-          if (spec.kind === 'monster_truck' && impactSpd > 6) {
-            this.cameraShake = 0.48;
+          if ((spec.kind === 'monster_truck' || spec.kind === 'jcb_excavator' || spec.kind === 'road_roller') && impactSpd > 6) {
+            this.cameraShake = 0.56;
+            this.cinematicPack?.triggerHitstop(0.058);
             gameAudio.playImpact(0.95);
             v.speed *= 0.92;
-            this.spawnBurst(other.x, other.y + 0.9, other.z, 8, 0xfbbf24, 4.8);
+            this.spawnBurst(other.x, other.y + 0.9, other.z, 10, 0xfbbf24, 5.4);
             this.raiseWanted(1);
-            this.damageVehicle(other, 165, true);
+            this.damageVehicle(other, 175, true);
           } else if (impactSpd > 13.5) {
             this.cameraShake = 0.45;
             gameAudio.playImpact(0.8);
@@ -19250,7 +19557,18 @@ export class LeonidaEngine {
 
       v.x = res.x;
       v.z = res.z;
-      const nextGroundY = this.world.getSurfaceHeight(v.x, v.z);
+      const portableLaunch = this.nextGenAction?.checkPortableRampLaunch(v.x, v.y, v.z, Math.abs(v.speed));
+      let nextGroundY = this.world.getSurfaceHeight(v.x, v.z);
+      if (portableLaunch) {
+        nextGroundY = Math.max(nextGroundY, portableLaunch.surfaceY);
+        if (portableLaunch.launchVy > 0) {
+          v.vy = Math.max(v.vy, portableLaunch.launchVy);
+          v.speed = Math.sign(v.speed || 1) * portableLaunch.boostSpeed;
+          this.slowMoTimer = Math.max(this.slowMoTimer, 0.95);
+        } else {
+          v.y = Math.max(v.y, nextGroundY);
+        }
+      }
       if (curGroundY > 0.55 && nextGroundY < curGroundY - 0.45 && Math.abs(v.speed) > 10 && v.vy <= 0.1) {
         v.vy = Math.min(13.5, Math.abs(v.speed) * 0.36);
         this.spawnBurst(v.x, curGroundY + 0.2, v.z, 10, 0x22d3ee, 5.2);
@@ -19433,6 +19751,9 @@ export class LeonidaEngine {
 
     // GTA 6 4-Wheel Suspension Spring-Damper + Road Micro-Bump Physics
     const modStance = this.carMods.getConfig(v.spec.kind).rideHeightOffset;
+    const bassBeatBounce = this.nextGenAction?.trunkBassOn
+      ? Math.max(0, 1 - (this.elapsed - this.nextGenAction.lastBassKickAt) * 5.2) * 0.065
+      : 0;
     if (!isAirCraft && !isWaterCraft && !isAirborne) {
       const roadMicroBump =
         Math.abs(v.speed) > 4 ? Math.sin(this.elapsed * (10 + Math.abs(v.speed) * 0.7)) * 0.012 : 0;
@@ -19440,12 +19761,12 @@ export class LeonidaEngine {
       const suspAccel = -72 * (v.suspY - roadMicroBump) - 11.2 * v.suspVy;
       v.suspVy += suspAccel * dt;
       v.suspY = THREE.MathUtils.clamp(v.suspY + v.suspVy * dt, -0.18, 0.14);
-      v.rig.bodyTilt.position.y = v.suspY + rideBias;
+      v.rig.bodyTilt.position.y = v.suspY + rideBias + bassBeatBounce;
     } else {
       const rideBias = (v.suspensionMode === 'lowered' ? -0.11 : v.suspensionMode === 'lifted' ? 0.22 : 0) + modStance;
       v.suspY *= Math.exp(-8 * dt);
       v.suspVy *= Math.exp(-8 * dt);
-      v.rig.bodyTilt.position.y = v.suspY + rideBias;
+      v.rig.bodyTilt.position.y = v.suspY + rideBias + bassBeatBounce;
     }
 
     if (this.hydraulicTiltTimer > 0) {
@@ -20273,15 +20594,21 @@ export class LeonidaEngine {
           }
         }
 
-        // Smooth acceleration & braking momentum + horn-yield right-of-way
-        const hornYield =
-          this.lastHornTimer > 0 &&
+        // Smooth acceleration & braking momentum + auto horn/siren lane yielding AI
+        const fastApproachingPlayer =
           !v.isPatrol &&
-          Math.hypot(v.x - this.lastHornX, v.z - this.lastHornZ) < 24;
-        const targetCruise = blocked ? 0 : hornYield ? 3.4 : 9.8;
+          Boolean(this.currentVehicle) &&
+          dpLen < 26 &&
+          Math.abs(this.currentVehicle!.speed) > 13.5;
+        const hornYield =
+          !v.isPatrol &&
+          ((this.lastHornTimer > 0 && Math.hypot(v.x - this.lastHornX, v.z - this.lastHornZ) < 28) ||
+            fastApproachingPlayer ||
+            (this.vipSirenOn && dpLen < 32));
+        const targetCruise = blocked ? 0 : hornYield ? 3.0 : 9.8;
         const accelBlend = 1 - Math.exp((blocked ? -7.5 : -3.2) * dt);
         v.speed += (targetCruise - v.speed) * accelBlend;
-        v.rig.taillightMat.emissiveIntensity = blocked || hornYield || v.speed < 2.5 ? 2.4 : 0.7;
+        v.rig.taillightMat.emissiveIntensity = blocked || hornYield || v.speed < 2.5 ? 2.6 : 0.7;
 
         // Traffic jam driver impatience: brief realistic horn & headlight flash when blocked near player
         if (this.trafficHornCooldown > 0) this.trafficHornCooldown -= dt;
@@ -20352,8 +20679,8 @@ export class LeonidaEngine {
           }
         }
         if (v.trafficLaneCoord !== undefined) {
-          const yieldShift = hornYield ? (v.trafficDir > 0 ? 1.45 : -1.45) : 0;
-          const align = 1 - Math.exp((hornYield ? -3.4 : -1.8) * dt);
+          const yieldShift = hornYield ? (v.trafficDir > 0 ? 1.85 : -1.85) : 0;
+          const align = 1 - Math.exp((hornYield ? -4.2 : -1.8) * dt);
           if (v.trafficLaneAxis === 'z') nextTx += (v.trafficLaneCoord + yieldShift - nextTx) * align;
           else nextTz += (v.trafficLaneCoord + yieldShift - nextTz) * align;
         }
@@ -20374,8 +20701,10 @@ export class LeonidaEngine {
   }
 
   private updatePoliceChopper(dt: number): void {
-    const shouldChase = this.wantedStars >= 4 && this.phase === 'playing';
+    if (this.swatDropCooldown > 0) this.swatDropCooldown = Math.max(0, this.swatDropCooldown - dt);
+    const shouldChase = this.wantedStars >= 3 && this.phase === 'playing';
     if (!shouldChase) {
+      this.chopperSpotlightLock = Math.max(0, this.chopperSpotlightLock - dt * 35);
       if (this.chopperActive) {
         this.chopperActive = false;
         this.policeChopper.group.visible = false;
@@ -20394,8 +20723,13 @@ export class LeonidaEngine {
       this.chopperZ = pz - 28;
       this.chopperY = groundY + 28;
       this.chopperFireTimer = 1.6;
+      this.chopperSpotlightLock = 0;
       this.policeChopper.group.visible = true;
-      this.showBanner('4-Star Heat · Air Patrol', 'Police Chopper deployed with overhead searchlight!', 'alert');
+      this.showBanner(
+        `${this.wantedStars}-Star Heat · Air Patrol`,
+        'Police Chopper tracking with spotlight! Evade beam or SWAT fast-ropes in!',
+        'alert',
+      );
     }
 
     const orbitAngle = this.elapsed * 0.42;
@@ -20422,16 +20756,64 @@ export class LeonidaEngine {
     const tod = this.getTimeOfDayBand();
     const isDarkSky = tod === 'night' || tod === 'dawn';
     this.chopperSpotlight.position.set(this.chopperX, this.chopperY - 1.1, this.chopperZ);
-    this.chopperSpotlight.intensity = isDarkSky ? 32 : 11;
-    this.policeChopper.beamMat.opacity = isDarkSky ? 0.42 : 0.16;
+    this.chopperSpotlight.intensity = isDarkSky ? 34 : 13;
+    this.policeChopper.beamMat.opacity = isDarkSky ? 0.44 : 0.18;
     const sweepX = px + Math.sin(this.elapsed * 2.1) * 3.4;
     const sweepZ = pz + Math.cos(this.elapsed * 1.7) * 3.4;
     this.policeChopper.beamGroup.lookAt(sweepX, groundY, sweepZ);
     this.chopperSpotlight.target.position.set(sweepX, groundY, sweepZ);
 
+    // Spotlight Lock -> Fast-Rope Tactical SWAT Drop when pinned in beam
+    const beamDist = Math.hypot(px - sweepX, pz - sweepZ);
+    if (beamDist < 4.8 && this.activeInterior === null) {
+      this.chopperSpotlightLock = Math.min(100, this.chopperSpotlightLock + dt * 26);
+      if (this.chopperSpotlightLock >= 100 && this.swatDropCooldown <= 0) {
+        this.chopperSpotlightLock = 0;
+        this.swatDropCooldown = 28;
+        this.spawnBurst(px, groundY + 12, pz, 14, 0x38bdf8, 4.2);
+        for (let i = 0; i < 2; i++) {
+          const sx = px + (i === 0 ? -4.5 : 4.5);
+          const sz = pz + (i === 0 ? 3.8 : -3.8);
+          const rig = createNpcCharacter(0x0f172a, 0x090d16, 0xb47b56, false, this.textures, 'smg', 'police');
+          rig.group.position.set(sx, this.world.getSurfaceHeight(sx, sz), sz);
+          this.scene.add(rig.group);
+          this.world.npcs.push({
+            id: `swat_drop_${Date.now()}_${i}`,
+            role: 'police',
+            archetype: 'police',
+            rig,
+            x: sx,
+            z: sz,
+            homeX: sx,
+            homeZ: sz,
+            heading: Math.atan2(px - sx, pz - sz),
+            lookYaw: 0,
+            walkCycle: 0,
+            speed: 4.5,
+            hp: 135,
+            maxHp: 135,
+            state: 'fighting',
+            reactionState: 'none',
+            reactionTimer: 0,
+            chatterCooldown: 6,
+            weapon: 'smg',
+            downedTimer: 0,
+            attackCooldown: 0.45,
+            missionEnemy: false,
+            waypoints: [{ x: sx, z: sz }],
+            wpIndex: 0,
+            pauseTimer: 0,
+          });
+        }
+        this.showBanner('SWAT RAPPELLING IN!', 'Chopper spotlight locked onto you — 2 SWAT units dropped!', 'alert');
+      }
+    } else {
+      this.chopperSpotlightLock = Math.max(0, this.chopperSpotlightLock - dt * 16);
+    }
+
     // Periodic downward gunfire at 4-5 stars (paused indoors)
     this.chopperFireTimer -= dt;
-    if (this.chopperFireTimer <= 0 && this.activeInterior === null) {
+    if (this.wantedStars >= 4 && this.chopperFireTimer <= 0 && this.activeInterior === null) {
       this.chopperFireTimer = this.wantedStars >= 5 ? 0.85 : 1.25;
       const spreadX = px + (Math.random() - 0.5) * 2.4;
       const spreadZ = pz + (Math.random() - 0.5) * 2.4;
@@ -25402,6 +25784,7 @@ export class LeonidaEngine {
       multiplayer: this.mpStatus,
       cinematic: this.cinematicPack ? this.cinematicPack.getHudState() : null,
       megaExpansion: this.megaExpansion ? this.megaExpansion.getHudState() : null,
+      nextGenAction: this.nextGenAction ? this.nextGenAction.getHudState() : null,
     });
   }
 
@@ -25801,6 +26184,7 @@ export class LeonidaEngine {
     this.stuntChampionship?.dispose();
     this.expansionPack?.dispose();
     this.megaExpansion?.dispose();
+    this.nextGenAction?.dispose();
     this.cinematicPack?.dispose();
     this.spatialAudio.dispose();
     this.carMods.dispose();

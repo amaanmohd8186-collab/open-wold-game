@@ -14,6 +14,7 @@ export interface MegaExpansionCallbacks {
   onSpawnSquad: (x: number, z: number, count: number) => void;
   onSpawnRaidEnemies: (turfId: string, turfX: number, turfZ: number, radius: number, count: number) => void;
   onPlaySfx: (kind: 'patang' | 'lantern' | 'convoy' | 'cash' | 'raid' | 'hydraulic' | 'zipline') => void;
+  onVoice?: (line: string) => void;
   onSaveCareer: () => void;
 }
 
@@ -360,6 +361,7 @@ export class BharatMegaExpansionPack {
     this.cb.onBurst(px, this.getSurfaceHeight(px, pz) + 3.5, pz, 16, 0xfbbf24, 3.8);
     this.cb.onPlaySfx('lantern');
     this.cb.onBanner('Akash Diya Launched!', 'Warm glowing sky lanterns drifting across Bharat!', 'sunset');
+    this.cb.onVoice?.('Akash diya sky lanterns aasman mein chhod diye gaye hain!');
     this.cb.onAddRespect(25);
   }
 
@@ -644,6 +646,7 @@ export class BharatMegaExpansionPack {
         if (inp.hijackPressed) {
           this.baraatHijacked = true;
           this.cb.onBanner('BARAAT DJ HIJACKED!', 'Drive the party! Dhol beats & crowd follow you!', 'sunset');
+          this.cb.onVoice?.('Baraat DJ truck hijack ho gaya! Nacho aur bhaago!');
           this.cb.onAddRespect(75);
           this.cb.onPlaySfx('cash');
         }
@@ -692,6 +695,7 @@ export class BharatMegaExpansionPack {
       if (this.convoyRespawnTimer <= 0) {
         this.spawnConvoy();
         this.cb.onBanner('Highway Convoy Spotted!', 'Ram or fire on the flashing cash van for big loot!', 'alert');
+        this.cb.onVoice?.('Armored cash convoy highway par nikal chuka hai! Gher lo!');
       }
     } else if (this.convoyActive) {
       this.convoyPathT += dt * 0.11;
@@ -820,6 +824,7 @@ export class BharatMegaExpansionPack {
         this.cb.onAddRespect(90);
         this.cb.onPlaySfx('patang');
         this.cb.onBanner('BHO-KAATA! KAI PO CHE!', `Rival kite cut! +$850 · Total Cuts: ${this.kitesCutTotal}`, 'sunset');
+        this.cb.onVoice?.('Bho-Kaata! Patang kat gayi!');
         this.cb.onSaveCareer();
       } else if (inp.actionPressed || Math.hypot(inp.playerX - this.kiteAnchor.x, inp.playerZ - this.kiteAnchor.z) > 12) {
         this.kiteActive = false;
@@ -865,6 +870,7 @@ export class BharatMegaExpansionPack {
           `+$${payout.toLocaleString()} (Streak x${this.contractStreak}) · +110 Respect!`,
           'neon',
         );
+        this.cb.onVoice?.('Delivery aur contract safal! Bharat UPI par bonus aa gaya!');
         this.activeContract = null;
         this.contractBeacon.visible = false;
         this.cb.onSaveCareer();
@@ -896,6 +902,7 @@ export class BharatMegaExpansionPack {
         this.cb.onSetWaypoint(pick.x, pick.z);
         this.cb.onPlaySfx('raid');
         this.cb.onBanner(`TURF RAID: ${pick.name}!`, 'Defend your mohalla or call Squad Backup from Empire tab!', 'alert');
+        this.cb.onVoice?.('Alert! Rival gang tumhare mohalla turf par raid kar rahi hai!');
       }
     } else if (this.activeRaid) {
       this.activeRaid.timeLeft -= dt;

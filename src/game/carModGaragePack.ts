@@ -2,7 +2,15 @@ import * as THREE from 'three';
 
 export type ExhaustToneId = 'stock' | 'sport_v8' | 'hyper' | 'pataka';
 export type PlateStyleId = 'private' | 'taxi' | 'ev' | 'vip_gold' | 'army';
-export type LiveryId = 'none' | 'twin_stripes' | 'tricolor' | 'carbon_hood' | 'neon_side';
+export type LiveryId =
+  | 'none'
+  | 'twin_stripes'
+  | 'tricolor'
+  | 'carbon_hood'
+  | 'neon_side'
+  | 'royal_tiger'
+  | 'gold_bullion'
+  | 'police_spec';
 
 export interface CarModConfig {
   paintHex: number | null;
@@ -81,6 +89,9 @@ export const MOD_LIVERY_PRESETS: Array<{ id: LiveryId; label: string }> = [
   { id: 'tricolor', label: 'Tricolor' },
   { id: 'carbon_hood', label: 'Carbon' },
   { id: 'neon_side', label: 'Neon' },
+  { id: 'royal_tiger', label: 'Tiger' },
+  { id: 'gold_bullion', label: '24K Gold' },
+  { id: 'police_spec', label: 'Police' },
 ];
 
 const STORAGE_KEY = 'bharat_vi_car_mods_v1';
@@ -273,6 +284,59 @@ function applyPlatesAndLivery(
       const r = new THREE.Mesh(sg, m);
       r.position.set(metrics.width * 0.48, metrics.minY + 0.62, 0);
       liveryGrp.add(l, r);
+    } else if (livery === 'royal_tiger') {
+      const saffron = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.28, metalness: 0.22 });
+      const stripe = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45, metalness: 0.2 });
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(metrics.width * 0.56, 0.025, metrics.length * 0.35), saffron);
+      hood.position.set(0, hoodY + 0.01, metrics.length * 0.28);
+      liveryGrp.add(hood);
+      for (let idx = -2; idx <= 2; idx++) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(metrics.width * 0.58, 0.028, 0.08), stripe);
+        bar.position.set(0, hoodY + 0.014, metrics.length * 0.28 + idx * 0.19);
+        bar.rotation.y = (idx % 2 === 0 ? 1 : -1) * 0.16;
+        liveryGrp.add(bar);
+      }
+      const sideG = new THREE.BoxGeometry(0.028, 0.14, metrics.length * 0.62);
+      const sl = new THREE.Mesh(sideG, saffron);
+      sl.position.set(-metrics.width * 0.485, metrics.minY + 0.64, 0);
+      const sr = new THREE.Mesh(sideG, saffron);
+      sr.position.set(metrics.width * 0.485, metrics.minY + 0.64, 0);
+      liveryGrp.add(sl, sr);
+    } else if (livery === 'gold_bullion') {
+      const gold = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        roughness: 0.18,
+        metalness: 0.92,
+        emissive: 0x92400e,
+        emissiveIntensity: 0.18,
+      });
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.025, len), gold);
+      strip.position.set(0, roofY, -0.04);
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.025, metrics.length * 0.34), gold);
+      hood.position.set(0, hoodY + 0.01, metrics.length * 0.3);
+      const sideG = new THREE.BoxGeometry(0.03, 0.07, metrics.length * 0.72);
+      const sl = new THREE.Mesh(sideG, gold);
+      sl.position.set(-metrics.width * 0.485, metrics.minY + 0.56, 0);
+      const sr = new THREE.Mesh(sideG, gold);
+      sr.position.set(metrics.width * 0.485, metrics.minY + 0.56, 0);
+      liveryGrp.add(strip, hood, sl, sr);
+    } else if (livery === 'police_spec') {
+      const white = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.15 });
+      const blue = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.28, metalness: 0.35 });
+      const redBar = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      const blueBar = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
+      const doorG = new THREE.BoxGeometry(0.03, 0.34, metrics.length * 0.42);
+      const dl = new THREE.Mesh(doorG, white);
+      dl.position.set(-metrics.width * 0.488, metrics.minY + 0.68, 0);
+      const dr = new THREE.Mesh(doorG, white);
+      dr.position.set(metrics.width * 0.488, metrics.minY + 0.68, 0);
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.024, metrics.length * 0.33), blue);
+      hood.position.set(0, hoodY + 0.01, metrics.length * 0.3);
+      const beaconL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.18), redBar);
+      beaconL.position.set(-0.18, roofY + 0.05, -0.04);
+      const beaconR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.18), blueBar);
+      beaconR.position.set(0.18, roofY + 0.05, -0.04);
+      liveryGrp.add(dl, dr, hood, beaconL, beaconR);
     }
     vehicleGroup.add(liveryGrp);
   }
@@ -391,7 +455,10 @@ export class CarModGaragePack {
       raw?.livery === 'twin_stripes' ||
       raw?.livery === 'tricolor' ||
       raw?.livery === 'carbon_hood' ||
-      raw?.livery === 'neon_side'
+      raw?.livery === 'neon_side' ||
+      raw?.livery === 'royal_tiger' ||
+      raw?.livery === 'gold_bullion' ||
+      raw?.livery === 'police_spec'
         ? raw.livery
         : 'none';
     return {

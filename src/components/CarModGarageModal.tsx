@@ -206,7 +206,7 @@ export function CarModGarageModal({
             <div className="mb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
               Racing Stripes &amp; Decals
             </div>
-            <div className="grid grid-cols-5 gap-1">
+            <div className="grid grid-cols-4 gap-1.5">
               {MOD_LIVERY_PRESETS.map((lv) => (
                 <button
                   key={lv.id}

@@ -1003,6 +1003,16 @@ export default function App() {
         onTrackConvoy={() => engineRef.current?.trackArmoredConvoy()}
         onLaunchLanterns={() => engineRef.current?.launchSkyLanterns()}
         onSpawnMegaVehicle={(kind) => engineRef.current?.spawnMegaVehicle(kind)}
+        onStartBoss={(bossId) => engineRef.current?.startBossArena(bossId)}
+        onToggleMonsoon={() => engineRef.current?.toggleMonsoonFlood()}
+        onToggleTrunkBass={() => engineRef.current?.toggleTrunkBass()}
+        onCycleWrap={() => engineRef.current?.cycleVehicleWrap()}
+        onDeployRamp={() => engineRef.current?.deployPortableRamp()}
+        onQuickRepairArmor={() => engineRef.current?.quickRepairAndArmor()}
+        onLaunchNightLeague={(mode) => engineRef.current?.launchNightLeague(mode)}
+        onToggleKabaddi={() => engineRef.current?.toggleKabaddiMatch()}
+        onStartCricket={() => engineRef.current?.startStreetCricketQuick()}
+        onSpawnToy={(kind) => engineRef.current?.spawnHighTorqueToy(kind)}
       />
 
       <BharatProPackHUD

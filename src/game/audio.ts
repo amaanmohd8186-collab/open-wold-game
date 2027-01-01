@@ -2523,6 +2523,49 @@ class GameAudioEngine {
     this.playTone(900, 0.14, 'square', 0.08, 0.32);
   }
 
+  public playTrunkBassDrop(): void {
+    this.init();
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(64, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.22);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.01, now);
+    g.gain.linearRampToValueAtTime(0.28, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.34);
+    this.playTone(92, 0.12, 'triangle', 0.09, 0);
+  }
+
+  public playKabaddiWhistle(): void {
+    this.init();
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    this.playTone(2350, 0.16, 'sine', 0.08, 0);
+    this.playTone(2550, 0.12, 'sine', 0.07, 0.08);
+    this.playTone(2420, 0.2, 'sine', 0.08, 0.18);
+  }
+
+  public playBossKoImpact(): void {
+    this.init();
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    this.playTone(54, 0.55, 'sawtooth', 0.18, 0);
+    [130.81, 196.0, 261.63, 392.0].forEach((f, idx) => {
+      this.playTone(f, 0.42, 'triangle', 0.12, 0.05 + idx * 0.06);
+    });
+  }
+
+  public playRampDeploy(): void {
+    this.init();
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    this.playTone(220, 0.1, 'square', 0.09, 0);
+    this.playTone(340, 0.12, 'triangle', 0.11, 0.06);
+  }
+
   public dispose(): void {
     try {
       this.clearCustomPlaylist();

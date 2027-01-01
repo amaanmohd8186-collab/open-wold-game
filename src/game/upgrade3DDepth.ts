@@ -36,6 +36,10 @@ const SHARED_TRIM_MAT = new THREE.MeshStandardMaterial({
 
 const SHARED_UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
+const SHARED_SPOT_MAT = new THREE.MeshBasicMaterial({
+  color: 0xfef08a,
+});
+
 export function upgradeFlatPlanesTo3D(root: THREE.Object3D, options: Upgrade3DOptions = {}): Upgrade3DStats {
   const { skipTransparent = false, maxCount = 160 } = options;
   const stats: Upgrade3DStats = { upgradedCount: 0, skippedCount: 0 };
@@ -112,7 +116,7 @@ export function upgradeFlatPlanesTo3D(root: THREE.Object3D, options: Upgrade3DOp
       ? THREE.MathUtils.clamp(Math.min(w, h) * 0.025, 0.015, 0.06)
       : THREE.MathUtils.clamp(Math.min(w, h) * 0.055, 0.025, 0.14);
 
-    // Single crisp framed metallic backing housing (1 draw call instead of 5 separate rail meshes)
+    // Single crisp framed metallic backing housing
     const casing = new THREE.Mesh(
       SHARED_UNIT_BOX,
       isGlassLike ? SHARED_BACKING_MAT : SHARED_TRIM_MAT,
@@ -127,6 +131,27 @@ export function upgradeFlatPlanesTo3D(root: THREE.Object3D, options: Upgrade3DOp
     }
     casing.userData.__upgradedTo3D = true;
     mesh.add(casing);
+
+    // Sculpted billboard steel side trusses + top light-bar cap for large billboards
+    if (!isGlassLike && w >= 4.2 && h >= 2.0) {
+      const postW = THREE.MathUtils.clamp(w * 0.035, 0.14, 0.28);
+      const postL = new THREE.Mesh(SHARED_UNIT_BOX, SHARED_BACKING_MAT);
+      postL.scale.set(postW, h + rim * 2.6, depth * 1.45);
+      postL.position.set(-(w * 0.5 + rim), 0, -depth * 0.45);
+      postL.userData.__upgradedTo3D = true;
+
+      const postR = new THREE.Mesh(SHARED_UNIT_BOX, SHARED_BACKING_MAT);
+      postR.scale.set(postW, h + rim * 2.6, depth * 1.45);
+      postR.position.set(w * 0.5 + rim, 0, -depth * 0.45);
+      postR.userData.__upgradedTo3D = true;
+
+      const lightBar = new THREE.Mesh(SHARED_UNIT_BOX, SHARED_SPOT_MAT);
+      lightBar.scale.set(w * 0.86, 0.08, 0.14);
+      lightBar.position.set(0, h * 0.5 + rim + 0.08, 0.26);
+      lightBar.userData.__upgradedTo3D = true;
+
+      mesh.add(postL, postR, lightBar);
+    }
 
     mesh.userData.__upgradedTo3D = true;
     stats.upgradedCount++;

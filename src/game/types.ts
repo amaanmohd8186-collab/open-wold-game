@@ -1527,6 +1527,7 @@ export interface HudSnapshot {
     replayAvailableSec: number;
   } | null;
   megaExpansion?: MegaExpansionHudState | null;
+  nextGenAction?: NextGenActionHudState | null;
 }
 
 export interface StuntChampionshipHudState {
@@ -1592,4 +1593,34 @@ export interface MegaExpansionHudState {
   squadCooldownSec: number;
   empireControlPct: number;
   businesses: MegaExpansionBusinessState[];
+}
+
+export interface NextGenActionHudState {
+  activeBoss: {
+    id: 'kaal_bhairav' | 'raja_viper' | 'don_vikram';
+    name: string;
+    title: string;
+    arenaName: string;
+    hp: number;
+    maxHp: number;
+    rewardCash: number;
+    distM: number;
+  } | null;
+  bossesDefeated: string[];
+  monsoonFloodDepthM: number;
+  monsoonForced: boolean;
+  chopperSpotlightLockPct: number;
+  kabaddi: {
+    active: boolean;
+    nearCourt: boolean;
+    phase: 'idle' | 'raiding' | 'returning';
+    breathPct: number;
+    score: number;
+    bestScore: number;
+    tagsThisRaid: number;
+    defendersLeft: number;
+  };
+  trunkBassOn: boolean;
+  activeLivery: string;
+  portableRampCount: number;
 }
