@@ -188,6 +188,9 @@ import { StreetAndInteriorRealismPack } from './streetAndInteriorRealismPack';
 import { World3DDetailPack } from './world3DDetailPack';
 import { VolumetricWeatherFX } from './volumetricWeatherFX';
 import { DestructiblesSystem } from './destructiblesSystem';
+import { BharatPhysicsDestructionEngine } from './bharatPhysicsDestruction';
+import { IndianViralStreetSmashSystem } from './indianViralStreetSmash';
+import { BollywoodStuntsAndCombatSystem } from './bollywoodStuntsAndCombat';
 import { UnderwaterReefSystem } from './underwaterReefSystem';
 import { IndianGaliyanPack } from './indianGaliyanPack';
 import type { DroneVisionMode } from './reconDroneSystem';
@@ -1427,6 +1430,12 @@ export class LeonidaEngine {
   private destructibles: DestructiblesSystem | null = null;
   private underwaterReef: UnderwaterReefSystem | null = null;
   private indianGaliyan: IndianGaliyanPack | null = null;
+  private bharatPhysics: BharatPhysicsDestructionEngine | null = null;
+  private streetSmash: IndianViralStreetSmashSystem | null = null;
+  private bollywoodStunts: BollywoodStuntsAndCombatSystem | null = null;
+  private chaosCombo: { multiplier: number; title: string; score: number; timer: number } | null = null;
+  private stuntHudState: HudSnapshot['bollywoodStunt'] = null;
+  private festiveCombatMode: 'none' | 'gulal' | 'diwali' = 'none';
   private destructiblesBroken = 0;
   private bulletTimeActive = false;
   private focusMeter = 100;
@@ -3159,6 +3168,12 @@ export class LeonidaEngine {
     this.scene.add(this.underwaterReef.root);
     this.indianGaliyan = new IndianGaliyanPack(this.isTouchDevice);
     this.scene.add(this.indianGaliyan.root);
+    this.bharatPhysics = new BharatPhysicsDestructionEngine((x, z) => this.world.getSurfaceHeight(x, z));
+    this.scene.add(this.bharatPhysics.root);
+    this.streetSmash = new IndianViralStreetSmashSystem((x, z) => this.world.getSurfaceHeight(x, z));
+    this.scene.add(this.streetSmash.root);
+    this.bollywoodStunts = new BollywoodStuntsAndCombatSystem((x, z) => this.world.getSurfaceHeight(x, z));
+    this.scene.add(this.bollywoodStunts.root);
     this.bikeIkRacing = new BikeIkAndRacingPack(
       this.scene,
       (x, z) => this.world.getSurfaceHeight(x, z),
@@ -8626,6 +8641,7 @@ export class LeonidaEngine {
     this.cityExtras?.scarePigeonsNear(v.x, v.z, 22);
     this.gta4World?.scatterBirdsAt(v.x, v.z, 28);
     this.mumbaiMeter?.notifyHorn(v.x, v.z);
+    this.streetSmash?.triggerCowHornReaction(v.x, v.z);
     this.dailyMissions.recordProgress({ hornDelta: 1 });
     const hornLines = [
       'Arre bhai side toh dekh ke chala!',
@@ -13127,7 +13143,13 @@ export class LeonidaEngine {
     }
 
     if (this.firingHeld && this.fireCooldown <= 0 && this.phase === 'playing') {
-      this.performPlayerAttack();
+      if (this.festiveCombatMode === 'gulal') {
+        this.fireGulal();
+      } else if (this.festiveCombatMode === 'diwali') {
+        this.throwPataka();
+      } else {
+        this.performPlayerAttack();
+      }
     }
 
     if (this.equippedWeapon === 'minigun' && (this.firingHeld || this.attackAnimTimer > 0)) {
@@ -14124,6 +14146,44 @@ export class LeonidaEngine {
           gameAudio.playImpact(0.7);
           this.spawnBurst(veh.x, veh.y + 1.1, veh.z, 10, 0x38bdf8, 5.2);
         }
+      }
+      // Bharat Physics, Road Dynamics & Speed Breakers
+      const physRes = this.bharatPhysics?.update(dt, this.world.vehicles, veh, this.weather === 'rain');
+      if (physRes?.speedBreakerHit) {
+        this.cameraShake = Math.max(this.cameraShake, 0.22);
+      }
+
+      // Indian Viral Street Smash (Chai, Pani-Puri, Barricades)
+      if (this.bharatPhysics) {
+        const smashRes = this.streetSmash?.update(dt, veh, this.bharatPhysics);
+        if (smashRes?.chaosToast) {
+          this.cameraShake = Math.max(this.cameraShake, 0.18);
+          this.cash += smashRes.chaosScore;
+          const curMult = (this.chaosCombo?.multiplier ?? 0) + 1;
+          this.chaosCombo = {
+            multiplier: curMult,
+            title: smashRes.chaosToast,
+            score: (this.chaosCombo?.score ?? 0) + smashRes.chaosScore,
+            timer: 3.8,
+          };
+          this.showBanner(smashRes.chaosToast, 'DESI STREET CHAOS!', 'neon');
+          this.emitHud();
+        }
+      }
+      if (this.chaosCombo) {
+        this.chaosCombo.timer -= dt;
+        if (this.chaosCombo.timer <= 0) this.chaosCombo = null;
+      }
+
+      // Bollywood Stunt Ramps & Aerial Rolls
+      const rollInput = (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft')) ? -1 : (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight')) ? 1 : 0;
+      const stuntRes = this.bollywoodStunts?.update(dt, veh, rollInput);
+      this.stuntHudState = stuntRes?.stuntHud ?? null;
+      if (stuntRes?.stuntToast) {
+        this.cash += stuntRes.stuntCash;
+        this.respect += 250;
+        this.showBanner(stuntRes.stuntToast, 'BOLLYWOOD STUNT DHAMAKA!', 'sunset');
+        this.emitHud();
       }
       this.underwaterReef?.update(dt, this.elapsed, ngMain && !ngIndoors);
       if (this.underwaterReef && (this.isSwimming || this.isDiving)) {
@@ -24838,6 +24898,9 @@ export class LeonidaEngine {
       isSliding: this.slideTimer > 0,
       borderWarning: this.phase === 'playing' ? this.activeBorderWarning : null,
       activeCutscene: this.phase === 'playing' ? (this.cutscenes?.getHudState() ?? null) : null,
+      chaosCombo: this.phase === 'playing' ? this.chaosCombo : null,
+      bollywoodStunt: this.phase === 'playing' ? this.stuntHudState : null,
+      festiveCombatMode: this.festiveCombatMode,
       honour: this.honour,
       honourTitle: getHonourTitle(this.honour),
       redAlert: this.phase === 'playing' ? (this.trishul?.getRedAlertHud() ?? null) : null,
@@ -25222,6 +25285,9 @@ export class LeonidaEngine {
     this.destructibles?.dispose();
     this.underwaterReef?.dispose();
     this.indianGaliyan?.dispose();
+    this.bharatPhysics?.dispose();
+    this.streetSmash?.dispose();
+    this.bollywoodStunts?.dispose();
     this.gta4World?.dispose();
     this.mapLifePack?.dispose();
     this.pbrPolish.dispose();
@@ -28022,6 +28088,42 @@ export class LeonidaEngine {
     this.saveRegionalInventory();
     this.saveCareer();
     this.emitHud();
+  }
+
+  public toggleFestiveMode(mode?: 'none' | 'gulal' | 'diwali'): void {
+    if (mode !== undefined) {
+      this.festiveCombatMode = mode;
+    } else {
+      if (this.festiveCombatMode === 'none') this.festiveCombatMode = 'gulal';
+      else if (this.festiveCombatMode === 'gulal') this.festiveCombatMode = 'diwali';
+      else this.festiveCombatMode = 'none';
+    }
+    const label =
+      this.festiveCombatMode === 'gulal'
+        ? 'Holi Gulal Powder Cannon Active! [Fire to spray]'
+        : this.festiveCombatMode === 'diwali'
+          ? 'Diwali Pataka Sutli Bomb Active! [Fire to launch]'
+          : 'Standard Weapons Active';
+    this.showBanner(label, 'FESTIVE COMBAT', 'neon');
+    this.emitHud();
+  }
+
+  public fireGulal(): void {
+    const px = this.playerX;
+    const py = this.playerY + this.world.getSurfaceHeight(this.playerX, this.playerZ);
+    const pz = this.playerZ;
+    this.bollywoodStunts?.fireGulalCannon(px, py, pz, this.playerHeading);
+    this.fireCooldown = 0.22;
+  }
+
+  public throwPataka(): void {
+    const px = this.playerX;
+    const py = this.playerY + this.world.getSurfaceHeight(this.playerX, this.playerZ);
+    const pz = this.playerZ;
+    const dirX = Math.sin(this.playerHeading);
+    const dirZ = Math.cos(this.playerHeading);
+    this.bollywoodStunts?.throwDiwaliPataka(px, py, pz, dirX, dirZ);
+    this.fireCooldown = 0.68;
   }
 
   public useRegionalItem(itemId: string): void {

@@ -472,7 +472,7 @@ class GameAudioEngine {
     src.stop(now + 2.15);
   }
 
-  private playTone(
+  public playTone(
     freq: number,
     duration: number,
     type: OscillatorType = 'triangle',
@@ -2199,6 +2199,87 @@ class GameAudioEngine {
     g.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.06);
+  }
+
+  public playTireBlowout(): void {
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    this.playTone(85, 0.12, 'sawtooth', 0.25, 0);
+    this.playTone(45, 0.18, 'triangle', 0.28, 0.04);
+    if (this.noiseBuffer) {
+      this.playNoiseBurst(1800, 0.38, 0.22);
+    }
+  }
+
+  public playPuriCrunch(): void {
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 4; i++) {
+      const t = now + i * 0.018;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(3200 + Math.random() * 2200, t);
+      osc.frequency.exponentialRampToValueAtTime(1200, t + 0.05);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.12, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.06);
+    }
+  }
+
+  public playGulalBurst(): void {
+    if (this.muted || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1400, now);
+    bp.frequency.exponentialRampToValueAtTime(600, now + 0.35);
+    bp.Q.value = 1.2;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + 0.4);
+  }
+
+  public playPatakaBlast(): void {
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    // Crackling sparks before the explosion
+    for (let i = 0; i < 5; i++) {
+      this.playTone(2800 + i * 400, 0.03, 'square', 0.06, i * 0.04);
+    }
+    // Main boom
+    const thud = this.ctx.createOscillator();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(160, now + 0.2);
+    thud.frequency.exponentialRampToValueAtTime(35, now + 0.65);
+    const tg = this.ctx.createGain();
+    tg.gain.setValueAtTime(0.35, now + 0.2);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+    thud.connect(tg);
+    tg.connect(this.sfxGain);
+    thud.start(now + 0.2);
+    thud.stop(now + 0.75);
+    if (this.noiseBuffer) {
+      setTimeout(() => this.playNoiseBurst(750, 0.35, 0.28), 200);
+    }
+  }
+
+  public playBollywoodHorn(): void {
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    const chords = [523.25, 659.25, 783.99, 1046.5]; // C5 - E5 - G5 - C6 fanfare
+    chords.forEach((freq, idx) => {
+      this.playTone(freq, 0.28, 'sawtooth', 0.12, idx * 0.08);
+    });
   }
 
   public playCityGunEcho(silenced = false): void {

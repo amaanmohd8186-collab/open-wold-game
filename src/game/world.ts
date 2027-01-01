@@ -194,6 +194,14 @@ export interface WorldVehicle {
   hoodPopped?: number;
   trunkOpen?: boolean;
   trunkAngle?: number;
+  windshieldCracked?: boolean;
+  tireBlowoutFL?: boolean;
+  tireBlowoutFR?: boolean;
+  tireBlowoutRL?: boolean;
+  tireBlowoutRR?: boolean;
+  autoLeanRoll?: number;
+  puddleHydroplaning?: boolean;
+  crashSparkTimer?: number;
 }
 
 export interface WorldTurf {

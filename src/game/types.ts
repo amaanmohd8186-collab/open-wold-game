@@ -1245,6 +1245,20 @@ export interface HudSnapshot {
     percent: number;
     items: Array<{ label: string; done: number; total: number }>;
   };
+  chaosCombo?: {
+    multiplier: number;
+    title: string;
+    score: number;
+    timer: number;
+  } | null;
+  bollywoodStunt?: {
+    active: boolean;
+    airTimeSec: number;
+    distanceM: number;
+    rating: string;
+    rotationRoll: number;
+  } | null;
+  festiveCombatMode?: 'none' | 'gulal' | 'diwali';
   vehicleSteerAngle: number;
   activeBoxingMatch: {
     opponentName: string;

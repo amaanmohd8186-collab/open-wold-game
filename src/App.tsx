@@ -842,6 +842,7 @@ export default function App() {
           onToggleBulletTime={() => engineRef.current?.toggleBulletTime()}
           onOpenGunWorkbench={() => setWorkbenchOpen(true)}
           onPlayTrailer={() => engineRef.current?.playOpeningTrailer()}
+          onToggleFestiveMode={() => engineRef.current?.toggleFestiveMode()}
           onTravelByTrain={(id, startAtStation) =>
             engineRef.current?.travelByTrain(id, startAtStation)
           }

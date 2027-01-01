@@ -229,6 +229,7 @@ interface GameHUDProps {
   onToggleBulletTime?: () => void;
   onOpenGunWorkbench?: () => void;
   onPlayTrailer?: () => void;
+  onToggleFestiveMode?: () => void;
   onTravelByTrain?: (stateId: string, startAtStation?: boolean) => void;
   onAutoToRailwayStation?: () => void;
   onSkipRailwayJourney?: () => void;
@@ -550,6 +551,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onToggleBulletTime,
   onOpenGunWorkbench,
   onPlayTrailer,
+  onToggleFestiveMode,
   onTravelByTrain,
   onAutoToRailwayStation,
   onSkipRailwayJourney,
@@ -6479,6 +6481,32 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
+      {/* Bollywood Slow-Mo Stunt Air-Time HUD */}
+      {hud.phase === 'playing' && hud.bollywoodStunt?.active && (
+        <div className="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center">
+          <div className="flex items-center gap-2 rounded-full border border-amber-400/90 bg-black/90 px-4 py-1.5 shadow-[0_0_25px_rgba(250,204,21,0.55)] backdrop-blur-md">
+            <span className="text-xs font-black text-amber-300 uppercase sm:text-sm animate-pulse">
+              🚀 {hud.bollywoodStunt.rating}
+            </span>
+            <span className="text-xs font-extrabold text-white">| {hud.bollywoodStunt.airTimeSec}s Air</span>
+            <span className="text-xs font-semibold text-cyan-300">({hud.bollywoodStunt.distanceM}m)</span>
+          </div>
+          <span className="mt-1 text-[10px] font-black tracking-widest text-amber-200 uppercase drop-shadow">
+            Hold A/D to Barrel Roll · {hud.bollywoodStunt.rotationRoll}°
+          </span>
+        </div>
+      )}
+
+      {/* Street Chaos Combo Toast */}
+      {hud.phase === 'playing' && hud.chaosCombo && (
+        <div className="pointer-events-none fixed bottom-36 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-lg border border-rose-500/90 bg-zinc-950/95 px-4 py-1.5 shadow-[0_0_24px_rgba(244,63,94,0.5)]">
+          <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-black text-white uppercase">
+            x{hud.chaosCombo.multiplier}
+          </span>
+          <span className="text-xs font-black text-rose-200">{hud.chaosCombo.title}</span>
+        </div>
+      )}
+
       {/* Underwater Coral Reef Treasure Chest Counter */}
       {hud.phase === 'playing' && (hud.isSwimming || hud.isDiving) && (hud.chestsTotal ?? 0) > 0 && (
         <div className="pointer-events-none fixed left-1/2 top-20 z-30 flex -translate-x-1/2 items-center gap-2 border-b border-amber-400/50 bg-slate-950/65 px-3.5 py-1 text-[11px] font-semibold tracking-wider text-amber-300 tabular-nums backdrop-blur-sm">
@@ -6524,6 +6552,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               title="Replay Opening Neon Trailer"
             >
               <span>Trailer</span>
+            </button>
+          )}
+          {onToggleFestiveMode && (
+            <button
+              type="button"
+              onClick={onToggleFestiveMode}
+              className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] backdrop-blur-sm transition-colors ${
+                hud.festiveCombatMode === 'gulal'
+                  ? 'border-pink-400 bg-pink-500/25 text-pink-200'
+                  : hud.festiveCombatMode === 'diwali'
+                    ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                    : 'border-white/15 bg-slate-950/72 text-slate-300 hover:border-pink-400/50'
+              }`}
+              title="Toggle Festive Combat: Holi Gulal / Diwali Pataka [Tap to Cycle]"
+            >
+              <span>
+                {hud.festiveCombatMode === 'gulal'
+                  ? 'Gulal 🌸'
+                  : hud.festiveCombatMode === 'diwali'
+                    ? 'Pataka 💥'
+                    : 'Festive'}
+              </span>
             </button>
           )}
         </div>
