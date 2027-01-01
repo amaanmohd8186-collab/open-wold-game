@@ -84,6 +84,8 @@ function generateMissions(dateKey: string): DailyMissionItem[] {
 
 export class DailyMissionsPack {
   private state: DailyMissionsState;
+  private dirty = false;
+  private lastPersistAt = 0;
 
   constructor() {
     this.state = this.load();
@@ -105,7 +107,7 @@ export class DailyMissionsPack {
           allClaimedBonus: false,
           missions: generateMissions(today),
         };
-        this.persist(fresh);
+        this.persist(fresh, true);
         return fresh;
       }
     } catch {
@@ -117,11 +119,18 @@ export class DailyMissionsPack {
       allClaimedBonus: false,
       missions: generateMissions(today),
     };
-    this.persist(fresh);
+    this.persist(fresh, true);
     return fresh;
   }
 
-  private persist(s: DailyMissionsState): void {
+  private persist(s: DailyMissionsState, force = false): void {
+    const now = performance.now();
+    if (!force && now - this.lastPersistAt < 5000) {
+      this.dirty = true;
+      return;
+    }
+    this.dirty = false;
+    this.lastPersistAt = now;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
     } catch {
@@ -144,8 +153,10 @@ export class DailyMissionsPack {
     hornDelta?: number;
   }): boolean {
     let changed = false;
+    let justCompleted = false;
     for (const m of this.state.missions) {
       if (m.claimed) continue;
+      const wasDone = m.progress >= m.target;
       if (m.id === 'speed' && patch.speedKmh && patch.speedKmh > m.progress) {
         m.progress = Math.min(m.target, Math.round(patch.speedKmh));
         changed = true;
@@ -163,8 +174,13 @@ export class DailyMissionsPack {
         m.progress = Math.min(m.target, m.progress + patch.hornDelta);
         changed = true;
       }
+      if (!wasDone && m.progress >= m.target) {
+        justCompleted = true;
+      }
     }
-    if (changed) this.persist(this.state);
+    if (changed || this.dirty) {
+      this.persist(this.state, justCompleted);
+    }
     return changed;
   }
 
@@ -180,7 +196,7 @@ export class DailyMissionsPack {
       reward += 5000 + Math.min(10000, this.state.streak * 1000);
       jackpot = true;
     }
-    this.persist(this.state);
+    this.persist(this.state, true);
     return { reward, jackpot, streak: this.state.streak };
   }
 }

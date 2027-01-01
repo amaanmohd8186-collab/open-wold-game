@@ -99,7 +99,10 @@ export class BharatCinematicPack {
   // 8-Second Circular Stunt Action Replay Buffer (~20Hz -> 160 frames)
   private readonly maxFrames = 160;
   private readonly ringBuffer: ReplayFrame[] = [];
+  private ringHead = 0;
   private recordAccum = 0;
+  private bokehAccum = 0;
+  private readonly _camTargetVec = new THREE.Vector3();
   private replayActive = false;
   private replayCursor = 0;
   private replaySnapshot: ReplayFrame[] = [];
@@ -204,7 +207,14 @@ export class BharatCinematicPack {
 
   public startReplay(): boolean {
     if (this.ringBuffer.length < 16) return false;
-    this.replaySnapshot = this.ringBuffer.slice();
+    if (this.ringBuffer.length < this.maxFrames) {
+      this.replaySnapshot = this.ringBuffer.slice();
+    } else {
+      this.replaySnapshot = [
+        ...this.ringBuffer.slice(this.ringHead),
+        ...this.ringBuffer.slice(0, this.ringHead),
+      ];
+    }
     this.replayCursor = 0;
     this.replayActive = true;
     return true;
@@ -334,17 +344,21 @@ export class BharatCinematicPack {
       this.bokehMat.opacity = 0.22;
       this.bokehMat.size = 0.72;
     }
-    const pos = this.bokehGeo.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < this.bokehCount; i++) {
-      const ox = this.bokehOffsets[i * 3];
-      const oy = this.bokehOffsets[i * 3 + 1];
-      const oz = this.bokehOffsets[i * 3 + 2];
-      const driftX = ox + Math.sin(elapsed * 0.45 + i * 1.7) * 1.4;
-      const driftY = oy + Math.cos(elapsed * 0.38 + i * 2.1) * 0.8 + (params.isRaining ? -((elapsed * 6 + i) % 8) + 4 : 0);
-      const driftZ = oz + Math.sin(elapsed * 0.32 + i * 0.9) * 1.4;
-      pos.setXYZ(i, driftX, driftY, driftZ);
+    this.bokehAccum += rawDt;
+    if (this.bokehAccum >= 0.042) {
+      this.bokehAccum = 0;
+      const pos = this.bokehGeo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < this.bokehCount; i++) {
+        const ox = this.bokehOffsets[i * 3];
+        const oy = this.bokehOffsets[i * 3 + 1];
+        const oz = this.bokehOffsets[i * 3 + 2];
+        const driftX = ox + Math.sin(elapsed * 0.45 + i * 1.7) * 1.4;
+        const driftY = oy + Math.cos(elapsed * 0.38 + i * 2.1) * 0.8 + (params.isRaining ? -((elapsed * 6 + i) % 8) + 4 : 0);
+        const driftZ = oz + Math.sin(elapsed * 0.32 + i * 0.9) * 1.4;
+        pos.setXYZ(i, driftX, driftY, driftZ);
+      }
+      pos.needsUpdate = true;
     }
-    pos.needsUpdate = true;
 
     // 3. Smooth Dutch-angle roll on sharp drift or high-speed turn
     const targetDutch =
@@ -376,14 +390,19 @@ export class BharatCinematicPack {
       this.recordAccum += rawDt;
       if (this.recordAccum >= 0.05) {
         this.recordAccum = 0;
-        this.ringBuffer.push({
+        const sample: ReplayFrame = {
           x: params.playerX,
           y: params.playerY,
           z: params.playerZ,
           heading: params.playerHeading,
           speedKmh: params.speedKmh,
-        });
-        if (this.ringBuffer.length > this.maxFrames) this.ringBuffer.shift();
+        };
+        if (this.ringBuffer.length < this.maxFrames) {
+          this.ringBuffer.push(sample);
+        } else {
+          this.ringBuffer[this.ringHead] = sample;
+          this.ringHead = (this.ringHead + 1) % this.maxFrames;
+        }
       }
     }
 
@@ -439,7 +458,8 @@ export class BharatCinematicPack {
       cz = targetZ - cosH * 14.5 + sideZ * 3.0;
     }
 
-    camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.14);
+    this._camTargetVec.set(cx, cy, cz);
+    camera.position.lerp(this._camTargetVec, 0.14);
     camera.lookAt(targetX, targetY + 1.2, targetZ);
     return true;
   }

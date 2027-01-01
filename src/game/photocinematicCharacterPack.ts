@@ -319,32 +319,35 @@ export class PhotocinematicCharacterPack {
       this.scarTex.colorSpace = THREE.SRGBColorSpace;
     }
 
-    // 6. High-Frequency Weathered Gunmetal Armor Albedo, Normal & Roughness Maps (512x512)
+    // 6. High-Frequency Weathered Gunmetal Armor Albedo, Normal & Roughness Maps (256x256)
     {
+      const armorSize = 256;
       const albC = document.createElement('canvas');
-      albC.width = 512;
-      albC.height = 512;
+      albC.width = armorSize;
+      albC.height = armorSize;
       const albCtx = albC.getContext('2d')!;
 
       const rghC = document.createElement('canvas');
-      rghC.width = 512;
-      rghC.height = 512;
+      rghC.width = armorSize;
+      rghC.height = armorSize;
       const rghCtx = rghC.getContext('2d')!;
 
-      const albImg = albCtx.createImageData(512, 512);
-      const rghImg = rghCtx.createImageData(512, 512);
-      const scratchH = new Float32Array(512 * 512);
+      const albImg = albCtx.createImageData(armorSize, armorSize);
+      const rghImg = rghCtx.createImageData(armorSize, armorSize);
+      const scratchH = new Float32Array(armorSize * armorSize);
 
-      for (let y = 0; y < 512; y++) {
-        for (let x = 0; x < 512; x++) {
-          const base = fbm(x * 0.035, y * 0.035, 4, 307);
-          const brush = fbm(x * 0.25, y * 0.025, 2, 617) * 0.3;
+      for (let y = 0; y < armorSize; y++) {
+        for (let x = 0; x < armorSize; x++) {
+          const base = fbm(x * 0.07, y * 0.07, 3, 307);
+          const brush = fbm(x * 0.5, y * 0.05, 2, 617) * 0.3;
           const borderEdge =
-            Math.min(x, 511 - x, y, 511 - y) < 22 ? (22 - Math.min(x, 511 - x, y, 511 - y)) / 22 : 0;
+            Math.min(x, armorSize - 1 - x, y, armorSize - 1 - y) < 11
+              ? (11 - Math.min(x, armorSize - 1 - x, y, armorSize - 1 - y)) / 11
+              : 0;
           const metalTone = 76 + base * 56 + brush * 34 + borderEdge * 64;
           const rTone = 135 - brush * 45 - borderEdge * 60 + base * 35;
 
-          const i = (y * 512 + x) * 4;
+          const i = (y * armorSize + x) * 4;
           albImg.data[i] = Math.min(235, Math.round(metalTone * 0.96));
           albImg.data[i + 1] = Math.min(238, Math.round(metalTone * 1.0));
           albImg.data[i + 2] = Math.min(244, Math.round(metalTone * 1.06));
@@ -356,30 +359,30 @@ export class PhotocinematicCharacterPack {
           rghImg.data[i + 2] = rv;
           rghImg.data[i + 3] = 255;
 
-          scratchH[y * 512 + x] = base * 0.7 + brush * 0.4 - borderEdge * 0.35;
+          scratchH[y * armorSize + x] = base * 0.7 + brush * 0.4 - borderEdge * 0.35;
         }
       }
       albCtx.putImageData(albImg, 0, 0);
       rghCtx.putImageData(rghImg, 0, 0);
 
       // Paint crisp metallic battle scratches & bevel seam lines onto albedo + roughness
-      for (let s = 0; s < 140; s++) {
-        const sx = hash2D(s, 1, 901) * 512;
-        const sy = hash2D(s, 2, 901) * 512;
-        const len = 16 + hash2D(s, 3, 901) * 75;
+      for (let s = 0; s < 90; s++) {
+        const sx = hash2D(s, 1, 901) * armorSize;
+        const sy = hash2D(s, 2, 901) * armorSize;
+        const len = 8 + hash2D(s, 3, 901) * 38;
         const ang = (hash2D(s, 4, 901) - 0.5) * 2.2;
         const ex = sx + Math.cos(ang) * len;
         const ey = sy + Math.sin(ang) * len;
 
         albCtx.strokeStyle = s % 3 === 0 ? 'rgba(226,232,240,0.68)' : 'rgba(30,41,59,0.55)';
-        albCtx.lineWidth = 0.8 + hash2D(s, 5, 901) * 1.6;
+        albCtx.lineWidth = 0.7 + hash2D(s, 5, 901) * 1.2;
         albCtx.beginPath();
         albCtx.moveTo(sx, sy);
         albCtx.lineTo(ex, ey);
         albCtx.stroke();
 
         rghCtx.strokeStyle = 'rgb(52,52,52)';
-        rghCtx.lineWidth = 1.4;
+        rghCtx.lineWidth = 1.1;
         rghCtx.beginPath();
         rghCtx.moveTo(sx, sy);
         rghCtx.lineTo(ex, ey);
@@ -388,14 +391,14 @@ export class PhotocinematicCharacterPack {
 
       // Panel bolts in corners
       for (const [bx, by] of [
-        [24, 24],
-        [488, 24],
-        [24, 488],
-        [488, 488],
+        [12, 12],
+        [244, 12],
+        [12, 244],
+        [244, 244],
       ]) {
         albCtx.fillStyle = '#cbd5e1';
         albCtx.beginPath();
-        albCtx.arc(bx, by, 7, 0, Math.PI * 2);
+        albCtx.arc(bx, by, 4, 0, Math.PI * 2);
         albCtx.fill();
       }
 
@@ -411,8 +414,8 @@ export class PhotocinematicCharacterPack {
       this.armorRoughTex.anisotropy = this.maxAniso;
 
       this.armorNormalTex = this.trackTex(
-        buildNormalTexture(512, 3.6, this.maxAniso, 1, (x, y) => {
-          return scratchH[y * 512 + x];
+        buildNormalTexture(armorSize, 3.2, this.maxAniso, 1, (x, y) => {
+          return scratchH[y * armorSize + x];
         }),
       );
     }

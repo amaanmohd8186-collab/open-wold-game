@@ -55,7 +55,7 @@ function buildNormalFromHeight(
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -68,8 +68,8 @@ function buildNormalFromHeight(
 export function getUltraCharacterPBRSet(): UltraCharacterPBRSet {
   if (cachedSet) return cachedSet;
 
-  // 1. 512px Organic Skin Micro-Pore Height + Normal + Roughness
-  const skinSize = 512;
+  // 1. 256px Organic Skin Micro-Pore Height + Normal + Roughness (tiled 4x on UV)
+  const skinSize = 256;
   const skinH = new Float32Array(skinSize * skinSize);
   const roughCanvas = document.createElement('canvas');
   roughCanvas.width = skinSize;
@@ -107,13 +107,13 @@ export function getUltraCharacterPBRSet(): UltraCharacterPBRSet {
   rCtx.putImageData(rImg, 0, 0);
 
   const skinNormalMap = buildNormalFromHeight(skinH, skinSize, 3.2);
-  skinNormalMap.repeat.set(3, 3);
+  skinNormalMap.repeat.set(4, 4);
 
   const skinRoughnessMap = new THREE.CanvasTexture(roughCanvas);
   skinRoughnessMap.wrapS = THREE.RepeatWrapping;
   skinRoughnessMap.wrapT = THREE.RepeatWrapping;
-  skinRoughnessMap.repeat.set(3, 3);
-  skinRoughnessMap.anisotropy = 8;
+  skinRoughnessMap.repeat.set(4, 4);
+  skinRoughnessMap.anisotropy = 4;
 
   // 2. 256px Woven Denim / Cotton Twill Fabric Normal Map
   const fabSize = 256;

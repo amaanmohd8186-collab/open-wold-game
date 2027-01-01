@@ -1069,8 +1069,11 @@ export class LeonidaEngine {
   private frameCounter = 0;
   private avgFrameMs = 16.6;
   private adaptiveDprScale = 1.0;
-  private fpsAdjustCooldown = 2.0;
+  private fpsAdjustCooldown = 1.5;
   private throttledShadows = false;
+  private autoBloomDisabled = false;
+  private cachedMainSmokeAnchors: SmokeEmitterAnchor[] | null = null;
+  private readonly cachedBiomeSmokeAnchors = new Map<string, SmokeEmitterAnchor[]>();
   private readonly _topLightIdx = new Int16Array(4);
   private readonly _topLightD2 = new Float64Array(4);
   private playerHeadlightSpot: THREE.SpotLight;
@@ -2052,7 +2055,7 @@ export class LeonidaEngine {
     this.keyLight = new THREE.DirectionalLight(0xffcf87, 2.75);
     this.keyLight.position.set(-85, 65, 55);
     this.keyLight.castShadow = !this.isSoftwareGl;
-    const shadowRes = this.isSoftwareGl || this.isTouchDevice ? 512 : usedLowTier ? 1024 : 2048;
+    const shadowRes = this.isSoftwareGl || this.isTouchDevice ? 512 : usedLowTier ? 512 : 1024;
     this.keyLight.shadow.mapSize.width = shadowRes;
     this.keyLight.shadow.mapSize.height = shadowRes;
     const d = 76;
@@ -3219,8 +3222,8 @@ export class LeonidaEngine {
     this.remotePeersGroup.name = 'MultiplayerRemotePeers';
     this.mainWorldGroup.add(this.remotePeersGroup);
     // Upgrade flat vertical 2D PlaneGeometry signs, banners, screens & windows across main city, interiors, lobby & cockpit (skipping transparent windshields/glows)
-    upgradeFlatPlanesTo3D(this.mainWorldGroup, { maxCount: 420 });
-    upgradeFlatPlanesTo3D(this.scene, { skipTransparent: true, maxCount: 280 });
+    upgradeFlatPlanesTo3D(this.mainWorldGroup, { maxCount: 160 });
+    upgradeFlatPlanesTo3D(this.scene, { skipTransparent: true, maxCount: 60 });
 
     this.multiplayer = new MultiplayerClient({
       onStatusChange: (status) => {
@@ -3401,7 +3404,7 @@ export class LeonidaEngine {
         composer.setPixelRatio(dpr);
         composer.setSize(w, h);
         composer.addPass(new RenderPass(this.scene, this.camera));
-        const bloomScale = this.graphicsQuality === 'high' ? 0.5 : 1.0;
+        const bloomScale = 0.5;
         const bloomPass = new UnrealBloomPass(
           new THREE.Vector2(Math.max(1, Math.floor(w * bloomScale)), Math.max(1, Math.floor(h * bloomScale))),
           0.18,
@@ -3610,14 +3613,14 @@ export class LeonidaEngine {
     if (this.isSoftwareGl || this.graphicsQuality === 'low' || this.smooth60Enabled) return 1;
     const raw = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
     if (this.isTouchDevice) {
-      const touchCap = this.graphicsQuality === 'high' ? 1.0 : 1.15;
-      return Math.max(0.75, Number((Math.min(raw, touchCap) * this.adaptiveDprScale).toFixed(2)));
+      const touchCap = this.graphicsQuality === 'high' ? 1.0 : 1.1;
+      return Math.max(0.7, Number((Math.min(raw, touchCap) * this.adaptiveDprScale).toFixed(2)));
     }
     const base =
       this.graphicsQuality === 'high'
-        ? Math.min(raw, 1.5)
-        : Math.min(Math.max(raw, 1.25), 2.0);
-    return Math.max(0.72, Number((base * this.adaptiveDprScale).toFixed(2)));
+        ? Math.min(raw, 1.25)
+        : Math.min(raw, 1.5);
+    return Math.max(0.65, Number((base * this.adaptiveDprScale).toFixed(2)));
   }
 
   private applyTargetDpr(): void {
@@ -3629,7 +3632,7 @@ export class LeonidaEngine {
   }
 
   private shouldUseBloom(): boolean {
-    if (this.isSoftwareGl || this.graphicsQuality === 'low' || this.smooth60Enabled) return false;
+    if (this.isSoftwareGl || this.graphicsQuality === 'low' || this.smooth60Enabled || this.autoBloomDisabled) return false;
     if (this.isTouchDevice) return false;
     return true;
   }
@@ -3658,7 +3661,7 @@ export class LeonidaEngine {
     if (this.composer) {
       this.composer.setPixelRatio(dpr);
       this.composer.setSize(w, h);
-      const bloomScale = this.isTouchDevice || this.graphicsQuality === 'high' ? 0.5 : 1.0;
+      const bloomScale = 0.5;
       this.bloomPass?.setSize(Math.max(1, Math.floor(w * bloomScale)), Math.max(1, Math.floor(h * bloomScale)));
     }
   };
@@ -4590,7 +4593,8 @@ export class LeonidaEngine {
     this.graphicsQuality = q;
     this.adaptiveDprScale = 1.0;
     this.throttledShadows = false;
-    this.fpsAdjustCooldown = 2.0;
+    this.autoBloomDisabled = false;
+    this.fpsAdjustCooldown = 1.5;
     const isLow = q === 'low' || this.isSoftwareGl;
     const dpr = this.computeTargetDpr();
     this.renderer.shadowMap.enabled = !isLow;
@@ -4599,7 +4603,7 @@ export class LeonidaEngine {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setPixelRatio(dpr);
     this.scene.environmentIntensity = q === 'ultra_8k' ? 0.34 : q === 'high' ? 0.26 : 0.18;
-    const targetShadow = q === 'ultra_8k' ? 2048 : 1024;
+    const targetShadow = q === 'ultra_8k' ? 1536 : 1024;
     if (this.keyLight.shadow.mapSize.width !== targetShadow) {
       this.keyLight.shadow.mapSize.set(targetShadow, targetShadow);
       this.keyLight.shadow.map?.dispose();
@@ -4609,7 +4613,7 @@ export class LeonidaEngine {
       this.composer.setPixelRatio(dpr);
       const w = this.container.clientWidth || window.innerWidth;
       const h = this.container.clientHeight || window.innerHeight;
-      const bloomScale = this.isTouchDevice || this.graphicsQuality === 'high' ? 0.5 : 1.0;
+      const bloomScale = 0.5;
       this.bloomPass?.setSize(Math.max(1, Math.floor(w * bloomScale)), Math.max(1, Math.floor(h * bloomScale)));
     }
     if (this.bloomPass) {
@@ -6630,7 +6634,7 @@ export class LeonidaEngine {
     const built = this.stateWorlds.activateState(destStateId);
     if (built) {
       if (!built.group.userData.__upgradedState3D) {
-        upgradeFlatPlanesTo3D(built.group, { skipTransparent: true, maxCount: 380 });
+        upgradeFlatPlanesTo3D(built.group, { skipTransparent: true, maxCount: 140 });
         built.group.userData.__upgradedState3D = true;
       }
       this.mainWorldGroup.visible = false;
@@ -13891,47 +13895,57 @@ export class LeonidaEngine {
       const fxIsNight = this.gameTimeHours < 6.2 || this.gameTimeHours >= 18.6;
       const fxSpeed = veh ? Math.abs(veh.speed) : Math.hypot(this.playerVx, this.playerVz);
       const fxBiome = this.stateWorlds.active?.biome ?? 'main';
-      const smokeAnchors: SmokeEmitterAnchor[] = [];
+      let smokeAnchors: SmokeEmitterAnchor[] = [];
       if (this.stateWorlds.active) {
-        for (const sp of this.stateWorlds.active.spots) {
-          if (sp.kind === 'biome_stall') {
-            smokeAnchors.push({
-              x: sp.x,
-              y: Math.max(0.2, this.world.getSurfaceHeight(sp.x, sp.z)) + 1.45,
-              z: sp.z - 1.2,
-              kind: 'steam',
-            });
+        let cached = this.cachedBiomeSmokeAnchors.get(fxBiome);
+        if (!cached) {
+          cached = [];
+          for (const sp of this.stateWorlds.active.spots) {
+            if (sp.kind === 'biome_stall') {
+              cached.push({
+                x: sp.x,
+                y: Math.max(0.2, this.world.getSurfaceHeight(sp.x, sp.z)) + 1.45,
+                z: sp.z - 1.2,
+                kind: 'steam',
+              });
+            }
           }
-        }
-        if (fxBiome === 'kashmir') {
-          for (const [cx, cz] of [
-            [-34, -4],
-            [-20, -18],
-            [-32, 62],
-            [-12, 68],
-            [14, 72],
-          ]) {
-            smokeAnchors.push({
-              x: cx + 1.7,
-              y: this.world.getSurfaceHeight(cx, cz) + 8.1,
-              z: cz - 0.8,
-              kind: 'chimney',
-            });
+          if (fxBiome === 'kashmir') {
+            for (const [cx, cz] of [
+              [-34, -4],
+              [-20, -18],
+              [-32, 62],
+              [-12, 68],
+              [14, 72],
+            ]) {
+              cached.push({
+                x: cx + 1.7,
+                y: this.world.getSurfaceHeight(cx, cz) + 8.1,
+                z: cz - 0.8,
+                kind: 'chimney',
+              });
+            }
           }
+          this.cachedBiomeSmokeAnchors.set(fxBiome, cached);
         }
+        smokeAnchors = cached;
       } else if (ngMain) {
-        // Main city roadside chai / dhaba steam wisps
-        for (const sp of this.world.spots) {
-          const low = sp.name.toLowerCase();
-          if (low.includes('chai') || low.includes('dhaba') || low.includes('biryani') || low.includes('cafe') || low.includes('taco')) {
-            smokeAnchors.push({
-              x: sp.x,
-              y: Math.max(0.2, this.world.getSurfaceHeight(sp.x, sp.z)) + 1.5,
-              z: sp.z,
-              kind: 'steam',
-            });
+        if (!this.cachedMainSmokeAnchors) {
+          const list: SmokeEmitterAnchor[] = [];
+          for (const sp of this.world.spots) {
+            const low = sp.name.toLowerCase();
+            if (low.includes('chai') || low.includes('dhaba') || low.includes('biryani') || low.includes('cafe') || low.includes('taco')) {
+              list.push({
+                x: sp.x,
+                y: Math.max(0.2, this.world.getSurfaceHeight(sp.x, sp.z)) + 1.5,
+                z: sp.z,
+                kind: 'steam',
+              });
+            }
           }
+          this.cachedMainSmokeAnchors = list;
         }
+        smokeAnchors = this.cachedMainSmokeAnchors;
       }
       this.fullEffectsPack?.update({
         dt,
@@ -24011,27 +24025,34 @@ export class LeonidaEngine {
     if (this.autoDrs && !this.isSoftwareGl && this.phase === 'playing') {
       this.fpsAdjustCooldown = Math.max(0, this.fpsAdjustCooldown - rawClampedDt);
       if (this.fpsAdjustCooldown <= 0) {
-        if (this.avgFrameMs > 23.5) {
+        if (this.avgFrameMs > 21.5) {
           if (this.renderer.shadowMap.enabled && !this.throttledShadows) {
             this.throttledShadows = true;
             this.renderer.shadowMap.autoUpdate = false;
           }
-          if (this.adaptiveDprScale > 0.72) {
-            this.adaptiveDprScale = Math.max(0.72, Number((this.adaptiveDprScale - 0.08).toFixed(2)));
+          if (this.adaptiveDprScale > 0.65) {
+            this.adaptiveDprScale = Math.max(0.65, Number((this.adaptiveDprScale - 0.1).toFixed(2)));
             this.applyTargetDpr();
           }
-          this.fpsAdjustCooldown = 2.0;
-        } else if (this.avgFrameMs < 17.5) {
-          if (this.throttledShadows) {
+          if (this.avgFrameMs > 25.0 && !this.autoBloomDisabled) {
+            this.autoBloomDisabled = true;
+            if (this.bloomPass) this.bloomPass.enabled = false;
+            if (this.bokehPass) this.bokehPass.enabled = false;
+          }
+          this.fpsAdjustCooldown = 1.2;
+        } else if (this.avgFrameMs < 15.8) {
+          if (this.autoBloomDisabled) {
+            this.autoBloomDisabled = false;
+            if (this.bloomPass) this.bloomPass.enabled = this.shouldUseBloom();
+          } else if (this.throttledShadows) {
             this.throttledShadows = false;
             this.renderer.shadowMap.autoUpdate = true;
             this.renderer.shadowMap.needsUpdate = true;
-          }
-          if (this.adaptiveDprScale < 1.0) {
+          } else if (this.adaptiveDprScale < 1.0) {
             this.adaptiveDprScale = Math.min(1.0, Number((this.adaptiveDprScale + 0.06).toFixed(2)));
             this.applyTargetDpr();
           }
-          this.fpsAdjustCooldown = 2.5;
+          this.fpsAdjustCooldown = 2.2;
         }
       }
     }
@@ -24167,6 +24188,7 @@ export class LeonidaEngine {
     if (this.bokehPass) {
       const dofWant = Boolean(
         !this.isTouchDevice &&
+          !this.autoBloomDisabled &&
           this.photoMaster?.isCinematicDofEnabled() &&
           (this.photoMode.active || this.photoChar?.isFaceCloseUpActive() || this.isAiming || this.nitroActive),
       );
@@ -24219,7 +24241,7 @@ export class LeonidaEngine {
     }
 
     this.hudEmitTimer += rawClampedDt;
-    const hudInterval = this.isTouchDevice ? 0.17 : 0.11;
+    const hudInterval = this.isTouchDevice || this.avgFrameMs > 22 ? 0.2 : 0.12;
     if (this.hudEmitTimer >= hudInterval) {
       this.hudEmitTimer = 0;
       this.emitHud();
