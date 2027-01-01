@@ -251,14 +251,5 @@ export class CharacterGTA4Motion {
     // Add breathing lift to shoulders for unmistakable living feel
     rig.leftShoulder.rotation.z -= breath * (0.014 + fatigue * 0.026);
     rig.rightShoulder.rotation.z += breath * (0.014 + fatigue * 0.026);
-
-    // Extra secondary whip on ponytail & cloth hem from lean/turn momentum
-    if (rig.ponytail) {
-      rig.ponytail.rotation.z += THREE.MathUtils.clamp(-this.leanRoll * 1.45, -0.35, 0.35);
-      rig.ponytail.rotation.x += THREE.MathUtils.clamp(this.staggerPitch * 0.65, -0.25, 0.25);
-    }
-    if (rig.clothHemPivot) {
-      rig.clothHemPivot.rotation.z = THREE.MathUtils.clamp(-this.leanRoll * 0.7, -0.18, 0.18);
-    }
   }
 }

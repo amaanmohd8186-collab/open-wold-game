@@ -693,6 +693,7 @@ export class Ultra3DAnimationsSystem {
     isBraking: boolean;
     nitroActive: boolean;
     playerRig: CharacterRig | null;
+    windGust?: number;
   }): void {
     if (this.disposed) return;
     const {
@@ -706,6 +707,7 @@ export class Ultra3DAnimationsSystem {
       isBraking,
       nitroActive,
       playerRig,
+      windGust = 0.4,
     } = params;
     this.elapsed += dt;
 
@@ -719,9 +721,10 @@ export class Ultra3DAnimationsSystem {
     }
 
     // 2. Vertex-Wave Cloth Flags
+    const flagWindScale = (isWet ? 1.85 : 1.05) * (0.75 + windGust * 0.55);
     for (const u of this.flagUniforms) {
       u.uTime.value = this.elapsed;
-      u.uWind.value = isWet ? 1.85 : 1.05;
+      u.uWind.value = flagWindScale;
     }
 
     // 3. Flapping Birds (single InstancedMesh draw call)

@@ -383,6 +383,13 @@ import {
 } from './models';
 import { createProceduralTextures, ProceduralTextureSet } from './textures';
 import {
+  WindSample,
+  sampleWorldWind,
+  stepHeroClothPhysics,
+  stepNpcClothPivots,
+  updateGlobalNpcClothWind,
+} from './clothWindSystem';
+import {
   AchievementDef,
   ActionPopup,
   ActiveHeistHudState,
@@ -1773,10 +1780,15 @@ export class LeonidaEngine {
   private mudLevel = 0;
   private blinkTimer = 2.6;
   private blinkCloseTimer = 0;
-  private ponytailSpringPitch = 0;
-  private ponytailSpringVel = 0;
-  private clothSpringPitch = 0;
-  private clothSpringVel = 0;
+  private windState: WindSample = {
+    wx: -2.2,
+    wz: 0.6,
+    speed: 2.3,
+    gust: 0.25,
+    coastalFactor: 0.2,
+  };
+  private prevPartnerX = 0;
+  private prevPartnerZ = 0;
   private playerRagdollTimer = 0;
   private playerRagdollVx = 0;
   private playerRagdollVz = 0;
@@ -2709,8 +2721,12 @@ export class LeonidaEngine {
     );
 
     // Build both ultra-sculpted protagonists (Major Arjun Rathore & Agent Kavya Nair)
-    const jasonRig = createProtagonistCharacter('jason', this.textures);
-    const luciaRig = createProtagonistCharacter('lucia', this.textures);
+    const heroGpuOpts = {
+      maxTextureSize: this.renderer.capabilities.maxTextureSize || 4096,
+      isSoftwareGl: this.isSoftwareGl,
+    };
+    const jasonRig = createProtagonistCharacter('jason', this.textures, heroGpuOpts);
+    const luciaRig = createProtagonistCharacter('lucia', this.textures, heroGpuOpts);
     jasonRig.group.position.set(this.playerX + 1.4, 0, this.playerZ - 0.6);
     luciaRig.group.position.set(this.playerX, 0, this.playerZ);
     jasonRig.group.visible = false;
@@ -2720,6 +2736,8 @@ export class LeonidaEngine {
     this.photoChar = new PhotocinematicCharacterPack(
       this.scene,
       this.renderer.capabilities.getMaxAnisotropy(),
+      heroGpuOpts.maxTextureSize,
+      heroGpuOpts.isSoftwareGl,
     );
     this.photoChar.enhanceRig(jasonRig, true);
     this.photoChar.enhanceRig(luciaRig, false);
@@ -5753,6 +5771,7 @@ export class LeonidaEngine {
     const rig = this.rigs[pid];
     if (!rig) return;
     rig.topMat?.color.setHex(pal.top);
+    rig.hemMat?.color.setHex(pal.top);
     rig.innerShirtMat?.color.setHex(pal.inner);
     rig.pantsMat?.color.setHex(pal.pants);
     rig.baseTopColor = pal.top;
@@ -5776,6 +5795,10 @@ export class LeonidaEngine {
       if (rig.topMat) {
         rig.topMat.roughness = isLeather ? 0.36 : 0.72;
         rig.topMat.metalness = isLeather ? 0.16 : 0.05;
+      }
+      if (rig.hemMat && rig.topMat) {
+        rig.hemMat.roughness = rig.topMat.roughness;
+        rig.hemMat.metalness = rig.topMat.metalness;
       }
       if (rig.chestDetail) rig.chestDetail.visible = !isWarrior;
       if (rig.clothHemPivot) rig.clothHemPivot.visible = !isWarrior;
@@ -12674,6 +12697,41 @@ export class LeonidaEngine {
       );
       this.keyLight.target.position.set(LOBBY_STAGE_CENTER.x, LOBBY_STAGE_Y + 0.8, LOBBY_STAGE_CENTER.z);
       this.keyLight.target.updateMatrixWorld();
+
+      sampleWorldWind(82, -10, this.elapsed, this.weather, undefined, false, this.windState);
+      for (const pid of ['jason', 'lucia'] as const) {
+        const lRig = this.rigs[pid];
+        if (!lRig?.clothSpring) continue;
+        const clothOut = stepHeroClothPhysics(lRig.clothSpring, lRig.clothUniforms, {
+          heading: lRig.group.rotation.y,
+          vx: 0,
+          vz: 0,
+          vy: 0,
+          elapsed: this.elapsed,
+          dt,
+          windX: this.windState.wx,
+          windZ: this.windState.wz,
+          gust: this.windState.gust,
+          weather: this.weather,
+          inEnclosedCabin: false,
+          isParachuting: false,
+        });
+        if (lRig.clothHemPivot) {
+          lRig.clothHemPivot.rotation.x = clothOut.hemPitch;
+          lRig.clothHemPivot.rotation.z = clothOut.hemRoll;
+        }
+        if (lRig.leftLapelPivot) lRig.leftLapelPivot.rotation.z = -clothOut.lapelFlare;
+        if (lRig.rightLapelPivot) lRig.rightLapelPivot.rotation.z = clothOut.lapelFlare;
+        if (lRig.scarfTailPivot) {
+          lRig.scarfTailPivot.rotation.x = clothOut.scarfPitch;
+          lRig.scarfTailPivot.rotation.z = clothOut.scarfRoll;
+        }
+        if (lRig.ponytail) {
+          lRig.ponytail.rotation.x = clothOut.ponytailPitch;
+          lRig.ponytail.rotation.z = clothOut.ponytailRoll;
+          if (lRig.ponytailTip) lRig.ponytailTip.rotation.x = clothOut.ponytailTipPitch;
+        }
+      }
       return;
     }
     this.updateRain(dt);
@@ -13095,7 +13153,7 @@ export class LeonidaEngine {
     const pRig = this.activeRig;
     const clothRough = THREE.MathUtils.lerp(0.82, 0.24, this.wetness);
     const flashOn = this.hitFlashTimer > 0;
-    for (const mat of [pRig.topMat, pRig.innerShirtMat, pRig.pantsMat]) {
+    for (const mat of [pRig.topMat, pRig.hemMat, pRig.innerShirtMat, pRig.pantsMat]) {
       if (!mat) continue;
       mat.roughness = clothRough;
       if (flashOn) {
@@ -13106,6 +13164,33 @@ export class LeonidaEngine {
         mat.emissiveIntensity = 0;
       }
     }
+
+    const wpx = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const wpz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    sampleWorldWind(
+      wpx,
+      wpz,
+      this.elapsed,
+      this.weather,
+      this.stateWorlds?.active?.biome,
+      Boolean(this.stateWorlds?.active?.isCold),
+      this.windState,
+    );
+    if (this.activeInterior !== null) {
+      this.windState.wx *= 0.08;
+      this.windState.wz *= 0.08;
+      this.windState.speed *= 0.08;
+      this.windState.gust *= 0.08;
+      this.windState.coastalFactor *= 0.08;
+    }
+    updateGlobalNpcClothWind(
+      this.elapsed,
+      this.windState.wx,
+      this.windState.wz,
+      this.windState.gust,
+      this.windState.coastalFactor,
+      this.weather,
+    );
 
     const inBiome = Boolean(this.stateWorlds?.active);
     this.updateWorldLodAndCulling();
@@ -13713,6 +13798,7 @@ export class LeonidaEngine {
         isBraking: isVehBraking,
         nitroActive: Boolean(this.nitroActive),
         playerRig: this.activeRig ?? null,
+        windGust: this.windState.gust,
       });
       this.soukMosqueFx?.update({
         dt,
@@ -15548,6 +15634,40 @@ export class LeonidaEngine {
           0.6,
         );
       }
+      if (openSeat && rig.clothSpring) {
+        const clothOut = stepHeroClothPhysics(rig.clothSpring, rig.clothUniforms, {
+          heading: v.heading,
+          vx: v.vx,
+          vz: v.vz,
+          vy: 0,
+          steerG: v.steerAngle * Math.max(-1.2, Math.min(1.2, v.speed * 0.08)),
+          elapsed: this.elapsed,
+          dt,
+          windX: this.windState.wx,
+          windZ: this.windState.wz,
+          gust: this.windState.gust,
+          weather: this.weather,
+          inEnclosedCabin: false,
+          isParachuting: false,
+        });
+        if (rig.clothHemPivot) {
+          rig.clothHemPivot.rotation.x = clothOut.hemPitch;
+          rig.clothHemPivot.rotation.z = clothOut.hemRoll;
+        }
+        if (rig.leftLapelPivot) rig.leftLapelPivot.rotation.z = -clothOut.lapelFlare;
+        if (rig.rightLapelPivot) rig.rightLapelPivot.rotation.z = clothOut.lapelFlare;
+        if (rig.scarfTailPivot) {
+          rig.scarfTailPivot.rotation.x = clothOut.scarfPitch;
+          rig.scarfTailPivot.rotation.z = clothOut.scarfRoll;
+        }
+        if (rig.ponytail) {
+          rig.ponytail.rotation.x = clothOut.ponytailPitch;
+          rig.ponytail.rotation.z = clothOut.ponytailRoll;
+          if (rig.ponytailTip) rig.ponytailTip.rotation.x = clothOut.ponytailTipPitch;
+        }
+      }
+      this.prevPartnerX = this.partnerX;
+      this.prevPartnerZ = this.partnerZ;
       return;
     }
 
@@ -15637,6 +15757,47 @@ export class LeonidaEngine {
     const floorY = inWater ? -0.52 : this.world.getSurfaceHeight(this.partnerX, this.partnerZ);
     rig.group.position.set(this.partnerX, floorY, this.partnerZ);
     rig.group.rotation.y = this.partnerHeading;
+
+    const invDt = dt > 0.001 ? 1 / dt : 60;
+    const rawPVx = (this.partnerX - this.prevPartnerX) * invDt;
+    const rawPVz = (this.partnerZ - this.prevPartnerZ) * invDt;
+    const pSpd = Math.hypot(rawPVx, rawPVz);
+    const partnerVx = pSpd > 14 ? (rawPVx / pSpd) * 10 : rawPVx;
+    const partnerVz = pSpd > 14 ? (rawPVz / pSpd) * 10 : rawPVz;
+    this.prevPartnerX = this.partnerX;
+    this.prevPartnerZ = this.partnerZ;
+
+    if (rig.clothSpring) {
+      const clothOut = stepHeroClothPhysics(rig.clothSpring, rig.clothUniforms, {
+        heading: this.partnerHeading,
+        vx: partnerVx,
+        vz: partnerVz,
+        vy: 0,
+        elapsed: this.elapsed,
+        dt,
+        windX: this.windState.wx,
+        windZ: this.windState.wz,
+        gust: this.windState.gust,
+        weather: this.weather,
+        inEnclosedCabin: false,
+        isParachuting: false,
+      });
+      if (rig.clothHemPivot) {
+        rig.clothHemPivot.rotation.x = clothOut.hemPitch;
+        rig.clothHemPivot.rotation.z = clothOut.hemRoll;
+      }
+      if (rig.leftLapelPivot) rig.leftLapelPivot.rotation.z = -clothOut.lapelFlare;
+      if (rig.rightLapelPivot) rig.rightLapelPivot.rotation.z = clothOut.lapelFlare;
+      if (rig.scarfTailPivot) {
+        rig.scarfTailPivot.rotation.x = clothOut.scarfPitch;
+        rig.scarfTailPivot.rotation.z = clothOut.scarfRoll;
+      }
+      if (rig.ponytail) {
+        rig.ponytail.rotation.x = clothOut.ponytailPitch;
+        rig.ponytail.rotation.z = clothOut.ponytailRoll;
+        if (rig.ponytailTip) rig.ponytailTip.rotation.x = clothOut.ponytailTipPitch;
+      }
+    }
   }
 
   private updateCharacterRealism(dt: number): void {
@@ -15729,6 +15890,10 @@ export class LeonidaEngine {
         _charColorBase.lerp(_mudTintColor, Math.min(0.65, this.mudLevel * 0.32 + hpScuff));
       }
       rig.topMat.color.copy(_charColorBase);
+      if (rig.hemMat) {
+        rig.hemMat.roughness = rig.topMat.roughness;
+        rig.hemMat.color.copy(_charColorBase);
+      }
     }
     if (rig.pantsMat && rig.basePantsColor !== undefined) {
       rig.pantsMat.roughness = THREE.MathUtils.lerp(0.78, 0.3, this.charWetness);
@@ -15779,31 +15944,67 @@ export class LeonidaEngine {
       rig.lipsMesh.scale.y = THREE.MathUtils.damp(rig.lipsMesh.scale.y, sy, 14, dt);
     }
 
-    // 4. Second-Order Hair Ponytail & Cloth Hem Spring Physics
-    const horzSpeed = this.currentVehicle
-      ? Math.abs(this.currentVehicle.speed)
-      : Math.hypot(this.playerVx, this.playerVz);
-    const windBias = THREE.MathUtils.clamp(horzSpeed / 26, 0, 1.15);
-    const vertLift = THREE.MathUtils.clamp(-this.playerVy * 0.06, -0.45, 0.55);
-    const hairTarget = -0.06 - windBias * 0.72 + vertLift + Math.sin(this.elapsed * (4.5 + windBias * 8)) * (0.04 + windBias * 0.09);
-    const hairAcc = (hairTarget - this.ponytailSpringPitch) * 68 - this.ponytailSpringVel * 8.5;
-    this.ponytailSpringVel += hairAcc * dt;
-    this.ponytailSpringPitch = THREE.MathUtils.clamp(this.ponytailSpringPitch + this.ponytailSpringVel * dt, -1.25, 0.55);
+    // 4. Real-Time Cloth Simulation & Coastal Wind Gust Physics (GPU shader + 2nd-order spring pivots)
+    const cv = this.currentVehicle;
+    const cvKind = cv?.spec.kind;
+    const openRideWind = Boolean(
+      cvKind &&
+        [
+          'bike',
+          'superbike',
+          'quad_bike',
+          'bmx',
+          'pizza_boy',
+          'convertible',
+          'jetski',
+          'boat',
+          'airboat',
+          'helicopter',
+          'golf_caddy',
+          'rickshaw',
+        ].includes(cvKind),
+    );
+    const inEnclosedCabin = this.activeInterior !== null || (Boolean(cv) && !openRideWind);
 
-    const clothTarget = windBias * 0.44 + Math.max(0, -this.playerVy * 0.04) + Math.sin(this.elapsed * 9 + 1) * (0.02 + windBias * 0.08);
-    const clothAcc = (clothTarget - this.clothSpringPitch) * 58 - this.clothSpringVel * 9.0;
-    this.clothSpringVel += clothAcc * dt;
-    this.clothSpringPitch = THREE.MathUtils.clamp(this.clothSpringPitch + this.clothSpringVel * dt, -0.25, 0.72);
+    if (rig.clothSpring) {
+      const clothOut = stepHeroClothPhysics(rig.clothSpring, rig.clothUniforms, {
+        heading: cv ? cv.heading : this.playerHeading,
+        vx: cv ? cv.vx : this.playerVx,
+        vz: cv ? cv.vz : this.playerVz,
+        vy: this.playerVy,
+        steerG: cv ? cv.steerAngle * Math.max(-1.2, Math.min(1.2, cv.speed * 0.08)) : 0,
+        elapsed: this.elapsed,
+        dt,
+        windX: this.windState.wx,
+        windZ: this.windState.wz,
+        gust: this.windState.gust,
+        weather: this.weather,
+        inEnclosedCabin,
+        isParachuting: this.isParachuting && this.parachuteOpen,
+      });
 
-    if (rig.ponytail) {
-      rig.ponytail.rotation.x = this.ponytailSpringPitch;
-      rig.ponytail.rotation.z = Math.sin(this.walkCycle || this.elapsed * 2.2) * (0.08 + windBias * 0.14);
-      if (rig.ponytailTip) {
-        rig.ponytailTip.rotation.x = this.ponytailSpringPitch * 0.65 - this.ponytailSpringVel * 0.04;
+      if (rig.clothHemPivot) {
+        rig.clothHemPivot.rotation.x = clothOut.hemPitch;
+        rig.clothHemPivot.rotation.z = clothOut.hemRoll;
       }
-    }
-    if (rig.clothHemPivot) {
-      rig.clothHemPivot.rotation.x = this.clothSpringPitch;
+      if (rig.leftLapelPivot) {
+        rig.leftLapelPivot.rotation.z = -clothOut.lapelFlare;
+      }
+      if (rig.rightLapelPivot) {
+        rig.rightLapelPivot.rotation.z = clothOut.lapelFlare;
+      }
+      if (rig.scarfTailPivot) {
+        rig.scarfTailPivot.rotation.x = clothOut.scarfPitch;
+        rig.scarfTailPivot.rotation.z = clothOut.scarfRoll;
+      }
+      if (rig.ponytail) {
+        rig.ponytail.rotation.x = clothOut.ponytailPitch;
+        rig.ponytail.rotation.z =
+          clothOut.ponytailRoll + Math.sin(this.walkCycle || this.elapsed * 2.2) * 0.05;
+        if (rig.ponytailTip) {
+          rig.ponytailTip.rotation.x = clothOut.ponytailTipPitch;
+        }
+      }
     }
   }
 
@@ -17339,8 +17540,10 @@ export class LeonidaEngine {
     if (rig.parachuteGroup) {
       rig.parachuteGroup.visible = this.parachuteOpen;
       if (this.parachuteOpen) {
-        rig.parachuteGroup.rotation.z = THREE.MathUtils.clamp(-turnDelta * 0.28, -0.22, 0.22);
-        rig.parachuteGroup.rotation.x = Math.sin(this.elapsed * 2.4) * 0.04;
+        rig.parachuteGroup.rotation.z =
+          THREE.MathUtils.clamp(-turnDelta * 0.28, -0.22, 0.22) + (rig.clothSpring?.canopySwayX ?? 0);
+        rig.parachuteGroup.rotation.x =
+          Math.sin(this.elapsed * 2.4) * 0.04 + (rig.clothSpring?.canopySwayZ ?? 0);
       }
     }
 
@@ -19915,6 +20118,52 @@ export class LeonidaEngine {
 
       const distToPlayer = Math.sqrt(distSqToPlayer);
 
+      if (!npc.stunnedTimer && distSqToPlayer < 46 * 46) {
+        const isPausedPose =
+          npc.reactionState === 'hands_up' ||
+          npc.reactionState === 'filming' ||
+          npc.reactionState === 'startled' ||
+          npc.pauseTimer > 0;
+        const npcSpd = isPausedPose
+          ? 0
+          : npc.state === 'fleeing'
+            ? 6.4
+            : npc.state === 'fighting'
+              ? npc.speed * 1.45
+              : npc.speed;
+        let slipX = 0;
+        let slipZ = 0;
+        let localGust = this.windState.gust;
+        if (this.currentVehicle && distSqToPlayer < 13 * 13) {
+          const v = this.currentVehicle;
+          const wakeScale = Math.max(0, 1 - distToPlayer / 13);
+          if (v.spec.kind === 'helicopter' && v.y < 18) {
+            const awayDist = distToPlayer || 1;
+            const blast = wakeScale * 14.5;
+            slipX = (-dxToPlayer / awayDist) * blast;
+            slipZ = (-dzToPlayer / awayDist) * blast;
+            localGust += wakeScale * 1.1;
+          } else if (playerSpeed > 3.5) {
+            const wakePush = Math.min(12, playerSpeed * 0.42) * wakeScale;
+            slipX = Math.sin(v.heading) * wakePush;
+            slipZ = Math.cos(v.heading) * wakePush;
+            localGust += wakeScale * 0.65;
+          }
+        }
+        stepNpcClothPivots(
+          npc.rig,
+          npc.heading,
+          Math.sin(npc.heading) * npcSpd,
+          Math.cos(npc.heading) * npcSpd,
+          this.windState.wx + slipX,
+          this.windState.wz + slipZ,
+          localGust,
+          this.elapsed,
+          stepDt,
+          npcIdx * 1.37,
+        );
+      }
+
       if (npc.isAlly) {
         let hostile: WorldNpc | null = null;
         let bestH = 28;
@@ -20561,6 +20810,20 @@ export class LeonidaEngine {
         sk.rig.rightShoulder.rotation.x *= 1 - damp;
         sk.rig.leftForearm.rotation.x += (-0.18 - sk.rig.leftForearm.rotation.x) * damp;
         sk.rig.rightForearm.rotation.x += (-0.18 - sk.rig.rightForearm.rotation.x) * damp;
+      }
+      if (dist < 38) {
+        stepNpcClothPivots(
+          sk.rig,
+          sk.rig.group.rotation.y,
+          0,
+          0,
+          this.windState.wx,
+          this.windState.wz,
+          this.windState.gust,
+          this.elapsed,
+          dt,
+          sk.x * 0.37,
+        );
       }
     }
 

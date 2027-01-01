@@ -728,21 +728,6 @@ export class PhotocinematicMasterPack {
           activeRig.lipsMesh.scale.y = 1.0;
         }
       }
-
-      // Aerodynamic Cloth Hem & Ponytail Flutter
-      const spd = Math.min(18, Math.abs(playerSpeed));
-      const flutter = Math.sin(this.elapsed * (4.2 + spd * 1.45)) * (0.04 + spd * 0.014);
-      const sweep = spd * 0.032;
-      if (activeRig.clothHemPivot) {
-        activeRig.clothHemPivot.rotation.x = 0.08 + sweep + flutter;
-        activeRig.clothHemPivot.rotation.z = Math.cos(this.elapsed * 3.1 + playerHeading) * (0.02 + spd * 0.005);
-      }
-      if (activeRig.ponytail) {
-        activeRig.ponytail.rotation.x = 0.18 + sweep * 1.35 + flutter * 0.9;
-      }
-      if (activeRig.ponytailTip) {
-        activeRig.ponytailTip.rotation.x = sweep * 0.9 + Math.sin(this.elapsed * 11 - 0.8) * (0.05 + spd * 0.015);
-      }
     }
   }
 

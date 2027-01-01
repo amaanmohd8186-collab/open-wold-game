@@ -1,4 +1,16 @@
 import * as THREE from 'three';
+import {
+  sampleWorldWind,
+  stepNpcClothPivots,
+  type WindSample,
+} from './clothWindSystem';
+const _biomeStateWind: WindSample = {
+  wx: -2.2,
+  wz: 0.6,
+  speed: 2.3,
+  gust: 0.25,
+  coastalFactor: 0.2,
+};
 import { VEHICLE_SPECS } from './data';
 import { CharacterRig, createNpcCharacter, createVehicleMesh } from './models';
 import { ProceduralTextureSet } from './textures';
@@ -4427,6 +4439,17 @@ export class StateWorldManager {
     if (world.waterfallTex) {
       world.waterfallTex.offset.y += dt * 1.15;
     }
+    const biomeWeather = world.weather?.kind === 'rain' ? 'rain' : 'clear';
+    const biomeWind = sampleWorldWind(
+      px,
+      pz,
+      this.elapsed,
+      biomeWeather,
+      world.biome,
+      Boolean(world.isCold),
+      _biomeStateWind,
+    );
+
     for (let i = 0; i < world.bobbingBoats.length; i++) {
       const b = world.bobbingBoats[i];
       b.obj.position.y = b.baseY + Math.sin(this.elapsed * 1.4 + b.phase) * 0.09;
@@ -4434,7 +4457,7 @@ export class StateWorldManager {
     }
     for (let i = 0; i < world.prayerFlags.length; i++) {
       const f = world.prayerFlags[i];
-      f.rotation.z = Math.sin(this.elapsed * 4.8 + i * 0.7) * 0.18;
+      f.rotation.z = Math.sin(this.elapsed * (4.4 + biomeWind.gust * 2.4) + i * 0.7) * (0.14 + biomeWind.gust * 0.12);
     }
     for (let i = 0; i < world.seagulls.length; i++) {
       const sg = world.seagulls[i];
@@ -4613,6 +4636,21 @@ export class StateWorldManager {
       } else {
         n.rig.rightShoulder.rotation.set(sw * 0.65, 0, 0);
         n.rig.rightForearm.rotation.x = -0.2;
+      }
+      if (pd2 < 46 * 46) {
+        const npcSpd = moved ? n.speed : 0;
+        stepNpcClothPivots(
+          n.rig,
+          n.heading,
+          Math.sin(n.heading) * npcSpd,
+          Math.cos(n.heading) * npcSpd,
+          biomeWind.wx,
+          biomeWind.wz,
+          biomeWind.gust,
+          this.elapsed,
+          dt,
+          i * 1.27,
+        );
       }
     }
 

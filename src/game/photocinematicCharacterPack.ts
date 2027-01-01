@@ -1,5 +1,15 @@
 import * as THREE from 'three';
 import type { CharacterRig } from './models';
+import {
+  applyCharacterSkinSSS,
+  getHeroCharacterPBRSet,
+  type UltraCharacterPBRSet,
+} from './ultraSkinAndFabricPBR';
+import {
+  getContouredArmorPlateGeometry,
+  getSculptedHairLockGeometry,
+} from './characterSculptedGeo';
+import { getBeveledBoxGeometry } from './sculpted3DHelpers';
 
 export interface PhotocinematicUiState {
   realismEnabled: boolean;
@@ -106,12 +116,15 @@ function buildNormalTexture(
  */
 export class PhotocinematicCharacterPack {
   private readonly maxAniso: number;
+  private readonly maxTexSize: number;
+  private readonly isSoftwareGl: boolean;
   private readonly ownedTextures: THREE.Texture[] = [];
   private readonly ownedMaterials: THREE.Material[] = [];
   private readonly ownedGeometries: THREE.BufferGeometry[] = [];
   private readonly handles: RigEnhancementHandles[] = [];
 
   // Shared high-res procedural PBR maps
+  private heroPbr!: UltraCharacterPBRSet;
   private skinNormalTex!: THREE.CanvasTexture;
   private skinRoughTex!: THREE.CanvasTexture;
   private hairStrandTex!: THREE.CanvasTexture;
@@ -140,8 +153,16 @@ export class PhotocinematicCharacterPack {
   private studioRimEnabled = true;
   private faceCloseUpActive = false;
 
-  constructor(scene: THREE.Scene, maxAnisotropy = 8) {
+  constructor(
+    scene: THREE.Scene,
+    maxAnisotropy = 8,
+    maxTextureSize = 4096,
+    isSoftwareGl = false,
+  ) {
     this.maxAniso = Math.max(4, Math.min(maxAnisotropy || 8, 16));
+    this.maxTexSize = maxTextureSize;
+    this.isSoftwareGl = isSoftwareGl;
+    this.heroPbr = getHeroCharacterPBRSet(this.maxTexSize, this.isSoftwareGl);
     this.buildProceduralTextures();
     this.buildMaterials();
     scene.add(this.studioKeyFill, this.studioRimLight);
@@ -163,42 +184,9 @@ export class PhotocinematicCharacterPack {
   }
 
   private buildProceduralTextures(): void {
-    // 1. Skin Pore + Fine Micro-Wrinkle Tangent Normal Map (256x256 tiled 6x)
-    this.skinNormalTex = this.trackTex(
-      buildNormalTexture(256, 2.35, this.maxAniso, 6, (x, y) => {
-        const pores = Math.pow(fbm(x * 0.34, y * 0.34, 3, 211), 2.1) * 0.65;
-        const creases = Math.sin(y * 0.19 + fbm(x * 0.08, y * 0.08, 2, 99) * 3.2) * 0.18;
-        const micro = hash2D(x, y, 409) * 0.12;
-        return pores + creases + micro;
-      }),
-    );
-
-    // 2. Skin Specular / Oiliness Roughness Map
-    {
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 256;
-      const ctx = c.getContext('2d')!;
-      const img = ctx.createImageData(256, 256);
-      for (let y = 0; y < 256; y++) {
-        for (let x = 0; x < 256; x++) {
-          const n = fbm(x * 0.12, y * 0.12, 4, 515);
-          const pore = hash2D(x, y, 811);
-          const rVal = Math.round(THREE.MathUtils.clamp((0.36 + n * 0.24 + pore * 0.08) * 255, 80, 215));
-          const i = (y * 256 + x) * 4;
-          img.data[i] = rVal;
-          img.data[i + 1] = rVal;
-          img.data[i + 2] = rVal;
-          img.data[i + 3] = 255;
-        }
-      }
-      ctx.putImageData(img, 0, 0);
-      this.skinRoughTex = this.trackTex(new THREE.CanvasTexture(c));
-      this.skinRoughTex.wrapS = THREE.RepeatWrapping;
-      this.skinRoughTex.wrapT = THREE.RepeatWrapping;
-      this.skinRoughTex.repeat.set(6, 6);
-      this.skinRoughTex.anisotropy = this.maxAniso;
-    }
+    // 1 & 2. Reuse Hero 4K Skin Pore Normal + Specular Roughness Maps
+    this.skinNormalTex = this.heroPbr.skinNormalMap;
+    this.skinRoughTex = this.heroPbr.skinRoughnessMap;
 
     // 3. Strand-Based Hair Albedo, Alpha Cutout & Normal Map (256x256)
     {
@@ -243,57 +231,11 @@ export class PhotocinematicCharacterPack {
       this.hairStrandAlphaTex = this.trackTex(new THREE.CanvasTexture(alpC));
       this.hairStrandAlphaTex.anisotropy = this.maxAniso;
 
-      this.hairStrandNormalTex = this.trackTex(
-        buildNormalTexture(256, 3.2, this.maxAniso, 2, (x, y) => {
-          return Math.sin(x * 0.95 + Math.sin(y * 0.04) * 1.6) * 0.55 + hash2D(x, y >> 2, 91) * 0.35;
-        }),
-      );
+      this.hairStrandNormalTex = this.heroPbr.hairNormalMap;
     }
 
-    // 4. Photorealistic Iris Texture (128x128)
-    {
-      const c = document.createElement('canvas');
-      c.width = 128;
-      c.height = 128;
-      const ctx = c.getContext('2d')!;
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(0, 0, 128, 128);
-      const cx = 64;
-      const cy = 64;
-      const bgGrad = ctx.createRadialGradient(cx, cy, 12, cx, cy, 58);
-      bgGrad.addColorStop(0, '#090d16');
-      bgGrad.addColorStop(0.28, '#2b4c6e');
-      bgGrad.addColorStop(0.65, '#3b739c');
-      bgGrad.addColorStop(0.88, '#172a3e');
-      bgGrad.addColorStop(1, '#070b12');
-      ctx.fillStyle = bgGrad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 60, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Radial iris stromal fibers
-      for (let a = 0; a < 96; a++) {
-        const ang = (a / 96) * Math.PI * 2;
-        ctx.strokeStyle = a % 3 === 0 ? 'rgba(186,230,253,0.34)' : 'rgba(251,191,36,0.22)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(ang) * 18, cy + Math.sin(ang) * 18);
-        ctx.lineTo(cx + Math.cos(ang) * (46 + (a % 7)), cy + Math.sin(ang) * (46 + (a % 7)));
-        ctx.stroke();
-      }
-      // Crisp pupil + studio catchlight glint
-      ctx.fillStyle = '#04060a';
-      ctx.beginPath();
-      ctx.arc(cx, cy, 19, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.beginPath();
-      ctx.arc(cx - 12, cy - 12, 6, 0, Math.PI * 2);
-      ctx.fill();
-      this.irisTex = this.trackTex(new THREE.CanvasTexture(c));
-      this.irisTex.colorSpace = THREE.SRGBColorSpace;
-      this.irisTex.anisotropy = this.maxAniso;
-    }
+    // 4. Photorealistic 512px Multi-Ring Iris Texture from 4K Hero PBR Suite
+    this.irisTex = this.heroPbr.irisMap;
 
     // 5. Cheek / Eye Battle Scar Decal Texture (transparent RGBA)
     {
@@ -420,14 +362,8 @@ export class PhotocinematicCharacterPack {
       );
     }
 
-    // 7. Micro-Twill Cloth / Tactical Carbon Weave Normal Map (256x256)
-    this.clothNormalTex = this.trackTex(
-      buildNormalTexture(256, 2.5, this.maxAniso, 8, (x, y) => {
-        const warp = Math.sin((x + y) * 0.95) * 0.45;
-        const weft = Math.sin((x - y) * 0.95) * 0.45;
-        return (warp + weft) * 0.5 + hash2D(x, y, 313) * 0.12;
-      }),
-    );
+    // 7. Reuse Hero 4K Micro-Twill Cloth Normal Map
+    this.clothNormalTex = this.heroPbr.fabricNormalMap;
   }
 
   private buildMaterials(): void {
@@ -504,35 +440,23 @@ export class PhotocinematicCharacterPack {
   }
 
   private patchSkinSSS(mat: THREE.MeshStandardMaterial): void {
-    mat.normalMap = this.skinNormalTex;
+    mat.map = this.heroPbr.skinDetailMap;
+    mat.normalMap = this.heroPbr.skinNormalMap;
     mat.normalScale = new THREE.Vector2(0.75, 0.75);
-    mat.roughnessMap = this.skinRoughTex;
-    mat.roughness = 0.5;
+    mat.roughnessMap = this.heroPbr.skinRoughnessMap;
+    mat.roughness = 0.54;
     mat.metalness = 0.02;
-    mat.envMapIntensity = 1.3;
-    mat.customProgramCacheKey = () => 'photocinematic-skin-sss-v2';
-    mat.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `
-        #include <opaque_fragment>
-        vec3 sssN = normalize( normal );
-        vec3 sssV = normalize( vViewPosition );
-        float sssRim = pow( 1.0 - clamp( abs( dot( sssN, sssV ) ), 0.0, 1.0 ), 2.15 );
-        gl_FragColor.rgb += diffuseColor.rgb * vec3( 0.48, 0.12, 0.05 ) * sssRim * 0.58;
-        gl_FragColor.rgb += vec3( 0.25, 0.19, 0.15 ) * pow( sssRim, 3.6 ) * 0.26;
-        `,
-      );
-    };
-    mat.needsUpdate = true;
+    mat.envMapIntensity = 1.28;
+    applyCharacterSkinSSS(mat, 0.56);
   }
 
   private patchHairAniso(mat: THREE.MeshStandardMaterial): void {
-    mat.normalMap = this.hairStrandNormalTex;
+    mat.map = this.heroPbr.hairDetailMap;
+    mat.normalMap = this.heroPbr.hairNormalMap;
     mat.normalScale = new THREE.Vector2(1.25, 1.25);
-    mat.roughness = 0.4;
+    mat.roughness = 0.42;
     mat.metalness = 0.16;
-    mat.envMapIntensity = 1.5;
+    mat.envMapIntensity = 1.45;
     mat.customProgramCacheKey = () => 'photocinematic-hair-aniso-v2';
     mat.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -550,8 +474,10 @@ export class PhotocinematicCharacterPack {
   }
 
   private patchClothWeave(mat: THREE.MeshStandardMaterial): void {
-    mat.normalMap = this.clothNormalTex;
-    mat.normalScale = new THREE.Vector2(0.8, 0.8);
+    mat.map = this.heroPbr.fabricDetailMap;
+    mat.normalMap = this.heroPbr.fabricNormalMap;
+    mat.normalScale = new THREE.Vector2(0.78, 0.78);
+    mat.roughnessMap = this.heroPbr.fabricRoughnessMap;
     mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.25);
     mat.needsUpdate = true;
   }
@@ -565,80 +491,84 @@ export class PhotocinematicCharacterPack {
     if (rig.topMat) this.patchClothWeave(rig.topMat);
     if (rig.pantsMat) this.patchClothWeave(rig.pantsMat);
 
-    // 1. Photorealistic Iris/Cornea Eyes + Upper Eyelashes mounted cleanly over eye sockets
+    // 1. Photorealistic Iris/Cornea Eyes + Curved Eyelashes mounted cleanly inside orbital eye sockets
     const photoEyeGroup = new THREE.Group();
     const eyelashMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0x161210, roughness: 0.72 }),
     );
-    const corneaGeo = this.trackGeo(new THREE.SphereGeometry(0.0145, 16, 14));
-    const lashGeo = this.trackGeo(new THREE.BoxGeometry(0.028, 0.0045, 0.011));
-    for (const sx of [-0.038, 0.038]) {
+    const corneaGeo = this.trackGeo(new THREE.SphereGeometry(0.0145, 18, 16));
+    const lashGeo = this.trackGeo(new THREE.CapsuleGeometry(0.0026, 0.024, 4, 8));
+    for (const sx of [-0.036, 0.036]) {
       const cornea = new THREE.Mesh(corneaGeo, this.eyeCorneaMat);
-      cornea.position.set(sx, 0.21, 0.106);
+      cornea.position.set(sx, 0.208, 0.104);
       cornea.rotation.y = Math.PI * 0.5;
       photoEyeGroup.add(cornea);
 
       const lash = new THREE.Mesh(lashGeo, eyelashMat);
-      lash.position.set(sx, 0.222, 0.114);
-      lash.rotation.z = sx < 0 ? 0.1 : -0.1;
+      lash.position.set(sx, 0.221, 0.112);
+      lash.rotation.z = Math.PI / 2 + (sx < 0 ? 0.1 : -0.1);
       photoEyeGroup.add(lash);
     }
     rig.headGroup.add(photoEyeGroup);
 
-    // Subtle cheek battle scar decal (especially visible in tactical armor / photo closeup)
+    // Subtle contoured cheek battle scar strip
     const scarMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: this.scarTex,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.72,
         depthWrite: false,
       }),
     );
-    const scarPatch = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.034, 0.04, 0.008)), scarMat);
-    scarPatch.position.set(-0.044, 0.175, 0.102);
+    const scarGeo = getContouredArmorPlateGeometry('hero_scar_patch', 0.032, 0.036, 0.002, 4.5);
+    const scarPatch = new THREE.Mesh(scarGeo, scarMat);
+    scarPatch.position.set(-0.044, 0.174, 0.098);
     scarPatch.rotation.y = -0.35;
     rig.headGroup.add(scarPatch);
 
-    // 2. Strand-Layered 3D Hair Locks (crown, swept front bangs, sides & temples)
+    // 2. Sculpted Strand-Layered 3D Hair Locks (curved tapered 3D locks, zero flat cards!)
     const strandHairGroup = new THREE.Group();
-    const cardGeo = this.trackGeo(new THREE.BoxGeometry(0.064, 0.13, 0.016));
-    const strandCount = isMaleHero ? 16 : 20;
+    const lockGeo = getSculptedHairLockGeometry('photo_crown_lock', 0.105, 0.034, -0.024);
+    const lockMat = rig.hairMat ?? this.strandHairMat;
+    const strandCount = isMaleHero ? 14 : 18;
     for (let i = 0; i < strandCount; i++) {
       const frac = i / (strandCount - 1);
       const ang = (frac - 0.5) * Math.PI * 1.45;
-      const card = new THREE.Mesh(cardGeo, this.strandHairMat);
-      const rad = 0.112;
-      card.position.set(
+      const lock = new THREE.Mesh(lockGeo, lockMat);
+      const rad = 0.104;
+      lock.position.set(
         Math.sin(ang) * rad * 0.88,
-        0.275 + Math.cos(ang * 1.5) * 0.025,
+        0.305 + Math.cos(ang * 1.5) * 0.018,
         Math.cos(ang) * rad * 0.88 - 0.015,
       );
-      card.rotation.y = ang;
-      card.rotation.x = -0.45 + (i % 3) * 0.12;
-      card.rotation.z = (hash2D(i, 7, 44) - 0.5) * 0.25;
-      strandHairGroup.add(card);
+      lock.rotation.y = ang;
+      lock.rotation.x = -0.22 + (i % 3) * 0.08;
+      lock.rotation.z = (hash2D(i, 7, 44) - 0.5) * 0.18;
+      strandHairGroup.add(lock);
     }
-    // Swept front hair volume locks
+    const bangLockGeo = getSculptedHairLockGeometry('photo_bang_lock', 0.082, 0.026, 0.022);
     for (let j = -2; j <= 2; j++) {
-      const lock = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.046, 0.095, 0.014)), this.strandHairMat);
-      lock.position.set(j * 0.024, 0.295 - Math.abs(j) * 0.008, 0.072);
-      lock.rotation.set(-0.88, j * 0.18, j * -0.14);
+      const lock = new THREE.Mesh(bangLockGeo, lockMat);
+      lock.position.set(j * 0.024, 0.312 - Math.abs(j) * 0.006, 0.056);
+      lock.rotation.set(-0.55, j * 0.16, j * -0.14);
       strandHairGroup.add(lock);
     }
     rig.headGroup.add(strandHairGroup);
 
-    // 3. 4K-Detail Weathered Titanium Tactical Soldier Armor Kit (toggleable, moves cleanly with limbs!)
+    // 3. 4K-Detail Contoured Titanium Tactical Soldier Armor Kit (sculpted curved carapace plates!)
     const armorGroupParts: THREE.Object3D[] = [];
 
-    // Torso Chest Carapace + Gorget Collar + Segmented Ab Plates + Utility Belt Pouches
     const chestArmor = new THREE.Group();
-    const chestBase = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.36, 0.34, 0.245)), this.armorDarkAlloyMat);
+    const chestBase = new THREE.Mesh(
+      getContouredArmorPlateGeometry('tac_chest_base', 0.34, 0.33, 0.21, 1.2),
+      this.armorDarkAlloyMat,
+    );
     chestBase.position.set(0, 0.42, 0.005);
     chestBase.castShadow = true;
     chestArmor.add(chestBase);
 
-    // Chamfered left/right heavy titanium pectoral armor plates
-    const pecPlateGeo = this.trackGeo(new THREE.BoxGeometry(0.155, 0.145, 0.055));
+    // Contoured beveled left/right titanium pectoral armor plates
+    const pecPlateGeo = getContouredArmorPlateGeometry('tac_pec_plate', 0.15, 0.14, 0.036, 2.4);
     for (const sx of [-1, 1] as const) {
       const plate = new THREE.Mesh(pecPlateGeo, this.armorMetalMat);
       plate.position.set(sx * 0.088, 0.475, 0.132);
@@ -646,42 +576,46 @@ export class PhotocinematicCharacterPack {
       plate.castShadow = true;
       chestArmor.add(plate);
     }
-    // Sternum armor spine + glowing tactical micro core
-    const sternum = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.068, 0.22, 0.048)), this.armorMetalMat);
+    const sternum = new THREE.Mesh(
+      getContouredArmorPlateGeometry('tac_sternum', 0.066, 0.21, 0.032, 1.5),
+      this.armorMetalMat,
+    );
     sternum.position.set(0, 0.44, 0.138);
     chestArmor.add(sternum);
 
-    // Back spine exoskeleton plate
-    const backPlate = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.28, 0.34, 0.055)), this.armorMetalMat);
+    const backPlate = new THREE.Mesh(
+      getContouredArmorPlateGeometry('tac_back_plate', 0.27, 0.33, 0.042, -1.6),
+      this.armorMetalMat,
+    );
     backPlate.position.set(0, 0.43, -0.128);
     backPlate.castShadow = true;
     chestArmor.add(backPlate);
 
-    // Gorget armored neck collar
     const gorget = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.12, 0.145, 0.072, 14, 1, true)),
+      this.trackGeo(new THREE.CylinderGeometry(0.118, 0.145, 0.072, 16, 1, true)),
       this.armorMetalMat,
     );
     gorget.position.set(0, 0.61, 0.005);
     chestArmor.add(gorget);
 
-    // Segmented abdominal armor ribs + leather straps
+    const abPlateGeo = getContouredArmorPlateGeometry('tac_ab_plate', 0.23, 0.044, 0.028, 1.8);
     for (let r = 0; r < 3; r++) {
-      const abPlate = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.24, 0.044, 0.042)), this.armorDarkAlloyMat);
+      const abPlate = new THREE.Mesh(abPlateGeo, this.armorDarkAlloyMat);
       abPlate.position.set(0, 0.31 - r * 0.056, 0.124 - r * 0.004);
       chestArmor.add(abPlate);
     }
 
-    // Weathered Leather Utility Belt + 5 Tactical Pouches
     const tacBelt = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.185, 0.19, 0.058, 18)), this.armorLeatherMat);
     tacBelt.position.set(0, 0.105, 0);
     tacBelt.scale.set(1.16, 1, 0.84);
     chestArmor.add(tacBelt);
+    const pouchGeo = getBeveledBoxGeometry(0.054, 0.072, 0.046, 0.014, 0.007);
+    const claspGeo = getBeveledBoxGeometry(0.022, 0.016, 0.012, 0.004, 0.002);
     for (const px of [-0.14, -0.07, 0.07, 0.14]) {
-      const pouch = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.055, 0.074, 0.048)), this.armorLeatherMat);
+      const pouch = new THREE.Mesh(pouchGeo, this.armorLeatherMat);
       pouch.position.set(px, 0.105, 0.148 - Math.abs(px) * 0.18);
       pouch.rotation.y = px * 1.4;
-      const clasp = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.022, 0.016, 0.012)), this.armorMetalMat);
+      const clasp = new THREE.Mesh(claspGeo, this.armorMetalMat);
       clasp.position.set(px, 0.118, 0.172 - Math.abs(px) * 0.18);
       chestArmor.add(pouch, clasp);
     }
@@ -689,7 +623,6 @@ export class PhotocinematicCharacterPack {
     rig.hipGroup.add(chestArmor);
     armorGroupParts.push(chestArmor);
 
-    // Sculpted Armored Shoulder Pauldrons (follow leftShoulder & rightShoulder cleanly)
     const buildPauldron = (side: -1 | 1, parent: THREE.Group) => {
       const g = new THREE.Group();
       const dome = new THREE.Mesh(
@@ -715,16 +648,18 @@ export class PhotocinematicCharacterPack {
     buildPauldron(-1, rig.leftShoulder);
     buildPauldron(1, rig.rightShoulder);
 
-    // Armored Forearm Gauntlets / Bracers (follow leftForearm & rightForearm)
     const buildGauntlet = (side: -1 | 1, parent: THREE.Group) => {
       const g = new THREE.Group();
       const shell = new THREE.Mesh(
-        this.trackGeo(new THREE.CylinderGeometry(0.058, 0.045, 0.21, 12)),
+        this.trackGeo(new THREE.CylinderGeometry(0.058, 0.045, 0.21, 14)),
         this.armorMetalMat,
       );
       shell.position.set(side * 0.004, -0.13, 0.004);
       shell.castShadow = true;
-      const fin = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.016, 0.16, 0.036)), this.armorDarkAlloyMat);
+      const fin = new THREE.Mesh(
+        getContouredArmorPlateGeometry('tac_bracer_fin', 0.022, 0.15, 0.032, 1.4),
+        this.armorDarkAlloyMat,
+      );
       fin.position.set(side * 0.052, -0.125, -0.008);
       g.add(shell, fin);
       g.visible = false;
@@ -734,10 +669,12 @@ export class PhotocinematicCharacterPack {
     buildGauntlet(-1, rig.leftForearm);
     buildGauntlet(1, rig.rightForearm);
 
-    // Thigh Armor Plates (follow leftThigh & rightThigh)
     const buildThighArmor = (side: -1 | 1, parent: THREE.Group) => {
       const g = new THREE.Group();
-      const plate = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.145, 0.24, 0.045)), this.armorMetalMat);
+      const plate = new THREE.Mesh(
+        getContouredArmorPlateGeometry('tac_thigh_plate', 0.14, 0.23, 0.032, 2.2),
+        this.armorMetalMat,
+      );
       plate.position.set(side * 0.012, -0.19, 0.095);
       plate.rotation.y = side * 0.25;
       const knee = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.068, 12, 10)), this.armorDarkAlloyMat);
