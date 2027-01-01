@@ -129,6 +129,10 @@ import {
   type StoryUiState,
 } from './bharatStorySystem';
 import {
+  BharatMegaExpansionPack,
+  type MegaExpansionSaveData,
+} from './bharatMegaExpansionPack';
+import {
   ISRO_OFFICE_ANCHOR,
   ISROOfficeSystem,
   type ISROOfficeUiState,
@@ -397,6 +401,7 @@ import {
   K9DogRig,
   PoliceChopperRig,
   VehicleRig,
+  createZiplineRig,
 } from './models';
 import { createProceduralTextures, ProceduralTextureSet } from './textures';
 import {
@@ -1435,7 +1440,19 @@ export class LeonidaEngine {
   private bollywoodStunts: BollywoodStuntsAndCombatSystem | null = null;
   private chaosCombo: { multiplier: number; title: string; score: number; timer: number } | null = null;
   private stuntHudState: HudSnapshot['bollywoodStunt'] = null;
+  private stuntSlowMoScale = 1.0;
   private festiveCombatMode: 'none' | 'gulal' | 'diwali' = 'none';
+  private deferredInitQueue: Array<() => void> = [];
+  private worldStreamTotal = 0;
+  private worldStreamDone = 0;
+  private streamTimer: number | null = null;
+  private introCoverActive = true;
+  private megaExpansion: BharatMegaExpansionPack | null = null;
+  private pendingMegaSaveData: Partial<MegaExpansionSaveData> | null = null;
+  private megaActionEdge = false;
+  private megaHijackEdge = false;
+  private megaTurfsCache: TurfZoneState[] = [];
+  private megaTurfsCacheAt = -1;
   private destructiblesBroken = 0;
   private bulletTimeActive = false;
   private focusMeter = 100;
@@ -2076,12 +2093,14 @@ export class LeonidaEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
-    this.renderer.setPixelRatio(this.computeTargetDpr());
+    this.renderer.setPixelRatio(
+      this.introCoverActive ? Math.min(1.0, this.computeTargetDpr()) : this.computeTargetDpr(),
+    );
     this.renderer.setSize(
       container.clientWidth || window.innerWidth,
       container.clientHeight || window.innerHeight,
     );
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && !this.introCoverActive;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     if (this.isTouchDevice && this.renderer.shadowMap.enabled) {
       this.throttledShadows = true;
@@ -3135,196 +3154,359 @@ export class LeonidaEngine {
     );
     this.photoMaster.enhanceWorldVehicles(this.world.vehicles);
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    this.ghatHills = new GhatHillsAndNaturePack(
-      this.scene,
-      this.isTouchDevice,
-      this.isSoftwareGl,
-      maxAniso,
-    );
-    this.streetInteriorRealism = new StreetAndInteriorRealismPack(
-      this.scene,
-      this.mainWorldGroup,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      this.isTouchDevice,
-      this.isSoftwareGl,
-      maxAniso,
-    );
-    this.world3DDetail = new World3DDetailPack({
-      scene: this.scene,
-      colliders: this.world.colliders,
-      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
-      isTouchDevice: this.isTouchDevice,
-      isSoftwareGl: this.isSoftwareGl,
-    });
-    this.scene.add(this.world3DDetail.root);
-    this.volumetricWeatherFX = new VolumetricWeatherFX(this.isTouchDevice, this.isSoftwareGl);
-    this.scene.add(this.volumetricWeatherFX.root);
-    this.destructibles = new DestructiblesSystem(
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      this.isTouchDevice,
-    );
-    this.scene.add(this.destructibles.root);
-    this.underwaterReef = new UnderwaterReefSystem(this.isTouchDevice);
-    this.scene.add(this.underwaterReef.root);
-    this.indianGaliyan = new IndianGaliyanPack(this.isTouchDevice);
-    this.scene.add(this.indianGaliyan.root);
-    this.bharatPhysics = new BharatPhysicsDestructionEngine((x, z) => this.world.getSurfaceHeight(x, z));
-    this.scene.add(this.bharatPhysics.root);
-    this.streetSmash = new IndianViralStreetSmashSystem((x, z) => this.world.getSurfaceHeight(x, z));
-    this.scene.add(this.streetSmash.root);
-    this.bollywoodStunts = new BollywoodStuntsAndCombatSystem((x, z) => this.world.getSurfaceHeight(x, z));
-    this.scene.add(this.bollywoodStunts.root);
-    this.bikeIkRacing = new BikeIkAndRacingPack(
-      this.scene,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      this.world.vehicles,
-      this.world.raceRivals,
-      this.isTouchDevice,
-      this.isSoftwareGl,
-      maxAniso,
-    );
-    this.actionWeatherPack = new BharatActionAndWeatherPack(
-      this.scene,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      this.isTouchDevice,
-      {
-        onAddCash: (amount, reason) => {
-          this.cash = Math.max(0, this.cash + amount);
-          if (amount > 0 && reason) this.pushPopup(`+$${amount.toLocaleString()} ${reason}`, 'gold');
-          this.emitHud();
-        },
-        onSpendCash: (amount, _reason) => {
-          if (this.cash < amount) return false;
-          this.cash -= amount;
-          this.emitHud();
-          return true;
-        },
-        onAddRespect: (amount) => {
-          this.respect += amount;
-          this.emitHud();
-        },
-        onAddWanted: (stars) => {
-          this.raiseWanted(stars);
-        },
-        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
-        onSetWaypoint: (x, z, _label) => this.setCustomWaypoint(x, z),
-        onThunderFlash: () => {
-          this.lightningFlash = Math.max(this.lightningFlash, 0.85);
-          gameAudio.playThunder();
-        },
-      },
-    );
-    this.drivingAndSkyPack = new BharatDrivingAndSkyPack(
-      this.scene,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      this.isTouchDevice,
-      () => {
-        gameAudio.playExplosion();
-        this.showBanner('SPIKE STRIP HIT!', 'Police roadblock slowed your tires!', 'alert');
-      },
-    );
-    this.fullEffectsPack = new BharatFullEffectsPack(
-      this.scene,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      this.isTouchDevice,
-    );
-    this.stuntChampionship = new BharatStuntChampionshipPack({
-      onRingCleared: (idx, total, reward) => {
-        this.cash += reward;
-        this.respect += 40;
-        gameAudio.playStashPickup();
-        this.pushPopup(`Ring ${idx}/${total} +$${reward}`, 'cyan');
-      },
-      onMegaJumpLanded: (distM, isNewBest, bonusCash) => {
-        this.cash += bonusCash;
-        this.respect += 75;
-        gameAudio.playCashRegister();
-        this.showBanner(
-          isNewBest ? `NEW STUNT RECORD: ${distM}m!` : `MEGA JUMP: ${distM}m`,
-          `+$${bonusCash.toLocaleString()} Prize · Respect +75`,
-          'sunset',
-        );
-        this.saveCareer();
-      },
-      onChampionshipComplete: (timeSec, reward) => {
-        this.cash += reward;
-        this.respect += 250;
-        gameAudio.playMissionComplete();
-        this.showBanner('CHAMPIONSHIP CLEARED!', `All 8 Rings in ${timeSec}s · +$${reward.toLocaleString()}!`, 'neon');
-        this.saveCareer();
-      },
-      onBoostPad: () => {
-        this.nitroActive = true;
-        this.nitroFuel = Math.min(100, this.nitroFuel + 28);
-        gameAudio.playNitroWhoosh();
-      },
-    });
-    this.mainWorldGroup.add(this.stuntChampionship.group);
-
-    this.expansionPack = new BharatGameplayExpansionPack(
-      {
-        onTollPassed: (fee, isVip, gateLabel) => {
-          if (isVip) {
-            this.pushPopup(`${gateLabel} · VIP Siren Free Pass!`, 'cyan');
-          } else {
-            this.cash = Math.max(0, this.cash - fee);
-            this.pushPopup(`${gateLabel} · FASTag -$${fee}`, 'gold');
-          }
-        },
-        onCarWashProgress: (pct, finished) => {
-          if (finished) {
-            this.pushPopup('Foam Car Wash Complete · Showroom Shine!', 'cyan');
-            this.spawnBurst(50, 1.8, 38, 16, 0xf8fafc, 4.2);
-          } else if (pct === 50) {
-            gameAudio.playCarWashSpray();
-          }
-        },
-        onLeagueCountdownTick: (label, isGo) => {
-          this.showBanner(isGo ? 'GO! GO! GO!' : `MIDNIGHT LEAGUE · ${label}`, isGo ? 'Full throttle!' : 'Rev it up!', isGo ? 'neon' : 'sunset');
-        },
-        onLeagueFinished: (mode, position, prize, metricValue, isNewBest) => {
-          this.cash += prize;
-          this.respect += position === 1 ? 140 : 60;
-          if (mode === 'drift' && metricValue > this.driftBest) {
-            this.driftBest = Math.round(metricValue);
-          }
-          this.showBanner(
-            isNewBest ? `NEW ${mode.toUpperCase()} RECORD!` : `FINISH P${position}!`,
-            `${mode === 'drag' ? `${metricValue}s` : `${metricValue} pts`} · +$${prize.toLocaleString()}`,
-            position === 1 ? 'neon' : 'sunset',
-          );
-          if (this.multiplayer && this.mpStatus.roomCode) {
-            this.multiplayer.sendCoopRace('coop:race_finish', mode, metricValue);
-          }
-          this.saveCareer();
-        },
-        onSwatDeployed: (count) => {
-          this.showBanner('5-STAR SWAT RAPPEL!', `${count} tactical officers fast-roping from chopper!`, 'alert');
-        },
-        onRoadblockSlowMo: () => {
-          this.cameraShake = Math.max(this.cameraShake, 0.42);
-          this.cinematicPack?.triggerHitstop(0.055);
-        },
-        onBurst: (x, y, z, count, colorHex, speed) => {
-          this.spawnBurst(x, y, z, count, colorHex, speed);
-        },
-        onPlaySfx: (kind) => {
-          if (kind === 'beep') gameAudio.playCheckpoint();
-          else if (kind === 'go') gameAudio.playMissionStart();
-          else if (kind === 'wash') gameAudio.playCarWashSpray();
-          else if (kind === 'impact') gameAudio.playExplosion();
-          else if (kind === 'cash') gameAudio.playCashRegister();
-        },
-      },
-      this.textures,
-    );
-    this.mainWorldGroup.add(this.expansionPack.group);
-    this.cinematicPack = new BharatCinematicPack(this.scene);
     this.remotePeersGroup.name = 'MultiplayerRemotePeers';
     this.mainWorldGroup.add(this.remotePeersGroup);
-    // Upgrade flat vertical 2D PlaneGeometry signs, banners, screens & windows across main city, interiors, lobby & cockpit (skipping transparent windshields/glows)
-    upgradeFlatPlanesTo3D(this.mainWorldGroup, { maxCount: 160 });
-    upgradeFlatPlanesTo3D(this.scene, { skipTransparent: true, maxCount: 60 });
+    // Defer heavy non-lobby city packs into progressive background chunks so the lobby renders immediately.
+    this.deferredInitQueue.push(
+      () => {
+        this.ghatHills = new GhatHillsAndNaturePack(
+          this.scene,
+          this.isTouchDevice,
+          this.isSoftwareGl,
+          maxAniso,
+        );
+      },
+      () => {
+        this.streetInteriorRealism = new StreetAndInteriorRealismPack(
+          this.scene,
+          this.mainWorldGroup,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          this.isTouchDevice,
+          this.isSoftwareGl,
+          maxAniso,
+        );
+      },
+      () => {
+        this.world3DDetail = new World3DDetailPack({
+          scene: this.scene,
+          colliders: this.world.colliders,
+          getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+          isTouchDevice: this.isTouchDevice,
+          isSoftwareGl: this.isSoftwareGl,
+        });
+        this.scene.add(this.world3DDetail.root);
+      },
+      () => {
+        this.volumetricWeatherFX = new VolumetricWeatherFX(this.isTouchDevice, this.isSoftwareGl);
+        this.scene.add(this.volumetricWeatherFX.root);
+        this.destructibles = new DestructiblesSystem(
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          this.isTouchDevice,
+        );
+        this.scene.add(this.destructibles.root);
+      },
+      () => {
+        this.underwaterReef = new UnderwaterReefSystem(this.isTouchDevice);
+        this.scene.add(this.underwaterReef.root);
+        this.indianGaliyan = new IndianGaliyanPack(this.isTouchDevice);
+        this.scene.add(this.indianGaliyan.root);
+      },
+      () => {
+        this.bharatPhysics = new BharatPhysicsDestructionEngine((x, z) => this.world.getSurfaceHeight(x, z));
+        this.scene.add(this.bharatPhysics.root);
+        this.streetSmash = new IndianViralStreetSmashSystem((x, z) => this.world.getSurfaceHeight(x, z));
+        this.scene.add(this.streetSmash.root);
+        this.bollywoodStunts = new BollywoodStuntsAndCombatSystem((x, z) => this.world.getSurfaceHeight(x, z));
+        this.scene.add(this.bollywoodStunts.root);
+      },
+      () => {
+        this.bikeIkRacing = new BikeIkAndRacingPack(
+          this.scene,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          this.world.vehicles,
+          this.world.raceRivals,
+          this.isTouchDevice,
+          this.isSoftwareGl,
+          maxAniso,
+        );
+      },
+      () => {
+        this.actionWeatherPack = new BharatActionAndWeatherPack(
+          this.scene,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          this.isTouchDevice,
+          {
+            onAddCash: (amount, reason) => {
+              this.cash = Math.max(0, this.cash + amount);
+              if (amount > 0 && reason) this.pushPopup(`+$${amount.toLocaleString()} ${reason}`, 'gold');
+              this.emitHud();
+            },
+            onSpendCash: (amount, _reason) => {
+              if (this.cash < amount) return false;
+              this.cash -= amount;
+              this.emitHud();
+              return true;
+            },
+            onAddRespect: (amount) => {
+              this.respect += amount;
+              this.emitHud();
+            },
+            onAddWanted: (stars) => {
+              this.raiseWanted(stars);
+            },
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onSetWaypoint: (x, z, _label) => this.setCustomWaypoint(x, z),
+            onThunderFlash: () => {
+              this.lightningFlash = Math.max(this.lightningFlash, 0.85);
+              gameAudio.playThunder();
+            },
+          },
+        );
+        this.drivingAndSkyPack = new BharatDrivingAndSkyPack(
+          this.scene,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          this.isTouchDevice,
+          () => {
+            gameAudio.playExplosion();
+            this.showBanner('SPIKE STRIP HIT!', 'Police roadblock slowed your tires!', 'alert');
+          },
+        );
+        this.fullEffectsPack = new BharatFullEffectsPack(
+          this.scene,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          this.isTouchDevice,
+        );
+      },
+      () => {
+        this.stuntChampionship = new BharatStuntChampionshipPack({
+          onRingCleared: (idx, total, reward) => {
+            this.cash += reward;
+            this.respect += 40;
+            gameAudio.playStashPickup();
+            this.pushPopup(`Ring ${idx}/${total} +$${reward}`, 'cyan');
+          },
+          onMegaJumpLanded: (distM, isNewBest, bonusCash) => {
+            this.cash += bonusCash;
+            this.respect += 75;
+            gameAudio.playCashRegister();
+            this.showBanner(
+              isNewBest ? `NEW STUNT RECORD: ${distM}m!` : `MEGA JUMP: ${distM}m`,
+              `+$${bonusCash.toLocaleString()} Prize · Respect +75`,
+              'sunset',
+            );
+            this.saveCareer();
+          },
+          onChampionshipComplete: (timeSec, reward) => {
+            this.cash += reward;
+            this.respect += 250;
+            gameAudio.playMissionComplete();
+            this.showBanner('CHAMPIONSHIP CLEARED!', `All 8 Rings in ${timeSec}s · +$${reward.toLocaleString()}!`, 'neon');
+            this.saveCareer();
+          },
+          onBoostPad: () => {
+            this.nitroActive = true;
+            this.nitroFuel = Math.min(100, this.nitroFuel + 28);
+            gameAudio.playNitroWhoosh();
+          },
+        });
+        this.mainWorldGroup.add(this.stuntChampionship.group);
+      },
+      () => {
+        this.expansionPack = new BharatGameplayExpansionPack(
+          {
+            onTollPassed: (fee, isVip, gateLabel) => {
+              if (isVip) {
+                this.pushPopup(`${gateLabel} · VIP Siren Free Pass!`, 'cyan');
+              } else {
+                this.cash = Math.max(0, this.cash - fee);
+                this.pushPopup(`${gateLabel} · FASTag -$${fee}`, 'gold');
+              }
+            },
+            onCarWashProgress: (pct, finished) => {
+              if (finished) {
+                this.pushPopup('Foam Car Wash Complete · Showroom Shine!', 'cyan');
+                this.spawnBurst(50, 1.8, 38, 16, 0xf8fafc, 4.2);
+              } else if (pct === 50) {
+                gameAudio.playCarWashSpray();
+              }
+            },
+            onLeagueCountdownTick: (label, isGo) => {
+              this.showBanner(isGo ? 'GO! GO! GO!' : `MIDNIGHT LEAGUE · ${label}`, isGo ? 'Full throttle!' : 'Rev it up!', isGo ? 'neon' : 'sunset');
+            },
+            onLeagueFinished: (mode, position, prize, metricValue, isNewBest) => {
+              this.cash += prize;
+              this.respect += position === 1 ? 140 : 60;
+              if (mode === 'drift' && metricValue > this.driftBest) {
+                this.driftBest = Math.round(metricValue);
+              }
+              this.showBanner(
+                isNewBest ? `NEW ${mode.toUpperCase()} RECORD!` : `FINISH P${position}!`,
+                `${mode === 'drag' ? `${metricValue}s` : `${metricValue} pts`} · +$${prize.toLocaleString()}`,
+                position === 1 ? 'neon' : 'sunset',
+              );
+              if (this.multiplayer && this.mpStatus.roomCode) {
+                this.multiplayer.sendCoopRace('coop:race_finish', mode, metricValue);
+              }
+              this.saveCareer();
+            },
+            onSwatDeployed: (count) => {
+              this.showBanner('5-STAR SWAT RAPPEL!', `${count} tactical officers fast-roping from chopper!`, 'alert');
+            },
+            onRoadblockSlowMo: () => {
+              this.cameraShake = Math.max(this.cameraShake, 0.42);
+              this.cinematicPack?.triggerHitstop(0.055);
+            },
+            onBurst: (x, y, z, count, colorHex, speed) => {
+              this.spawnBurst(x, y, z, count, colorHex, speed);
+            },
+            onPlaySfx: (kind) => {
+              if (kind === 'beep') gameAudio.playCheckpoint();
+              else if (kind === 'go') gameAudio.playMissionStart();
+              else if (kind === 'wash') gameAudio.playCarWashSpray();
+              else if (kind === 'impact') gameAudio.playExplosion();
+              else if (kind === 'cash') gameAudio.playCashRegister();
+            },
+          },
+          this.textures,
+        );
+        this.mainWorldGroup.add(this.expansionPack.group);
+        this.cinematicPack = new BharatCinematicPack(this.scene);
+      },
+      () => {
+        this.megaExpansion = new BharatMegaExpansionPack(
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          {
+            onAddCash: (amount, reason) => {
+              this.cash = Math.max(0, this.cash + amount);
+              this.careerStats.cashEarned += Math.max(0, amount);
+              if (amount > 0 && reason) this.pushPopup(`+$${amount.toLocaleString()} ${reason}`, 'gold');
+              this.emitHud();
+            },
+            onSpendCash: (amount) => {
+              if (this.cash < amount) return false;
+              this.cash -= amount;
+              this.emitHud();
+              return true;
+            },
+            onAddRespect: (amount) => {
+              this.respect += amount;
+              this.emitHud();
+            },
+            onAddWanted: (stars) => this.raiseWanted(stars),
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onPopup: (text, tone) =>
+              this.pushPopup(
+                text,
+                tone === 'red' ? 'alert' : tone === 'green' ? 'cash' : tone,
+              ),
+            onSetWaypoint: (x, z) => this.setCustomWaypoint(x, z),
+            onBurst: (x, y, z, count, colorHex, speed) => this.spawnBurst(x, y, z, count, colorHex, speed),
+            onDholBeat: (accent, volume) => gameAudio.playDholBeat(accent, volume),
+            onSpawnSquad: (x, z, count) => {
+              for (let i = 0; i < count; i++) {
+                const ang = (i / Math.max(1, count)) * Math.PI * 2;
+                const sx = x + Math.cos(ang) * 4.5;
+                const sz = z + Math.sin(ang) * 4.5;
+                const rig = createNpcCharacter(0x10b981, 0x0f172a, 0xb47b56, false, this.textures, 'smg', 'gang', 0x047857);
+                rig.group.position.set(sx, this.world.getSurfaceHeight(sx, sz), sz);
+                this.scene.add(rig.group);
+                this.world.npcs.push({
+                  id: `empire_squad_${Date.now()}_${i}`,
+                  role: 'gang',
+                  archetype: 'gang',
+                  isAlly: true,
+                  rig,
+                  x: sx,
+                  z: sz,
+                  homeX: sx,
+                  homeZ: sz,
+                  heading: ang,
+                  lookYaw: 0,
+                  walkCycle: 0,
+                  speed: 4.1,
+                  hp: 160,
+                  maxHp: 160,
+                  state: 'fighting',
+                  reactionState: 'none',
+                  reactionTimer: 0,
+                  chatterCooldown: 6,
+                  weapon: 'smg',
+                  downedTimer: 0,
+                  attackCooldown: 0.45,
+                  missionEnemy: false,
+                  waypoints: [{ x: sx, z: sz }],
+                  wpIndex: 0,
+                  pauseTimer: 0,
+                });
+              }
+            },
+            onSpawnRaidEnemies: (turfId, turfX, turfZ, radius, count) => {
+              for (let i = 0; i < count; i++) {
+                const ang = (i / Math.max(1, count)) * Math.PI * 2 + 0.3;
+                const ex = turfX + Math.cos(ang) * (radius * 0.72);
+                const ez = turfZ + Math.sin(ang) * (radius * 0.72);
+                const rig = createNpcCharacter(0x9333ea, 0x111827, 0xb47b56, false, this.textures, 'smg', 'gang', 0x7e22ce);
+                rig.group.position.set(ex, this.world.getSurfaceHeight(ex, ez), ez);
+                this.scene.add(rig.group);
+                this.world.npcs.push({
+                  id: `turf_raid_${turfId}_${Date.now()}_${i}`,
+                  role: 'gang',
+                  archetype: 'gang',
+                  rig,
+                  x: ex,
+                  z: ez,
+                  homeX: ex,
+                  homeZ: ez,
+                  heading: ang + Math.PI,
+                  lookYaw: 0,
+                  walkCycle: 0,
+                  speed: 3.6,
+                  hp: 95,
+                  maxHp: 95,
+                  state: 'fighting',
+                  reactionState: 'none',
+                  reactionTimer: 0,
+                  chatterCooldown: 6,
+                  weapon: 'smg',
+                  downedTimer: 0,
+                  attackCooldown: 0.6,
+                  missionEnemy: false,
+                  waypoints: [{ x: ex, z: ez }],
+                  wpIndex: 0,
+                  pauseTimer: 0,
+                });
+              }
+            },
+            onPlaySfx: (kind) => {
+              if (kind === 'patang') gameAudio.playPatangCut();
+              else if (kind === 'lantern') gameAudio.playLanternChime();
+              else if (kind === 'convoy') gameAudio.playConvoyAlert();
+              else if (kind === 'cash') gameAudio.playCashRegister();
+              else if (kind === 'raid') gameAudio.playMissionStart();
+              else if (kind === 'hydraulic') gameAudio.playJcbHydraulic();
+              else if (kind === 'zipline') gameAudio.playZiplineWhoosh();
+            },
+            onSaveCareer: () => this.saveCareer(),
+          },
+        );
+        if (this.pendingMegaSaveData) {
+          this.megaExpansion.loadSaveData(this.pendingMegaSaveData);
+          this.pendingMegaSaveData = null;
+        }
+        this.megaExpansion.getExtraZiplines().forEach((zl, idx) => {
+          const rig = createZiplineRig(zl.ax, zl.ay, zl.az, zl.bx, zl.by, zl.bz);
+          this.mainWorldGroup.add(rig.group);
+          this.world.ziplines.push({
+            id: `mega_zip_${idx}`,
+            label: `Skyline Zipline ${idx + 1}`,
+            x1: zl.ax,
+            y1: zl.ay,
+            z1: zl.az,
+            x2: zl.bx,
+            y2: zl.by,
+            z2: zl.bz,
+            rig,
+          });
+        });
+        this.mainWorldGroup.add(this.megaExpansion.root);
+      },
+      () => {
+        // Upgrade flat vertical 2D PlaneGeometry signs, banners, screens & windows across main city, interiors, lobby & cockpit (skipping transparent windshields/glows)
+        upgradeFlatPlanesTo3D(this.mainWorldGroup, { maxCount: 160 });
+        upgradeFlatPlanesTo3D(this.scene, { skipTransparent: true, maxCount: 60 });
+      },
+    );
+    this.worldStreamTotal = this.deferredInitQueue.length;
 
     this.multiplayer = new MultiplayerClient({
       onStatusChange: (status) => {
@@ -3559,6 +3741,7 @@ export class LeonidaEngine {
     this.positionLobbyShowcase();
     this.emitHud();
     this.scheduleNextFrame();
+    this.startBackgroundStreaming();
   }
 
   private get activeRig(): CharacterRig {
@@ -4042,7 +4225,11 @@ export class LeonidaEngine {
         }
       }
       if (code === 'KeyF') {
-        if (this.activeGta6Interior === 'iron_gym' && this.activeGymStation) {
+        this.megaHijackEdge = true;
+        if (this.megaExpansion?.baraatHijacked) {
+          this.megaExpansion.exitBaraat();
+          this.pushPopup('Stepped off Baraat DJ Deck', 'cyan');
+        } else if (this.activeGta6Interior === 'iron_gym' && this.activeGymStation) {
           this.exitGymStation();
         } else if (this.salonChair || this.fightState.active || this.footballState.active) {
           this.resetVenueActivities(false);
@@ -4050,7 +4237,10 @@ export class LeonidaEngine {
           this.toggleEnterExitVehicle();
         }
       }
-      else if (code === 'KeyE') this.interactWithNearbySpot();
+      else if (code === 'KeyE') {
+        this.megaActionEdge = true;
+        this.interactWithNearbySpot();
+      }
       else if (code === 'Tab') this.switchProtagonist();
       else if (code === 'KeyH' && e.shiftKey) this.toggleHudMinimal();
       else if (code === 'KeyH') {
@@ -4308,6 +4498,7 @@ export class LeonidaEngine {
         driftBest: this.driftBest,
         stuntBestM: this.stuntChampionship?.getHudState().bestJumpDistM ?? 0,
         stuntBestTimeSec: this.stuntChampionship?.getHudState().bestTimeSec ?? 0,
+        megaExpansion: this.megaExpansion?.getSaveData() ?? this.pendingMegaSaveData ?? undefined,
       };
       window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -4333,6 +4524,10 @@ export class LeonidaEngine {
         }
         if (typeof data.cash === 'number') this.cash = data.cash;
         if (typeof data.pendingEmpireCash === 'number') this.pendingEmpireCash = data.pendingEmpireCash;
+        if (data.megaExpansion) {
+          if (this.megaExpansion) this.megaExpansion.loadSaveData(data.megaExpansion);
+          else this.pendingMegaSaveData = data.megaExpansion;
+        }
         if (typeof data.respect === 'number') this.respect = data.respect;
         if (typeof data.kills === 'number') this.kills = data.kills;
         if (typeof data.fitnessLevel === 'number') this.fitnessLevel = data.fitnessLevel;
@@ -4497,6 +4692,112 @@ export class LeonidaEngine {
     this.spawnBurst(this.playerX, 1.4, this.playerZ, 18, 0x34d399, 5.2);
     this.showBanner('Empire Vault Collected!', `+$${collected.toLocaleString()} added to wallet · +35 Respect`, 'neon');
     this.saveCareer();
+    this.emitHud();
+  }
+
+  public upgradeEmpireBusiness(businessId: string): void {
+    gameAudio.init();
+    if (!this.megaExpansion) return;
+    const turfsLite: TurfZoneState[] = this.world.turfs.map((t) => ({
+      id: t.id,
+      name: t.name,
+      x: t.x,
+      z: t.z,
+      radius: t.radius,
+      captured: t.captured,
+      enemiesLeft: 0,
+    }));
+    if (this.megaExpansion.upgradeBusiness(businessId, turfsLite)) {
+      this.emitHud();
+    }
+  }
+
+  public callEmpireSquad(): void {
+    gameAudio.init();
+    this.megaExpansion?.callSquadBackup(this.playerX, this.playerZ);
+    this.emitHud();
+  }
+
+  public startEmpireContract(kind: 'food_delivery' | 'vip_taxi'): void {
+    gameAudio.init();
+    this.megaExpansion?.startContract(kind, this.playerX, this.playerZ);
+    this.emitHud();
+  }
+
+  public trackArmoredConvoy(): void {
+    gameAudio.init();
+    this.megaExpansion?.triggerConvoyTrack();
+    this.emitHud();
+  }
+
+  public launchSkyLanterns(): void {
+    gameAudio.init();
+    this.megaExpansion?.launchSkyLanterns(this.playerX, this.playerZ);
+    this.emitHud();
+  }
+
+  public spawnMegaVehicle(kind: 'jcb_excavator' | 'road_roller' | 'bullet_350'): void {
+    gameAudio.init();
+    const spec = { ...VEHICLE_SPECS[kind] };
+    const sx = this.playerX + Math.sin(this.playerHeading) * 6.5;
+    const sz = this.playerZ + Math.cos(this.playerHeading) * 6.5;
+    const sy = this.world.getSurfaceHeight(sx, sz);
+    const rig = createVehicleMesh(spec, this.textures, false);
+    rig.group.position.set(sx, sy, sz);
+    rig.group.rotation.y = this.playerHeading;
+    this.scene.add(rig.group);
+    const nv: WorldVehicle = {
+      id: `mega_${kind}_${Date.now()}`,
+      spec,
+      rig,
+      x: sx,
+      y: sy,
+      z: sz,
+      heading: this.playerHeading,
+      speed: 0,
+      vy: 0,
+      vx: 0,
+      vz: 0,
+      steerAngle: 0,
+      wheelSpin: 0,
+      rotorSpin: 0,
+      isTraffic: false,
+      isPatrol: false,
+      modColorIndex: 0,
+      turbo: false,
+      neon: false,
+      spoiler: false,
+      truckArt: false,
+      rimStyle: 'alloy',
+      suspensionMode: 'stock',
+      windowTint: 'clear',
+      hornStyle: kind === 'bullet_350' ? 'stock' : 'truck_air',
+      hp: kind === 'bullet_350' ? 140 : 280,
+      maxHp: kind === 'bullet_350' ? 140 : 280,
+      fuel: 100,
+      maxFuel: 100,
+      suspY: 0,
+      suspVy: 0,
+      deformPitch: 0,
+      flipRoll: 0,
+      waterSinkProgress: 0,
+      headlightBroken: false,
+      wrecked: false,
+      wreckTimer: 0,
+      spawnX: sx,
+      spawnZ: sz,
+      spawnHeading: this.playerHeading,
+      baseColor: spec.primaryColor,
+      dirtLevel: 0,
+      hoodPopped: 0,
+      trunkOpen: false,
+      trunkAngle: 0,
+    };
+    this.world.vehicles.push(nv);
+    this.mainVehicles.push(nv);
+    this.spawnBurst(sx, sy + 1.2, sz, 14, 0xf59e0b, 4.5);
+    gameAudio.playCashRegister();
+    this.showBanner(`${spec.name} Delivered!`, 'Step close and press [F] to drive!', 'neon');
     this.emitHud();
   }
 
@@ -4797,6 +5098,30 @@ export class LeonidaEngine {
     this.emitHud();
   }
 
+  public setIntroCoverActive(active: boolean): void {
+    if (this.introCoverActive === active) return;
+    this.introCoverActive = active;
+    if (active && this.phase === 'title') {
+      // Smooth lightweight live 3D title mode: crisp 1x cap, no heavy shadows or post-FX.
+      this.renderer.shadowMap.enabled = false;
+      this.renderer.setPixelRatio(Math.min(1.0, this.computeTargetDpr()));
+      if (this.bloomPass) this.bloomPass.enabled = false;
+      if (this.bokehPass) this.bokehPass.enabled = false;
+    } else {
+      const isLow = this.graphicsQuality === 'low' || this.isSoftwareGl;
+      const dpr = this.computeTargetDpr();
+      this.renderer.shadowMap.enabled = !isLow;
+      this.renderer.shadowMap.needsUpdate = true;
+      this.renderer.setPixelRatio(dpr);
+      if (this.composer) {
+        this.composer.setPixelRatio(dpr);
+      }
+      if (this.bloomPass) {
+        this.bloomPass.enabled = this.shouldUseBloom();
+      }
+    }
+  }
+
   public setMasterVolume(vol: number): void {
     gameAudio.setVolume(vol);
     this.emitHud();
@@ -4948,6 +5273,8 @@ export class LeonidaEngine {
   }
 
   public startGame(who?: ProtagonistId, spawnId: LobbySpawnId = 'ocean_drive'): void {
+    this.setIntroCoverActive(false);
+    this.flushDeferredInit();
     gameAudio.init();
     if (who) {
       this.protagonist = who;
@@ -8633,10 +8960,39 @@ export class LeonidaEngine {
     gameAudio.init();
     if (!this.currentVehicle) return;
     const v = this.currentVehicle;
-    gameAudio.playHorn(v.spec.kind, v.hornStyle);
+    if (
+      v.spec.kind === 'desi_truck' ||
+      v.spec.kind === 'double_decker' ||
+      v.spec.kind === 'jcb_excavator' ||
+      v.spec.kind === 'road_roller' ||
+      v.spec.kind === 'tractor'
+    ) {
+      gameAudio.playDesiMusicalHorn(
+        v.spec.kind === 'jcb_excavator' || v.spec.kind === 'road_roller' ? 3 : 1,
+      );
+      if (v.spec.kind === 'jcb_excavator') gameAudio.playJcbHydraulic();
+    } else {
+      gameAudio.playHorn(v.spec.kind, v.hornStyle);
+    }
     this.lastHornX = v.x;
     this.lastHornZ = v.z;
     this.lastHornTimer = 2.8;
+    // Part nearby traffic lanes when blasting horn
+    const fwdX = Math.sin(v.heading);
+    const fwdZ = Math.cos(v.heading);
+    const rightX = Math.cos(v.heading);
+    const rightZ = -Math.sin(v.heading);
+    for (const other of this.world.vehicles) {
+      if (other === v || !other.isTraffic) continue;
+      const dx = other.x - v.x;
+      const dz = other.z - v.z;
+      const along = dx * fwdX + dz * fwdZ;
+      const side = dx * rightX + dz * rightZ;
+      if (along > 3 && along < 26 && Math.abs(side) < 6) {
+        other.x += rightX * (side >= 0 ? 1.4 : -1.4);
+        other.z += rightZ * (side >= 0 ? 1.4 : -1.4);
+      }
+    }
     this.stateWorlds?.active?.extras.notifyHorn(v.x, v.z);
     this.cityExtras?.scarePigeonsNear(v.x, v.z, 22);
     this.gta4World?.scatterBirdsAt(v.x, v.z, 28);
@@ -10271,6 +10627,13 @@ export class LeonidaEngine {
       }
       if (finalDmg >= 12) {
         gameAudio.playGlassShatter(Math.min(1, finalDmg / 26));
+        this.bharatPhysics?.applyCrashDamage(
+          v,
+          finalDmg,
+          Math.sin(v.heading),
+          Math.cos(v.heading),
+          false,
+        );
       }
       if (v === this.currentVehicle && finalDmg >= 20 && Math.abs(v.speed) > 18) {
         this.cameraShake = Math.max(this.cameraShake, 0.72);
@@ -13780,6 +14143,59 @@ export class LeonidaEngine {
       chopperZ: this.chopperZ,
       carWashActive: this.carWashTimer > 0,
     });
+    if (this.megaExpansion) {
+      const steerIn =
+        (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight') ? 1 : 0) -
+        (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft') ? 1 : 0);
+      const thrIn =
+        (this.heldKeys.has('KeyW') || this.heldKeys.has('ArrowUp') ? 1 : 0) -
+        (this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown') ? 1 : 0);
+      const trainPos = this.world.metroTrain?.position;
+      if (this.elapsed - this.megaTurfsCacheAt >= 0.35 || this.megaTurfsCache.length !== this.world.turfs.length) {
+        this.megaTurfsCacheAt = this.elapsed;
+        this.megaTurfsCache = this.world.turfs.map((t) => ({
+          id: t.id,
+          name: t.name,
+          x: t.x,
+          z: t.z,
+          radius: t.radius,
+          captured: t.captured,
+          enemiesLeft: t.captured
+            ? 0
+            : this.world.npcs.filter(
+                (n) => n.role === 'gang' && !n.isAlly && n.state !== 'downed' && Math.hypot(n.x - t.x, n.z - t.z) <= t.radius + 8,
+              ).length,
+        }));
+      }
+      const turfsLite = this.megaTurfsCache;
+      const megaOut = this.megaExpansion.update({
+        dt,
+        elapsed: this.elapsed,
+        isMainOutdoor: isMainOutdoor && !this.customMapSystem?.isReplacingCity(),
+        isNightOrGolden: this.gameTimeHours >= 17.5 || this.gameTimeHours < 6,
+        playerX: apX,
+        playerY: veh ? veh.y : this.world.getSurfaceHeight(apX, apZ) + this.playerY,
+        playerZ: apZ,
+        playerHeading: veh ? veh.heading : this.playerHeading,
+        speedKmh: speedKmhNow,
+        isDriving: Boolean(veh),
+        trainX: trainPos ? trainPos.x : -999,
+        trainZ: trainPos ? trainPos.z : -999,
+        turfs: turfsLite,
+        steerInput: steerIn,
+        throttleInput: thrIn,
+        actionPressed: this.megaActionEdge,
+        hijackPressed: this.megaHijackEdge,
+      });
+      this.megaActionEdge = false;
+      this.megaHijackEdge = false;
+      if (megaOut.hijackedDelta) {
+        this.playerX = megaOut.hijackedDelta.x;
+        this.playerZ = megaOut.hijackedDelta.z;
+        this.playerY = 2.6;
+        this.playerHeading = megaOut.hijackedDelta.heading;
+      }
+    }
     let nearestTrafficDistM = 999;
     let nearestTrafficSide = 0;
     if (veh && speedKmhNow > 68) {
@@ -14147,43 +14563,50 @@ export class LeonidaEngine {
           this.spawnBurst(veh.x, veh.y + 1.1, veh.z, 10, 0x38bdf8, 5.2);
         }
       }
-      // Bharat Physics, Road Dynamics & Speed Breakers
-      const physRes = this.bharatPhysics?.update(dt, this.world.vehicles, veh, this.weather === 'rain');
-      if (physRes?.speedBreakerHit) {
-        this.cameraShake = Math.max(this.cameraShake, 0.22);
-      }
+      if (ngMain && !ngIndoors) {
+        // Bharat Physics, Road Dynamics & Speed Breakers
+        const isWetRoad = this.weather === 'rain' || this.weather === 'storm' || this.weatherWetness > 0.25;
+        const physRes = this.bharatPhysics?.update(dt, this.world.vehicles, veh, isWetRoad);
+        if (physRes?.speedBreakerHit) {
+          this.cameraShake = Math.max(this.cameraShake, 0.22);
+        }
 
-      // Indian Viral Street Smash (Chai, Pani-Puri, Barricades)
-      if (this.bharatPhysics) {
-        const smashRes = this.streetSmash?.update(dt, veh, this.bharatPhysics);
-        if (smashRes?.chaosToast) {
-          this.cameraShake = Math.max(this.cameraShake, 0.18);
-          this.cash += smashRes.chaosScore;
-          const curMult = (this.chaosCombo?.multiplier ?? 0) + 1;
-          this.chaosCombo = {
-            multiplier: curMult,
-            title: smashRes.chaosToast,
-            score: (this.chaosCombo?.score ?? 0) + smashRes.chaosScore,
-            timer: 3.8,
-          };
-          this.showBanner(smashRes.chaosToast, 'DESI STREET CHAOS!', 'neon');
+        // Indian Viral Street Smash (Chai, Pani-Puri, Barricades)
+        if (this.bharatPhysics) {
+          const smashRes = this.streetSmash?.update(dt, veh, this.bharatPhysics);
+          if (smashRes?.chaosToast) {
+            this.cameraShake = Math.max(this.cameraShake, 0.18);
+            this.cash += smashRes.chaosScore;
+            const curMult = (this.chaosCombo?.multiplier ?? 0) + 1;
+            this.chaosCombo = {
+              multiplier: curMult,
+              title: smashRes.chaosToast,
+              score: (this.chaosCombo?.score ?? 0) + smashRes.chaosScore,
+              timer: 3.8,
+            };
+            this.showBanner(smashRes.chaosToast, 'DESI STREET CHAOS!', 'neon');
+            this.emitHud();
+          }
+        }
+        if (this.chaosCombo) {
+          this.chaosCombo.timer -= dt;
+          if (this.chaosCombo.timer <= 0) this.chaosCombo = null;
+        }
+
+        // Bollywood Stunt Ramps & Aerial Rolls
+        const rollInput = (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft')) ? -1 : (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight')) ? 1 : 0;
+        const stuntRes = this.bollywoodStunts?.update(dt, veh, rollInput);
+        this.stuntHudState = stuntRes?.stuntHud ?? null;
+        this.stuntSlowMoScale = stuntRes?.slowMoScale ?? 1.0;
+        if (stuntRes?.stuntToast) {
+          this.cash += stuntRes.stuntCash;
+          this.respect += 250;
+          this.showBanner(stuntRes.stuntToast, 'BOLLYWOOD STUNT DHAMAKA!', 'sunset');
           this.emitHud();
         }
-      }
-      if (this.chaosCombo) {
-        this.chaosCombo.timer -= dt;
-        if (this.chaosCombo.timer <= 0) this.chaosCombo = null;
-      }
-
-      // Bollywood Stunt Ramps & Aerial Rolls
-      const rollInput = (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft')) ? -1 : (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight')) ? 1 : 0;
-      const stuntRes = this.bollywoodStunts?.update(dt, veh, rollInput);
-      this.stuntHudState = stuntRes?.stuntHud ?? null;
-      if (stuntRes?.stuntToast) {
-        this.cash += stuntRes.stuntCash;
-        this.respect += 250;
-        this.showBanner(stuntRes.stuntToast, 'BOLLYWOOD STUNT DHAMAKA!', 'sunset');
-        this.emitHud();
+      } else {
+        this.stuntHudState = null;
+        this.stuntSlowMoScale = 1.0;
       }
       this.underwaterReef?.update(dt, this.elapsed, ngMain && !ngIndoors);
       if (this.underwaterReef && (this.isSwimming || this.isDiving)) {
@@ -19380,6 +19803,23 @@ export class LeonidaEngine {
       }
     }
 
+    if (v.spec.kind === 'jcb_excavator') {
+      const fBoom = v.rig.bodyTilt.userData.jcbFrontBoom as THREE.Group | undefined;
+      const rBoom = v.rig.bodyTilt.userData.jcbRearBoom as THREE.Group | undefined;
+      const bcn = v.rig.bodyTilt.userData.amberBeacon as THREE.Mesh | undefined;
+      if (fBoom) fBoom.rotation.x = Math.sin(this.elapsed * 2.1) * 0.08 + (accelInput > 0 ? -0.14 : 0.05);
+      if (rBoom) rBoom.rotation.x = Math.sin(this.elapsed * 1.6 + 1.0) * 0.1;
+      if (bcn && bcn.material instanceof THREE.MeshStandardMaterial) {
+        bcn.material.emissiveIntensity = 1.0 + Math.abs(Math.sin(this.elapsed * 10)) * 2.1;
+      }
+    } else if (v.spec.kind === 'road_roller') {
+      const drum = v.rig.bodyTilt.userData.rollerDrum as THREE.Group | undefined;
+      const bcn = v.rig.bodyTilt.userData.amberBeacon as THREE.Mesh | undefined;
+      if (drum) drum.rotation.x += v.speed * dt * 1.35;
+      if (bcn && bcn.material instanceof THREE.MeshStandardMaterial) {
+        bcn.material.emissiveIntensity = 1.0 + Math.abs(Math.sin(this.elapsed * 8)) * 1.9;
+      }
+    }
     if (v.spec.kind === 'bmx') {
       gameAudio.updateDrivingAudio(false, 0, this.isDrifting);
     } else {
@@ -19391,15 +19831,19 @@ export class LeonidaEngine {
         spec.kind,
         exhaustTone,
       );
+      const isBulletStock = spec.kind === 'bullet_350';
+      const decelDelta = this.prevDriveSpeedForPop - Math.abs(v.speed);
       if (
-        exhaustTone === 'pataka' &&
-        Math.abs(v.speed) > 14 &&
-        this.prevDriveSpeedForPop - Math.abs(v.speed) > 0.28 &&
-        this.elapsed - this.lastPatakaPopAt > 0.24
+        (exhaustTone === 'pataka' || isBulletStock) &&
+        Math.abs(v.speed) > (isBulletStock ? 8 : 14) &&
+        (decelDelta > (isBulletStock ? 0.18 : 0.28) || (isBulletStock && this.isWheelie)) &&
+        this.elapsed - this.lastPatakaPopAt > (isBulletStock ? 0.19 : 0.24)
       ) {
         this.lastPatakaPopAt = this.elapsed;
         gameAudio.playPatakaPop();
         this.gamepad.rumble(75, 0.3, 0.2);
+        this.spawnBurst(v.x - sinH * 1.15, v.y + 0.38, v.z - cosH * 1.15, 3, 0xf97316, 4.2);
+        this.megaExpansion?.notifyBulletPop(v.x, v.z);
       }
       this.prevDriveSpeedForPop = Math.abs(v.speed);
     }
@@ -21721,7 +22165,12 @@ export class LeonidaEngine {
     }
     const ownedPropertiesCount = this.world.properties.filter((p) => p.owned).length;
     const propertyIncome = this.world.properties.reduce((sum, p) => sum + (p.owned ? p.incomePerCycle : 0), 0);
-    const totalPassive = capturedCount * 500 + propertyIncome;
+    const bizBonusIncome = this.megaExpansion
+      ? this.megaExpansion.getBonusPassiveIncome(
+          this.world.turfs.map((t) => ({ id: t.id, name: t.name, x: t.x, z: t.z, radius: t.radius, captured: t.captured, enemiesLeft: 0 })),
+        )
+      : 0;
+    const totalPassive = capturedCount * 500 + propertyIncome + bizBonusIncome;
     if (totalPassive > 0) {
       this.turfIncomeTimer -= dt;
       if (this.turfIncomeTimer <= 0) {
@@ -24901,6 +25350,7 @@ export class LeonidaEngine {
       chaosCombo: this.phase === 'playing' ? this.chaosCombo : null,
       bollywoodStunt: this.phase === 'playing' ? this.stuntHudState : null,
       festiveCombatMode: this.festiveCombatMode,
+      worldLoadPct: this.worldStreamTotal > 0 ? Math.min(100, Math.round((this.worldStreamDone / this.worldStreamTotal) * 100)) : 100,
       honour: this.honour,
       honourTitle: getHonourTitle(this.honour),
       redAlert: this.phase === 'playing' ? (this.trishul?.getRedAlertHud() ?? null) : null,
@@ -24951,6 +25401,7 @@ export class LeonidaEngine {
       streetLeague: this.expansionPack ? this.expansionPack.getLeagueHud() : null,
       multiplayer: this.mpStatus,
       cinematic: this.cinematicPack ? this.cinematicPack.getHudState() : null,
+      megaExpansion: this.megaExpansion ? this.megaExpansion.getHudState() : null,
     });
   }
 
@@ -25073,6 +25524,7 @@ export class LeonidaEngine {
       rawClampedDt *
       Math.min(
         timeScale,
+        this.stuntSlowMoScale,
         this.gtaRealism?.getTimeScale() ?? 1,
         this.expansionPack?.getTimeScale() ?? 1,
         this.cinematicPack?.getTimeScale(rawClampedDt) ?? 1,
@@ -25213,7 +25665,10 @@ export class LeonidaEngine {
       lu.uSpeedBlur.value = this.nitroActive ? 0.85 : speedNorm * 0.48;
       lu.uFlash.value = this.lightningFlash;
     }
-    if (this.composer && this.bloomPass?.enabled) {
+    if (this.phase === 'title' && this.introCoverActive) {
+      // Render live 3D showcase every frame directly (no bloom/DoF/lens composer overhead).
+      this.renderer.render(this.scene, this.camera);
+    } else if (this.composer && this.bloomPass?.enabled) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
@@ -25236,8 +25691,53 @@ export class LeonidaEngine {
     else this.frameId = requestAnimationFrame(this.tick);
   }
 
+  private startBackgroundStreaming(): void {
+    if (this.disposed || this.deferredInitQueue.length === 0 || this.streamTimer !== null) return;
+    this.streamTimer = window.setTimeout(this.pumpDeferredInit, 40);
+  }
+
+  private pumpDeferredInit = (): void => {
+    this.streamTimer = null;
+    if (this.disposed || this.deferredInitQueue.length === 0) return;
+    const task = this.deferredInitQueue.shift();
+    if (task) {
+      try {
+        task();
+      } catch (err) {
+        console.error('[WorldStream] Deferred pack init error:', err);
+      }
+      this.worldStreamDone += 1;
+      this.emitHud();
+    }
+    if (!this.disposed && this.deferredInitQueue.length > 0) {
+      this.streamTimer = window.setTimeout(this.pumpDeferredInit, 24);
+    }
+  };
+
+  private flushDeferredInit(): void {
+    if (this.streamTimer !== null) {
+      window.clearTimeout(this.streamTimer);
+      this.streamTimer = null;
+    }
+    while (this.deferredInitQueue.length > 0) {
+      const task = this.deferredInitQueue.shift();
+      if (!task) continue;
+      try {
+        task();
+      } catch (err) {
+        console.error('[WorldStream] Flush pack init error:', err);
+      }
+      this.worldStreamDone += 1;
+    }
+  }
+
   public dispose(): void {
     this.disposed = true;
+    if (this.streamTimer !== null) {
+      window.clearTimeout(this.streamTimer);
+      this.streamTimer = null;
+    }
+    this.deferredInitQueue.length = 0;
     if (this.pendingResizeRaf) cancelAnimationFrame(this.pendingResizeRaf);
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
@@ -25300,6 +25800,7 @@ export class LeonidaEngine {
     this.melaPark?.dispose();
     this.stuntChampionship?.dispose();
     this.expansionPack?.dispose();
+    this.megaExpansion?.dispose();
     this.cinematicPack?.dispose();
     this.spatialAudio.dispose();
     this.carMods.dispose();

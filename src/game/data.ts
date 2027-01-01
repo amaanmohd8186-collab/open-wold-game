@@ -494,6 +494,32 @@ export const VEHICLE_SPECS: Record<string, VehicleSpec> = {
     length: 7.2,
     width: 2.55,
   },
+  jcb_excavator: {
+    kind: 'jcb_excavator',
+    name: 'JCB 3DX Heavy Excavator',
+    primaryColor: 0xeab308,
+    accentColor: 0x111827,
+    maxSpeed: 28,
+    acceleration: 20,
+    turnSpeed: 2.15,
+    driftGrip: 0.96,
+    mass: 5.6,
+    length: 5.8,
+    width: 2.45,
+  },
+  road_roller: {
+    kind: 'road_roller',
+    name: 'Bharat Steel Road Roller',
+    primaryColor: 0xf59e0b,
+    accentColor: 0x334155,
+    maxSpeed: 24,
+    acceleration: 17,
+    turnSpeed: 1.9,
+    driftGrip: 0.98,
+    mass: 6.8,
+    length: 5.2,
+    width: 2.55,
+  },
 };
 
 export const CHAPTER_MISSIONS: ChapterMissionDef[] = [

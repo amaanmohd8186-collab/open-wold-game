@@ -52,15 +52,37 @@ const _m = new THREE.Matrix4();
 const _p = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
+const _c = new THREE.Color();
 const _zero = new THREE.Matrix4().makeScale(0, 0, 0);
+
+const SPARK_COLORS = [0xfef08a, 0xfacc15, 0xf97316, 0xffffff];
+
+function disposeObject3DResources(root: THREE.Object3D): void {
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) geos.add(mesh.geometry);
+    if (mesh.material) {
+      if (Array.isArray(mesh.material)) {
+        for (const m of mesh.material) mats.add(m);
+      } else {
+        mats.add(mesh.material);
+      }
+    }
+  });
+  for (const g of geos) g.dispose();
+  for (const m of mats) m.dispose();
+}
 
 /**
  * Next-Level Bharat Physics & Destruction Engine:
  * - Vehicle crash deformation, hood pops, windshield spiderweb cracks & spark bursts
  * - Realistic Indian yellow/black speed breakers & road potholes with suspension thumps
  * - Autorickshaw 2-wheel tipping lean on high-speed drift turns
- * - Monsoon road puddles with rooster-tail water roosts & hydroplaning
+ * - Monsoon road puddles with rooster-tail water roosts & hydroplaning (rain/wet roads only!)
  * - Spike-strip tire blowout physics with grinding sparks & steering pull
+ * - Distance-culled updates + full GPU resource disposal
  */
 export class BharatPhysicsDestructionEngine {
   public readonly root = new THREE.Group();
@@ -97,6 +119,7 @@ export class BharatPhysicsDestructionEngine {
   private readonly sparkMesh: THREE.InstancedMesh;
   private readonly sparks: SparkDrop[] = [];
   private sparkCursor = 0;
+  private sparkColorsDirty = false;
 
   // Instanced Water Spray Particles
   private readonly waterSprayMesh: THREE.InstancedMesh;
@@ -105,6 +128,8 @@ export class BharatPhysicsDestructionEngine {
 
   // Speed breaker cooldown map per vehicle
   private readonly breakerCooldowns = new Map<string, number>();
+  private readonly puddleMeshes: THREE.Mesh[] = [];
+  private disposed = false;
 
   constructor(getSurfaceHeight: (x: number, z: number) => number) {
     this.root.name = 'BharatPhysicsDestructionEngine';
@@ -159,7 +184,7 @@ export class BharatPhysicsDestructionEngine {
       this.root.add(mesh);
     }
 
-    // 3. Build Monsoon Puddles
+    // 3. Build Monsoon Puddles (visible only when roads are wet)
     const puddleGeo = new THREE.CircleGeometry(4, 16);
     puddleGeo.rotateX(-Math.PI / 2);
     const puddleMat = new THREE.MeshStandardMaterial({
@@ -177,21 +202,25 @@ export class BharatPhysicsDestructionEngine {
       const gy = this.getSurfaceHeight(pud.x, pud.z);
       pMesh.position.set(pud.x, gy + 0.022, pud.z);
       pMesh.scale.set(pud.radiusX / 4, 1, pud.radiusZ / 4);
+      pMesh.visible = false;
+      this.puddleMeshes.push(pMesh);
       this.root.add(pMesh);
     }
 
-    // 4. Instanced Crash Sparks (128 max)
+    // 4. Instanced Crash Sparks (128 max) with true per-instance hot colors
     const sparkGeo = new THREE.BoxGeometry(0.06, 0.06, 0.22);
     const sparkMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
+      color: 0xffffff,
       transparent: true,
       opacity: 0.95,
       blending: THREE.AdditiveBlending,
     });
     this.sparkMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, 128);
     this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparkMesh.frustumCulled = false;
     for (let i = 0; i < 128; i++) {
       this.sparkMesh.setMatrixAt(i, _zero);
+      this.sparkMesh.setColorAt(i, _c.setHex(0xfacc15));
       this.sparks.push({
         active: false,
         x: 0,
@@ -206,6 +235,7 @@ export class BharatPhysicsDestructionEngine {
       });
     }
     this.sparkMesh.instanceMatrix.needsUpdate = true;
+    if (this.sparkMesh.instanceColor) this.sparkMesh.instanceColor.needsUpdate = true;
     this.root.add(this.sparkMesh);
 
     // 5. Instanced Water Spray (128 max)
@@ -219,6 +249,7 @@ export class BharatPhysicsDestructionEngine {
     });
     this.waterSprayMesh = new THREE.InstancedMesh(waterGeo, waterMat, 128);
     this.waterSprayMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.waterSprayMesh.frustumCulled = false;
     for (let i = 0; i < 128; i++) {
       this.waterSprayMesh.setMatrixAt(i, _zero);
       this.waterSprays.push({
@@ -242,8 +273,10 @@ export class BharatPhysicsDestructionEngine {
    * Spawn spark burst showering away from collision impact point.
    */
   public spawnCrashSparks(x: number, y: number, z: number, count = 18, baseDirX = 0, baseDirZ = 0): void {
+    if (this.disposed) return;
     for (let i = 0; i < count; i++) {
-      const sp = this.sparks[this.sparkCursor];
+      const idx = this.sparkCursor;
+      const sp = this.sparks[idx];
       this.sparkCursor = (this.sparkCursor + 1) % this.sparks.length;
       sp.active = true;
       sp.x = x + (Math.random() - 0.5) * 0.4;
@@ -256,6 +289,9 @@ export class BharatPhysicsDestructionEngine {
       sp.vz = (baseDirZ * 0.6 + Math.sin(angle) * 0.4) * speed;
       sp.life = 0;
       sp.maxLife = 0.28 + Math.random() * 0.32;
+      sp.color = SPARK_COLORS[Math.floor(Math.random() * SPARK_COLORS.length)];
+      this.sparkMesh.setColorAt(idx, _c.setHex(sp.color));
+      this.sparkColorsDirty = true;
     }
   }
 
@@ -263,6 +299,7 @@ export class BharatPhysicsDestructionEngine {
    * Spawn twin rooster-tail water roosts for monsoon puddles.
    */
   public spawnWaterSpray(x: number, y: number, z: number, heading: number, count = 12): void {
+    if (this.disposed) return;
     const leftX = x - Math.cos(heading) * 1.1;
     const leftZ = z + Math.sin(heading) * 1.1;
     const rightX = x + Math.cos(heading) * 1.1;
@@ -296,9 +333,9 @@ export class BharatPhysicsDestructionEngine {
     impactSpeed: number,
     normalX: number,
     normalZ: number,
-    isPlayerVehicle = false,
+    applyHpDamage = false,
   ): void {
-    if (impactSpeed < 7.0) return;
+    if (this.disposed || impactSpeed < 7.0) return;
 
     // 1. Audio and Metal Crunch
     const intensity = Math.min(1.2, impactSpeed / 22);
@@ -307,39 +344,48 @@ export class BharatPhysicsDestructionEngine {
       gameAudio.playGlassShatter(0.75);
     }
 
-    // 2. Physical deformations
-    vehicle.deformPitch += (Math.random() - 0.5) * 0.18;
-    vehicle.hoodPopped = Math.min(0.9, (vehicle.hoodPopped ?? 0) + 0.45);
+    // 2. Physical deformations (clamped so mesh never flips wildly)
+    vehicle.deformPitch = THREE.MathUtils.clamp(
+      (vehicle.deformPitch || 0) + (Math.random() - 0.5) * 0.14,
+      -0.16,
+      0.22,
+    );
+    vehicle.hoodPopped = Math.min(0.9, (vehicle.hoodPopped ?? 0) + 0.38);
     if (vehicle.rig.hoodPivot) {
       vehicle.rig.hoodPivot.rotation.x = -Math.min(0.55, (vehicle.hoodPopped ?? 0) * 0.6);
     }
 
     // 3. Windshield spiderweb crack on heavy front collisions
-    if (impactSpeed > 15 && !vehicle.windshieldCracked) {
+    if (impactSpeed > 14 && !vehicle.windshieldCracked) {
       vehicle.windshieldCracked = true;
       if (vehicle.rig.glassMat) {
         vehicle.rig.glassMat.color.setHex(0xe2e8f0);
-        vehicle.rig.glassMat.opacity = 0.92;
-        vehicle.rig.glassMat.roughness = 0.92;
-        vehicle.rig.glassMat.metalness = 0.05;
+        vehicle.rig.glassMat.opacity = 0.88;
+        vehicle.rig.glassMat.roughness = 0.9;
+        vehicle.rig.glassMat.metalness = 0.08;
       }
     }
 
     // 4. Spark shower
     const contactX = vehicle.x - normalX * 1.5;
     const contactZ = vehicle.z - normalZ * 1.5;
-    this.spawnCrashSparks(contactX, vehicle.y + 0.65, contactZ, 22, -normalX, -normalZ);
+    this.spawnCrashSparks(contactX, vehicle.y + 0.65, contactZ, 20, -normalX, -normalZ);
 
-    vehicle.crashSparkTimer = 0.8;
-    vehicle.hp = Math.max(10, vehicle.hp - Math.round(impactSpeed * 2.2));
+    vehicle.crashSparkTimer = 0.85;
+    if (applyHpDamage) {
+      vehicle.hp = Math.max(10, vehicle.hp - Math.round(impactSpeed * 2.2));
+    }
   }
 
   /**
-   * Trigger spike strip / sharp road hazard tire blowout.
+   * Trigger spike strip / sharp road hazard tire blowout (guarded for all 4 tires).
    */
   public triggerTireBlowout(vehicle: WorldVehicle, tire: 'FL' | 'FR' | 'RL' | 'RR'): void {
+    if (this.disposed) return;
     if (tire === 'FL' && vehicle.tireBlowoutFL) return;
     if (tire === 'FR' && vehicle.tireBlowoutFR) return;
+    if (tire === 'RL' && vehicle.tireBlowoutRL) return;
+    if (tire === 'RR' && vehicle.tireBlowoutRR) return;
 
     gameAudio.playTireBlowout();
     if (tire === 'FL') {
@@ -362,16 +408,23 @@ export class BharatPhysicsDestructionEngine {
   }
 
   /**
-   * Update road dynamics, speed breaker bumps, potholes, auto 2-wheel lean, and hydroplaning.
+   * Update road dynamics, speed breaker bumps, potholes, auto 2-wheel lean, and wet hydroplaning.
    */
   public update(
     dt: number,
     vehicles: WorldVehicle[],
     playerVehicle: WorldVehicle | null,
-    isRaining: boolean,
+    isWetRoad: boolean,
   ): { speedBreakerHit: boolean; hydroplaneActive: boolean } {
+    if (this.disposed) return { speedBreakerHit: false, hydroplaneActive: false };
+
     let speedBreakerHit = false;
     let hydroplaneActive = false;
+
+    // Show puddles only when raining/wet roads
+    for (let i = 0; i < this.puddleMeshes.length; i++) {
+      this.puddleMeshes[i].visible = isWetRoad;
+    }
 
     // Decay cooldowns
     for (const [id, cd] of this.breakerCooldowns.entries()) {
@@ -379,9 +432,21 @@ export class BharatPhysicsDestructionEngine {
       else this.breakerCooldowns.set(id, cd - dt);
     }
 
-    // Process vehicles
+    // Cull road hazard checks to vehicles within 95m of player vehicle (or active spark trails)
+    const refX = playerVehicle?.x ?? 0;
+    const refZ = playerVehicle?.z ?? 0;
+    const cullSq = 95 * 95;
+
     for (const v of vehicles) {
       if (v.wrecked) continue;
+      const moving = Math.abs(v.speed) > 0.5;
+      if (!moving && !(v.crashSparkTimer && v.crashSparkTimer > 0)) continue;
+
+      if (playerVehicle && v !== playerVehicle) {
+        const cdx = v.x - refX;
+        const cdz = v.z - refZ;
+        if (cdx * cdx + cdz * cdz > cullSq) continue;
+      }
 
       // 1. Speed Breaker Detection
       const cd = this.breakerCooldowns.get(v.id) ?? 0;
@@ -391,7 +456,6 @@ export class BharatPhysicsDestructionEngine {
           const dz = v.z - b.z;
           const distSq = dx * dx + dz * dz;
           if (distSq < (b.length * 0.5) ** 2 + 4.0) {
-            // Check aligned distance
             const cosH = Math.cos(b.heading);
             const sinH = Math.sin(b.heading);
             const perpDist = Math.abs(-sinH * dx + cosH * dz);
@@ -400,7 +464,7 @@ export class BharatPhysicsDestructionEngine {
               this.breakerCooldowns.set(v.id, 0.85);
               const bumpForce = Math.min(6.8, Math.abs(v.speed) * 0.36);
               v.suspVy = (v.suspVy || 0) + bumpForce;
-              v.deformPitch = (v.deformPitch || 0) + 0.08;
+              v.deformPitch = THREE.MathUtils.clamp((v.deformPitch || 0) + 0.08, -0.16, 0.22);
               gameAudio.playBumpThump(Math.min(1.0, 0.4 + Math.abs(v.speed) / 22));
               if (v === playerVehicle) {
                 speedBreakerHit = true;
@@ -419,7 +483,11 @@ export class BharatPhysicsDestructionEngine {
           if (dx * dx + dz * dz < p.radius * p.radius) {
             if (Math.random() < 0.12) {
               v.suspVy = (v.suspVy || 0) + 3.4;
-              v.autoLeanRoll = (v.autoLeanRoll || 0) + (Math.random() - 0.5) * 0.15;
+              v.autoLeanRoll = THREE.MathUtils.clamp(
+                (v.autoLeanRoll || 0) + (Math.random() - 0.5) * 0.15,
+                -0.5,
+                0.5,
+              );
               gameAudio.playBumpThump(0.55);
               this.spawnCrashSparks(v.x, v.y + 0.1, v.z, 6);
             }
@@ -428,23 +496,25 @@ export class BharatPhysicsDestructionEngine {
       }
 
       // 3. Autorickshaw Dynamic 2-Wheel Lean
-      const isAuto = v.spec.kind === 'rickshaw';
-      if (isAuto) {
-        const lateralG = (v.speed * v.steerAngle) * 0.38;
+      if (v.spec.kind === 'rickshaw') {
+        const lateralG = v.speed * v.steerAngle * 0.38;
         const targetRoll = THREE.MathUtils.clamp(-lateralG * 0.65, -0.52, 0.52);
-        v.autoLeanRoll = THREE.MathUtils.lerp(v.autoLeanRoll ?? 0, targetRoll, dt * 9);
+        v.autoLeanRoll = THREE.MathUtils.lerp(v.autoLeanRoll ?? 0, targetRoll, Math.min(1, dt * 9));
         v.rig.bodyTilt.rotation.z = v.autoLeanRoll;
       }
 
-      // 4. Monsoon Rain Puddles & Hydroplaning
+      // 4. Monsoon Rain Puddles & Hydroplaning (strictly on wet/rainy roads!)
       let inPuddle = false;
-      if (Math.abs(v.speed) > 6.0 && (isRaining || true)) {
+      if (isWetRoad && Math.abs(v.speed) > 6.0) {
         for (const pud of this.puddles) {
           const dx = (v.x - pud.x) / pud.radiusX;
           const dz = (v.z - pud.z) / pud.radiusZ;
           if (dx * dx + dz * dz <= 1.0) {
             inPuddle = true;
             this.spawnWaterSpray(v.x, v.y, v.z, v.heading, 4);
+            // Hydroplane grip loss: mild yaw wobble & water drag
+            v.heading += Math.sin(v.x * 0.8 + v.z * 0.8) * 0.16 * dt;
+            v.speed *= Math.max(0.88, 1 - dt * 0.55);
             if (Math.random() < 0.25) {
               gameAudio.playWaterSplash(0.5);
             }
@@ -476,7 +546,7 @@ export class BharatPhysicsDestructionEngine {
       }
     }
 
-    // 6. Update Instanced Spark Particles
+    // 6. Update Instanced Spark Particles (dirty-flag skip when idle)
     let sparkNeedsUpdate = false;
     for (let i = 0; i < this.sparks.length; i++) {
       const sp = this.sparks[i];
@@ -488,14 +558,14 @@ export class BharatPhysicsDestructionEngine {
         sparkNeedsUpdate = true;
         continue;
       }
-      sp.vy -= 14.5 * dt; // gravity
+      sp.vy -= 14.5 * dt;
       sp.x += sp.vx * dt;
       sp.y += sp.vy * dt;
       sp.z += sp.vz * dt;
       const groundY = this.getSurfaceHeight(sp.x, sp.z);
       if (sp.y <= groundY) {
         sp.y = groundY + 0.02;
-        sp.vy *= -0.35; // bounce
+        sp.vy *= -0.35;
         sp.vx *= 0.7;
         sp.vz *= 0.7;
       }
@@ -508,6 +578,10 @@ export class BharatPhysicsDestructionEngine {
     }
     if (sparkNeedsUpdate) {
       this.sparkMesh.instanceMatrix.needsUpdate = true;
+    }
+    if (this.sparkColorsDirty && this.sparkMesh.instanceColor) {
+      this.sparkMesh.instanceColor.needsUpdate = true;
+      this.sparkColorsDirty = false;
     }
 
     // 7. Update Instanced Water Spray Particles
@@ -542,8 +616,16 @@ export class BharatPhysicsDestructionEngine {
   }
 
   public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    disposeObject3DResources(this.root);
+    this.root.clear();
+    this.breakerCooldowns.clear();
+    this.puddleMeshes.length = 0;
     this.speedBreakers.length = 0;
     this.potholes.length = 0;
     this.puddles.length = 0;
+    this.sparks.length = 0;
+    this.waterSprays.length = 0;
   }
 }

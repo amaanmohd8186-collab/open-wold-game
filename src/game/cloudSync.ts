@@ -54,6 +54,19 @@ export interface LeaderboardEntry {
 
 export type LeaderboardSortKey = 'stuntBestM' | 'bestCash' | 'driftBest' | 'stuntRingsCleared';
 
+const PROFILE_CACHE = new Set<string>();
+const LEADERBOARD_CACHE = new Map<LeaderboardSortKey, { ts: number; data: LeaderboardEntry[] }>();
+const LEADERBOARD_TTL_MS = 20_000;
+const SAVE_COOLDOWN_MS = 8_000;
+let lastCloudSaveAt = 0;
+let inFlightSave: Promise<void> | null = null;
+let inFlightLoad: Promise<Partial<CloudCareerSnapshot> | null> | null = null;
+
+function isRateLimitError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /resource-exhausted|rate.?limit|rate exceeded|quota|429|too.?many.?requests/i.test(msg);
+}
+
 function safeDisplayName(user: User): string {
   const raw = (user.displayName || user.email?.split('@')[0] || 'Bharat Player').trim();
   return raw.slice(0, 48) || 'Bharat Player';
@@ -78,7 +91,8 @@ export async function signOutCloud(): Promise<void> {
   await signOut(auth);
 }
 
-export async function ensureUserProfile(user: User): Promise<void> {
+export async function ensureUserProfile(user: User, force = false): Promise<void> {
+  if (!force && PROFILE_CACHE.has(user.uid)) return;
   const userPath = `users/${user.uid}`;
   const ref = doc(db, 'users', user.uid);
   let snap;
@@ -121,13 +135,22 @@ export async function ensureUserProfile(user: User): Promise<void> {
       handleFirestoreError(error, OperationType.UPDATE, userPath);
     }
   }
+  PROFILE_CACHE.add(user.uid);
 }
 
 export async function saveCareerAndLeaderboard(
   user: User,
   snapshot: CloudCareerSnapshot,
 ): Promise<void> {
-  await ensureUserProfile(user);
+  if (inFlightSave) return inFlightSave;
+  const now = Date.now();
+  const remainingMs = SAVE_COOLDOWN_MS - (now - lastCloudSaveAt);
+  if (remainingMs > 0) {
+    throw new Error(`RATE_COOLDOWN:${Math.ceil(remainingMs / 1000)}`);
+  }
+
+  inFlightSave = (async () => {
+    await ensureUserProfile(user);
 
   const savePath = `users/${user.uid}/saves/career`;
   const saveRef = doc(db, 'users', user.uid, 'saves', 'career');
@@ -231,45 +254,77 @@ export async function saveCareerAndLeaderboard(
       handleFirestoreError(error, OperationType.UPDATE, lbPath);
     }
   }
+    lastCloudSaveAt = Date.now();
+    LEADERBOARD_CACHE.clear();
+  })();
+
+  try {
+    await inFlightSave;
+  } catch (error) {
+    if (isRateLimitError(error)) {
+      lastCloudSaveAt = Date.now() + 15_000;
+      throw new Error('RATE_EXCEEDED');
+    }
+    throw error;
+  } finally {
+    inFlightSave = null;
+  }
 }
 
 export async function loadCareerFromCloud(
   user: User,
 ): Promise<Partial<CloudCareerSnapshot> | null> {
+  if (inFlightLoad) return inFlightLoad;
   const savePath = `users/${user.uid}/saves/career`;
   const saveRef = doc(db, 'users', user.uid, 'saves', 'career');
+  inFlightLoad = (async () => {
+    try {
+      const snap = await getDoc(saveRef);
+      if (!snap.exists()) return null;
+      const d = snap.data();
+      return {
+        protagonist: d.protagonist === 'lucia' ? 'lucia' : 'jason',
+        cash: typeof d.cash === 'number' ? d.cash : 0,
+        respect: typeof d.respect === 'number' ? d.respect : 0,
+        kills: typeof d.kills === 'number' ? d.kills : 0,
+        fitnessLevel: typeof d.fitnessLevel === 'number' ? d.fitnessLevel : 1,
+        activeStateId: typeof d.activeStateId === 'string' ? d.activeStateId : 'delhi',
+        stuntBestM: typeof d.stuntBestM === 'number' ? d.stuntBestM : 0,
+        driftBest: typeof d.driftBest === 'number' ? d.driftBest : 0,
+        timeTrialBestSec: typeof d.timeTrialBestSec === 'number' ? d.timeTrialBestSec : 0,
+        stuntRingsCleared: typeof d.stuntRingsCleared === 'number' ? d.stuntRingsCleared : 0,
+        completedChapters: Array.isArray(d.completedChapters) ? d.completedChapters : [],
+        ownedProperties: Array.isArray(d.ownedProperties) ? d.ownedProperties : [],
+        carModsJson: typeof d.carModsJson === 'string' ? d.carModsJson : undefined,
+      };
+    } catch (error) {
+      if (isRateLimitError(error)) {
+        throw new Error('RATE_EXCEEDED');
+      }
+      handleFirestoreError(error, OperationType.GET, savePath);
+    }
+  })();
+
   try {
-    const snap = await getDoc(saveRef);
-    if (!snap.exists()) return null;
-    const d = snap.data();
-    return {
-      protagonist: d.protagonist === 'lucia' ? 'lucia' : 'jason',
-      cash: typeof d.cash === 'number' ? d.cash : 0,
-      respect: typeof d.respect === 'number' ? d.respect : 0,
-      kills: typeof d.kills === 'number' ? d.kills : 0,
-      fitnessLevel: typeof d.fitnessLevel === 'number' ? d.fitnessLevel : 1,
-      activeStateId: typeof d.activeStateId === 'string' ? d.activeStateId : 'delhi',
-      stuntBestM: typeof d.stuntBestM === 'number' ? d.stuntBestM : 0,
-      driftBest: typeof d.driftBest === 'number' ? d.driftBest : 0,
-      timeTrialBestSec: typeof d.timeTrialBestSec === 'number' ? d.timeTrialBestSec : 0,
-      stuntRingsCleared: typeof d.stuntRingsCleared === 'number' ? d.stuntRingsCleared : 0,
-      completedChapters: Array.isArray(d.completedChapters) ? d.completedChapters : [],
-      ownedProperties: Array.isArray(d.ownedProperties) ? d.ownedProperties : [],
-      carModsJson: typeof d.carModsJson === 'string' ? d.carModsJson : undefined,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, savePath);
+    return await inFlightLoad;
+  } finally {
+    inFlightLoad = null;
   }
 }
 
 export async function fetchGlobalLeaderboard(
   sortBy: LeaderboardSortKey,
+  forceRefresh = false,
 ): Promise<LeaderboardEntry[]> {
+  const cached = LEADERBOARD_CACHE.get(sortBy);
+  if (!forceRefresh && cached && Date.now() - cached.ts < LEADERBOARD_TTL_MS) {
+    return cached.data;
+  }
   const lbCol = 'leaderboard';
   try {
     const q = query(collection(db, lbCol), orderBy(sortBy, 'desc'), limit(20));
     const snap = await getDocs(q);
-    return snap.docs.map((docSnap) => {
+    const data = snap.docs.map((docSnap) => {
       const d = docSnap.data();
       return {
         uid: String(d.uid ?? docSnap.id),
@@ -282,7 +337,13 @@ export async function fetchGlobalLeaderboard(
         vehicleUsed: String(d.vehicleUsed ?? 'Thar 4x4'),
       };
     });
+    LEADERBOARD_CACHE.set(sortBy, { ts: Date.now(), data });
+    return data;
   } catch (error) {
+    if (isRateLimitError(error)) {
+      if (cached) return cached.data;
+      throw new Error('RATE_EXCEEDED');
+    }
     handleFirestoreError(error, OperationType.LIST, lbCol);
   }
 }

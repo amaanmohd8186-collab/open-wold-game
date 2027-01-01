@@ -107,8 +107,11 @@ export function CloudLeaderboardModal({
       const list = await fetchGlobalLeaderboard(key);
       setEntries(list);
     } catch (err) {
+      const isRate = err instanceof Error && err.message === 'RATE_EXCEEDED';
       setStatusMsg({
-        text: err instanceof Error ? 'Unable to load global rankings right now.' : 'Leaderboard load error.',
+        text: isRate
+          ? 'Server busy — please wait a few seconds and retry.'
+          : 'Unable to load global rankings right now.',
         tone: 'err',
       });
     } finally {
@@ -150,8 +153,15 @@ export function CloudLeaderboardModal({
         tone: 'ok',
       });
       if (tab === 'leaderboard') void refreshLeaderboard(sortKey);
-    } catch {
-      setStatusMsg({ text: 'Cloud sync failed. Please try again.', tone: 'err' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.startsWith('RATE_COOLDOWN:')) {
+        setStatusMsg({ text: `Already synced — wait ${msg.split(':')[1]}s before saving again.`, tone: 'err' });
+      } else if (msg === 'RATE_EXCEEDED') {
+        setStatusMsg({ text: 'Too many requests — please wait 15s and try again.', tone: 'err' });
+      } else {
+        setStatusMsg({ text: 'Cloud sync failed. Please try again.', tone: 'err' });
+      }
     } finally {
       setBusyAction(null);
     }
@@ -169,8 +179,14 @@ export function CloudLeaderboardModal({
         onApplyCloudCareer(data);
         setStatusMsg({ text: 'Cloud Career restored cleanly!', tone: 'ok' });
       }
-    } catch {
-      setStatusMsg({ text: 'Unable to load Cloud Save right now.', tone: 'err' });
+    } catch (err) {
+      const isRate = err instanceof Error && err.message === 'RATE_EXCEEDED';
+      setStatusMsg({
+        text: isRate
+          ? 'Too many requests — please wait a few seconds and try again.'
+          : 'Unable to load Cloud Save right now.',
+        tone: 'err',
+      });
     } finally {
       setBusyAction(null);
     }

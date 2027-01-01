@@ -35,3 +35,85 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+
+@keyframes introKenBurnsA {
+  0% {
+    transform: scale(1.02) translate3d(-0.6%, 0.4%, 0);
+  }
+  100% {
+    transform: scale(1.11) translate3d(0.9%, -0.7%, 0);
+  }
+}
+
+@keyframes introKenBurnsB {
+  0% {
+    transform: scale(1.1) translate3d(0.8%, 0.5%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(-0.7%, -0.5%, 0);
+  }
+}
+
+@keyframes introLogoGlow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes introRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes introPromptPulse {
+  0%, 100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.intro-kb-a {
+  animation: introKenBurnsA 10s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.intro-kb-b {
+  animation: introKenBurnsB 10s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.intro-logo-halo {
+  animation: introLogoGlow 4.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.intro-rise {
+  animation: introRise 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.intro-prompt {
+  animation: introPromptPulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-kb-a,
+  .intro-kb-b,
+  .intro-logo-halo,
+  .intro-rise,
+  .intro-prompt {
+    animation: none !important;
+  }
+}

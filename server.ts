@@ -43,6 +43,8 @@ interface ConnectedClient {
   roomCode: string | null;
   peer: PeerSnapshot;
   isAlive: boolean;
+  lastStateAt: number;
+  lastEventAt: number;
 }
 
 const rooms = new Map<string, Set<ConnectedClient>>();
@@ -120,6 +122,8 @@ async function start(): Promise<void> {
       id: `p_${genId(8)}`,
       roomCode: null,
       isAlive: true,
+      lastStateAt: 0,
+      lastEventAt: 0,
       peer: {
         id: '',
         name: 'Bharat Driver',
@@ -200,6 +204,9 @@ async function start(): Promise<void> {
       }
 
       if (type === 'player:state' && client.roomCode) {
+        const now = Date.now();
+        if (now - client.lastStateAt < 40) return;
+        client.lastStateAt = now;
         const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
         client.peer.x = num(msg.x, client.peer.x);
         client.peer.y = num(msg.y, client.peer.y);
@@ -254,6 +261,9 @@ async function start(): Promise<void> {
       }
 
       if (type === 'player:event' && client.roomCode) {
+        const now = Date.now();
+        if (now - client.lastEventAt < 180) return;
+        client.lastEventAt = now;
         const rawKind = String(msg.kind ?? 'horn').slice(0, 20);
         const allowed = ['horn', 'wave', 'follow', 'race', 'help', 'police', 'gg'];
         const kind = allowed.includes(rawKind) ? rawKind : 'horn';

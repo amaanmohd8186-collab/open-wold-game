@@ -2970,7 +2970,9 @@ export function createVehicleMesh(
     spec.kind === 'tractor' ||
     spec.kind === 'harvester' ||
     spec.kind === 'freight_train' ||
-    spec.kind === 'double_decker';
+    spec.kind === 'double_decker' ||
+    spec.kind === 'jcb_excavator' ||
+    spec.kind === 'road_roller';
   const isPegassi = spec.kind === 'pegassi' || spec.kind === 'cheetah' || spec.kind === 'lowrider';
   const isConvertible = spec.kind === 'convertible' || spec.kind === 'golf_caddy';
   const isPatrol =
@@ -2991,6 +2993,8 @@ export function createVehicleMesh(
   const isHarvester = spec.kind === 'harvester';
   const isFreightTrain = spec.kind === 'freight_train';
   const isDoubleDecker = spec.kind === 'double_decker';
+  const isJcbExcavator = spec.kind === 'jcb_excavator';
+  const isRoadRoller = spec.kind === 'road_roller';
   const isBoat = spec.kind === 'boat';
   const isJetski = spec.kind === 'jetski';
   const isAirboat = spec.kind === 'airboat';
@@ -4622,6 +4626,84 @@ export function createVehicleMesh(
     );
     hitch.position.set(0, 0.56, -halfL - 0.12);
     bodyTilt.add(chimney, canopyRoof, hitch);
+  } else if (isJcbExcavator) {
+    const jcbYellow = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.36, metalness: 0.25 });
+    const jcbDark = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.45 });
+    const beaconMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.9, roughness: 0.2 });
+    const cabGlassBox = new THREE.Mesh(createBeveledBoxGeo(w * 0.62, 1.32, 1.55, 0.06, 0.025), glassMat);
+    cabGlassBox.position.set(0, 2.02, -0.35);
+    const cabRoof = new THREE.Mesh(createBeveledBoxGeo(w * 0.68, 0.12, 1.72, 0.04, 0.02), jcbYellow);
+    cabRoof.position.set(0, 2.7, -0.35);
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.24, 10), beaconMat);
+    beacon.position.set(0, 2.86, -0.35);
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 1.05, 8), jcbDark);
+    exhaust.position.set(0.42, 1.92, 1.05);
+    const frontBoom = new THREE.Group();
+    frontBoom.position.set(0, 1.02, halfL * 0.42);
+    const armL = new THREE.Mesh(createBeveledBoxGeo(0.16, 0.22, 1.95, 0.03, 0.01), jcbYellow);
+    armL.position.set(-0.74, 0.08, 0.92);
+    const armR = armL.clone();
+    armR.position.x = 0.74;
+    const crossCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.52, 8), jcbDark);
+    crossCyl.rotation.z = Math.PI / 2;
+    crossCyl.position.set(0, 0.08, 1.48);
+    const scoop = new THREE.Mesh(createBeveledBoxGeo(2.35, 0.72, 0.88, 0.06, 0.025), jcbDark);
+    scoop.position.set(0, -0.18, 2.02);
+    scoop.rotation.x = 0.28;
+    frontBoom.add(armL, armR, crossCyl, scoop);
+    const rearBoom = new THREE.Group();
+    rearBoom.position.set(0, 1.25, -halfL * 0.76);
+    const boomUp = new THREE.Mesh(createBeveledBoxGeo(0.32, 1.85, 0.34, 0.04, 0.015), jcbYellow);
+    boomUp.position.set(0, 0.78, -0.58);
+    boomUp.rotation.x = -0.62;
+    const boomStick = new THREE.Mesh(createBeveledBoxGeo(0.24, 1.55, 0.26, 0.03, 0.015), jcbDark);
+    boomStick.position.set(0, 0.95, -1.62);
+    boomStick.rotation.x = 0.85;
+    const digBucket = new THREE.Mesh(createBeveledBoxGeo(0.76, 0.52, 0.58, 0.04, 0.015), jcbDark);
+    digBucket.position.set(0, 0.26, -2.02);
+    rearBoom.add(boomUp, boomStick, digBucket);
+    const jcbSignTex = textures.createShopSignTexture('JCB 3DX', 'BHARAT INFRA', '#eab308', '#111827');
+    const signL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.38, 0.04), new THREE.MeshBasicMaterial({ map: jcbSignTex }));
+    signL.position.set(-w * 0.38, 1.28, 0.95);
+    signL.rotation.y = -Math.PI / 2;
+    const signR = signL.clone();
+    signR.position.x = w * 0.38;
+    signR.rotation.y = Math.PI / 2;
+    bodyTilt.add(cabGlassBox, cabRoof, beacon, exhaust, frontBoom, rearBoom, signL, signR);
+    bodyTilt.userData.jcbFrontBoom = frontBoom;
+    bodyTilt.userData.jcbRearBoom = rearBoom;
+    bodyTilt.userData.amberBeacon = beacon;
+  } else if (isRoadRoller) {
+    const rollerYellow = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.34, metalness: 0.25 });
+    const steelDrumMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.32, metalness: 0.85 });
+    const beaconMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.8, roughness: 0.2 });
+    const drumGroup = new THREE.Group();
+    drumGroup.position.set(0, 0.78, halfL * 0.72);
+    const drumMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, w * 1.06, 20), steelDrumMat);
+    drumMesh.rotation.z = Math.PI / 2;
+    drumMesh.castShadow = true;
+    const drumBandL = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.14, 16), rollerYellow);
+    drumBandL.rotation.z = Math.PI / 2;
+    drumBandL.position.x = -w * 0.48;
+    const drumBandR = drumBandL.clone();
+    drumBandR.position.x = w * 0.48;
+    drumGroup.add(drumMesh, drumBandL, drumBandR);
+    const forkL = new THREE.Mesh(createBeveledBoxGeo(0.22, 0.35, 1.35, 0.03, 0.01), rollerYellow);
+    forkL.position.set(-w * 0.56, 0.88, halfL * 0.46);
+    const forkR = forkL.clone();
+    forkR.position.x = w * 0.56;
+    const canopy = new THREE.Mesh(createBeveledBoxGeo(w * 0.76, 0.11, 1.65, 0.04, 0.02), rollerYellow);
+    canopy.position.set(0, 2.55, -0.45);
+    for (const px of [-w * 0.33, w * 0.33]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.25, 8), chassisMat);
+      p.position.set(px, 1.92, -0.45);
+      bodyTilt.add(p);
+    }
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.24, 10), beaconMat);
+    beacon.position.set(0, 2.71, -0.45);
+    bodyTilt.add(drumGroup, forkL, forkR, canopy, beacon);
+    bodyTilt.userData.rollerDrum = drumGroup;
+    bodyTilt.userData.amberBeacon = beacon;
   } else if (isHarvester) {
     const hopper = new THREE.Mesh(
       createBeveledBoxGeo(w * 0.88, 1.35, len * 0.54, 0.07, 0.035),

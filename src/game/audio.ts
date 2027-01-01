@@ -297,6 +297,103 @@ class GameAudioEngine {
     osc.stop(now + 0.11);
   }
 
+  public playZiplineWhoosh(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 0.65);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(620, now);
+    filter.frequency.exponentialRampToValueAtTime(2200, now + 0.35);
+    filter.frequency.exponentialRampToValueAtTime(750, now + 0.64);
+    filter.Q.value = 3.2;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.14, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.66);
+  }
+
+  public playPatangCut(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + i * 0.065;
+      osc.frequency.setValueAtTime(notes[i], t);
+      g.gain.setValueAtTime(0.13, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    }
+  }
+
+  public playLanternChime(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (const freq of [587.33, 880]) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.08, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.92);
+    }
+  }
+
+  public playJcbHydraulic(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(78, now);
+    osc.frequency.linearRampToValueAtTime(106, now + 0.18);
+    osc.frequency.linearRampToValueAtTime(68, now + 0.36);
+    g.gain.setValueAtTime(0.06, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }
+
+  public playConvoyAlert(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'square';
+      const t = now + i * 0.18;
+      osc.frequency.setValueAtTime(i === 0 ? 640 : 480, t);
+      g.gain.setValueAtTime(0.075, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.16);
+    }
+  }
+
   public setRainAmbience(intensity: number): void {
     if (!this.ctx || !this.rainGain) return;
     const target = this.muted ? 0 : Math.max(0, Math.min(0.11, intensity * 0.1));
@@ -2270,7 +2367,20 @@ class GameAudioEngine {
     thud.start(now + 0.2);
     thud.stop(now + 0.75);
     if (this.noiseBuffer) {
-      setTimeout(() => this.playNoiseBurst(750, 0.35, 0.28), 200);
+      const noiseSrc = this.ctx.createBufferSource();
+      noiseSrc.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(750, now + 0.2);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.001, now + 0.2);
+      ng.gain.linearRampToValueAtTime(0.28, now + 0.215);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+      noiseSrc.connect(filter);
+      filter.connect(ng);
+      ng.connect(this.sfxGain);
+      noiseSrc.start(now + 0.2);
+      noiseSrc.stop(now + 0.58);
     }
   }
 

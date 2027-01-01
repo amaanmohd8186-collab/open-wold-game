@@ -5,6 +5,7 @@ import { GameHUD } from './components/GameHUD';
 import { RegionalBazaarHUD } from './components/RegionalBazaarHUD';
 import { SpacePostcardHUD } from './components/SpacePostcardHUD';
 import { BharatProPackHUD } from './components/BharatProPackHUD';
+import { BharatEmpireHUD } from './components/BharatEmpireHUD';
 import { AsiaGymHUD } from './components/AsiaGymHUD';
 import { StoryOverlay } from './components/StoryOverlay';
 import { PauseModal } from './components/PauseModal';
@@ -703,6 +704,7 @@ export default function App() {
           }}
           cloudSignedIn={Boolean(cloudUser)}
           onOpenCloudRanks={(tab) => setCloudModal({ open: true, tab })}
+          onSetIntroCoverActive={(active) => engineRef.current?.setIntroCoverActive(active)}
         />
       )}
 
@@ -992,6 +994,17 @@ export default function App() {
         onPinCityGps={(x, z) => engineRef.current?.setCustomWaypoint(x, z)}
       />
 
+      <BharatEmpireHUD
+        hud={hud}
+        onCollectVault={() => engineRef.current?.collectEmpireIncome()}
+        onUpgradeBusiness={(id) => engineRef.current?.upgradeEmpireBusiness(id)}
+        onCallSquad={() => engineRef.current?.callEmpireSquad()}
+        onStartContract={(kind) => engineRef.current?.startEmpireContract(kind)}
+        onTrackConvoy={() => engineRef.current?.trackArmoredConvoy()}
+        onLaunchLanterns={() => engineRef.current?.launchSkyLanterns()}
+        onSpawnMegaVehicle={(kind) => engineRef.current?.spawnMegaVehicle(kind)}
+      />
+
       <BharatProPackHUD
         visible={hud.phase === 'playing' && !hud.photoMode.active}
         getEngine={() => engineRef.current}
@@ -1082,7 +1095,7 @@ export default function App() {
       />
 
       {hud.phase === 'title' && (
-        <div className="fixed right-3 bottom-3 z-40">
+        <div className="fixed right-3 top-14 z-20 sm:top-auto sm:bottom-3">
           <InstallAppBadge />
         </div>
       )}

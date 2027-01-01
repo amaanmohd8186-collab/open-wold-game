@@ -3099,6 +3099,11 @@ export function buildLeonidaWorld(
   spawnVehicle('village_desi_truck', 'desi_truck', -108, -106, Math.PI);
   spawnVehicle('village_bullet', 'bullet_350', -132, -101, 0);
   spawnVehicle('village_rickshaw', 'rickshaw', -126, -115, -Math.PI / 2);
+  // Heavy Bharat Construction Fleet (JCB 3DX Excavator & Steel Road Roller)
+  spawnVehicle('india_jcb_1', 'jcb_excavator', 24, 54, Math.PI / 2);
+  spawnVehicle('india_jcb_2', 'jcb_excavator', -116, -92, 0);
+  spawnVehicle('india_roller_1', 'road_roller', -18, 56, -Math.PI / 2);
+  spawnVehicle('india_roller_2', 'road_roller', 88, 42, Math.PI);
 
   // Rideable Modern Indian Hero Ranger Gear Cycles across the city & village
   spawnVehicle('hero_cycle_park', 'bmx', 5.5, 28.5, 0);

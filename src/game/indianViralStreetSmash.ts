@@ -74,6 +74,10 @@ export class IndianViralStreetSmashSystem {
   private readonly debrisMesh: THREE.InstancedMesh;
   private readonly flyingItems: FlyingItem[] = [];
   private itemCursor = 0;
+  private prevPuriCount = 0;
+  private prevFruitCount = 0;
+  private prevDebrisCount = 0;
+  private disposed = false;
 
   // Stray Cows
   public readonly cows: Array<{
@@ -522,21 +526,34 @@ export class IndianViralStreetSmashSystem {
     let chaosToast: string | null = null;
     let chaosScore = 0;
 
-    // 1. Check Player Vehicle collisions with Thelas
+    // 0. Always tick respawn timers (even when player is stopped or on foot!)
+    for (const thela of this.thelas) {
+      if (thela.broken) {
+        thela.respawnTimer -= dt;
+        if (thela.respawnTimer <= 0) {
+          thela.broken = false;
+          thela.group.visible = true;
+        }
+      }
+    }
+    for (const b of this.barricades) {
+      if (b.broken) {
+        b.respawnTimer -= dt;
+        if (b.respawnTimer <= 0) {
+          b.broken = false;
+          b.group.visible = true;
+        }
+      }
+    }
+
+    // 1. Check Player Vehicle collisions with Thelas & Barricades
     if (playerVehicle && Math.abs(playerVehicle.speed) > 5.5) {
       const pv = playerVehicle;
       const dirX = Math.sin(pv.heading);
       const dirZ = Math.cos(pv.heading);
 
       for (const thela of this.thelas) {
-        if (thela.broken) {
-          thela.respawnTimer -= dt;
-          if (thela.respawnTimer <= 0) {
-            thela.broken = false;
-            thela.group.visible = true;
-          }
-          continue;
-        }
+        if (thela.broken) continue;
         const dx = pv.x - thela.x;
         const dz = pv.z - thela.z;
         if (dx * dx + dz * dz < 2.5 * 2.5) {
@@ -544,21 +561,13 @@ export class IndianViralStreetSmashSystem {
           if (res.reward > 0) {
             chaosToast = res.label;
             chaosScore += res.reward;
-            pv.speed *= 0.82; // Slight vehicle deceleration on cart smash
+            pv.speed *= 0.82;
           }
         }
       }
 
-      // 2. Check Player Vehicle collisions with Barricades & Spike Strips
       for (const b of this.barricades) {
-        if (b.broken) {
-          b.respawnTimer -= dt;
-          if (b.respawnTimer <= 0) {
-            b.broken = false;
-            b.group.visible = true;
-          }
-          continue;
-        }
+        if (b.broken) continue;
         const dx = pv.x - b.x;
         const dz = pv.z - b.z;
         if (dx * dx + dz * dz < 2.6 * 2.6) {
@@ -574,12 +583,12 @@ export class IndianViralStreetSmashSystem {
       }
     }
 
-    // 3. Update Stray Cow Animations
+    // 3. Update Stray Cow Animations (clamped cleanly inside mainland)
     for (const cow of this.cows) {
       if (cow.walking) {
         cow.walkTimer -= dt;
-        cow.x += Math.sin(cow.heading) * dt * 0.8;
-        cow.z += Math.cos(cow.heading) * dt * 0.8;
+        cow.x = THREE.MathUtils.clamp(cow.x + Math.sin(cow.heading) * dt * 0.8, -145, 225);
+        cow.z = THREE.MathUtils.clamp(cow.z + Math.cos(cow.heading) * dt * 0.8, -125, 165);
         const gy = this.getSurfaceHeight(cow.x, cow.z);
         cow.group.position.set(cow.x, gy, cow.z);
         cow.headGroup.rotation.y = Math.sin(cow.walkTimer * 3.5) * 0.35;
@@ -635,18 +644,44 @@ export class IndianViralStreetSmashSystem {
       }
     }
 
-    for (let i = puriCount; i < 64; i++) this.puriMesh.setMatrixAt(i, _zero);
-    for (let i = fruitCount; i < 64; i++) this.fruitMesh.setMatrixAt(i, _zero);
-    for (let i = debrisCount; i < 96; i++) this.debrisMesh.setMatrixAt(i, _zero);
-
-    this.puriMesh.instanceMatrix.needsUpdate = true;
-    this.fruitMesh.instanceMatrix.needsUpdate = true;
-    this.debrisMesh.instanceMatrix.needsUpdate = true;
+    if (puriCount > 0 || this.prevPuriCount > 0) {
+      for (let i = puriCount; i < this.prevPuriCount; i++) this.puriMesh.setMatrixAt(i, _zero);
+      this.puriMesh.instanceMatrix.needsUpdate = true;
+      this.prevPuriCount = puriCount;
+    }
+    if (fruitCount > 0 || this.prevFruitCount > 0) {
+      for (let i = fruitCount; i < this.prevFruitCount; i++) this.fruitMesh.setMatrixAt(i, _zero);
+      this.fruitMesh.instanceMatrix.needsUpdate = true;
+      this.prevFruitCount = fruitCount;
+    }
+    if (debrisCount > 0 || this.prevDebrisCount > 0) {
+      for (let i = debrisCount; i < this.prevDebrisCount; i++) this.debrisMesh.setMatrixAt(i, _zero);
+      this.debrisMesh.instanceMatrix.needsUpdate = true;
+      this.prevDebrisCount = debrisCount;
+    }
 
     return { chaosToast, chaosScore };
   }
 
   public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    const geos = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    this.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry) geos.add(mesh.geometry);
+      if (mesh.material) {
+        if (Array.isArray(mesh.material)) {
+          for (const m of mesh.material) mats.add(m);
+        } else {
+          mats.add(mesh.material);
+        }
+      }
+    });
+    for (const g of geos) g.dispose();
+    for (const m of mats) m.dispose();
+    this.root.clear();
     this.thelas.length = 0;
     this.barricades.length = 0;
     this.cows.length = 0;

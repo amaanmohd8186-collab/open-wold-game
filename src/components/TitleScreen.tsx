@@ -52,6 +52,7 @@ import {
   WeatherType,
 } from '../game/types';
 import { Item3dThumb } from './Item3dThumb';
+import { Gta6IntroScreen } from './Gta6IntroScreen';
 
 type LobbyTab = 'play' | 'hero' | 'garage' | 'world' | 'settings';
 
@@ -85,6 +86,7 @@ interface TitleScreenProps {
   onUploadCustomMap: (files: File | File[]) => void;
   cloudSignedIn?: boolean;
   onOpenCloudRanks?: (tab: 'cloud' | 'leaderboard' | 'stunt') => void;
+  onSetIntroCoverActive?: (active: boolean) => void;
 }
 
 const OUTFITS: Array<{ id: OutfitId; label: string; swatch: string }> = [
@@ -346,7 +348,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onUploadCustomMap,
   cloudSignedIn,
   onOpenCloudRanks,
+  onSetIntroCoverActive,
 }) => {
+  const [showIntro, setShowIntro] = useState(true);
   const [activeTab, setActiveTab] = useState<LobbyTab>('play');
   const [spawnId, setSpawnId] = useState<LobbySpawnId>('ocean_drive');
   const [cameraPreset, setCameraPreset] = useState<LobbyCameraPreset>('duo');
@@ -355,6 +359,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [spoilerOn, setSpoilerOn] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
+
+  useEffect(() => {
+    onSetIntroCoverActive?.(showIntro);
+  }, [showIntro, onSetIntroCoverActive]);
 
   const charFileRef = useRef<HTMLInputElement | null>(null);
   const mapFileRef = useRef<HTMLInputElement | null>(null);
@@ -441,6 +449,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   }, [applyCameraPreset, onPlayLobbyEmote, onSetOutfit]);
 
   useEffect(() => {
+    if (showIntro) return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -452,7 +461,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [videoOpen]);
+  }, [videoOpen, showIntro]);
 
   // Direct pointer drag-to-orbit & two-finger pinch zoom on open 3D terrace
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -517,6 +526,29 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       ? customMap.fileName || 'Custom Map'
       : SPAWN_OPTIONS.find((s) => s.id === spawnId)?.label ?? 'Ocean Drive';
   const weatherLabel = WEATHER_OPTIONS.find((w) => w.id === hud.weather)?.label ?? 'Clear';
+
+  if (showIntro) {
+    return (
+      <Gta6IntroScreen
+        worldLoadPct={hud.worldLoadPct ?? 100}
+        hasCareerSave={hud.hasSavedCareer}
+        muted={hud.muted}
+        onToggleMute={onToggleMute}
+        onPlay={() => {
+          onSetIntroCoverActive?.(false);
+          onStart(selected, spawnId);
+        }}
+        onContinue={() => {
+          onSetIntroCoverActive?.(false);
+          onContinueCareer();
+        }}
+        onOpenLobby={() => {
+          onSetIntroCoverActive?.(false);
+          setShowIntro(false);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden select-none">
@@ -665,6 +697,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <Clock className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
           </button>
           <div className="mx-0.5 h-4 w-px bg-white/30" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => setShowIntro(true)}
+            aria-label="Open intro screen"
+            title="Intro Screen"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-transparent bg-[#14181f]/28 text-white/92 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)] transition-colors hover:border-white/30 hover:bg-[#14181f]/60 active:scale-[0.95] sm:h-9 sm:w-9"
+          >
+            <Film className="h-3.5 w-3.5 text-amber-300 sm:h-4 sm:w-4" />
+          </button>
           <button
             type="button"
             onClick={() => setUiHidden(true)}

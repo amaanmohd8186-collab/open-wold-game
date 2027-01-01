@@ -114,11 +114,17 @@ function buildAshlarSet(
   },
 ): IndianPbrSet {
   const rng = mulberry32(seed);
+  const auxSize = Math.min(512, size);
+  const auxScale = auxSize / size;
   const [ac, actx] = makeCanvas(size);
-  const [bc, bctx] = makeCanvas(size);
-  const [rc, rctx] = makeCanvas(size);
+  const [bc, bctx] = makeCanvas(auxSize);
+  const [rc, rctx] = makeCanvas(auxSize);
 
   if (actx && bctx && rctx) {
+    if (auxScale !== 1) {
+      bctx.scale(auxScale, auxScale);
+      rctx.scale(auxScale, auxScale);
+    }
     actx.fillStyle = opts.baseHex;
     actx.fillRect(0, 0, size, size);
     bctx.fillStyle = '#909090';
@@ -258,10 +264,16 @@ function buildAshlarSet(
 
 function buildJaipurJharokhaSet(size: number, maxAniso: number): IndianPbrSet {
   const rng = mulberry32(7719);
+  const auxSize = Math.min(512, size);
+  const auxScale = auxSize / size;
   const [ac, actx] = makeCanvas(size);
-  const [bc, bctx] = makeCanvas(size);
-  const [rc, rctx] = makeCanvas(size);
+  const [bc, bctx] = makeCanvas(auxSize);
+  const [rc, rctx] = makeCanvas(auxSize);
   if (actx && bctx && rctx) {
+    if (auxScale !== 1) {
+      bctx.scale(auxScale, auxScale);
+      rctx.scale(auxScale, auxScale);
+    }
     // Authentic terracotta-rose Jaipur Pink sandstone
     actx.fillStyle = '#ca5d62';
     actx.fillRect(0, 0, size, size);
@@ -355,11 +367,17 @@ function buildJaipurJharokhaSet(size: number, maxAniso: number): IndianPbrSet {
 
 function buildGopuramSet(size: number, maxAniso: number): IndianPbrSet {
   const rng = mulberry32(9241);
+  const auxSize = Math.min(512, size);
+  const auxScale = auxSize / size;
   const [ac, actx] = makeCanvas(size);
-  const [bc, bctx] = makeCanvas(size);
-  const [rc, rctx] = makeCanvas(size);
+  const [bc, bctx] = makeCanvas(auxSize);
+  const [rc, rctx] = makeCanvas(auxSize);
   const palette = ['#dc2626', '#0d9488', '#f59e0b', '#2563eb', '#fde68a', '#ec4899', '#16a34a', '#9333ea'];
   if (actx && bctx && rctx) {
+    if (auxScale !== 1) {
+      bctx.scale(auxScale, auxScale);
+      rctx.scale(auxScale, auxScale);
+    }
     const bands = 10;
     const bh = size / bands;
     for (let b = 0; b < bands; b++) {
@@ -412,10 +430,16 @@ function buildGopuramSet(size: number, maxAniso: number): IndianPbrSet {
 
 function buildGoldLeafSet(size: number, maxAniso: number): IndianPbrSet {
   const rng = mulberry32(4207);
+  const auxSize = Math.min(512, size);
+  const auxScale = auxSize / size;
   const [ac, actx] = makeCanvas(size);
-  const [bc, bctx] = makeCanvas(size);
-  const [rc, rctx] = makeCanvas(size);
+  const [bc, bctx] = makeCanvas(auxSize);
+  const [rc, rctx] = makeCanvas(auxSize);
   if (actx && bctx && rctx) {
+    if (auxScale !== 1) {
+      bctx.scale(auxScale, auxScale);
+      rctx.scale(auxScale, auxScale);
+    }
     actx.fillStyle = '#eab308';
     actx.fillRect(0, 0, size, size);
     bctx.fillStyle = '#909090';
@@ -451,10 +475,16 @@ function buildGoldLeafSet(size: number, maxAniso: number): IndianPbrSet {
 
 function buildRivetedSteelSet(size: number, maxAniso: number): IndianPbrSet {
   const rng = mulberry32(3197);
+  const auxSize = Math.min(512, size);
+  const auxScale = auxSize / size;
   const [ac, actx] = makeCanvas(size);
-  const [bc, bctx] = makeCanvas(size);
-  const [rc, rctx] = makeCanvas(size);
+  const [bc, bctx] = makeCanvas(auxSize);
+  const [rc, rctx] = makeCanvas(auxSize);
   if (actx && bctx && rctx) {
+    if (auxScale !== 1) {
+      bctx.scale(auxScale, auxScale);
+      rctx.scale(auxScale, auxScale);
+    }
     actx.fillStyle = '#5f6f76';
     actx.fillRect(0, 0, size, size);
     bctx.fillStyle = '#888888';

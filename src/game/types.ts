@@ -44,7 +44,9 @@ export type VehicleKind =
   | 'harvester'
   | 'quad_bike'
   | 'freight_train'
-  | 'double_decker';
+  | 'double_decker'
+  | 'jcb_excavator'
+  | 'road_roller';
 
 export type WeaponId =
   | 'fists'
@@ -1259,6 +1261,7 @@ export interface HudSnapshot {
     rotationRoll: number;
   } | null;
   festiveCombatMode?: 'none' | 'gulal' | 'diwali';
+  worldLoadPct?: number;
   vehicleSteerAngle: number;
   activeBoxingMatch: {
     opponentName: string;
@@ -1523,6 +1526,7 @@ export interface HudSnapshot {
     replayProgressPct: number;
     replayAvailableSec: number;
   } | null;
+  megaExpansion?: MegaExpansionHudState | null;
 }
 
 export interface StuntChampionshipHudState {
@@ -1539,3 +1543,53 @@ export interface StuntChampionshipHudState {
   lastBadge: string;
 }
 
+export interface MegaExpansionBusinessState {
+  id: string;
+  name: string;
+  district: string;
+  turfId: string;
+  level: number;
+  maxLevel: number;
+  upgradeCost: number;
+  baseIncome: number;
+  currentIncome: number;
+  unlocked: boolean;
+}
+
+export interface MegaExpansionHudState {
+  contextPrompt: { label: string; keyHint: string; accent: 'gold' | 'cyan' | 'red' | 'green' } | null;
+  baraatHijacked: boolean;
+  baraatSpeedKmh: number;
+  convoyActive: boolean;
+  convoyHpPct: number;
+  convoyLootReady: boolean;
+  convoyDistM: number;
+  trainChaseActive: boolean;
+  trainLootCount: number;
+  kiteActive: boolean;
+  kiteTensionPct: number;
+  kiteRivalProgressPct: number;
+  kiteWindLabel: string;
+  kitesCutTotal: number;
+  skyLanternsActive: number;
+  activeContract: {
+    kind: 'food_delivery' | 'vip_taxi';
+    title: string;
+    targetLabel: string;
+    timeLeftSec: number;
+    distM: number;
+    rewardCash: number;
+    streak: number;
+    damagePct: number;
+  } | null;
+  contractStreak: number;
+  activeRaid: {
+    turfId: string;
+    turfName: string;
+    timeLeftSec: number;
+    enemiesLeft: number;
+  } | null;
+  squadCooldownSec: number;
+  empireControlPct: number;
+  businesses: MegaExpansionBusinessState[];
+}

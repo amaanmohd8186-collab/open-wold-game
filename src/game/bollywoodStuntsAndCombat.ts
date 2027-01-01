@@ -52,6 +52,7 @@ const _m = new THREE.Matrix4();
 const _p = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
+const _c = new THREE.Color();
 const _zero = new THREE.Matrix4().makeScale(0, 0, 0);
 
 const GULAL_PALETTE = [
@@ -63,11 +64,30 @@ const GULAL_PALETTE = [
   0xfacc15, // Golden Yellow
 ];
 
+function disposeObject3DResources(root: THREE.Object3D): void {
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) geos.add(mesh.geometry);
+    if (mesh.material) {
+      if (Array.isArray(mesh.material)) {
+        for (const m of mesh.material) mats.add(m);
+      } else {
+        mats.add(mesh.material);
+      }
+    }
+  });
+  for (const g of geos) g.dispose();
+  for (const m of mats) m.dispose();
+}
+
 /**
  * Bollywood Stunts & Festive Combat System:
  * - 6 High-velocity stunt ramps with 0.35x cinematic slow-mo, mid-air barrel rolls & Bollywood fanfare
- * - Holi Gulal powder cannon blasting high-pressure clouds in vivid Indian festival colors
- * - Diwali Pataka Sutli Bombs & rockets with crackling fuses, huge booms & spark shockwaves
+ * - Holi Gulal powder cannon blasting TRUE multi-color festival clouds via instanceColor
+ * - Diwali Pataka Sutli Bombs & rockets with crackling fuses, huge booms & multi-color sparks
+ * - Clean mid-air exit reset & full GPU resource disposal
  */
 export class BollywoodStuntsAndCombatSystem {
   public readonly root = new THREE.Group();
@@ -89,18 +109,22 @@ export class BollywoodStuntsAndCombatSystem {
   public stuntStartX = 0;
   public stuntStartZ = 0;
   public stuntRollAngle = 0;
+  private lastStuntVehicle: WorldVehicle | null = null;
   private rampCooldown = 0;
 
-  // Gulal Cloud Particles (Instanced)
+  // Gulal Cloud Particles (Instanced with true per-instance colors)
   private readonly gulalMesh: THREE.InstancedMesh;
   private readonly gulalParticles: GulalCloudParticle[] = [];
   private gulalCursor = 0;
+  private gulalColorsDirty = false;
 
-  // Diwali Pataka Projectiles & Sparks
+  // Diwali Pataka Projectiles & Sparks (Instanced with true per-instance colors)
   private readonly patakas: DiwaliPatakaProjectile[] = [];
   private readonly sparkMesh: THREE.InstancedMesh;
   private readonly patakaSparks: PatakaSpark[] = [];
   private sparkCursor = 0;
+  private sparkColorsDirty = false;
+  private disposed = false;
 
   constructor(getSurfaceHeight: (x: number, z: number) => number) {
     this.root.name = 'BollywoodStuntsAndCombatSystem';
@@ -122,14 +146,12 @@ export class BollywoodStuntsAndCombatSystem {
 
     for (const r of this.ramps) {
       const g = new THREE.Group();
-      // Wedge geometry for smooth ramp launch
       const rampGeo = new THREE.BoxGeometry(3.6, r.height, r.length);
-      rampGeo.rotateX(0.24); // Inclined ramp surface
+      rampGeo.rotateX(0.24);
       const rampMesh = new THREE.Mesh(rampGeo, yellowMat);
       rampMesh.position.y = r.height * 0.45;
       g.add(rampMesh);
 
-      // Warning chevron side rails
       const railGeo = new THREE.BoxGeometry(0.25, 0.4, r.length);
       const railL = new THREE.Mesh(railGeo, blackMat);
       railL.position.set(-1.75, r.height * 0.55, 0);
@@ -139,7 +161,6 @@ export class BollywoodStuntsAndCombatSystem {
       railR.rotation.x = 0.24;
       g.add(railL, railR);
 
-      // Glowing Cyan Arrow Chevron Decal
       const arrowGeo = new THREE.ConeGeometry(0.65, 1.4, 3);
       arrowGeo.rotateX(-Math.PI / 2);
       const arrow = new THREE.Mesh(arrowGeo, neonArrowMat);
@@ -152,18 +173,20 @@ export class BollywoodStuntsAndCombatSystem {
       this.root.add(g);
     }
 
-    // 2. Build Gulal Powder Particles (96 max)
+    // 2. Build Gulal Powder Particles (white base material so instanceColor stays vivid!)
     const gulalGeo = new THREE.DodecahedronGeometry(0.35, 1);
     const gulalMat = new THREE.MeshStandardMaterial({
-      color: 0xec4899,
+      color: 0xffffff,
       roughness: 0.95,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.78,
     });
     this.gulalMesh = new THREE.InstancedMesh(gulalGeo, gulalMat, 96);
     this.gulalMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.gulalMesh.frustumCulled = false;
     for (let i = 0; i < 96; i++) {
       this.gulalMesh.setMatrixAt(i, _zero);
+      this.gulalMesh.setColorAt(i, _c.setHex(GULAL_PALETTE[i % GULAL_PALETTE.length]));
       this.gulalParticles.push({
         active: false,
         x: 0,
@@ -172,25 +195,28 @@ export class BollywoodStuntsAndCombatSystem {
         vx: 0,
         vy: 0,
         vz: 0,
-        colorHex: 0xec4899,
+        colorHex: GULAL_PALETTE[i % GULAL_PALETTE.length],
         life: 0,
         maxLife: 1.2,
         scale: 1,
       });
     }
     this.gulalMesh.instanceMatrix.needsUpdate = true;
+    if (this.gulalMesh.instanceColor) this.gulalMesh.instanceColor.needsUpdate = true;
     this.root.add(this.gulalMesh);
 
-    // 3. Build Diwali Pataka Sparks (128 max)
+    // 3. Build Diwali Pataka Sparks (white base material for true multi-color bursts!)
     const sparkGeo = new THREE.SphereGeometry(0.12, 5, 5);
     const sparkMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
+      color: 0xffffff,
       blending: THREE.AdditiveBlending,
     });
     this.sparkMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, 128);
     this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparkMesh.frustumCulled = false;
     for (let i = 0; i < 128; i++) {
       this.sparkMesh.setMatrixAt(i, _zero);
+      this.sparkMesh.setColorAt(i, _c.setHex(GULAL_PALETTE[i % GULAL_PALETTE.length]));
       this.patakaSparks.push({
         active: false,
         x: 0,
@@ -199,12 +225,13 @@ export class BollywoodStuntsAndCombatSystem {
         vx: 0,
         vy: 0,
         vz: 0,
-        colorHex: 0xfef08a,
+        colorHex: GULAL_PALETTE[i % GULAL_PALETTE.length],
         life: 0,
         maxLife: 0.7,
       });
     }
     this.sparkMesh.instanceMatrix.needsUpdate = true;
+    if (this.sparkMesh.instanceColor) this.sparkMesh.instanceColor.needsUpdate = true;
     this.root.add(this.sparkMesh);
   }
 
@@ -212,11 +239,13 @@ export class BollywoodStuntsAndCombatSystem {
    * Shoot a high-pressure cloud plume of Holi Gulal powder.
    */
   public fireGulalCannon(originX: number, originY: number, originZ: number, heading: number): void {
+    if (this.disposed) return;
     gameAudio.playGulalBurst();
     const color = GULAL_PALETTE[Math.floor(Math.random() * GULAL_PALETTE.length)];
 
     for (let i = 0; i < 20; i++) {
-      const p = this.gulalParticles[this.gulalCursor];
+      const idx = this.gulalCursor;
+      const p = this.gulalParticles[idx];
       this.gulalCursor = (this.gulalCursor + 1) % this.gulalParticles.length;
       p.active = true;
       p.x = originX + (Math.random() - 0.5) * 0.3;
@@ -227,10 +256,12 @@ export class BollywoodStuntsAndCombatSystem {
       p.vx = Math.sin(heading + spread) * spd;
       p.vy = 2.2 + Math.random() * 3.5;
       p.vz = Math.cos(heading + spread) * spd;
-      p.colorHex = color;
+      p.colorHex = i % 5 === 0 ? GULAL_PALETTE[(i + 2) % GULAL_PALETTE.length] : color;
       p.life = 0;
       p.maxLife = 0.85 + Math.random() * 0.55;
       p.scale = 0.6 + Math.random() * 0.8;
+      this.gulalMesh.setColorAt(idx, _c.setHex(p.colorHex));
+      this.gulalColorsDirty = true;
     }
   }
 
@@ -238,7 +269,8 @@ export class BollywoodStuntsAndCombatSystem {
    * Throw a Diwali Pataka Sutli Bomb firecracker.
    */
   public throwDiwaliPataka(originX: number, originY: number, originZ: number, dirX: number, dirZ: number): void {
-    gameAudio.playTone(2200, 0.08, 'sawtooth', 0.14, 0); // Lighting fuse sound
+    if (this.disposed) return;
+    gameAudio.playTone(2200, 0.08, 'sawtooth', 0.14, 0);
     this.patakas.push({
       active: true,
       x: originX,
@@ -253,9 +285,9 @@ export class BollywoodStuntsAndCombatSystem {
 
   private detonatePataka(x: number, y: number, z: number): void {
     gameAudio.playPatakaBlast();
-    // Spawn 28 sparkling colorful star embers
     for (let i = 0; i < 28; i++) {
-      const sp = this.patakaSparks[this.sparkCursor];
+      const idx = this.sparkCursor;
+      const sp = this.patakaSparks[idx];
       this.sparkCursor = (this.sparkCursor + 1) % this.patakaSparks.length;
       sp.active = true;
       sp.x = x;
@@ -269,7 +301,20 @@ export class BollywoodStuntsAndCombatSystem {
       sp.colorHex = GULAL_PALETTE[i % GULAL_PALETTE.length];
       sp.life = 0;
       sp.maxLife = 0.45 + Math.random() * 0.35;
+      this.sparkMesh.setColorAt(idx, _c.setHex(sp.colorHex));
+      this.sparkColorsDirty = true;
     }
+  }
+
+  private resetStuntTilt(): void {
+    if (this.lastStuntVehicle) {
+      this.lastStuntVehicle.flipRoll = 0;
+      this.lastStuntVehicle.rig.bodyTilt.rotation.z = 0;
+      this.lastStuntVehicle = null;
+    }
+    this.stuntActive = false;
+    this.stuntAirTime = 0;
+    this.stuntRollAngle = 0;
   }
 
   /**
@@ -278,7 +323,7 @@ export class BollywoodStuntsAndCombatSystem {
   public update(
     dt: number,
     playerVehicle: WorldVehicle | null,
-    rollInput: number, // -1 (left), +1 (right)
+    rollInput: number,
   ): {
     slowMoScale: number;
     stuntToast: string | null;
@@ -291,6 +336,10 @@ export class BollywoodStuntsAndCombatSystem {
       rotationRoll: number;
     } | null;
   } {
+    if (this.disposed) {
+      return { slowMoScale: 1.0, stuntToast: null, stuntCash: 0, stuntHud: null };
+    }
+
     let slowMoScale = 1.0;
     let stuntToast: string | null = null;
     let stuntCash = 0;
@@ -298,14 +347,19 @@ export class BollywoodStuntsAndCombatSystem {
 
     if (this.rampCooldown > 0) this.rampCooldown = Math.max(0, this.rampCooldown - dt);
 
+    // If player exited vehicle mid-air, cleanly reset stunt & body roll
+    if (this.stuntActive && (!playerVehicle || playerVehicle !== this.lastStuntVehicle)) {
+      this.resetStuntTilt();
+    }
+
     // 1. Stunt Ramp Launch Detection
     if (playerVehicle && Math.abs(playerVehicle.speed) > 16.0 && this.rampCooldown <= 0 && !this.stuntActive) {
       for (const r of this.ramps) {
         const dx = playerVehicle.x - r.x;
         const dz = playerVehicle.z - r.z;
         if (dx * dx + dz * dz < 4.5 * 4.5) {
-          // Launch into stunt jump!
           this.stuntActive = true;
+          this.lastStuntVehicle = playerVehicle;
           this.stuntAirTime = 0;
           this.stuntStartX = playerVehicle.x;
           this.stuntStartZ = playerVehicle.z;
@@ -321,9 +375,8 @@ export class BollywoodStuntsAndCombatSystem {
     // 2. Process Aerial Stunt Flight & Barrel Roll
     if (this.stuntActive && playerVehicle) {
       this.stuntAirTime += dt;
-      slowMoScale = 0.35; // Cinematic Bollywood Slow-Mo!
+      slowMoScale = 0.35;
 
-      // Mid-Air Barrel Roll Key Controls
       if (Math.abs(rollInput) > 0.1) {
         this.stuntRollAngle += rollInput * dt * 4.8;
         playerVehicle.flipRoll = this.stuntRollAngle;
@@ -345,11 +398,8 @@ export class BollywoodStuntsAndCombatSystem {
         rotationRoll: Math.round((this.stuntRollAngle * 180) / Math.PI),
       };
 
-      if (isLanded) {
-        this.stuntActive = false;
-        playerVehicle.flipRoll = 0;
-        playerVehicle.rig.bodyTilt.rotation.z = 0;
-
+      if (isLanded || this.stuntAirTime > 7.5) {
+        this.resetStuntTilt();
         if (distance > 70 || this.stuntAirTime > 2.8) {
           stuntToast = `BOLLYWOOD BLOCKBUSTER! ${distance}m Air Time! +$3,500`;
           stuntCash = 3500;
@@ -376,9 +426,9 @@ export class BollywoodStuntsAndCombatSystem {
         gulalNeedsUpdate = true;
         continue;
       }
-      p.vx *= 0.94; // air resistance
+      p.vx *= 0.94;
       p.vz *= 0.94;
-      p.vy += 0.4 * dt; // gentle rise
+      p.vy += 0.4 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
@@ -393,6 +443,10 @@ export class BollywoodStuntsAndCombatSystem {
     }
     if (gulalNeedsUpdate) {
       this.gulalMesh.instanceMatrix.needsUpdate = true;
+    }
+    if (this.gulalColorsDirty && this.gulalMesh.instanceColor) {
+      this.gulalMesh.instanceColor.needsUpdate = true;
+      this.gulalColorsDirty = false;
     }
 
     // 4. Update Diwali Pataka Projectiles
@@ -444,11 +498,20 @@ export class BollywoodStuntsAndCombatSystem {
     if (sparkNeedsUpdate) {
       this.sparkMesh.instanceMatrix.needsUpdate = true;
     }
+    if (this.sparkColorsDirty && this.sparkMesh.instanceColor) {
+      this.sparkMesh.instanceColor.needsUpdate = true;
+      this.sparkColorsDirty = false;
+    }
 
     return { slowMoScale, stuntToast, stuntCash, stuntHud };
   }
 
   public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.resetStuntTilt();
+    disposeObject3DResources(this.root);
+    this.root.clear();
     this.ramps.length = 0;
     this.gulalParticles.length = 0;
     this.patakas.length = 0;
