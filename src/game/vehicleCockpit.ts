@@ -37,6 +37,9 @@ export interface CockpitUpdateInput {
   gpsDistM?: number;
   gpsEtaMin?: number;
   gpsDestName?: string;
+  gpsTargetDx?: number;
+  gpsTargetDz?: number;
+  empScrambled?: boolean;
 }
 
 const BIKE_KINDS = new Set<VehicleKind>(['bike', 'superbike', 'bullet_350', 'pizza_boy', 'quad_bike', 'jetski']);
@@ -150,6 +153,12 @@ export class VehicleCockpitRig {
   private readonly garlandPivot = new THREE.Group();
   private readonly nimbuMirchiPivot = new THREE.Group();
   private lastZelvoAt = -1;
+
+  // Live 3D Car Dashboard GPS Radar Pod
+  private readonly carGpsCanvas: HTMLCanvasElement;
+  private readonly carGpsCtx: CanvasRenderingContext2D | null;
+  private readonly carGpsTex: THREE.CanvasTexture;
+  private lastCarGpsAt = -1;
 
   private lastClusterAt = -1;
   private lastInfoKey = '';
@@ -307,6 +316,15 @@ export class VehicleCockpitRig {
     this.infoTex.colorSpace = THREE.SRGBColorSpace;
     const infoMat = track(new THREE.MeshBasicMaterial({ map: this.infoTex }));
 
+    // Live 3D Car Dashboard GPS Minimap CanvasTexture (256×160)
+    this.carGpsCanvas = document.createElement('canvas');
+    this.carGpsCanvas.width = 256;
+    this.carGpsCanvas.height = 160;
+    this.carGpsCtx = this.carGpsCanvas.getContext('2d');
+    this.carGpsTex = track(new THREE.CanvasTexture(this.carGpsCanvas));
+    this.carGpsTex.colorSpace = THREE.SRGBColorSpace;
+    const carGpsMat = track(new THREE.MeshBasicMaterial({ map: this.carGpsTex }));
+
     // Note: Camera looks down local -Z, +X is right, +Y is up.
     // =========================================================================
     // 1. CAR / SUPERCAR / SUV / TRUCK COCKPIT
@@ -396,6 +414,18 @@ export class VehicleCockpitRig {
     infoScreen.position.set(0.376, -0.25, -0.608);
     infoScreen.rotation.set(-0.14, -0.32, 0);
     this.carGroup.add(infoScreen);
+
+    // Sleek Dash-Top 3D Live GPS Radar Display mounted directly above infotainment
+    const carGpsBezel = new THREE.Mesh(track(new THREE.BoxGeometry(0.23, 0.132, 0.018)), darkTrimMat);
+    carGpsBezel.position.set(0.34, -0.105, -0.62);
+    carGpsBezel.rotation.set(-0.1, -0.3, 0);
+    const carGpsScreen = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.21, 0.114, 0.012)),
+      [darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, carGpsMat, darkTrimMat],
+    );
+    carGpsScreen.position.set(0.337, -0.105, -0.61);
+    carGpsScreen.rotation.set(-0.1, -0.3, 0);
+    this.carGroup.add(carGpsBezel, carGpsScreen);
 
     // Sculpted chrome-rimmed air vents flanking dash
     for (const vx of [-0.56, -0.36, 0.56]) {
@@ -1200,10 +1230,10 @@ export class VehicleCockpitRig {
       // Bottom Destination & ETA Pill
       gctx.fillStyle = '#0f172a';
       gctx.fillRect(10, 272, 172, 40);
-      gctx.fillStyle = '#22c55e';
+      gctx.fillStyle = input.empScrambled ? '#f43f5e' : '#22c55e';
       gctx.font = 'bold 15px sans-serif';
       gctx.textAlign = 'left';
-      gctx.fillText(`${input.gpsEtaMin ?? 4} min`, 18, 297);
+      gctx.fillText(input.empScrambled ? 'EMP LOST' : `${input.gpsEtaMin ?? 4} min`, 18, 297);
       gctx.fillStyle = '#fde68a';
       gctx.font = 'bold 12px sans-serif';
       gctx.textAlign = 'right';
@@ -1623,6 +1653,10 @@ export class VehicleCockpitRig {
       this.lastClusterAt = input.elapsed;
       this.drawCluster(input);
     }
+    if (this.activeArchetype === 'car' && (input.elapsed - this.lastCarGpsAt >= 0.07 || this.lastCarGpsAt < 0)) {
+      this.lastCarGpsAt = input.elapsed;
+      this.drawCarGps(input);
+    }
     if (this.activeArchetype === 'rickshaw' && (input.elapsed - this.lastZelvoAt >= 0.08 || this.lastZelvoAt < 0)) {
       this.lastZelvoAt = input.elapsed;
       this.drawRickshawInstruments(input);
@@ -1632,6 +1666,121 @@ export class VehicleCockpitRig {
       this.lastInfoKey = infoKey;
       this.drawInfotainment(input.radioLabel, input.districtLabel);
     }
+  }
+
+  private drawCarGps(input: CockpitUpdateInput): void {
+    const ctx = this.carGpsCtx;
+    if (!ctx) return;
+    const W = 256;
+    const H = 160;
+    ctx.fillStyle = '#040a14';
+    ctx.fillRect(0, 0, W, H);
+
+    if (input.empScrambled) {
+      for (let y = 0; y < H; y += 8) {
+        ctx.fillStyle = (y + Math.floor(input.elapsed * 45)) % 16 === 0 ? 'rgba(244,63,94,0.34)' : 'rgba(34,211,238,0.14)';
+        ctx.fillRect(0, y, W, 3);
+      }
+      ctx.fillStyle = '#fb7185';
+      ctx.font = 'bold 18px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('EMP JAMMED', W / 2, H / 2 - 4);
+      ctx.fillStyle = '#fca5a5';
+      ctx.font = '12px monospace';
+      ctx.fillText('NAV SIGNAL OFFLINE', W / 2, H / 2 + 18);
+      this.carGpsTex.needsUpdate = true;
+      return;
+    }
+
+    // Subtle city block radar grid rotated by vehicle heading
+    const cx = 80;
+    const cy = 84;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(8, 28, 144, 122);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(34,211,238,0.14)';
+    ctx.lineWidth = 1;
+    for (let x = 16; x < 150; x += 22) {
+      ctx.beginPath();
+      ctx.moveTo(x, 28);
+      ctx.lineTo(x, 150);
+      ctx.stroke();
+    }
+    for (let y = 34; y < 150; y += 22) {
+      ctx.beginPath();
+      ctx.moveTo(8, y);
+      ctx.lineTo(152, y);
+      ctx.stroke();
+    }
+
+    // Relative target vector transformed into local car frame
+    const dx = input.gpsTargetDx ?? 0;
+    const dz = input.gpsTargetDz ?? -120;
+    const cosH = Math.cos(input.vehicleHeading);
+    const sinH = Math.sin(input.vehicleHeading);
+    const localFwd = dx * sinH + dz * cosH;
+    const localRight = dx * cosH - dz * sinH;
+    const rawDist = Math.hypot(localFwd, localRight);
+    const mapScale = rawDist > 1 ? Math.min(54, Math.max(18, rawDist * 0.28)) / rawDist : 0;
+    const tx = cx + localRight * mapScale;
+    const ty = cy - localFwd * mapScale;
+
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(tx, ty, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Player triangle
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 8);
+    ctx.lineTo(cx - 6, cy + 6);
+    ctx.lineTo(cx + 6, cy + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Header bar + right telemetry panel
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, W, 24);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('BHARAT NAV 3D', 10, 16);
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'right';
+    ctx.fillText(input.districtLabel.slice(0, 11).toUpperCase(), W - 10, 16);
+
+    const distVal = input.gpsDistM ?? Math.round(rawDist);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 24px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${distVal}m`, 162, 64);
+
+    ctx.fillStyle = '#34d399';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(`ETA ${input.gpsEtaMin ?? Math.max(1, Math.round(distVal / 260))}m`, 162, 88);
+
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText((input.gpsDestName ?? 'ROUTE LOCK').slice(0, 12), 162, 112);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '10px monospace';
+    ctx.fillText(`${Math.round(input.speedKmh)} KM/H`, 162, 138);
+
+    ctx.strokeStyle = 'rgba(56,189,248,0.45)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, W - 2, H - 2);
+    this.carGpsTex.needsUpdate = true;
   }
 
   public dispose(): void {

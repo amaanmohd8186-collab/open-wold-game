@@ -230,34 +230,34 @@ export class Gta6Atmosphere {
     this.skyMesh.renderOrder = -100;
     this.root.add(this.skyMesh);
 
-    // 2. Drifting 3D Fluffy Clouds (InstancedMesh: 22 clusters, ~90 puffs)
+    // 2. Drifting 3D Volumetric Fluffy Clouds (InstancedMesh: 32 clusters, ~140 puffs)
     let seed = 4219;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
 
-    for (let c = 0; c < 22; c++) {
+    for (let c = 0; c < 32; c++) {
       const cluster: CloudCluster = {
-        x: (rand() - 0.5) * 460,
-        y: 88 + rand() * 38,
-        z: (rand() - 0.5) * 460,
-        speed: 1.2 + rand() * 2.1,
+        x: (rand() - 0.5) * 480,
+        y: 82 + rand() * 44,
+        z: (rand() - 0.5) * 480,
+        speed: 1.1 + rand() * 2.3,
         rotY: rand() * Math.PI * 2,
       };
       this.clusters.push(cluster);
-      const count = 3 + Math.floor(rand() * 3); // 3..5 puffs
+      const count = 4 + Math.floor(rand() * 3); // 4..6 billowing puffs
       for (let p = 0; p < count; p++) {
-        const angle = (p / count) * Math.PI * 2 + rand() * 0.6;
-        const dist = p === 0 ? 0 : 4.5 + rand() * 7.5;
+        const angle = (p / count) * Math.PI * 2 + rand() * 0.55;
+        const dist = p === 0 ? 0 : 4.2 + rand() * 8.4;
         this.puffs.push({
           cluster: c,
           ox: Math.cos(angle) * dist,
-          oy: (p === 0 ? 1.8 : rand() * 2.2 - 0.8),
-          oz: Math.sin(angle) * dist * 0.75,
-          sx: (p === 0 ? 10 : 6.2) + rand() * 5.2,
-          sy: 3.1 + rand() * 2.4,
-          sz: (p === 0 ? 7.8 : 5.2) + rand() * 4.2,
+          oy: (p === 0 ? 2.4 : (p % 2 === 0 ? 1.1 : -0.7) + rand() * 1.4),
+          oz: Math.sin(angle) * dist * 0.78,
+          sx: (p === 0 ? 11.4 : 6.8) + rand() * 5.6,
+          sy: (p === 0 ? 4.4 : 3.2) + rand() * 2.8,
+          sz: (p === 0 ? 8.8 : 5.6) + rand() * 4.4,
         });
       }
     }
@@ -266,7 +266,7 @@ export class Gta6Atmosphere {
     this.cloudMat = new THREE.MeshLambertMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.82,
       depthWrite: false,
       fog: true,
     });
@@ -274,9 +274,9 @@ export class Gta6Atmosphere {
     this.cloudMesh.frustumCulled = false;
     this.root.add(this.cloudMesh);
 
-    // 3. Subtle Additive 3D Sun Shafts (5 soft angled beams)
+    // 3. Volumetric Additive 3D Sun God-Ray Shafts (7 wide angled beams)
     const shaftTex = this.createSoftGradientTexture();
-    const shaftGeo = new THREE.BoxGeometry(24, 140, 0.6);
+    const shaftGeo = new THREE.BoxGeometry(28, 165, 0.75);
     this.shaftMat = new THREE.MeshBasicMaterial({
       map: shaftTex,
       color: 0xffd2a1,
@@ -286,10 +286,10 @@ export class Gta6Atmosphere {
       depthWrite: false,
       fog: false,
     });
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 7; i++) {
       const m = new THREE.Mesh(shaftGeo, this.shaftMat);
-      m.position.set((i - 2) * 34, 48, -95 + (i % 2) * 18);
-      m.rotation.z = -0.34 + (i - 2) * 0.04;
+      m.position.set((i - 3) * 30, 52, -98 + (i % 2) * 20);
+      m.rotation.z = -0.36 + (i - 3) * 0.045;
       m.frustumCulled = false;
       this.shafts.push(m);
       this.shaftGroup.add(m);
@@ -665,16 +665,16 @@ export class Gta6Atmosphere {
       this.cloudMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // Subtle sun shafts (gated off on software WebGL, indoors, night, or storm)
+    // Volumetric sun god-ray shafts (gated off on software WebGL, indoors, night, or storm)
     const showShafts =
-      !input.isSoftwareGl && !input.isIndoors && !isStorm && sunDir.y > 0.08 && golden > 0.15 && star < 0.35;
+      !input.isSoftwareGl && !input.isIndoors && !isStorm && sunDir.y > 0.06 && golden > 0.08 && star < 0.4;
     this.shaftGroup.visible = showShafts;
     if (showShafts) {
-      this.shaftGroup.position.set(input.cameraPos.x, Math.max(0, input.cameraPos.y - 18), input.cameraPos.z);
+      this.shaftGroup.position.set(input.cameraPos.x, Math.max(0, input.cameraPos.y - 16), input.cameraPos.z);
       const yaw = Math.atan2(sunDir.x, sunDir.z);
       this.shaftGroup.rotation.y = yaw + Math.PI;
       this.shaftMat.color.copy(sunColor);
-      this.shaftMat.opacity = Math.min(0.11, golden * 0.095 * (1 - rainTarget));
+      this.shaftMat.opacity = Math.min(0.16, (0.04 + golden * 0.12) * (1 - rainTarget * 0.85));
     }
 
     // Wet reflective road puddles & raindrop ripple rings in main city

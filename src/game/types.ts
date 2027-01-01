@@ -692,7 +692,17 @@ export interface Gta6HudState {
   supermartNearCounter: boolean;
   supermartRobPct: number; // 0..100 when robbing
   supermartRobCooldown: number;
-  penthouseZone: 'sofa' | 'tv' | 'wardrobe' | 'bed' | 'bar' | 'balcony' | null;
+  penthouseZone:
+    | 'sofa'
+    | 'tv'
+    | 'wardrobe'
+    | 'bed'
+    | 'bar'
+    | 'balcony'
+    | 'war_table'
+    | 'trophy_rack'
+    | 'stock_desk'
+    | null;
   penthouseTheme: string;
   hospitalZone: 'reception' | 'pharmacy' | 'bed' | null;
   policeZone: 'booking' | 'armory' | 'cells' | null;
@@ -1528,6 +1538,7 @@ export interface HudSnapshot {
   } | null;
   megaExpansion?: MegaExpansionHudState | null;
   nextGenAction?: NextGenActionHudState | null;
+  gta6Realism?: Gta6RealismHudState | null;
 }
 
 export interface StuntChampionshipHudState {
@@ -1624,3 +1635,93 @@ export interface NextGenActionHudState {
   activeLivery: string;
   portableRampCount: number;
 }
+
+export interface DalalXStockInfo {
+  symbol: string;
+  name: string;
+  sector: string;
+  price: number;
+  prevPrice: number;
+  changePct: number;
+  sharesOwned: number;
+  avgBuyPrice: number;
+  sabotageTargetLabel: string;
+}
+
+export interface NemesisLieutenantInfo {
+  id: string;
+  name: string;
+  alias: string;
+  district: string;
+  trait: string;
+  rank: number;
+  status: 'active' | 'wounded' | 'eliminated';
+  grudgeLevel: number;
+  bountyCash: number;
+  activeInWorld: boolean;
+  hp: number;
+  maxHp: number;
+  distM: number;
+}
+
+export interface Gta6RealismHudState {
+  stocks: DalalXStockInfo[];
+  portfolioValue: number;
+  totalStockProfit: number;
+  activeSabotage: {
+    symbol: string;
+    targetName: string;
+    distM: number;
+    timeLeftSec: number;
+    rewardCash: number;
+  } | null;
+  nemeses: NemesisLieutenantInfo[];
+  activeNemesisVendetta: {
+    name: string;
+    alias: string;
+    trait: string;
+    hp: number;
+    maxHp: number;
+    distM: number;
+    bountyCash: number;
+  } | null;
+  armyLockdown: {
+    active: boolean;
+    tankActive: boolean;
+    tankDistM: number;
+    jetIncomingSec: number | null;
+    airstrikeWarning: boolean;
+  };
+  vipMotorcade: {
+    active: boolean;
+    hpPct: number;
+    distM: number;
+    briefcaseReady: boolean;
+    rewardCash: number;
+  };
+  festivalCrowd: {
+    active: boolean;
+    name: string;
+    distM: number;
+    panicActive: boolean;
+  };
+  empStallSec: number;
+  pitWarningSec: number;
+  sniperThermalOn: boolean;
+  rainLensActive: boolean;
+  vehicleDamageParts: {
+    frontBumperIntact: boolean;
+    rearBumperIntact: boolean;
+    leftDoorIntact: boolean;
+    rightDoorIntact: boolean;
+    hoodIntact: boolean;
+    windshieldState: 'intact' | 'cracked' | 'shattered';
+  } | null;
+  penthouseTrophies: {
+    bossesDefeated: number;
+    nemesesEliminated: number;
+    totalHonorScore: number;
+  };
+  openStocksSignal?: number;
+}
+

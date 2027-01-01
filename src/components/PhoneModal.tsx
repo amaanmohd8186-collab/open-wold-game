@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Anchor,
   Briefcase,
@@ -41,6 +41,8 @@ import {
   Terminal,
   TrainFront,
   Trash2,
+  TrendingDown,
+  TrendingUp,
   Trophy,
   Upload,
   Users,
@@ -142,9 +144,15 @@ interface PhoneModalProps {
   onEnterGta6Interior?: (id: Exclude<Gta6InteriorId, null>) => void;
   onTriggerRandomStreetEvent?: () => void;
   onOpenHeistPlanner?: () => void;
+  openStocksNonce?: number;
+  onBuyStock?: (symbol: string, qty: number) => void;
+  onSellStock?: (symbol: string, qty: number) => void;
+  onStartStockSabotage?: (symbol: string) => void;
+  onLaunchVipMotorcade?: () => void;
+  onTriggerNemesisAmbush?: (id?: string) => void;
 }
 
-type PhoneTab = 'contacts' | 'jobs' | 'fun' | 'reels' | 'cheats' | 'character';
+type PhoneTab = 'contacts' | 'jobs' | 'stocks' | 'fun' | 'reels' | 'cheats' | 'character';
 
 const QUICK_CHEATS: Array<{ code: string; title: string; desc: string }> = [
   { code: 'PANZER', title: 'PANZER', desc: 'Spawn Rhino Army Tank' },
@@ -254,9 +262,23 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
   onEnterGta6Interior,
   onTriggerRandomStreetEvent,
   onOpenHeistPlanner,
+  openStocksNonce,
+  onBuyStock,
+  onSellStock,
+  onStartStockSabotage,
+  onLaunchVipMotorcade,
+  onTriggerNemesisAmbush,
 }) => {
-  const [tab, setTab] = useState<PhoneTab>('contacts');
+  const [tab, setTab] = useState<PhoneTab>(() => (openStocksNonce && openStocksNonce > 0 ? 'stocks' : 'contacts'));
   const [cheatInput, setCheatInput] = useState('');
+  const lastStocksNonceRef = useRef(openStocksNonce ?? 0);
+
+  useEffect(() => {
+    if (openStocksNonce && openStocksNonce !== lastStocksNonceRef.current) {
+      lastStocksNonceRef.current = openStocksNonce;
+      setTab('stocks');
+    }
+  }, [openStocksNonce]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const texInputRef = useRef<HTMLInputElement | null>(null);
   const vehicleInputRef = useRef<HTMLInputElement | null>(null);
@@ -350,11 +372,12 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
         </div>
 
         {/* Tab Navigation */}
-        <div className="grid grid-cols-6 gap-1 border-b border-white/10 bg-[#0f172a] p-1.5">
+        <div className="grid grid-cols-7 gap-1 border-b border-white/10 bg-[#0f172a] p-1.5">
           {(
             [
               { id: 'contacts', label: 'Calls', icon: Phone },
               { id: 'jobs', label: 'Empire', icon: Briefcase },
+              { id: 'stocks', label: 'Dalal X', icon: TrendingUp },
               { id: 'fun', label: 'Fun', icon: Gamepad2 },
               { id: 'reels', label: 'Reels', icon: Video },
               { id: 'cheats', label: 'Cheats', icon: Terminal },
@@ -365,7 +388,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[10px] font-semibold whitespace-nowrap transition-colors ${
+              className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[10px] font-semibold whitespace-nowrap transition-colors ${
                 tab === id
                   ? 'bg-[#f43f5e] text-white'
                   : 'bg-[#141c2b] text-[#cbd5e1] hover:text-white'
@@ -988,6 +1011,216 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({
                     <span>Plan Grand Heist</span>
                   </button>
                 )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'stocks' && (
+            <div className="flex flex-col gap-3">
+              {/* Dalal X Portfolio Summary */}
+              <div className="flex items-center justify-between rounded-xl border border-[#22d3ee]/40 bg-[#141c2b] px-3.5 py-2.5">
+                <div>
+                  <div className="text-[10px] font-bold tracking-wider text-[#22d3ee] uppercase">
+                    Dalal X Stock Exchange
+                  </div>
+                  <div className="font-mono text-base font-extrabold text-[#f8fafc] tabular-nums">
+                    ${(hud.gta6Realism?.portfolioValue ?? 0).toLocaleString()}
+                    <span className="ml-1.5 text-[11px] font-medium text-[#94a3b8]">Portfolio</span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] font-semibold text-[#94a3b8] uppercase">Net P&amp;L</div>
+                  <div
+                    className={`font-mono text-sm font-extrabold tabular-nums ${
+                      (hud.gta6Realism?.totalStockProfit ?? 0) >= 0 ? 'text-[#34d399]' : 'text-[#f43f5e]'
+                    }`}
+                  >
+                    {(hud.gta6Realism?.totalStockProfit ?? 0) >= 0 ? '+' : ''}
+                    ${Math.round(hud.gta6Realism?.totalStockProfit ?? 0).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+
+              {/* Active Rival Sabotage Alert */}
+              {hud.gta6Realism?.activeSabotage && (
+                <div className="rounded-xl border border-amber-400/55 bg-amber-500/12 px-3 py-2 text-xs">
+                  <div className="flex items-center justify-between font-bold text-amber-300">
+                    <span>SABOTAGE: {hud.gta6Realism.activeSabotage.targetName}</span>
+                    <span className="font-mono tabular-nums">{hud.gta6Realism.activeSabotage.timeLeftSec}s</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[#e2e8f0]">
+                    Destroy target ({hud.gta6Realism.activeSabotage.distM}m away) to crash{' '}
+                    <span className="font-mono font-bold text-[#fb7185]">{hud.gta6Realism.activeSabotage.symbol}</span>{' '}
+                    &amp; earn +${hud.gta6Realism.activeSabotage.rewardCash.toLocaleString()}
+                  </div>
+                </div>
+              )}
+
+              {/* Live Ticker List */}
+              <div className="flex flex-col gap-2">
+                {(hud.gta6Realism?.stocks ?? []).map((st) => {
+                  const up = st.changePct >= 0;
+                  return (
+                    <div
+                      key={st.symbol}
+                      className="rounded-xl border border-white/10 bg-[#141c2b] p-2.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-extrabold text-[#fbbf24]">{st.symbol}</span>
+                            <span className="truncate font-semibold text-[#f8fafc]">{st.name}</span>
+                          </div>
+                          <div className="text-[10px] text-[#94a3b8]">
+                            {st.sector} · Owned:{' '}
+                            <span className="font-mono font-bold text-[#e2e8f0] tabular-nums">
+                              {st.sharesOwned}
+                            </span>
+                            {st.sharesOwned > 0 && ` @ $${Math.round(st.avgBuyPrice)}`}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="font-mono text-sm font-extrabold text-[#f8fafc] tabular-nums">
+                            ${st.price.toFixed(0)}
+                          </div>
+                          <div
+                            className={`flex items-center justify-end gap-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                              up ? 'text-[#34d399]' : 'text-[#fb7185]'
+                            }`}
+                          >
+                            {up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                            <span>
+                              {up ? '+' : ''}
+                              {st.changePct.toFixed(1)}%
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="mt-2 grid grid-cols-5 gap-1">
+                        <button
+                          type="button"
+                          disabled={hud.cash < st.price}
+                          onClick={() => onBuyStock?.(st.symbol, 1)}
+                          className={`min-h-[34px] cursor-pointer rounded-lg text-[10px] font-bold ${
+                            hud.cash >= st.price
+                              ? 'bg-[#34d399] text-[#0b101a] hover:bg-[#6ee7b7]'
+                              : 'cursor-not-allowed bg-[#1e293b] text-[#64748b]'
+                          }`}
+                        >
+                          Buy 1
+                        </button>
+                        <button
+                          type="button"
+                          disabled={hud.cash < st.price * 5}
+                          onClick={() => onBuyStock?.(st.symbol, 5)}
+                          className={`min-h-[34px] cursor-pointer rounded-lg text-[10px] font-bold ${
+                            hud.cash >= st.price * 5
+                              ? 'bg-[#22d3ee] text-[#0b101a] hover:bg-[#67e8f9]'
+                              : 'cursor-not-allowed bg-[#1e293b] text-[#64748b]'
+                          }`}
+                        >
+                          Buy 5
+                        </button>
+                        <button
+                          type="button"
+                          disabled={st.sharesOwned <= 0}
+                          onClick={() => onSellStock?.(st.symbol, 1)}
+                          className={`min-h-[34px] cursor-pointer rounded-lg border text-[10px] font-bold ${
+                            st.sharesOwned > 0
+                              ? 'border-rose-400/50 bg-[#0f172a] text-rose-300 hover:border-rose-400'
+                              : 'cursor-not-allowed border-white/5 bg-[#0f172a]/50 text-[#64748b]'
+                          }`}
+                        >
+                          Sell 1
+                        </button>
+                        <button
+                          type="button"
+                          disabled={st.sharesOwned <= 0}
+                          onClick={() => onSellStock?.(st.symbol, st.sharesOwned)}
+                          className={`min-h-[34px] cursor-pointer rounded-lg border text-[10px] font-bold ${
+                            st.sharesOwned > 0
+                              ? 'border-rose-400/50 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
+                              : 'cursor-not-allowed border-white/5 bg-[#0f172a]/50 text-[#64748b]'
+                          }`}
+                        >
+                          Sell All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onStartStockSabotage?.(st.symbol);
+                            onClose();
+                          }}
+                          className="min-h-[34px] cursor-pointer rounded-lg border border-amber-400/50 bg-amber-500/15 text-[10px] font-extrabold text-amber-300 hover:bg-amber-500/25"
+                          title={`Sabotage ${st.sabotageTargetLabel}`}
+                        >
+                          Sabotage
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* VIP Motorcade & Nemesis Vendettas */}
+              <div className="rounded-xl border border-[#f43f5e]/35 bg-[#141c2b] p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#fb7185] uppercase">
+                    <Swords className="h-3.5 w-3.5" />
+                    <span>VIP Convoy &amp; Nemesis Lieutenants</span>
+                  </span>
+                  {onLaunchVipMotorcade && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onLaunchVipMotorcade();
+                        onClose();
+                      }}
+                      className="min-h-[32px] cursor-pointer rounded-lg bg-[#fbbf24] px-2.5 text-[10px] font-extrabold whitespace-nowrap text-[#0b101a] hover:bg-[#fde047]"
+                    >
+                      Intercept VIP ($5,500)
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  {(hud.gta6Realism?.nemeses ?? []).map((nem) => (
+                    <div
+                      key={nem.id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-[#0f172a] px-2.5 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate font-bold text-[#f8fafc]">{nem.name}</span>
+                          <span className="rounded bg-[#f43f5e]/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#fda4af]">
+                            R{nem.rank}
+                          </span>
+                        </div>
+                        <div className="truncate text-[10px] text-[#94a3b8]">
+                          {nem.alias} · {nem.trait} ·{' '}
+                          <span className="font-mono text-[#34d399]">${nem.bountyCash.toLocaleString()}</span>
+                        </div>
+                      </div>
+                      {nem.status === 'eliminated' ? (
+                        <span className="shrink-0 text-[10px] font-bold text-[#34d399]">TROPHY WON</span>
+                      ) : nem.activeInWorld ? (
+                        <span className="shrink-0 font-mono text-[10px] font-bold text-[#f43f5e] tabular-nums">
+                          {nem.distM}m ACTIVE
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onTriggerNemesisAmbush?.(nem.id);
+                            onClose();
+                          }}
+                          className="min-h-[32px] shrink-0 cursor-pointer rounded-lg border border-[#f43f5e]/55 bg-[#f43f5e]/15 px-2.5 text-[10px] font-bold text-[#fda4af] hover:bg-[#f43f5e]/30"
+                        >
+                          Hunt Now
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}

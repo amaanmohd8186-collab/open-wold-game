@@ -164,8 +164,12 @@ export interface VehicleRig {
   headlightBeamGroup?: THREE.Group;
   headlightBeamMat?: THREE.MeshBasicMaterial;
   driverDoorPivot?: THREE.Group;
+  rightDoorPivot?: THREE.Group;
   hoodPivot?: THREE.Group;
   trunkPivot?: THREE.Group;
+  frontBumperPivot?: THREE.Group;
+  rearBumperPivot?: THREE.Group;
+  windshieldMesh?: THREE.Mesh;
   indicatorLeftMat?: THREE.MeshStandardMaterial;
   indicatorRightMat?: THREE.MeshStandardMaterial;
   reverseLightMat?: THREE.MeshStandardMaterial;
@@ -4122,6 +4126,9 @@ export function createVehicleMesh(
   bodyTilt.add(hullMesh);
 
   let steeringWheel: THREE.Object3D | undefined;
+  let windshieldMesh: THREE.Mesh | undefined;
+  let frontBumperPivot: THREE.Group | undefined;
+  let rearBumperPivot: THREE.Group | undefined;
   if (isRickshaw) {
     // Curved Extruded Arched Canopy Top + Rear Canvas Flap
     const canopyShape = new THREE.Shape();
@@ -4157,6 +4164,7 @@ export function createVehicleMesh(
     );
     windshield.position.set(0, 1.32, 0.46);
     windshield.rotation.x = -0.22;
+    windshieldMesh = windshield;
     const mudguard = new THREE.Mesh(
       new THREE.TorusGeometry(0.32, 0.05, 8, 14, Math.PI * 0.8),
       paintMat,
@@ -4202,17 +4210,21 @@ export function createVehicleMesh(
       chassisMat,
     );
     splitter.position.y = isTruck ? 0.38 : 0.27;
+    frontBumperPivot = new THREE.Group();
+    frontBumperPivot.position.set(0, isTruck ? 0.46 : 0.34, halfL - 0.01);
     const fBumper = new THREE.Mesh(
       createBeveledBoxGeo(w * 0.96, isTruck ? 0.24 : 0.19, 0.24, 0.05, 0.028),
       chassisMat,
     );
-    fBumper.position.set(0, isTruck ? 0.46 : 0.34, halfL - 0.01);
+    frontBumperPivot.add(fBumper);
+    rearBumperPivot = new THREE.Group();
+    rearBumperPivot.position.set(0, isTruck ? 0.46 : 0.36, -halfL + 0.01);
     const rBumper = new THREE.Mesh(
       createBeveledBoxGeo(w * 0.96, isTruck ? 0.24 : 0.2, 0.24, 0.05, 0.028),
       chassisMat,
     );
-    rBumper.position.set(0, isTruck ? 0.46 : 0.36, -halfL + 0.01);
-    bodyTilt.add(splitter, fBumper, rBumper);
+    rearBumperPivot.add(rBumper);
+    bodyTilt.add(splitter, frontBumperPivot, rearBumperPivot);
 
     // Recessed 3D Radiator Grille + Horizontal Slats + Chrome Surround
     const grilleHousing = new THREE.Mesh(
@@ -4321,6 +4333,7 @@ export function createVehicleMesh(
     windshield.position.set(0, isTruck ? 1.32 : 1.02, 0.42);
     windshield.rotation.x = -0.68;
     windshield.renderOrder = 3;
+    windshieldMesh = windshield;
     bodyTilt.add(windshield);
 
     const rvMirror = new THREE.Mesh(
@@ -5125,8 +5138,9 @@ export function createVehicleMesh(
     bodyTilt.add(spoilerMesh);
   }
 
-  // Hinged Beveled Driver Door & Crash-Popping Hood for 4-wheel vehicles
+  // Hinged Beveled Left/Right Doors & Crash-Popping Hood for 4-wheel vehicles
   let driverDoorPivot: THREE.Group | undefined;
+  let rightDoorPivot: THREE.Group | undefined;
   let hoodPivot: THREE.Group | undefined;
   if (!isRickshaw && spec.kind !== 'rhino' && spec.kind !== 'freight_train') {
     const doorLen = Math.min(1.06, Math.max(0.76, len * 0.24));
@@ -5151,6 +5165,27 @@ export function createVehicleMesh(
     doorHandle.position.set(-0.04, doorH * 0.2, -doorLen * 0.78);
     driverDoorPivot.add(doorPanel, doorTrim, doorHandle);
     bodyTilt.add(driverDoorPivot);
+
+    rightDoorPivot = new THREE.Group();
+    rightDoorPivot.position.set(w * 0.475, isTruck ? 0.92 : 0.68, 0.36);
+    const rDoorPanel = new THREE.Mesh(
+      createBeveledBoxGeo(0.06, doorH, doorLen, 0.025, 0.012),
+      paintMat,
+    );
+    rDoorPanel.position.set(0, 0, -doorLen * 0.5);
+    rDoorPanel.castShadow = true;
+    const rDoorTrim = new THREE.Mesh(
+      createBeveledBoxGeo(0.072, 0.042, doorLen * 0.94, 0.015, 0.008),
+      trimMat,
+    );
+    rDoorTrim.position.set(0.005, -doorH * 0.22, -doorLen * 0.5);
+    const rDoorHandle = new THREE.Mesh(
+      createBeveledBoxGeo(0.045, 0.032, 0.14, 0.012, 0.006),
+      chromeMat,
+    );
+    rDoorHandle.position.set(0.04, doorH * 0.2, -doorLen * 0.78);
+    rightDoorPivot.add(rDoorPanel, rDoorTrim, rDoorHandle);
+    bodyTilt.add(rightDoorPivot);
 
     const hoodLen = Math.max(0.68, halfL * 0.56);
     hoodPivot = new THREE.Group();
@@ -5274,8 +5309,12 @@ export function createVehicleMesh(
     headlightBeamGroup,
     headlightBeamMat,
     driverDoorPivot,
+    rightDoorPivot,
     hoodPivot,
     trunkPivot,
+    frontBumperPivot,
+    rearBumperPivot,
+    windshieldMesh,
     indicatorLeftMat,
     indicatorRightMat,
     reverseLightMat,

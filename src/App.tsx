@@ -315,6 +315,7 @@ const INITIAL_HUD: HudSnapshot = {
     releaseFlashAlpha: 0,
     openHeistPlannerSignal: 0,
   },
+  gta6Realism: null,
 };
 
 const checkPortraitMobile = () => {
@@ -899,6 +900,12 @@ export default function App() {
           onSupermartBuy={(item) => engineRef.current?.supermartBuy(item)}
           onSupermartRob={() => engineRef.current?.supermartRob()}
           onPenthouseAction={(action) => engineRef.current?.penthouseAction(action)}
+          onBuyStock={(symbol, qty) => engineRef.current?.buyDalalStock(symbol, qty)}
+          onSellStock={(symbol, qty) => engineRef.current?.sellDalalStock(symbol, qty)}
+          onStartStockSabotage={(symbol) => engineRef.current?.startStockSabotage(symbol)}
+          onLaunchVipMotorcade={() => engineRef.current?.launchVipMotorcade()}
+          onTriggerNemesisAmbush={(id) => engineRef.current?.triggerNemesisAmbush(id)}
+          onToggleSniperThermal={() => engineRef.current?.toggleSniperThermal()}
           onHospitalAction={(action) => engineRef.current?.hospitalAction(action)}
           onPoliceHqAction={(action) => engineRef.current?.policeHqAction(action)}
           onStartGymExercise={(id: GymExerciseId, startSet?: boolean) =>

@@ -158,6 +158,8 @@ export class Gta6Interiors {
   private skylineMat: THREE.MeshBasicMaterial | null = null;
   private penthouseSofaMat: THREE.MeshStandardMaterial | null = null;
   private penthouseDuvetMat: THREE.MeshStandardMaterial | null = null;
+  private penthouseHoloGroup: THREE.Group | null = null;
+  private penthouseTrophyMeshes: THREE.Mesh[] = [];
   private penthouseThemeIdx = 0;
   private readonly penthouseThemes = [
     { label: 'Royal Sunset', sofa: 0xf8fafc, duvet: 0xe11d48, sky: 0x1e1b4b },
@@ -794,6 +796,77 @@ export class Gta6Interiors {
     bar.position.set(-6.5, 0.58, 7.6);
     g.add(bar);
 
+    // 1. Tactical 3D Hologram Heist War Table (zone: war_table, x = 2.2, z = -4.2)
+    const warBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.65, 1.85, 0.92, 12),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.26, metalness: 0.72 })
+    );
+    warBase.position.set(2.2, 0.46, -4.2);
+    const warRim = new THREE.Mesh(
+      new THREE.TorusGeometry(1.56, 0.05, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+    );
+    warRim.rotation.x = Math.PI / 2;
+    warRim.position.set(2.2, 0.94, -4.2);
+    const holoGroup = new THREE.Group();
+    holoGroup.position.set(2.2, 1.02, -4.2);
+    const holoMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.68 });
+    const holoTargetMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    for (let bi = 0; bi < 10; bi++) {
+      const a = (bi / 10) * Math.PI * 2;
+      const rad = 0.28 + (bi % 3) * 0.34;
+      const bh = 0.22 + ((bi * 17) % 5) * 0.14;
+      const blk = new THREE.Mesh(new THREE.BoxGeometry(0.18, bh, 0.18), holoMat);
+      blk.position.set(Math.cos(a) * rad, bh * 0.5, Math.sin(a) * rad);
+      holoGroup.add(blk);
+    }
+    const holoCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), holoTargetMat);
+    holoCore.position.set(0, 0.88, 0);
+    holoGroup.add(holoCore);
+    this.penthouseHoloGroup = holoGroup;
+    const warSign = makeBoardTex('WAR ROOM · HEIST HOLOGRAM', 'PRESS [E] TO PLAN GRAND HEIST', '#071426', '#22d3ee', '#fbbf24');
+    const warSignMesh = make3dSignBox(2.8, 0.55, 0.08, warSign, 0x0f172a, 0x22d3ee);
+    warSignMesh.position.set(2.2, 2.35, -4.2);
+    g.add(warBase, warRim, holoGroup, warSignMesh);
+
+    // 2. Golden Boss & Nemesis Trophy Display Rack (zone: trophy_rack, x = -11.1, z = -4.6)
+    const rackBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 2.75, 4.4),
+      new THREE.MeshStandardMaterial({ color: 0x3f1d0b, roughness: 0.38, metalness: 0.25 })
+    );
+    rackBody.position.set(-halfW + 0.72, 1.38, -4.6);
+    g.add(rackBody);
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.12,
+      metalness: 0.9,
+      roughness: 0.18,
+    });
+    this.penthouseTrophyMeshes = [];
+    for (let ti = 0; ti < 7; ti++) {
+      const tMat = goldMat.clone();
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.08, 0.38, 10), tMat);
+      cup.position.set(-halfW + 1.02, 1.48 + (ti % 2) * 0.68, -6.2 + ti * 0.52);
+      cup.visible = false;
+      this.penthouseTrophyMeshes.push(cup);
+      g.add(cup);
+    }
+
+    // 3. Dalal X Dual-Monitor Trading Desk (zone: stock_desk, x = 8.8, z = -6.2)
+    const desk = new THREE.Mesh(
+      new THREE.BoxGeometry(2.8, 0.88, 1.25),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.22, metalness: 0.7 })
+    );
+    desk.position.set(8.8, 0.44, -6.2);
+    const monL = make3dDeskMonitor(0.88, 0.52, 0x10b981);
+    monL.position.set(8.25, 0.9, -6.35);
+    monL.rotation.y = 0.22;
+    const monR = make3dDeskMonitor(0.88, 0.52, 0x22d3ee);
+    monR.position.set(9.35, 0.9, -6.35);
+    monR.rotation.y = -0.22;
+    g.add(desk, monL, monR);
+
     const exitPad = new THREE.Mesh(
       new THREE.BoxGeometry(2.8, 0.05, 0.65),
       new THREE.MeshBasicMaterial({ color: 0x10b981 })
@@ -806,6 +879,9 @@ export class Gta6Interiors {
       { minX: cx + 5.3, maxX: cx + 9.9, minZ: cz + 2.4, maxZ: cz + 6.6, minY: y - 1, maxY: y + 2 },
       { minX: cx + 10.4, maxX: cx + 12.0, minZ: cz - 3.6, maxZ: cz + 0.0, minY: y - 1, maxY: y + 4 },
       { minX: cx - 8.8, maxX: cx - 4.2, minZ: cz + 6.9, maxZ: cz + 8.3, minY: y - 1, maxY: y + 2 },
+      { minX: cx + 0.4, maxX: cx + 4.0, minZ: cz - 6.0, maxZ: cz - 2.4, minY: y - 1, maxY: y + 2 },
+      { minX: cx - 12.0, maxX: cx - 10.5, minZ: cz - 7.0, maxZ: cz - 2.2, minY: y - 1, maxY: y + 3 },
+      { minX: cx + 7.2, maxX: cx + 10.4, minZ: cz - 7.0, maxZ: cz - 5.3, minY: y - 1, maxY: y + 2 },
     ];
 
     return {
@@ -1443,16 +1519,51 @@ export class Gta6Interiors {
     }
   }
 
+  public updatePenthouseWarRoom(dt: number, totalTrophies: number): void {
+    if (this.penthouseHoloGroup) {
+      this.penthouseHoloGroup.rotation.y += dt * 0.55;
+    }
+    for (let i = 0; i < this.penthouseTrophyMeshes.length; i++) {
+      const m = this.penthouseTrophyMeshes[i];
+      const unlocked = i < totalTrophies;
+      m.visible = unlocked;
+      if (unlocked) {
+        (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.52;
+        m.rotation.y += dt * 0.8;
+      }
+    }
+  }
+
   public getContext(px: number, pz: number): {
     nearbyShowroomCar: ShowroomCarState | null;
     supermartNearCounter: boolean;
-    penthouseZone: 'sofa' | 'tv' | 'wardrobe' | 'bed' | 'bar' | 'balcony' | null;
+    penthouseZone:
+      | 'sofa'
+      | 'tv'
+      | 'wardrobe'
+      | 'bed'
+      | 'bar'
+      | 'balcony'
+      | 'war_table'
+      | 'trophy_rack'
+      | 'stock_desk'
+      | null;
     hospitalZone: 'reception' | 'pharmacy' | 'bed' | null;
     policeZone: 'booking' | 'armory' | 'cells' | null;
   } {
     let nearbyShowroomCar: ShowroomCarState | null = null;
     let supermartNearCounter = false;
-    let penthouseZone: 'sofa' | 'tv' | 'wardrobe' | 'bed' | 'bar' | 'balcony' | null = null;
+    let penthouseZone:
+      | 'sofa'
+      | 'tv'
+      | 'wardrobe'
+      | 'bed'
+      | 'bar'
+      | 'balcony'
+      | 'war_table'
+      | 'trophy_rack'
+      | 'stock_desk'
+      | null = null;
     let hospitalZone: 'reception' | 'pharmacy' | 'bed' | null = null;
     let policeZone: 'booking' | 'armory' | 'cells' | null = null;
 
@@ -1474,7 +1585,10 @@ export class Gta6Interiors {
       const r = this.rooms.penthouse;
       const lx = px - r.cx;
       const lz = pz - r.cz;
-      if (lz < -6.2) penthouseZone = 'balcony';
+      if (Math.hypot(lx - 2.2, lz + 4.2) < 3.4) penthouseZone = 'war_table';
+      else if (Math.hypot(lx + 10.6, lz + 4.6) < 3.4) penthouseZone = 'trophy_rack';
+      else if (Math.hypot(lx - 8.8, lz + 6.2) < 3.4) penthouseZone = 'stock_desk';
+      else if (lz < -6.2) penthouseZone = 'balcony';
       else if (Math.hypot(lx - 7.6, lz - 4.5) < 4.4) penthouseZone = 'bed';
       else if (Math.hypot(lx - 9.4, lz + 1.8) < 3.4) penthouseZone = 'wardrobe';
       else if (Math.hypot(lx + 6.5, lz - 6.6) < 3.4) penthouseZone = 'bar';

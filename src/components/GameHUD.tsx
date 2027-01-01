@@ -273,7 +273,15 @@ interface GameHUDProps {
   onShowroomBuy?: (kind: VehicleKind) => void;
   onSupermartBuy?: (item: 'chai' | 'lassi' | 'medkit') => void;
   onSupermartRob?: () => void;
-  onPenthouseAction?: (action: 'sit' | 'tv' | 'wardrobe' | 'sleep' | 'heal' | 'theme' | 'garage') => void;
+  onPenthouseAction?: (
+    action: 'sit' | 'tv' | 'wardrobe' | 'sleep' | 'heal' | 'theme' | 'garage' | 'war_table' | 'stock_desk' | 'trophy_rack',
+  ) => void;
+  onBuyStock?: (symbol: string, qty: number) => void;
+  onSellStock?: (symbol: string, qty: number) => void;
+  onStartStockSabotage?: (symbol: string) => void;
+  onLaunchVipMotorcade?: () => void;
+  onTriggerNemesisAmbush?: (id?: string) => void;
+  onToggleSniperThermal?: () => void;
   onHospitalAction?: (action: 'heal' | 'medkit' | 'rest') => void;
   onPoliceHqAction?: (action: 'bail' | 'armor' | 'ammo' | 'tipoff') => void;
   onStartGymExercise?: (id: GymExerciseId, startSet?: boolean) => void;
@@ -596,6 +604,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onSupermartBuy,
   onSupermartRob,
   onPenthouseAction,
+  onBuyStock,
+  onSellStock,
+  onStartStockSabotage,
+  onLaunchVipMotorcade,
+  onTriggerNemesisAmbush,
+  onToggleSniperThermal,
   onHospitalAction,
   onPoliceHqAction,
   onStartGymExercise,
@@ -629,6 +643,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [transitHudCollapsed, setTransitHudCollapsed] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [stocksTabNonce, setStocksTabNonce] = useState(0);
   const [gymMenuOpen, setGymMenuOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [heistPlannerOpen, setHeistPlannerOpen] = useState(false);
@@ -638,6 +653,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [touchMode, setTouchMode] = useState<boolean>(isCompactTouchDevice);
   const lastOpenMapSignalRef = useRef(hud.openMapSignal);
   const lastHeistSignalRef = useRef(hud.gta6.openHeistPlannerSignal);
+  const lastOpenStocksSignalRef = useRef(hud.gta6Realism?.openStocksSignal ?? 0);
   const transitLookPointerId = useRef<number | null>(null);
   const transitLastLookPos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const isTransitCinematic = Boolean(
@@ -684,6 +700,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       setHeistPlannerOpen(true);
     }
   }, [hud.gta6.openHeistPlannerSignal]);
+
+  useEffect(() => {
+    const sig = hud.gta6Realism?.openStocksSignal ?? 0;
+    if (sig !== lastOpenStocksSignalRef.current) {
+      lastOpenStocksSignalRef.current = sig;
+      if (sig > 0) {
+        setStocksTabNonce((n) => n + 1);
+        setPhoneOpen(true);
+      }
+    }
+  }, [hud.gta6Realism?.openStocksSignal]);
 
   useEffect(() => {
     const syncTouchMode = () => {
@@ -1263,7 +1290,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         const swayPxX = (hud.scopeSwayX ?? 0) * 680;
         const swayPxY = (hud.scopeSwayY ?? 0) * 680 - (hud.scopeRecoil ?? 0) * 16;
         const recoilScale = 1 + (hud.scopeRecoil ?? 0) * 0.045;
-        const reticleColor = hud.aimTargetHostile ? '#f43f5e' : '#22d3ee';
+        const thermalOn = Boolean(hud.gta6Realism?.sniperThermalOn);
+        const reticleColor = hud.aimTargetHostile ? '#f43f5e' : thermalOn ? '#fbbf24' : '#22d3ee';
         const zoomLabel = `${hud.scopeZoom ?? 4}X`;
         const rangeLabel = hud.scopeRangeMeters && hud.scopeRangeMeters < 180 ? `${hud.scopeRangeMeters}m` : '---';
         return (
@@ -1271,12 +1299,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             className="pointer-events-none fixed inset-0 z-0 flex items-center justify-center overflow-hidden"
             aria-hidden="true"
           >
-            {/* Eyepiece vignette + subtle cyan anti-reflective glass coating */}
+            {/* Eyepiece vignette + subtle cyan or FLIR thermal glass coating */}
             <div
               className="absolute inset-0"
               style={{
-                background:
-                  'radial-gradient(circle at center, rgba(186,230,253,0.03) 0%, rgba(56,189,248,0.07) 26%, rgba(15,23,42,0.55) 31%, rgba(2,6,14,0.97) 36%, #000 48%)',
+                background: thermalOn
+                  ? 'radial-gradient(circle at center, rgba(251,146,60,0.16) 0%, rgba(14,116,144,0.22) 26%, rgba(15,23,42,0.62) 31%, rgba(2,6,14,0.97) 36%, #000 48%)'
+                  : 'radial-gradient(circle at center, rgba(186,230,253,0.03) 0%, rgba(56,189,248,0.07) 26%, rgba(15,23,42,0.55) 31%, rgba(2,6,14,0.97) 36%, #000 48%)',
               }}
             />
 
@@ -1369,7 +1398,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </svg>
 
               {/* Unboxed minimal tabular optics readouts tucked in lower bezel rim */}
-              <div className="absolute bottom-[13%] left-1/2 flex -translate-x-1/2 items-center gap-6 font-mono text-[11px] font-semibold tracking-[0.18em] text-cyan-200/90 tabular-nums drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+              <div className="absolute bottom-[13%] left-1/2 flex -translate-x-1/2 items-center gap-4 font-mono text-[11px] font-semibold tracking-[0.16em] text-cyan-200/90 tabular-nums drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
                 <button
                   type="button"
                   onClick={() => onCycleScopeZoom?.()}
@@ -1379,12 +1408,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   {zoomLabel}
                 </button>
                 <span className="h-2.5 w-px bg-cyan-300/35" />
-                <span className={hud.aimTargetHostile ? 'text-rose-400' : 'text-cyan-200/90'}>
+                <span className={hud.aimTargetHostile ? 'text-rose-400' : thermalOn ? 'text-amber-300' : 'text-cyan-200/90'}>
                   RNG {rangeLabel}
                 </span>
+                <span className="h-2.5 w-px bg-cyan-300/35" />
+                <button
+                  type="button"
+                  onClick={() => onToggleSniperThermal?.()}
+                  className={`pointer-events-auto cursor-pointer rounded border px-2 py-0.5 text-[10px] font-extrabold transition ${
+                    thermalOn
+                      ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                      : 'border-cyan-400/40 bg-[#0b101a]/80 text-cyan-200 hover:border-amber-300'
+                  }`}
+                  title="Toggle FLIR Thermal Imaging [T]"
+                >
+                  {thermalOn ? 'FLIR ON [T]' : 'THERMAL [T]'}
+                </button>
               </div>
               <div className="absolute bottom-[7%] left-1/2 -translate-x-1/2 font-mono text-[9px] tracking-[0.22em] text-slate-300/55 uppercase">
-                Scroll Zoom
+                Scroll Zoom · T Thermal
               </div>
             </div>
           </div>
@@ -3857,6 +3899,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             setHeistPlannerOpen(true);
             onOpenHeistPlanner?.();
           }}
+          openStocksNonce={stocksTabNonce}
+          onBuyStock={onBuyStock}
+          onSellStock={onSellStock}
+          onStartStockSabotage={onStartStockSabotage}
+          onLaunchVipMotorcade={onLaunchVipMotorcade}
+          onTriggerNemesisAmbush={onTriggerNemesisAmbush}
         />
       )}
 
@@ -5230,6 +5278,39 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <>
                 <button
                   type="button"
+                  onClick={() => onPenthouseAction?.('war_table')}
+                  className={`min-h-[34px] cursor-pointer rounded-md border px-2.5 text-[11px] font-extrabold whitespace-nowrap ${
+                    hud.gta6.penthouseZone === 'war_table'
+                      ? 'border-cyan-300 bg-cyan-400 text-[#0b101a]'
+                      : 'border-cyan-400/50 bg-[#141c2b] text-cyan-200'
+                  }`}
+                >
+                  War Table [E]
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPenthouseAction?.('stock_desk')}
+                  className={`min-h-[34px] cursor-pointer rounded-md border px-2.5 text-[11px] font-extrabold whitespace-nowrap ${
+                    hud.gta6.penthouseZone === 'stock_desk'
+                      ? 'border-emerald-300 bg-emerald-400 text-[#0b101a]'
+                      : 'border-emerald-400/50 bg-[#141c2b] text-emerald-200'
+                  }`}
+                >
+                  Dalal X Desk [E]
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPenthouseAction?.('trophy_rack')}
+                  className={`min-h-[34px] cursor-pointer rounded-md border px-2.5 text-[11px] font-bold whitespace-nowrap ${
+                    hud.gta6.penthouseZone === 'trophy_rack'
+                      ? 'border-amber-300 bg-amber-400 text-[#0b101a]'
+                      : 'border-amber-400/45 bg-[#141c2b] text-amber-200'
+                  }`}
+                >
+                  Trophies ({hud.gta6Realism?.penthouseTrophies?.totalHonorScore ?? 0})
+                </button>
+                <button
+                  type="button"
                   onClick={() => onPenthouseAction?.('sit')}
                   className="min-h-[34px] cursor-pointer rounded-md border border-slate-700 bg-[#141c2b] px-2.5 text-[11px] font-bold whitespace-nowrap text-slate-100"
                 >
@@ -6193,12 +6274,140 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               hud.vehicleKind !== 'fighter_jet' &&
               hud.vehicleKind !== 'submarine' &&
               hud.vehicleKind !== 'jetpack' && (
-                <span className="rounded border border-[#f59e0b] bg-[#0b101a]/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#fbbf24]">
+              <span className="rounded border border-[#f59e0b] bg-[#0b101a]/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#fbbf24]">
                   SEATBELT OFF [.]
                 </span>
               )}
           </div>
         )}
+
+      {/* GTA 6 Realism Alerts: 6-Star Army Lockdown, Nemesis Vendetta, VIP Convoy, Sabotage, EMP/PIT */}
+      {hud.phase === 'playing' &&
+        !hud.airportFlight &&
+        !hud.railwayJourney &&
+        !hud.droneState?.active &&
+        hud.gta6Realism &&
+        (hud.gta6Realism.armyLockdown.active ||
+          hud.gta6Realism.activeNemesisVendetta ||
+          hud.gta6Realism.vipMotorcade.active ||
+          hud.gta6Realism.activeSabotage ||
+          hud.gta6Realism.empStallSec > 0 ||
+          hud.gta6Realism.pitWarningSec > 0) && (
+          <div className="pointer-events-none fixed right-3 top-28 z-30 flex max-w-[270px] flex-col items-end gap-1.5 sm:right-4">
+            {hud.gta6Realism.armyLockdown.active && (
+              <div className="rounded-lg border border-rose-500/80 bg-[#0b101a] px-3 py-1.5 text-right text-[11px] text-white shadow-lg">
+                <div className="font-extrabold tracking-wide text-rose-400 uppercase">
+                  6-Star Army Lockdown
+                </div>
+                <div className="font-mono text-[10px] text-slate-200 tabular-nums">
+                  {hud.gta6Realism.armyLockdown.tankActive
+                    ? `Rhino Tank ${hud.gta6Realism.armyLockdown.tankDistM}m`
+                    : 'Army Tanks Mobilizing'}
+                  {hud.gta6Realism.armyLockdown.airstrikeWarning &&
+                  hud.gta6Realism.armyLockdown.jetIncomingSec !== null
+                    ? ` · AIRSTRIKE ${hud.gta6Realism.armyLockdown.jetIncomingSec.toFixed(1)}s`
+                    : ''}
+                </div>
+              </div>
+            )}
+            {hud.gta6Realism.activeNemesisVendetta && (
+              <div className="w-full rounded-lg border border-rose-400/70 bg-[#0b101a] px-3 py-1.5 text-right text-[11px] text-white shadow-lg">
+                <div className="flex items-center justify-between gap-2 font-extrabold text-rose-300">
+                  <span className="truncate">{hud.gta6Realism.activeNemesisVendetta.name}</span>
+                  <span className="font-mono text-[10px] text-emerald-300 tabular-nums">
+                    ${hud.gta6Realism.activeNemesisVendetta.bountyCash.toLocaleString()}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[10px] text-slate-300">
+                  {hud.gta6Realism.activeNemesisVendetta.trait} ·{' '}
+                  <span className="font-mono tabular-nums">
+                    {hud.gta6Realism.activeNemesisVendetta.distM}m
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded bg-slate-800">
+                  <div
+                    className="h-full bg-rose-500"
+                    style={{
+                      width: `${Math.max(
+                        4,
+                        Math.min(
+                          100,
+                          Math.round(
+                            (hud.gta6Realism.activeNemesisVendetta.hp /
+                              Math.max(1, hud.gta6Realism.activeNemesisVendetta.maxHp)) *
+                              100,
+                          ),
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+            {hud.gta6Realism.vipMotorcade.active && (
+              <div className="rounded-lg border border-amber-400/70 bg-[#0b101a] px-3 py-1.5 text-right text-[11px] text-white shadow-lg">
+                <div className="font-extrabold text-amber-300">
+                  {hud.gta6Realism.vipMotorcade.briefcaseReady
+                    ? 'VIP BRIEFCASE DROPPED!'
+                    : 'VIP CONVOY INTERCEPT'}
+                </div>
+                <div className="font-mono text-[10px] text-slate-200 tabular-nums">
+                  {hud.gta6Realism.vipMotorcade.briefcaseReady
+                    ? `Loot ${hud.gta6Realism.vipMotorcade.distM}m (+$${hud.gta6Realism.vipMotorcade.rewardCash.toLocaleString()})`
+                    : `${hud.gta6Realism.vipMotorcade.distM}m · Armor ${hud.gta6Realism.vipMotorcade.hpPct}%`}
+                </div>
+              </div>
+            )}
+            {hud.gta6Realism.activeSabotage && (
+              <div className="rounded-lg border border-amber-500/60 bg-[#0b101a] px-3 py-1.5 text-right text-[11px] text-white shadow-lg">
+                <div className="font-bold text-amber-300">
+                  SABOTAGE · {hud.gta6Realism.activeSabotage.symbol}
+                </div>
+                <div className="font-mono text-[10px] text-slate-200 tabular-nums">
+                  {hud.gta6Realism.activeSabotage.targetName} · {hud.gta6Realism.activeSabotage.distM}m ·{' '}
+                  {hud.gta6Realism.activeSabotage.timeLeftSec}s
+                </div>
+              </div>
+            )}
+            {hud.gta6Realism.empStallSec > 0 && (
+              <div className="rounded-lg border border-cyan-400 bg-[#0b101a] px-3 py-1 font-mono text-[10px] font-extrabold text-cyan-300 tabular-nums shadow-lg">
+                EMP GPS SCRAMBLED · {hud.gta6Realism.empStallSec.toFixed(1)}s
+              </div>
+            )}
+            {hud.gta6Realism.pitWarningSec > 0 && (
+              <div className="rounded-lg border border-amber-400 bg-[#0b101a] px-3 py-1 font-mono text-[10px] font-extrabold text-amber-300 shadow-lg">
+                COP PIT IMPACT!
+              </div>
+            )}
+          </div>
+        )}
+
+      {/* Detachable Vehicle Damage Telemetry Strip */}
+      {hud.phase === 'playing' &&
+        hud.mode === 'driving' &&
+        !hud.droneState?.active &&
+        hud.gta6Realism?.vehicleDamageParts &&
+        (() => {
+          const vp = hud.gta6Realism.vehicleDamageParts;
+          const tags: string[] = [];
+          if (!vp.frontBumperIntact) tags.push('F-BUMPER LOST');
+          if (!vp.rearBumperIntact) tags.push('R-BUMPER LOST');
+          if (!vp.leftDoorIntact) tags.push('L-DOOR LOST');
+          if (!vp.rightDoorIntact) tags.push('R-DOOR LOST');
+          if (!vp.hoodIntact) tags.push('HOOD LOST');
+          if (vp.windshieldState === 'cracked') tags.push('GLASS CRACKED');
+          else if (vp.windshieldState === 'shattered') tags.push('GLASS SHATTERED');
+          if (tags.length === 0) return null;
+          return (
+            <div className="pointer-events-none fixed bottom-24 left-1/2 z-30 flex -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-lg border border-rose-500/45 bg-[#0b101a] px-2.5 py-1 font-mono text-[9px] font-extrabold text-rose-300 shadow-lg">
+              {tags.map((t) => (
+                <span key={t} className="rounded bg-rose-500/15 px-1.5 py-0.5">
+                  {t}
+                </span>
+              ))}
+            </div>
+          );
+        })()}
 
       {/* Animated Car Trunk (Diggi) Stash Panel */}
       {hud.trunkStash?.open && (
