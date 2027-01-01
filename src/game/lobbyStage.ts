@@ -105,7 +105,7 @@ const _skyHorizon = new THREE.Color();
 const _skySun = new THREE.Color();
 
 function createMarbleDeckTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const size = 512;
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -124,19 +124,19 @@ function createMarbleDeckTexture(maxAnisotropy: number): THREE.CanvasTexture {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 42; i++) {
       ctx.beginPath();
       const sx = rand() * size;
       const sy = rand() * size;
       ctx.moveTo(sx, sy);
       ctx.quadraticCurveTo(
-        sx + (rand() - 0.5) * 180,
-        sy + (rand() - 0.5) * 120,
-        sx + (rand() - 0.5) * 240,
-        sy + (rand() - 0.5) * 160,
+        sx + (rand() - 0.5) * 90,
+        sy + (rand() - 0.5) * 60,
+        sx + (rand() - 0.5) * 120,
+        sy + (rand() - 0.5) * 80,
       );
       ctx.strokeStyle = i % 2 === 0 ? 'rgba(130,115,102,0.09)' : 'rgba(255,250,244,0.18)';
-      ctx.lineWidth = 0.8 + rand() * 1.8;
+      ctx.lineWidth = 0.8 + rand() * 1.4;
       ctx.stroke();
     }
 
@@ -144,7 +144,7 @@ function createMarbleDeckTexture(maxAnisotropy: number): THREE.CanvasTexture {
     const cols = 8;
     const rows = 4;
     ctx.strokeStyle = 'rgba(105, 92, 82, 0.28)';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.2;
     for (let c = 1; c < cols; c++) {
       const x = (c / cols) * size;
       ctx.beginPath();
@@ -162,18 +162,18 @@ function createMarbleDeckTexture(maxAnisotropy: number): THREE.CanvasTexture {
 
     // Subtle dark bronze inlaid border
     ctx.strokeStyle = 'rgba(120, 92, 58, 0.45)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(18, 22, size - 36, size - 44);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(9, 11, size - 18, size - 22);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.anisotropy = Math.min(4, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
 
 function createCobblestoneTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const size = 512;
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -212,7 +212,7 @@ function createCobblestoneTexture(maxAnisotropy: number): THREE.CanvasTexture {
         ctx.fillStyle = palette[Math.floor(rand() * palette.length)];
         ctx.fill();
         ctx.strokeStyle = 'rgba(46, 39, 35, 0.72)';
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 1.6;
         ctx.stroke();
       }
     }
@@ -222,13 +222,13 @@ function createCobblestoneTexture(maxAnisotropy: number): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(6, 3.6);
-  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.anisotropy = Math.min(4, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
 
 function createTurntableDeckTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const size = 512;
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -267,7 +267,7 @@ function createTurntableDeckTexture(maxAnisotropy: number): THREE.CanvasTexture 
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.anisotropy = Math.min(4, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
@@ -567,6 +567,7 @@ export class LobbyShowcaseStage {
   private emoteTarget: ProtagonistId = 'jason';
   private emoteElapsed = 0;
   private emoteDuration = 2.6;
+  private fxUpdateAccum = 0;
 
   constructor(scene: THREE.Scene, textures: ProceduralTextureSet, maxAnisotropy: number) {
     this.textures = textures;
@@ -708,9 +709,8 @@ export class LobbyShowcaseStage {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    const marbleTop = new THREE.Mesh(new THREE.PlaneGeometry(12.06, 5.16), marbleTopMat);
-    marbleTop.rotation.x = -Math.PI / 2;
-    marbleTop.position.set(0, DAIS_TOP_Y + 0.02, 0.35);
+    const marbleTop = new THREE.Mesh(new THREE.BoxGeometry(12.06, 0.04, 5.16), marbleTopMat);
+    marbleTop.position.set(0, DAIS_TOP_Y + 0.005, 0.35);
     marbleTop.receiveShadow = true;
     this.group.add(marbleTop);
 
@@ -762,9 +762,8 @@ export class LobbyShowcaseStage {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    const ttDeck = new THREE.Mesh(new THREE.CircleGeometry(2.38, 56), ttDeckMat);
-    ttDeck.rotation.x = -Math.PI / 2;
-    ttDeck.position.y = 0.005;
+    const ttDeck = new THREE.Mesh(new THREE.CylinderGeometry(2.38, 2.38, 0.02, 48), ttDeckMat);
+    ttDeck.position.y = 0.0;
     ttDeck.receiveShadow = true;
     this.turntableGroup.add(ttDeck);
     this.turntableGroup.add(this.vehicleMount);
@@ -799,23 +798,21 @@ export class LobbyShowcaseStage {
       metalness: 0.35,
       envMapIntensity: 1.4,
     });
-    const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(1.5, 32), waterMat);
-    waterDisc.rotation.x = -Math.PI / 2;
-    waterDisc.position.y = 0.21;
-    waterDisc.scale.set(1.04, 0.82, 1);
+    const waterDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.04, 28), waterMat);
+    waterDisc.position.y = 0.195;
+    waterDisc.scale.set(1.04, 1, 0.82);
     fountainGroup.add(waterDisc);
 
     this.fountainRipple = new THREE.Mesh(
-      new THREE.RingGeometry(0.28, 0.35, 32),
+      new THREE.TorusGeometry(0.315, 0.028, 8, 28),
       new THREE.MeshBasicMaterial({
         color: 0xe0f2fe,
         transparent: true,
         opacity: 0.55,
-        side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
-    this.fountainRipple.rotation.x = -Math.PI / 2;
+    this.fountainRipple.rotation.x = Math.PI / 2;
     this.fountainRipple.position.y = 0.22;
     fountainGroup.add(this.fountainRipple);
 
@@ -905,14 +902,19 @@ export class LobbyShowcaseStage {
     pavParapet.position.y = 4.64;
     pav.add(pavParapet);
 
-    // 3 warm glowing arched alcoves facing the terrace
+    // 3 warm glowing 3D extruded arched alcoves facing the terrace
+    const alcoveShape = new THREE.Shape();
+    alcoveShape.moveTo(-0.59, 0);
+    alcoveShape.lineTo(0.59, 0);
+    alcoveShape.lineTo(0.59, 2.0);
+    alcoveShape.absarc(0, 2.0, 0.59, 0, Math.PI, false);
+    alcoveShape.closePath();
+    const alcoveGeo = new THREE.ExtrudeGeometry(alcoveShape, { depth: 0.08, bevelEnabled: false });
     for (let i = -1; i <= 1; i++) {
       const ax = i * 2.0;
-      const archRect = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 2.0), this.archGlowMat);
-      archRect.position.set(ax, 1.85, 2.33);
-      const archTop = new THREE.Mesh(new THREE.CircleGeometry(0.59, 16, 0, Math.PI), this.archGlowMat);
-      archTop.position.set(ax, 2.85, 2.33);
-      pav.add(archRect, archTop);
+      const arch3d = new THREE.Mesh(alcoveGeo, this.archGlowMat);
+      arch3d.position.set(ax, 0.85, 2.29);
+      pav.add(arch3d);
     }
 
     // Classic Indian onion dome (LatheGeometry) + golden kalash finial
@@ -970,9 +972,8 @@ export class LobbyShowcaseStage {
       color: 0xb79b8e,
       fog: false,
     });
-    const bayWater = new THREE.Mesh(new THREE.CircleGeometry(225, 48), this.bayWaterMat);
-    bayWater.rotation.x = -Math.PI / 2;
-    bayWater.position.set(0, -18, 0);
+    const bayWater = new THREE.Mesh(new THREE.CylinderGeometry(225, 225, 0.4, 40), this.bayWaterMat);
+    bayWater.position.set(0, -18.2, 0);
     bayWater.renderOrder = -6;
     this.group.add(bayWater);
 
@@ -984,9 +985,8 @@ export class LobbyShowcaseStage {
       depthWrite: false,
       fog: false,
     });
-    const sunReflect = new THREE.Mesh(new THREE.PlaneGeometry(36, 175), this.sunReflectMat);
-    sunReflect.rotation.x = -Math.PI / 2;
-    sunReflect.rotation.z = -0.34;
+    const sunReflect = new THREE.Mesh(new THREE.BoxGeometry(36, 0.08, 175), this.sunReflectMat);
+    sunReflect.rotation.y = -0.34;
     sunReflect.position.set(42, -17.85, -96);
     this.group.add(sunReflect);
 
@@ -1191,8 +1191,8 @@ export class LobbyShowcaseStage {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    this.auraRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.95, 36), this.auraRingMat);
-    this.auraRing.rotation.x = -Math.PI / 2;
+    this.auraRing = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.09, 8, 32), this.auraRingMat);
+    this.auraRing.rotation.x = Math.PI / 2;
     this.auraRing.position.y = 0.08;
     this.auraGroup.add(this.auraRing);
 
@@ -1288,7 +1288,7 @@ export class LobbyShowcaseStage {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    this.holoSweepRing = new THREE.Mesh(new THREE.RingGeometry(2.78, 2.94, 64, 1, 0, Math.PI * 1.15), this.holoSweepRingMat);
+    this.holoSweepRing = new THREE.Mesh(new THREE.TorusGeometry(2.86, 0.055, 8, 48, Math.PI * 1.15), this.holoSweepRingMat);
     this.holoSweepRing.rotation.x = -Math.PI / 2;
     this.holoSweepRing.position.set(TURNTABLE_OFFSET_X, DAIS_TOP_Y + 0.04, TURNTABLE_OFFSET_Z);
     this.group.add(this.holoSweepRing);
@@ -1299,9 +1299,8 @@ export class LobbyShowcaseStage {
       opacity: 0.5,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
-    this.heroHoloRing = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.82, 48), this.heroHoloRingMat);
+    this.heroHoloRing = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.05, 8, 36), this.heroHoloRingMat);
     this.heroHoloRing.rotation.x = -Math.PI / 2;
     this.heroHoloRing.position.set(JASON_SLOT.x, DAIS_TOP_Y + 0.035, JASON_SLOT.z);
     this.group.add(this.heroHoloRing);
@@ -1627,70 +1626,79 @@ export class LobbyShowcaseStage {
       const mat = this.stageSpotCones[i].material as THREE.MeshBasicMaterial;
       mat.opacity = coneOpacity + Math.sin(elapsed * 1.5 + i * 1.3) * 0.015;
     }
-    const mistAttr = this.mistGeo.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < 28; i++) {
-      const u = (elapsed * this.mistSpeed[i] + this.mistPhase[i]) % 1;
-      const a = this.mistAngle[i] + elapsed * 0.18;
-      const rad = 1.9 + u * 1.45;
-      mistAttr.setXYZ(
-        i,
-        TURNTABLE_OFFSET_X + Math.cos(a) * rad,
-        DAIS_TOP_Y + 0.14 + u * 0.55,
-        TURNTABLE_OFFSET_Z + Math.sin(a) * rad,
-      );
+    this.fxUpdateAccum += dt;
+    const doFxUpload = this.fxUpdateAccum >= 0.042;
+    if (doFxUpload) {
+      const fxDt = this.fxUpdateAccum;
+      this.fxUpdateAccum = 0;
+
+      const mistAttr = this.mistGeo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < 28; i++) {
+        const u = (elapsed * this.mistSpeed[i] + this.mistPhase[i]) % 1;
+        const a = this.mistAngle[i] + elapsed * 0.18;
+        const rad = 1.9 + u * 1.45;
+        mistAttr.setXYZ(
+          i,
+          TURNTABLE_OFFSET_X + Math.cos(a) * rad,
+          DAIS_TOP_Y + 0.14 + u * 0.55,
+          TURNTABLE_OFFSET_Z + Math.sin(a) * rad,
+        );
+      }
+      mistAttr.needsUpdate = true;
+
+      // Animate fountain arching water droplets
+      const dAttr = this.dropGeo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < FOUNTAIN_DROP_COUNT; i++) {
+        const u = (elapsed * 1.25 + this.dropPhase[i]) % 1;
+        const a = this.dropAngle[i];
+        const rad = this.dropRadius[i] * u;
+        const y = 1.02 + this.dropHeight[i] * (u * (1 - u) * 4) - u * 0.82;
+        dAttr.setXYZ(i, Math.cos(a) * rad, Math.max(0.22, y), Math.sin(a) * rad * 0.85);
+      }
+      dAttr.needsUpdate = true;
+
+      // Animate warm drifting dust motes
+      const mAttr = this.moteGeo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < MOTE_COUNT; i++) {
+        const ph = this.motePhase[i];
+        const yCycle = ((this.moteBaseY[i] + elapsed * this.moteSpeed[i]) % 4.6) + 0.65;
+        mAttr.setXYZ(
+          i,
+          this.moteBaseX[i] + Math.sin(elapsed * 0.5 + ph) * 0.25,
+          yCycle,
+          this.moteBaseZ[i] + Math.cos(elapsed * 0.42 + ph) * 0.2,
+        );
+      }
+      mAttr.needsUpdate = true;
+
+      // Optional terrace rain streaks
+      if (weather !== 'clear') {
+        this.rainLines.visible = true;
+        const rAttr = this.rainGeo.getAttribute('position') as THREE.BufferAttribute;
+        const speed = weather === 'storm' ? 22 : 14;
+        for (let i = 0; i < RAIN_COUNT; i++) {
+          this.rainY[i] -= fxDt * speed;
+          if (this.rainY[i] < 0) this.rainY[i] = 10 + Math.random() * 2;
+          const rx = this.rainX[i];
+          const ry = this.rainY[i];
+          const rz = this.rainZ[i];
+          rAttr.setXYZ(i * 2, rx, ry, rz);
+          rAttr.setXYZ(i * 2 + 1, rx - 0.14, ry - 0.72, rz);
+        }
+        rAttr.needsUpdate = true;
+      } else {
+        this.rainLines.visible = false;
+      }
     }
-    mistAttr.needsUpdate = true;
+
     const beaconOn = Math.sin(elapsed * 4.5) > 0.35;
     for (const bm of this.bridgeBeacons) {
       bm.color.setHex(beaconOn ? 0xff453a : 0x551212);
     }
 
-    // Animate fountain arching water droplets & expanding ripple ring
-    const dAttr = this.dropGeo.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < FOUNTAIN_DROP_COUNT; i++) {
-      const u = (elapsed * 1.25 + this.dropPhase[i]) % 1;
-      const a = this.dropAngle[i];
-      const rad = this.dropRadius[i] * u;
-      const y = 1.02 + this.dropHeight[i] * (u * (1 - u) * 4) - u * 0.82;
-      dAttr.setXYZ(i, Math.cos(a) * rad, Math.max(0.22, y), Math.sin(a) * rad * 0.85);
-    }
-    dAttr.needsUpdate = true;
     const rip = (elapsed * 0.65) % 1;
     this.fountainRipple.scale.setScalar(0.8 + rip * 2.8);
     (this.fountainRipple.material as THREE.MeshBasicMaterial).opacity = (1 - rip) * 0.45;
-
-    // Animate warm drifting dust motes
-    const mAttr = this.moteGeo.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < MOTE_COUNT; i++) {
-      const ph = this.motePhase[i];
-      const yCycle = ((this.moteBaseY[i] + elapsed * this.moteSpeed[i]) % 4.6) + 0.65;
-      mAttr.setXYZ(
-        i,
-        this.moteBaseX[i] + Math.sin(elapsed * 0.5 + ph) * 0.25,
-        yCycle,
-        this.moteBaseZ[i] + Math.cos(elapsed * 0.42 + ph) * 0.2,
-      );
-    }
-    mAttr.needsUpdate = true;
-
-    // Optional terrace rain streaks
-    if (weather !== 'clear') {
-      this.rainLines.visible = true;
-      const rAttr = this.rainGeo.getAttribute('position') as THREE.BufferAttribute;
-      const speed = weather === 'storm' ? 22 : 14;
-      for (let i = 0; i < RAIN_COUNT; i++) {
-        this.rainY[i] -= dt * speed;
-        if (this.rainY[i] < 0) this.rainY[i] = 10 + Math.random() * 2;
-        const rx = this.rainX[i];
-        const ry = this.rainY[i];
-        const rz = this.rainZ[i];
-        rAttr.setXYZ(i * 2, rx, ry, rz);
-        rAttr.setXYZ(i * 2 + 1, rx - 0.14, ry - 0.72, rz);
-      }
-      rAttr.needsUpdate = true;
-    } else {
-      this.rainLines.visible = false;
-    }
 
     // Advance active emote timer
     if (this.activeEmote) {

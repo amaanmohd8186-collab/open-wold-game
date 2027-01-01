@@ -704,7 +704,13 @@ export class CurvedHighwaySystem {
     cornerFilletShape.lineTo(fr, 0);
     cornerFilletShape.absarc(fr, fr, fr, -Math.PI / 2, Math.PI, true);
     cornerFilletShape.closePath();
-    const filletGeo = track(new THREE.ShapeGeometry(cornerFilletShape, 12));
+    const filletGeo = track(
+      new THREE.ExtrudeGeometry(cornerFilletShape, {
+        depth: 0.04,
+        bevelEnabled: false,
+        curveSegments: 12,
+      }),
+    );
     filletGeo.rotateX(-Math.PI / 2);
 
     const filletMat = track(
@@ -723,8 +729,7 @@ export class CurvedHighwaySystem {
     const curbMat = track(
       new THREE.MeshStandardMaterial({ color: 0xd4dae2, roughness: 0.72 }),
     );
-    const stopBarGeo = track(new THREE.PlaneGeometry(5.2, 0.48));
-    stopBarGeo.rotateX(-Math.PI / 2);
+    const stopBarGeo = track(new THREE.BoxGeometry(5.2, 0.024, 0.48));
     const stopBarMat = track(
       new THREE.MeshBasicMaterial({
         color: 0xf8fafc,

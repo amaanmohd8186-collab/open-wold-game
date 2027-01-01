@@ -2877,8 +2877,7 @@ export class LeonidaEngine {
 
     // Pooled Drift Tire Skid Marks (240 decals)
     const maxSkids = 240;
-    const skidGeo = new THREE.PlaneGeometry(0.32, 0.96);
-    skidGeo.rotateX(-Math.PI / 2);
+    const skidGeo = new THREE.BoxGeometry(0.32, 0.022, 0.96);
     const skidMat = new THREE.MeshBasicMaterial({
       color: 0x090d16,
       transparent: true,
@@ -4057,6 +4056,12 @@ export class LeonidaEngine {
         !this.activeGta6Interior &&
         !(Boolean(this.customMapSystem?.isActive()) && Boolean(this.customMapSystem?.isReplacingCity()));
     }
+    if (this.particleInstanced) this.particleInstanced.visible = true;
+    if (this.bulletInstanced) this.bulletInstanced.visible = true;
+    if (this.skidInstanced) this.skidInstanced.visible = true;
+    if (this.shellInstanced) this.shellInstanced.visible = true;
+    if (this.world?.celestialOrb) this.world.celestialOrb.visible = true;
+    this.updateWorldLodAndCulling();
   }
 
   private positionLobbyShowcase(snap = true): void {
@@ -4065,6 +4070,27 @@ export class LeonidaEngine {
     this.hideLobbyWeapons();
     if (this.mainWorldGroup) this.mainWorldGroup.visible = false;
     if (this.rainInstanced) this.rainInstanced.visible = false;
+    if (this.particleInstanced) this.particleInstanced.visible = false;
+    if (this.bulletInstanced) this.bulletInstanced.visible = false;
+    if (this.skidInstanced) this.skidInstanced.visible = false;
+    if (this.shellInstanced) this.shellInstanced.visible = false;
+    if (this.policeChopper?.group) this.policeChopper.group.visible = false;
+    if (this.k9Rig?.group) this.k9Rig.group.visible = false;
+    if (this.world?.celestialOrb) this.world.celestialOrb.visible = false;
+    for (let i = 0; i < this.world.vehicles.length; i++) {
+      const v = this.world.vehicles[i];
+      if (v.rig.group.visible) {
+        v.rig.group.visible = false;
+        this.lobbyHiddenVehicles.add(v);
+      }
+    }
+    for (let i = 0; i < this.world.npcs.length; i++) {
+      const n = this.world.npcs[i];
+      if (n.rig.group.visible) {
+        n.rig.group.visible = false;
+        this.lobbyHiddenNpcs.add(n);
+      }
+    }
     if (!LOBBY_STARTER_KINDS.includes(this.lobbyStarterVehicle)) {
       this.lobbyStarterVehicle = 'pegassi';
     }
@@ -4080,7 +4106,6 @@ export class LeonidaEngine {
     if (snap) {
       this.lobbyStage?.snapProtagonists(this.protagonist, this.rigs);
     }
-    this.hideTrafficNearLobby();
     this.updateDayNightLighting();
   }
 
@@ -12631,6 +12656,26 @@ export class LeonidaEngine {
       this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.6);
     }
     this.updateDayNightLighting();
+    if (this.phase === 'title') {
+      this.lobbyStage?.update(
+        dt,
+        this.elapsed,
+        this.camera,
+        this.protagonist,
+        this.rigs,
+        this.customGlb,
+        this.gameTimeHours,
+        this.weather,
+      );
+      this.keyLight.position.set(
+        LOBBY_STAGE_CENTER.x + 28,
+        LOBBY_STAGE_Y + 34,
+        LOBBY_STAGE_CENTER.z + 32,
+      );
+      this.keyLight.target.position.set(LOBBY_STAGE_CENTER.x, LOBBY_STAGE_Y + 0.8, LOBBY_STAGE_CENTER.z);
+      this.keyLight.target.updateMatrixWorld();
+      return;
+    }
     this.updateRain(dt);
     this.updateOceanWaves(dt);
 
@@ -13134,30 +13179,6 @@ export class LeonidaEngine {
     this.updateBullets(dt);
     this.updateExplosiveProjectilesAndHazards(dt);
     this.updateShellCasings(dt);
-
-    if (this.phase === 'title') {
-      this.hideTrafficNearLobby();
-      this.lobbyStage?.update(
-        dt,
-        this.elapsed,
-        this.camera,
-        this.protagonist,
-        this.rigs,
-        this.customGlb,
-        this.gameTimeHours,
-        this.weather,
-      );
-      this.keyLight.position.set(
-        LOBBY_STAGE_CENTER.x + 28,
-        LOBBY_STAGE_Y + 34,
-        LOBBY_STAGE_CENTER.z + 32,
-      );
-      this.keyLight.target.position.set(LOBBY_STAGE_CENTER.x, LOBBY_STAGE_Y + 0.8, LOBBY_STAGE_CENTER.z);
-      this.keyLight.target.updateMatrixWorld();
-      this.updateParticles(dt);
-      return;
-    }
-
 
     if (this.lastHornTimer > 0) this.lastHornTimer = Math.max(0, this.lastHornTimer - dt);
     if (this.stateTrafficBumpCooldown > 0) this.stateTrafficBumpCooldown = Math.max(0, this.stateTrafficBumpCooldown - dt);
@@ -24022,7 +24043,7 @@ export class LeonidaEngine {
     this.avgFrameMs = this.avgFrameMs * 0.92 + frameMsSample * 0.08;
     const rawClampedDt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
-    if (this.autoDrs && !this.isSoftwareGl && this.phase === 'playing') {
+    if (this.autoDrs && !this.isSoftwareGl && (this.phase === 'playing' || this.phase === 'title')) {
       this.fpsAdjustCooldown = Math.max(0, this.fpsAdjustCooldown - rawClampedDt);
       if (this.fpsAdjustCooldown <= 0) {
         if (this.avgFrameMs > 21.5) {
@@ -24099,7 +24120,7 @@ export class LeonidaEngine {
         this.cinematicPack?.getTimeScale(rawClampedDt) ?? 1,
       );
 
-    if (this.cinematicPack) {
+    if (this.cinematicPack && this.phase === 'playing') {
       const steerNow = this.currentVehicle ? this.currentVehicle.steerAngle : 0;
       const cinRes = this.cinematicPack.update({
         rawDt: rawClampedDt,
@@ -28383,9 +28404,9 @@ export class LeonidaEngine {
       new THREE.MeshBasicMaterial({ color: 0x22d3ee }),
     );
     const faceMat = new THREE.MeshBasicMaterial({ map: tex });
-    const front = new THREE.Mesh(new THREE.PlaneGeometry(2.26, 0.5), faceMat);
+    const front = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.5, 0.03), faceMat);
     front.position.z = 0.075;
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(2.26, 0.5), faceMat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.5, 0.03), faceMat);
     back.position.z = -0.075;
     back.rotation.y = Math.PI;
     plate.add(body, trim, front, back);

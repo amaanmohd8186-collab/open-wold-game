@@ -251,13 +251,13 @@ export class BharatFullEffectsPack {
 
   private buildBulletHolePool(): void {
     const maxCount = 32;
-    const geo = this.trackGeo(new THREE.CircleGeometry(0.12, 8));
+    const geo = this.trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.025, 8));
+    geo.rotateX(Math.PI / 2);
     const mat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x0f172a,
         transparent: true,
         opacity: 0.86,
-        side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -3,
@@ -277,8 +277,7 @@ export class BharatFullEffectsPack {
   }
 
   private buildPlayerShadow(): void {
-    const geo = this.trackGeo(new THREE.PlaneGeometry(1.5, 1.5));
-    geo.rotateX(-Math.PI / 2);
+    const geo = this.trackGeo(new THREE.BoxGeometry(1.5, 0.025, 1.5));
     const mat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: this.makeSoftDiscTex('rgba(8,10,16,0.48)', 'rgba(8,10,16,0.2)'),
@@ -293,8 +292,7 @@ export class BharatFullEffectsPack {
   }
 
   private buildSirenPools(): void {
-    const geo = this.trackGeo(new THREE.PlaneGeometry(8.5, 8.5));
-    geo.rotateX(-Math.PI / 2);
+    const geo = this.trackGeo(new THREE.BoxGeometry(8.5, 0.03, 8.5));
     this.sirenRedMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: this.makeSoftDiscTex('rgba(239,68,68,0.68)', 'rgba(239,68,68,0.22)'),
@@ -344,8 +342,9 @@ export class BharatFullEffectsPack {
   }
 
   private buildShockwaveRings(): void {
-    const geo = this.trackGeo(new THREE.RingGeometry(0.75, 1.0, 24));
-    geo.rotateX(-Math.PI / 2);
+    const geo = this.trackGeo(new THREE.TorusGeometry(0.88, 0.12, 8, 24));
+    geo.rotateX(Math.PI / 2);
+    geo.scale(1, 0.18, 1);
     for (let i = 0; i < 6; i++) {
       const mat = this.trackMat(
         new THREE.MeshBasicMaterial({
@@ -354,7 +353,6 @@ export class BharatFullEffectsPack {
           opacity: 0,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
-          side: THREE.DoubleSide,
         }),
       );
       const mesh = new THREE.Mesh(geo, mat);

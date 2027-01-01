@@ -518,7 +518,10 @@ function createVandeBharatRig(ownedTextures: THREE.Texture[]): TrainRig {
       tube.position.set(lx, 3.17, cz);
       group.add(tube);
     }
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.28), infoBoardMat);
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.28, 0.06),
+      [darkMullionMat, darkMullionMat, darkMullionMat, darkMullionMat, infoBoardMat, darkMullionMat],
+    );
     board.position.set(0, 2.94, z1 - 0.18);
     board.rotation.y = Math.PI;
     group.add(board);
@@ -648,7 +651,10 @@ function createVandeBharatRig(ownedTextures: THREE.Texture[]): TrainRig {
       const cabDesk = new THREE.Mesh(new THREE.BoxGeometry(2.36, 0.26, 0.56), darkMullionMat);
       cabDesk.position.set(0, 1.66, nz + 0.30);
       group.add(cabDesk);
-      const cabScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 0.22), infoBoardMat);
+      const cabScreen = new THREE.Mesh(
+        new THREE.BoxGeometry(1.04, 0.22, 0.055),
+        [darkMullionMat, darkMullionMat, darkMullionMat, darkMullionMat, infoBoardMat, darkMullionMat],
+      );
       cabScreen.position.set(0, 1.76, nz + 0.01);
       cabScreen.rotation.y = Math.PI;
       cabScreen.rotation.x = 0.36;
@@ -751,7 +757,7 @@ export class RailwayTrainSystem {
   private coolie: CharacterRig;
   private tte: CharacterRig;
   private guard: CharacterRig;
-  private guardFlag: THREE.Mesh;
+  private guardFlag: THREE.Group;
   private gateBeacon = new THREE.Group();
   private gateLampMat: THREE.MeshStandardMaterial;
   private gateFlashTimer = 0;
@@ -942,20 +948,20 @@ export class RailwayTrainSystem {
       botRail.position.y = -h * 0.5 - 0.08;
       bg.add(topRail, botRail);
       const faceMat = new THREE.MeshBasicMaterial({ map: tex });
-      const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faceMat);
-      front.position.z = depth * 0.5 + 0.015;
+      const front = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), faceMat);
+      front.position.z = depth * 0.5 + 0.02;
       bg.add(front);
       if (doubleSided) {
-        const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faceMat);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), faceMat);
         back.rotation.y = Math.PI;
-        back.position.z = -depth * 0.5 - 0.015;
+        back.position.z = -depth * 0.5 - 0.02;
         bg.add(back);
       }
       return bg;
     };
 
     const boardMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-    this.boardMesh = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 2.15), boardMat);
+    this.boardMesh = new THREE.Mesh(new THREE.BoxGeometry(8.6, 2.15, 0.06), boardMat);
     this.boardMesh.position.set(9.1, 5.28, 0);
     this.boardMesh.rotation.y = Math.PI / 2;
     this.stationRoot.add(this.boardMesh);
@@ -1033,13 +1039,13 @@ export class RailwayTrainSystem {
     gateLamp.position.set(11.6, 2.62, 0);
     this.stationRoot.add(gateLamp);
 
-    // Glowing Ticket Beacon (visible while going_to_station)
+    // Glowing 3D Torus Ticket Beacon (visible while going_to_station)
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(1.5, 2.1, 28),
-      new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }),
+      new THREE.TorusGeometry(1.8, 0.15, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 }),
     );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.14;
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.16;
     const beam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.65, 1.1, 14, 12, 1, true),
       new THREE.MeshBasicMaterial({
@@ -1091,11 +1097,23 @@ export class RailwayTrainSystem {
     this.stationRoot.add(this.coolie.group);
 
     this.guard = createNpcCharacter(0xf8fafc, 0xf1f5f9, 0xc68642, false, textures);
-    this.guardFlag = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.55, 0.38),
-      new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide }),
+    this.guardFlag = new THREE.Group();
+    const gStaff = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.025, 0.72, 6),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82 }),
     );
-    this.guardFlag.position.set(0, -0.45, 0.28);
+    gStaff.rotation.x = Math.PI / 2;
+    gStaff.position.set(0, 0, 0.24);
+    const gClothMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.72 });
+    const gClothGeo = new THREE.BoxGeometry(0.19, 0.36, 0.026);
+    for (let s = 0; s < 3; s++) {
+      const seg = new THREE.Mesh(gClothGeo, gClothMat);
+      seg.position.set(0.1 + s * 0.18, -0.02, 0.44 + (s === 1 ? 0.025 : -0.01));
+      seg.rotation.y = s === 1 ? 0.16 : -0.14;
+      this.guardFlag.add(seg);
+    }
+    this.guardFlag.add(gStaff);
+    this.guardFlag.position.set(0, -0.45, 0.14);
     this.guard.rightForearm.add(this.guardFlag);
     this.guard.group.position.set(3.4, 0.92, -13.5);
     this.guard.group.rotation.y = -Math.PI / 2;
@@ -1117,12 +1135,17 @@ export class RailwayTrainSystem {
       { y: 4.65, mat: this.sigYellowMat },
       { y: 5.1, mat: this.sigGreenMat },
     ];
+    const sigLensGeo = new THREE.SphereGeometry(0.165, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const sigHoodGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.24, 10, 1, true, -Math.PI * 0.5, Math.PI);
     for (const a of aspectDefs) {
-      for (const fz of [-0.29, 0.29]) {
-        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.17, 10), a.mat);
+      for (const fz of [-0.28, 0.28]) {
+        const lens = new THREE.Mesh(sigLensGeo, a.mat);
         lens.position.set(0, a.y, fz);
-        if (fz < 0) lens.rotation.y = Math.PI;
-        sigGroup.add(lens);
+        lens.rotation.x = fz > 0 ? Math.PI / 2 : -Math.PI / 2;
+        const hood = new THREE.Mesh(sigHoodGeo, signFrameMat);
+        hood.position.set(0, a.y + 0.03, fz + (fz > 0 ? 0.11 : -0.11));
+        hood.rotation.x = fz > 0 ? Math.PI / 2 : -Math.PI / 2;
+        sigGroup.add(lens, hood);
       }
     }
     this.stationRoot.add(sigGroup);
@@ -1187,18 +1210,18 @@ export class RailwayTrainSystem {
     // 6. Isolated high-altitude scenic countryside corridor (y = CRUISE_Y)
     this.cruiseRoot.position.set(0, CRUISE_Y, 0);
     const groundStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(320, 360),
+      new THREE.BoxGeometry(320, 2.4, 360),
       new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.94 }),
     );
-    groundStrip.rotation.x = -Math.PI / 2;
+    groundStrip.position.y = -1.2;
     this.cruiseRoot.add(groundStrip);
 
-    // Golden mustard/wheat bands flanking the track
+    // Golden mustard/wheat raised 3D terraced beds flanking the track
     const fieldMat = new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.92 });
+    const fieldGeo = new THREE.BoxGeometry(68, 0.28, 360);
     for (const fx of [-52, 52]) {
-      const field = new THREE.Mesh(new THREE.PlaneGeometry(68, 360), fieldMat);
-      field.rotation.x = -Math.PI / 2;
-      field.position.set(fx, 0.04, 0);
+      const field = new THREE.Mesh(fieldGeo, fieldMat);
+      field.position.set(fx, -0.06, 0);
       this.cruiseRoot.add(field);
     }
 

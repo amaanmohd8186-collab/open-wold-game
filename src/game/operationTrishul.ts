@@ -224,7 +224,7 @@ export class OperationTrishulSystem {
 
   // Army Cantt animated parts
   private readonly radarDish: THREE.Group;
-  private readonly canttFlagGeo: THREE.PlaneGeometry;
+  private readonly canttFlagGeo: THREE.BoxGeometry;
   private readonly canttFlagBaseZ: Float32Array;
   private readonly canttBeaconRedMat: THREE.MeshBasicMaterial;
   private readonly canttBeaconAmberMat: THREE.MeshBasicMaterial;
@@ -344,7 +344,7 @@ export class OperationTrishulSystem {
     );
     this.ownedTextures.push(plaqueTex);
     const plaqueMat = new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.42, metalness: 0.3 });
-    const plaqueF = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.52), plaqueMat);
+    const plaqueF = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.52, 0.04), plaqueMat);
     plaqueF.position.set(0, 0.93, 0.735);
     g.add(plaqueF);
 
@@ -398,10 +398,9 @@ export class OperationTrishulSystem {
 
     // Subtle golden glow disc under flame (no PointLight!)
     const glowDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(1.15, 16),
+      new THREE.CylinderGeometry(1.15, 1.15, 0.03, 16),
       new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.24, depthWrite: false }),
     );
-    glowDisc.rotation.x = -Math.PI / 2;
     glowDisc.position.set(0, 1.34, 0.44);
     g.add(glowDisc);
 
@@ -410,11 +409,12 @@ export class OperationTrishulSystem {
       color: 0xfacc15,
       transparent: true,
       opacity: 0.72,
-      side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const saluteRing = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.32, 28), saluteRingMat);
-    saluteRing.rotation.x = -Math.PI / 2;
+    const saluteRingGeo = new THREE.TorusGeometry(1.18, 0.14, 8, 28);
+    saluteRingGeo.rotateX(Math.PI / 2);
+    saluteRingGeo.scale(1, 0.22, 1);
+    const saluteRing = new THREE.Mesh(saluteRingGeo, saluteRingMat);
     saluteRing.position.set(0, 0.05, 3.6);
     g.add(saluteRing);
 
@@ -492,8 +492,10 @@ export class OperationTrishulSystem {
 
     // Perimeter red-and-white perimeter marker line
     const borderMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.45, depthWrite: false });
-    const borderRing = new THREE.Mesh(new THREE.RingGeometry(19.6, 20.6, 40), borderMat);
-    borderRing.rotation.x = -Math.PI / 2;
+    const borderGeo = new THREE.TorusGeometry(20.1, 0.48, 8, 40);
+    borderGeo.rotateX(Math.PI / 2);
+    borderGeo.scale(1, 0.16, 1);
+    const borderRing = new THREE.Mesh(borderGeo, borderMat);
     borderRing.position.y = 0.09;
     g.add(borderRing);
 
@@ -660,14 +662,14 @@ export class OperationTrishulSystem {
     g.add(pole);
     const tirangaTex = makeTirangaTexture();
     this.ownedTextures.push(tirangaTex);
-    const flagGeo = new THREE.PlaneGeometry(3.8, 2.4, 14, 6);
+    const flagGeo = new THREE.BoxGeometry(3.8, 2.4, 0.04, 14, 6, 1);
     flagGeo.translate(1.9, 0, 0);
     const posAttr = flagGeo.attributes.position as THREE.BufferAttribute;
     const flagBaseZ = new Float32Array(posAttr.count);
     for (let i = 0; i < posAttr.count; i++) flagBaseZ[i] = posAttr.getZ(i);
     const flagMesh = new THREE.Mesh(
       flagGeo,
-      new THREE.MeshStandardMaterial({ map: tirangaTex, roughness: 0.65, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ map: tirangaTex, roughness: 0.65 }),
     );
     flagMesh.position.set(-1.42, 10.1, 4.8);
     g.add(flagMesh);
@@ -842,15 +844,15 @@ export class OperationTrishulSystem {
   }
 
   private initPools() {
-    const ringGeo = new THREE.RingGeometry(0.72, 1.0, 28);
-    ringGeo.rotateX(-Math.PI / 2);
+    const ringGeo = new THREE.TorusGeometry(0.86, 0.14, 8, 28);
+    ringGeo.rotateX(Math.PI / 2);
+    ringGeo.scale(1, 0.18, 1);
     const ballGeo = new THREE.SphereGeometry(0.85, 12, 10);
     for (let i = 0; i < 6; i++) {
       const ringMat = new THREE.MeshBasicMaterial({
         color: 0xfde047,
         transparent: true,
         opacity: 0.9,
-        side: THREE.DoubleSide,
         depthWrite: false,
       });
       const ballMat = new THREE.MeshBasicMaterial({

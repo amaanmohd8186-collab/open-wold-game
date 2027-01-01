@@ -291,8 +291,8 @@ export class BharatUpgradesSystem {
     this.root.add(this.lightningLight);
 
     // Monsoon road ripple pool
-    const rippleGeo = new THREE.RingGeometry(0.18, 0.28, 20);
-    rippleGeo.rotateX(-Math.PI / 2);
+    const rippleGeo = new THREE.TorusGeometry(0.23, 0.045, 6, 20);
+    rippleGeo.rotateX(Math.PI / 2);
     for (let i = 0; i < 18; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xbae6fd,
@@ -566,9 +566,10 @@ export class BharatUpgradesSystem {
       beacon.position.y = 4.75;
       g.add(beacon);
 
-      const ringMat = new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.65, side: THREE.DoubleSide });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.1, 32), ringMat);
-      ring.rotation.x = -Math.PI / 2;
+      const ringMat = new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.65 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.85, 0.22, 8, 32), ringMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.scale.set(1, 1, 0.28);
       ring.position.y = 0.08;
       g.add(ring);
 

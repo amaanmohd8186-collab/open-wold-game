@@ -193,11 +193,13 @@ function applyPlatesAndLivery(
     const plateW = Math.min(0.68, metrics.width * 0.34);
     const plateH = plateW * 0.26;
     const mat = new THREE.MeshBasicMaterial({ map: drawPlateTexture(safeText, plateStyle) });
-    const geo = new THREE.PlaneGeometry(plateW, plateH);
-    const front = new THREE.Mesh(geo, mat);
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.4 });
+    const geo = new THREE.BoxGeometry(plateW, plateH, 0.024);
+    const mats = [frameMat, frameMat, frameMat, frameMat, mat, frameMat];
+    const front = new THREE.Mesh(geo, mats);
     front.name = 'CarModPlateFront';
     front.position.set(0, metrics.minY + 0.44, metrics.length * 0.505);
-    const rear = new THREE.Mesh(geo, mat);
+    const rear = new THREE.Mesh(geo, mats);
     rear.name = 'CarModPlateRear';
     rear.position.set(0, metrics.minY + 0.52, -metrics.length * 0.505);
     rear.rotation.y = Math.PI;
@@ -292,16 +294,14 @@ export function createUnderglowRig(colorHex: number): THREE.Group {
     opacity: 0.24,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
-    side: THREE.DoubleSide,
   });
   const sideGeo = new THREE.BoxGeometry(0.08, 0.06, 3.2);
   const tubeL = new THREE.Mesh(sideGeo, tubeMat);
   tubeL.position.set(-0.88, 0.24, 0);
   const tubeR = new THREE.Mesh(sideGeo, tubeMat);
   tubeR.position.set(0.88, 0.24, 0);
-  const floorGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 4.6), floorMat);
-  floorGlow.rotation.x = -Math.PI / 2;
-  floorGlow.position.y = 0.05;
+  const floorGlow = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.04, 4.6), floorMat);
+  floorGlow.position.y = 0.04;
   grp.userData.tubeMat = tubeMat;
   grp.userData.floorMat = floorMat;
   grp.add(tubeL, tubeR, floorGlow);

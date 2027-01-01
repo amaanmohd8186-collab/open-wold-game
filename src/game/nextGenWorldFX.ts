@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { VehicleRig } from './models';
 import { WeatherType } from './types';
-import { getSoftCumulusCloudTexture } from './cloudTexture';
 
 interface DecalItem {
   active: boolean;
@@ -266,17 +265,15 @@ export class NextGenWorldFX {
       });
     }
 
-    // ── Drifting Soft Fluffy Cumulus Billboards (never horizontal flat saucers!) ──
-    const cloudGeo = new THREE.PlaneGeometry(2.4, 1.25);
+    // ── Drifting Volumetric 3D Cumulus Cloud Clusters ──
+    const cloudGeo = new THREE.IcosahedronGeometry(0.85, 1);
     this.cloudMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: getSoftCumulusCloudTexture(),
-      roughness: 1.0,
+      roughness: 0.95,
       metalness: 0,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.54,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
     this.cloudMesh = new THREE.InstancedMesh(cloudGeo, this.cloudMat, 22);
     this.cloudMesh.frustumCulled = false;
@@ -459,7 +456,7 @@ export class NextGenWorldFX {
         _euler.set(0, c.rotY, 0);
         _quat.setFromEuler(_euler);
       }
-      _scale.set(c.sx * 1.15, c.sx * 0.55, 1);
+      _scale.set(c.sx * 0.95, c.sy * 0.85, c.sz * 0.78);
       _mat.compose(_pos, _quat, _scale);
       this.cloudMesh.setMatrixAt(i, _mat);
     }

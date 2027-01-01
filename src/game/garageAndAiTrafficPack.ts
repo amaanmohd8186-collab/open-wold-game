@@ -181,10 +181,9 @@ export class GarageAndAiTrafficPack {
         color: 0xfde047,
         transparent: true,
         opacity: 0,
-        side: THREE.DoubleSide,
         depthWrite: false,
       });
-      const honkRing = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.92, 20), honkRingMat);
+      const honkRing = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.11, 8, 20), honkRingMat);
       honkRing.rotation.x = -Math.PI / 2;
       honkRing.position.set(0, 2.05, 0);
       g.add(honkRing);
@@ -254,7 +253,7 @@ export class GarageAndAiTrafficPack {
       const hex = NEON_HEX_MAP[this.state.neonColor];
       if (!glow) {
         glow = new THREE.Mesh(
-          new THREE.PlaneGeometry(veh.spec.width * 1.52, veh.spec.length * 1.3),
+          new THREE.BoxGeometry(veh.spec.width * 1.52, 0.04, veh.spec.length * 1.3),
           new THREE.MeshBasicMaterial({
             color: hex,
             transparent: true,
@@ -263,8 +262,7 @@ export class GarageAndAiTrafficPack {
             blending: THREE.AdditiveBlending,
           }),
         );
-        glow.rotation.x = -Math.PI / 2;
-        glow.position.y = 0.085;
+        glow.position.y = 0.06;
         veh.rig.group.add(glow);
         veh.rig.group.userData._garageNeon = glow;
       }

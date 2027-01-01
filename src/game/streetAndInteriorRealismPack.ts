@@ -350,8 +350,7 @@ export class StreetAndInteriorRealismPack {
 
   private buildRoadCrackImperfectionDecals(getSurfaceHeight: (x: number, z: number) => number): void {
     // Ground road-crack / oil-stain / damp decals across busy Indian streets (1 single InstancedMesh draw call!)
-    const decalGeo = this.trackGeo(new THREE.PlaneGeometry(3.2, 3.2));
-    decalGeo.rotateX(-Math.PI / 2);
+    const decalGeo = this.trackGeo(new THREE.BoxGeometry(3.2, 0.02, 3.2));
     const decalMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: this.grimeDecalTex,

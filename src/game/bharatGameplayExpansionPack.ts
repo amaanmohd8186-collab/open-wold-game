@@ -251,9 +251,9 @@ export class BharatGameplayExpansionPack {
     );
     signTrimTop.position.set(0, 6.82, 0);
     const signMat = new THREE.MeshBasicMaterial({ map: signTex });
-    const signF = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.45), signMat);
+    const signF = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.45, 0.06), signMat);
     signF.position.set(0, 5.95, 1.51);
-    const signB = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.45), signMat);
+    const signB = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.45, 0.06), signMat);
     signB.position.set(0, 5.95, -1.51);
     signB.rotation.y = Math.PI;
     g.add(signBox, signTrimTop, signF, signB);
@@ -332,9 +332,10 @@ export class BharatGameplayExpansionPack {
       new THREE.MeshBasicMaterial({ color: 0xf43f5e }),
     );
     leagueNeonTop.position.set(0, 7.95, 0);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 1.6), new THREE.MeshBasicMaterial({ map: signTex }));
+    const lSignMat = new THREE.MeshBasicMaterial({ map: signTex });
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(8.2, 1.6, 0.06), lSignMat);
     sign.position.set(0, 7.0, 0.45);
-    const signBack = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 1.6), new THREE.MeshBasicMaterial({ map: signTex }));
+    const signBack = new THREE.Mesh(new THREE.BoxGeometry(8.2, 1.6, 0.06), lSignMat);
     signBack.position.set(0, 7.0, -0.45);
     signBack.rotation.y = Math.PI;
     this.leagueGantry.add(leagueBox, leagueNeonTop, sign, signBack);

@@ -412,8 +412,8 @@ export function buildExtraVenues(
     wallMat: THREE.Material,
     ceilMat: THREE.Material,
   ) => {
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(halfW * 2, halfD * 2), floorMat);
-    floor.rotation.x = -Math.PI / 2;
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 0.3, halfD * 2), floorMat);
+    floor.position.y = -0.15;
     g.add(floor);
     addBox(g, halfW * 2, 0.24, halfD * 2, 0, wallH + 0.12, 0, ceilMat);
     addBox(g, halfW * 2, wallH, 0.35, 0, wallH / 2, -halfD, wallMat);
@@ -452,7 +452,7 @@ export function buildExtraVenues(
   }
   // Neon Salon & Ink Sign
   const salonSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.2, 1.35),
+    new THREE.BoxGeometry(7.2, 1.35, 0.1),
     new THREE.MeshBasicMaterial({
       map: track(makeSignTex('ROYAL CUT & INK', 'BARBER · BEARD · TATTOO STUDIO', '#0c0a09', '#f8fafc', '#f59e0b')),
     }),
@@ -504,7 +504,7 @@ export function buildExtraVenues(
   // Glass partition separating Tattoo Ink Studio on right side
   addBox(salonGroup, 0.12, 3.2, 7.6, 2.2, 1.6, -4.6, glassMat);
   const inkSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.8, 0.9),
+    new THREE.BoxGeometry(3.8, 0.9, 0.08),
     new THREE.MeshBasicMaterial({
       map: track(makeSignTex('GROVE INK', 'CUSTOM 3D TATTOOS', '#09090b', '#f8fafc', '#22d3ee', 384, 96)),
     }),
@@ -561,7 +561,7 @@ export function buildExtraVenues(
     addBox(fightGroup, 0.14, 0.09, 7.6, s, 4.95, 0, ledRed);
   }
   const fcSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(9.6, 1.7),
+    new THREE.BoxGeometry(9.6, 1.7, 0.12),
     new THREE.MeshBasicMaterial({
       map: track(makeSignTex('AKHAADA DANGAL', '1v1 UNDERGROUND FIGHT CLUB · $1,800 PRIZE', '#09090b', '#f8fafc', '#ef4444')),
     }),
@@ -574,9 +574,8 @@ export function buildExtraVenues(
   const ringMatBoxTex = track(makeSignTex('DANGAL', 'LEONIDA VI', '#1d4ed8', '#f8fafc', '#facc15', 512, 512));
   const ringMatClayTex = track(makeSignTex('AKHAADA', 'MITTI DANGAL', '#b45309', '#fef3c7', '#78350f', 512, 512));
   const ringSurfaceMat = new THREE.MeshStandardMaterial({ map: ringMatBoxTex, roughness: 0.72 });
-  const ringTop = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 7.2), ringSurfaceMat);
-  ringTop.rotation.x = -Math.PI / 2;
-  ringTop.position.y = FIGHT_RING_Y + 0.01;
+  const ringTop = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.04, 7.2), ringSurfaceMat);
+  ringTop.position.y = FIGHT_RING_Y - 0.005;
   fightGroup.add(ringTop);
   // Corner posts & 3 rope tiers
   const postColors = [
@@ -665,7 +664,7 @@ export function buildExtraVenues(
     addBox(garageGroup, 10, 0.09, 0.14, 9.2, 5.26, lz + 1.4, ledCyan);
   }
   const garSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(10.5, 1.8),
+    new THREE.BoxGeometry(10.5, 1.8, 0.12),
     new THREE.MeshBasicMaterial({
       map: track(makeSignTex('DREAM MEGA GARAGE', '6-CAR PRIVATE VAULT · WALK UP TO DRIVE OR PAINT', '#020617', '#f8fafc', '#facc15')),
     }),
@@ -750,17 +749,16 @@ export function buildExtraVenues(
 
   const pitchTex = track(makePitchTex());
   const pitch = new THREE.Mesh(
-    new THREE.PlaneGeometry(STADIUM_HALF_W * 2, STADIUM_HALF_D * 2),
+    new THREE.BoxGeometry(STADIUM_HALF_W * 2, 0.12, STADIUM_HALF_D * 2),
     new THREE.MeshStandardMaterial({ map: pitchTex, roughness: 0.86 }),
   );
-  pitch.rotation.x = -Math.PI / 2;
+  pitch.position.y = -0.06;
   stadiumGroup.add(pitch);
 
   // Outer running track apron
   const apronMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.85 });
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(STADIUM_HALF_W * 2 + 28, STADIUM_HALF_D * 2 + 24), apronMat);
-  apron.rotation.x = -Math.PI / 2;
-  apron.position.y = -0.05;
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(STADIUM_HALF_W * 2 + 28, 0.2, STADIUM_HALF_D * 2 + 24), apronMat);
+  apron.position.y = -0.15;
   stadiumGroup.add(apron);
 
   // 4-sided multi-tier stadium stands + batched animated crowd
@@ -793,7 +791,7 @@ export function buildExtraVenues(
 
   // Digital scoreboard above north stand
   const scoreBoard = new THREE.Mesh(
-    new THREE.PlaneGeometry(18, 4.2),
+    new THREE.BoxGeometry(18, 4.2, 0.26),
     new THREE.MeshBasicMaterial({
       map: track(makeSignTex('BHARAT ARENA', 'LIVE MATCH · CROWD 45,000', '#020617', '#facc15', '#38bdf8', 512, 128)),
     }),
@@ -815,7 +813,6 @@ export function buildExtraVenues(
     color: 0xf8fafc,
     transparent: true,
     opacity: 0.28,
-    side: THREE.DoubleSide,
     depthWrite: false,
   });
   const buildGoal = (gz: number, dir: 1 | -1) => {
@@ -827,11 +824,10 @@ export function buildExtraVenues(
     addCyl(gg, 0.08, gh, -gw / 2, gh / 2, 0, ledWhite);
     addCyl(gg, 0.08, gh, gw / 2, gh / 2, 0, ledWhite);
     addBox(gg, gw + 0.16, 0.15, 0.15, 0, gh, 0, ledWhite);
-    // Back net planes
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), netMat);
+    // Back & top 3D net panels
+    const back = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, 0.04), netMat);
     back.position.set(0, gh / 2, dir * gd);
-    const top = new THREE.Mesh(new THREE.PlaneGeometry(gw, gd), netMat);
-    top.rotation.x = Math.PI / 2;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(gw, 0.04, gd), netMat);
     top.position.set(0, gh, dir * (gd / 2));
     gg.add(back, top);
     stadiumGroup.add(gg);

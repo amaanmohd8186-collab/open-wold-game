@@ -340,7 +340,10 @@ export class VehicleCockpitRig {
     clusterFrame.rotation.x = -0.2;
     this.carGroup.add(clusterFrame);
 
-    const clusterScreen = new THREE.Mesh(track(new THREE.PlaneGeometry(0.39, 0.14)), clusterMat);
+    const clusterScreen = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.39, 0.14, 0.014)),
+      [darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, clusterMat, darkTrimMat],
+    );
     clusterScreen.position.set(0, -0.24, -0.568);
     clusterScreen.rotation.x = -0.2;
     this.carGroup.add(clusterScreen);
@@ -351,7 +354,10 @@ export class VehicleCockpitRig {
     infoBezel.rotation.set(-0.14, -0.32, 0);
     this.carGroup.add(infoBezel);
 
-    const infoScreen = new THREE.Mesh(track(new THREE.PlaneGeometry(0.215, 0.105)), infoMat);
+    const infoScreen = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.215, 0.105, 0.014)),
+      [darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, infoMat, darkTrimMat],
+    );
     infoScreen.position.set(0.376, -0.25, -0.608);
     infoScreen.rotation.set(-0.14, -0.32, 0);
     this.carGroup.add(infoScreen);
@@ -360,7 +366,8 @@ export class VehicleCockpitRig {
     for (const vx of [-0.56, -0.36, 0.56]) {
       const vent = new THREE.Mesh(track(new THREE.TorusGeometry(0.036, 0.008, 8, 16)), chromeMat);
       vent.position.set(vx, -0.33, -0.51);
-      const hole = new THREE.Mesh(track(new THREE.CircleGeometry(0.032, 12)), darkTrimMat);
+      const hole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.032, 0.032, 0.014, 12)), darkTrimMat);
+      hole.rotation.x = Math.PI / 2;
       hole.position.set(vx, -0.33, -0.514);
       this.carGroup.add(vent, hole);
     }
@@ -418,7 +425,7 @@ export class VehicleCockpitRig {
     roofHeader.position.set(0, 0.43, -0.58);
     this.carGroup.add(roofHeader);
 
-    const sunStrip = new THREE.Mesh(track(new THREE.PlaneGeometry(1.52, 0.085)), visorTintMat);
+    const sunStrip = new THREE.Mesh(track(new THREE.BoxGeometry(1.52, 0.085, 0.01)), visorTintMat);
     sunStrip.position.set(0, 0.34, -0.68);
     sunStrip.rotation.x = 0.42;
     this.carGroup.add(sunStrip);
@@ -428,11 +435,14 @@ export class VehicleCockpitRig {
     mirrorStem.position.set(0, 0.37, -0.64);
     const mirrorHousing = new THREE.Mesh(track(new THREE.BoxGeometry(0.28, 0.072, 0.028)), darkTrimMat);
     mirrorHousing.position.set(0, 0.32, -0.63);
-    const mirrorPlaneGeo = track(new THREE.PlaneGeometry(0.26, 0.058));
+    const mirrorPlaneGeo = track(new THREE.BoxGeometry(0.26, 0.058, 0.01));
     const mUv = mirrorPlaneGeo.attributes.uv;
     for (let i = 0; i < mUv.count; i++) mUv.setX(i, 1 - mUv.getX(i));
     mUv.needsUpdate = true;
-    const mirrorGlass = new THREE.Mesh(mirrorPlaneGeo, this.liveMirrorMat);
+    const mirrorGlass = new THREE.Mesh(
+      mirrorPlaneGeo,
+      [darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, this.liveMirrorMat, darkTrimMat],
+    );
     mirrorGlass.position.set(0, 0.32, -0.614);
     this.carGroup.add(mirrorStem, mirrorHousing, mirrorGlass);
 
@@ -445,13 +455,13 @@ export class VehicleCockpitRig {
     this.carGroup.add(this.charmPivot);
 
     // Subtle tinted curved windshield glass pane + dynamic raindrop streak pane
-    const windshield = new THREE.Mesh(track(new THREE.PlaneGeometry(1.6, 0.72)), this.glassMat);
+    const windshield = new THREE.Mesh(track(new THREE.BoxGeometry(1.6, 0.72, 0.012)), this.glassMat);
     windshield.position.set(0, 0.05, -0.82);
     windshield.rotation.x = 0.46;
     windshield.renderOrder = 4;
     this.carGroup.add(windshield);
 
-    this.carRainPane = new THREE.Mesh(track(new THREE.PlaneGeometry(1.56, 0.68)), rainMat);
+    this.carRainPane = new THREE.Mesh(track(new THREE.BoxGeometry(1.56, 0.68, 0.008)), rainMat);
     this.carRainPane.position.set(0, 0.052, -0.812);
     this.carRainPane.rotation.x = 0.46;
     this.carRainPane.renderOrder = 5;
@@ -484,7 +494,7 @@ export class VehicleCockpitRig {
       // Exterior side wing mirror housing
       const wm = new THREE.Mesh(track(new THREE.BoxGeometry(0.16, 0.095, 0.1)), this.paintMat);
       wm.position.set(side * 0.94, -0.18, -0.88);
-      const wmGlass = new THREE.Mesh(track(new THREE.PlaneGeometry(0.14, 0.075)), mirrorMat);
+      const wmGlass = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.075, 0.008)), mirrorMat);
       wmGlass.position.set(side * 0.94, -0.18, -0.826);
       this.carGroup.add(wm, wmGlass);
     }
@@ -515,7 +525,7 @@ export class VehicleCockpitRig {
       cPillar.rotation.set(-0.28, 0, side * 0.12);
       const roofRail = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, 0.07, 1.88)), darkTrimMat);
       roofRail.position.set(side * 0.73, 0.44, 0.28);
-      const sideGlass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.76, 0.62)), this.glassMat);
+      const sideGlass = new THREE.Mesh(track(new THREE.BoxGeometry(1.76, 0.62, 0.01)), this.glassMat);
       sideGlass.position.set(dx - side * 0.02, 0.10, 0.20);
       sideGlass.rotation.y = -side * (Math.PI / 2);
       sideGlass.renderOrder = 4;
@@ -528,7 +538,7 @@ export class VehicleCockpitRig {
     rearHeader.position.set(0, 0.42, 1.18);
     const rearDeck = new THREE.Mesh(track(new THREE.BoxGeometry(1.56, 0.12, 0.48)), leatherMat);
     rearDeck.position.set(0, -0.18, 1.12);
-    const rearGlass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.44, 0.64)), this.glassMat);
+    const rearGlass = new THREE.Mesh(track(new THREE.BoxGeometry(1.44, 0.64, 0.01)), this.glassMat);
     rearGlass.position.set(0, 0.12, 1.24);
     rearGlass.rotation.x = -0.34;
     rearGlass.renderOrder = 4;
@@ -592,7 +602,8 @@ export class VehicleCockpitRig {
       const mPod = new THREE.Mesh(track(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 16)), darkTrimMat);
       mPod.rotation.x = Math.PI / 2;
       mPod.position.set(side * 0.34, 0.18, -0.03);
-      const mRef = new THREE.Mesh(track(new THREE.CircleGeometry(0.046, 14)), mirrorMat);
+      const mRef = new THREE.Mesh(track(new THREE.CylinderGeometry(0.046, 0.046, 0.012, 14)), mirrorMat);
+      mRef.rotation.x = Math.PI / 2;
       mRef.position.set(side * 0.34, 0.18, -0.018);
       this.bikeBarPivot.add(mStem, mPod, mRef);
     }
@@ -600,7 +611,10 @@ export class VehicleCockpitRig {
     const bikePod = new THREE.Mesh(track(new THREE.BoxGeometry(0.28, 0.11, 0.03)), darkTrimMat);
     bikePod.position.set(0, 0.06, -0.08);
     bikePod.rotation.x = -0.45;
-    const bikeScreen = new THREE.Mesh(track(new THREE.PlaneGeometry(0.255, 0.092)), clusterMat);
+    const bikeScreen = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.255, 0.092, 0.014)),
+      [darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, clusterMat, darkTrimMat],
+    );
     bikeScreen.position.set(0, 0.068, -0.063);
     bikeScreen.rotation.x = -0.45;
     this.bikeBarPivot.add(bikePod, bikeScreen);
@@ -610,7 +624,7 @@ export class VehicleCockpitRig {
     const fairing = new THREE.Mesh(track(new THREE.BoxGeometry(0.46, 0.22, 0.42)), this.paintMat);
     fairing.position.set(0, -0.32, -0.88);
     fairing.rotation.x = -0.18;
-    const screen = new THREE.Mesh(track(new THREE.PlaneGeometry(0.42, 0.28)), this.glassMat);
+    const screen = new THREE.Mesh(track(new THREE.BoxGeometry(0.42, 0.28, 0.01)), this.glassMat);
     screen.position.set(0, -0.1, -0.86);
     screen.rotation.x = 0.65;
     const tank = new THREE.Mesh(track(new THREE.SphereGeometry(0.24, 16, 12)), this.paintMat);
@@ -647,16 +661,22 @@ export class VehicleCockpitRig {
     const dialBezel = new THREE.Mesh(track(new THREE.CylinderGeometry(0.115, 0.125, 0.04, 20)), darkTrimMat);
     dialBezel.rotation.x = Math.PI / 2 - 0.32;
     dialBezel.position.set(0, -0.21, -0.56);
-    const dialFace = new THREE.Mesh(track(new THREE.CircleGeometry(0.102, 20)), rickDialMat);
+    const dialFace = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.102, 0.102, 0.012, 20)),
+      [darkTrimMat, rickDialMat, darkTrimMat],
+    );
     dialFace.position.set(0, -0.203, -0.538);
-    dialFace.rotation.x = -0.32;
+    dialFace.rotation.x = Math.PI / 2 - 0.32;
     this.rickshawGroup.add(dialBezel, dialFace);
 
     // Left Side ZELVO Electronic Fare Meter (Red 7-segment LED Display)
     const zelvoHousing = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.155, 0.055)), darkTrimMat);
     zelvoHousing.position.set(-0.34, -0.17, -0.62);
     zelvoHousing.rotation.set(-0.18, 0.18, 0);
-    const zelvoScreen = new THREE.Mesh(track(new THREE.PlaneGeometry(0.22, 0.138)), zelvoMat);
+    const zelvoScreen = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.22, 0.138, 0.012)),
+      [darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, zelvoMat, darkTrimMat],
+    );
     zelvoScreen.position.set(-0.335, -0.168, -0.591);
     zelvoScreen.rotation.set(-0.18, 0.18, 0);
     this.rickshawGroup.add(zelvoHousing, zelvoScreen);
@@ -665,7 +685,10 @@ export class VehicleCockpitRig {
     const phoneBody = new THREE.Mesh(track(new THREE.BoxGeometry(0.12, 0.21, 0.018)), darkTrimMat);
     phoneBody.position.set(0.28, -0.14, -0.6);
     phoneBody.rotation.set(-0.16, -0.18, 0);
-    const phoneScreen = new THREE.Mesh(track(new THREE.PlaneGeometry(0.108, 0.185)), gpsMat);
+    const phoneScreen = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.108, 0.185, 0.01)),
+      [darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, gpsMat, darkTrimMat],
+    );
     phoneScreen.position.set(0.277, -0.14, -0.59);
     phoneScreen.rotation.set(-0.16, -0.18, 0);
     this.rickshawGroup.add(phoneBody, phoneScreen);
@@ -699,7 +722,11 @@ export class VehicleCockpitRig {
     }
     const permitTex = track(new THREE.CanvasTexture(permitCanvas));
     permitTex.colorSpace = THREE.SRGBColorSpace;
-    const permitPlate = new THREE.Mesh(track(new THREE.PlaneGeometry(0.22, 0.06)), track(new THREE.MeshBasicMaterial({ map: permitTex })));
+    const permitFaceMat = track(new THREE.MeshBasicMaterial({ map: permitTex }));
+    const permitPlate = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.22, 0.06, 0.008)),
+      [darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, permitFaceMat, darkTrimMat],
+    );
     permitPlate.position.set(-0.22, -0.29, -0.58);
     permitPlate.rotation.x = -0.28;
     this.rickshawGroup.add(permitPlate);
@@ -734,11 +761,14 @@ export class VehicleCockpitRig {
       const mBox = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 0.15, 0.025)), chromeMat);
       mBox.position.set(side * 0.7, 0.08, -0.76);
       mBox.rotation.y = side * -0.28;
-      const mFaceGeo = track(new THREE.PlaneGeometry(0.092, 0.132));
+      const mFaceGeo = track(new THREE.BoxGeometry(0.092, 0.132, 0.01));
       const mfUv = mFaceGeo.attributes.uv;
       for (let i = 0; i < mfUv.count; i++) mfUv.setX(i, 1 - mfUv.getX(i));
       mfUv.needsUpdate = true;
-      const mFace = new THREE.Mesh(mFaceGeo, this.liveMirrorMat);
+      const mFace = new THREE.Mesh(
+        mFaceGeo,
+        [darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, this.liveMirrorMat, darkTrimMat],
+      );
       mFace.position.set(side * 0.696, 0.08, -0.746);
       mFace.rotation.y = side * -0.28;
       this.rickshawGroup.add(mArm, mBox, mFace);
@@ -801,12 +831,12 @@ export class VehicleCockpitRig {
     }
     this.rickshawGroup.add(this.nimbuMirchiPivot);
 
-    const rGlass = new THREE.Mesh(track(new THREE.PlaneGeometry(1.12, 0.62)), this.glassMat);
+    const rGlass = new THREE.Mesh(track(new THREE.BoxGeometry(1.12, 0.62, 0.01)), this.glassMat);
     rGlass.position.set(0, 0.1, -0.84);
     rGlass.rotation.x = 0.22;
     this.rickshawGroup.add(rGlass);
 
-    this.rickRainPane = new THREE.Mesh(track(new THREE.PlaneGeometry(1.06, 0.58)), rainMat);
+    this.rickRainPane = new THREE.Mesh(track(new THREE.BoxGeometry(1.06, 0.58, 0.008)), rainMat);
     this.rickRainPane.position.set(0, 0.102, -0.832);
     this.rickRainPane.rotation.x = 0.22;
     this.rickRainPane.renderOrder = 5;
@@ -836,7 +866,10 @@ export class VehicleCockpitRig {
     // =========================================================================
     const glare = new THREE.Mesh(track(new THREE.BoxGeometry(1.36, 0.2, 0.52)), darkTrimMat);
     glare.position.set(0, -0.35, -0.82);
-    const avScr = new THREE.Mesh(track(new THREE.PlaneGeometry(0.56, 0.18)), clusterMat);
+    const avScr = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.56, 0.18, 0.016)),
+      [darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat, clusterMat, darkTrimMat],
+    );
     avScr.position.set(0, -0.29, -0.56);
     avScr.rotation.x = -0.22;
     for (const side of [-1, 1] as const) {

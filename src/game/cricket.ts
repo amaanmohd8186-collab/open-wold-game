@@ -234,10 +234,9 @@ export class RealCricketMatchController {
     this.root.add(this.ballMesh);
 
     this.ballShadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.14, 10),
+      new THREE.CylinderGeometry(0.14, 0.14, 0.02, 10),
       new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.45 }),
     );
-    this.ballShadow.rotation.x = -Math.PI / 2;
     this.ballShadow.visible = false;
     this.root.add(this.ballShadow);
 

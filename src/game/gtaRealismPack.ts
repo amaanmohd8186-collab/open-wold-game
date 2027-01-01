@@ -239,8 +239,7 @@ export class GtaRealismPack {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    this.searchlightPool = new THREE.Mesh(new THREE.CircleGeometry(4.6, 20), poolMat);
-    this.searchlightPool.rotation.x = -Math.PI / 2;
+    this.searchlightPool = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 0.05, 20), poolMat);
     this.searchlightPool.visible = false;
     this.root.add(this.searchlightPool);
   }
@@ -311,7 +310,7 @@ export class GtaRealismPack {
     const stex = new THREE.CanvasTexture(sc);
     stex.colorSpace = THREE.SRGBColorSpace;
     const signFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(10.6, 1.2),
+      new THREE.BoxGeometry(10.6, 1.2, 0.06),
       new THREE.MeshBasicMaterial({ map: stex }),
     );
     signFace.position.set(0, 5.2, -4.38);
@@ -430,7 +429,7 @@ export class GtaRealismPack {
       pole.position.y = 4.1;
       const board = new THREE.Mesh(new THREE.BoxGeometry(9.2, 2.5, 0.35), frameMat);
       board.position.y = 8.4;
-      const screen = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 2.15), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+      const screen = new THREE.Mesh(new THREE.BoxGeometry(8.8, 2.15, 0.08), new THREE.MeshBasicMaterial({ map: tex }));
       screen.position.set(0, 8.4, 0.2);
       g.add(pole, board, screen);
       g.position.set(cfg.x, gy, cfg.z);
@@ -567,8 +566,7 @@ export class GtaRealismPack {
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       });
-      glow = new THREE.Mesh(new THREE.PlaneGeometry(veh.spec.width * 1.45, veh.spec.length * 1.25), mat);
-      glow.rotation.x = -Math.PI / 2;
+      glow = new THREE.Mesh(new THREE.BoxGeometry(veh.spec.width * 1.45, 0.03, veh.spec.length * 1.25), mat);
       glow.position.y = 0.08;
       veh.rig.group.add(glow);
       veh.rig.group.userData._underglowMesh = glow;

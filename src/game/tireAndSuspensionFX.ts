@@ -74,45 +74,6 @@ export interface SuspensionOutput {
   heave: number;
 }
 
-function makeSmokePuffTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 160;
-  c.height = 160;
-  const ctx = c.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, 160, 160);
-    // Multi-lobe turbulent billow shape for realistic dense tire rubber smoke
-    const lobes = [
-      { x: 80, y: 80, r: 58, a: 0.72 },
-      { x: 56, y: 68, r: 44, a: 0.56 },
-      { x: 106, y: 74, r: 46, a: 0.54 },
-      { x: 74, y: 52, r: 38, a: 0.46 },
-      { x: 92, y: 104, r: 42, a: 0.48 },
-      { x: 60, y: 100, r: 36, a: 0.42 },
-    ];
-    for (const l of lobes) {
-      const g = ctx.createRadialGradient(l.x, l.y, l.r * 0.08, l.x, l.y, l.r);
-      g.addColorStop(0, `rgba(252, 253, 255, ${l.a})`);
-      g.addColorStop(0.38, `rgba(226, 232, 240, ${l.a * 0.72})`);
-      g.addColorStop(0.72, `rgba(176, 186, 200, ${l.a * 0.28})`);
-      g.addColorStop(1, 'rgba(148, 163, 184, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(l.x, l.y, l.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Subtle sunlit top highlight for volumetric 3D depth
-    const hi = ctx.createRadialGradient(72, 62, 4, 72, 62, 48);
-    hi.addColorStop(0, 'rgba(255, 255, 255, 0.36)');
-    hi.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = hi;
-    ctx.fillRect(0, 0, 160, 160);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 function makeSkidTreadTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 64;
@@ -146,9 +107,8 @@ function makeSkidTreadTexture(): THREE.CanvasTexture {
  */
 export class TireAndSuspensionFX {
   private readonly smokeMesh: THREE.InstancedMesh;
-  private readonly smokeGeo: THREE.PlaneGeometry;
-  private readonly smokeMat: THREE.MeshBasicMaterial;
-  private readonly smokeTex: THREE.CanvasTexture;
+  private readonly smokeGeo: THREE.IcosahedronGeometry;
+  private readonly smokeMat: THREE.MeshLambertMaterial;
   private readonly puffs: SmokePuff[] = [];
   private smokeCursor = 0;
 
@@ -159,7 +119,7 @@ export class TireAndSuspensionFX {
   private emberCursor = 0;
 
   private readonly skidMesh: THREE.InstancedMesh;
-  private readonly skidGeo: THREE.PlaneGeometry;
+  private readonly skidGeo: THREE.BoxGeometry;
   private readonly skidMat: THREE.MeshBasicMaterial;
   private readonly skidTex: THREE.CanvasTexture;
   private readonly skids: SkidDecal[] = [];
@@ -185,16 +145,16 @@ export class TireAndSuspensionFX {
   private suspVehicleId = '';
 
   constructor(private readonly scene: THREE.Scene) {
-    // ── 1. Volumetric Tire Smoke Pool (380 multi-lobe billowing puffs) ──
+    // ── 1. Volumetric 3D Tire Smoke Pool (380 billowing 3D puffs) ──
     const maxPuffs = 380;
-    this.smokeTex = makeSmokePuffTexture();
-    this.smokeGeo = new THREE.PlaneGeometry(1, 1);
-    this.smokeMat = new THREE.MeshBasicMaterial({
-      map: this.smokeTex,
+    this.smokeGeo = new THREE.IcosahedronGeometry(0.36, 1);
+    this.smokeMat = new THREE.MeshLambertMaterial({
+      color: 0xe2e8f0,
+      emissive: 0x94a3b8,
+      emissiveIntensity: 0.25,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.56,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
     this.smokeMesh = new THREE.InstancedMesh(this.smokeGeo, this.smokeMat, maxPuffs);
     this.smokeMesh.frustumCulled = false;
@@ -245,11 +205,10 @@ export class TireAndSuspensionFX {
     }
     this.scene.add(this.emberMesh);
 
-    // ── 2. Continuous Asphalt Burnout & Drift Skidmark Pool (420 decals) ──
+    // ── 2. Continuous 3D Asphalt Burnout & Drift Skidmark Pool (420 strips) ──
     const maxSkids = 420;
     this.skidTex = makeSkidTreadTexture();
-    this.skidGeo = new THREE.PlaneGeometry(1, 1);
-    this.skidGeo.rotateX(-Math.PI / 2);
+    this.skidGeo = new THREE.BoxGeometry(1, 0.02, 1);
     this.skidMat = new THREE.MeshBasicMaterial({
       map: this.skidTex,
       color: 0xffffff,
@@ -587,7 +546,7 @@ export class TireAndSuspensionFX {
       _euler.z += p.rotZ;
       _quat.setFromEuler(_euler);
       _pos.set(p.x, p.y, p.z);
-      _scale.set(fadeScale, fadeScale * (p.layer === 1 ? 0.92 : 1.0), 1);
+      _scale.set(fadeScale, fadeScale * (p.layer === 1 ? 0.92 : 1.0), fadeScale * 0.78);
       _mat.compose(_pos, _quat, _scale);
       this.smokeMesh.setMatrixAt(i, _mat);
     }
@@ -655,7 +614,6 @@ export class TireAndSuspensionFX {
     this.scene.remove(this.skidMesh);
     this.smokeGeo.dispose();
     this.smokeMat.dispose();
-    this.smokeTex.dispose();
     this.emberGeo.dispose();
     this.emberMat.dispose();
     this.skidGeo.dispose();

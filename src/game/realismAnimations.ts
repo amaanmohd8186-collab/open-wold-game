@@ -133,8 +133,7 @@ export class RealismAnimationController {
     this.scene = scene;
 
     // 1. Footprints InstancedMesh
-    const fpGeo = new THREE.CircleGeometry(0.115, 8);
-    fpGeo.rotateX(-Math.PI / 2);
+    const fpGeo = new THREE.CylinderGeometry(0.115, 0.115, 0.018, 8);
     fpGeo.scale(0.68, 1, 1.55);
     const fpMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -149,8 +148,7 @@ export class RealismAnimationController {
     this.footprintsMesh.renderOrder = 2;
 
     // 2. Tire tracks InstancedMesh
-    const ttGeo = new THREE.PlaneGeometry(0.28, 0.96);
-    ttGeo.rotateX(-Math.PI / 2);
+    const ttGeo = new THREE.BoxGeometry(0.28, 0.018, 0.96);
     const ttMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,

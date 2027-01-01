@@ -279,7 +279,7 @@ function createVolvoBusRig(): VolvoBusRig {
 
   // Side window pillars & panoramic transparent glass
   for (const sx of [-1.34, 1.34]) {
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 1.3), glassMat);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(11.4, 1.3, 0.05), glassMat);
     win.position.set(sx, 2.58, -0.35);
     win.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
     bodyGroup.add(win);
@@ -289,7 +289,7 @@ function createVolvoBusRig(): VolvoBusRig {
       bodyGroup.add(pil);
     }
   }
-  const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.58, 1.48), glassMat);
+  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(2.58, 1.48, 0.06), glassMat);
   frontGlass.position.set(0, 2.6, 6.26);
   frontGlass.rotation.x = -0.1;
   bodyGroup.add(frontGlass);
@@ -351,7 +351,15 @@ function createVolvoBusRig(): VolvoBusRig {
   const dashCtx = dashCanvas.getContext('2d');
   const dashTex = new THREE.CanvasTexture(dashCanvas);
   dashTex.colorSpace = THREE.SRGBColorSpace;
-  const dashScr = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.27), new THREE.MeshBasicMaterial({ map: dashTex }));
+  const dashScrMat = new THREE.MeshBasicMaterial({ map: dashTex });
+  const dashScr = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.27, 0.03), [
+    darkMat,
+    darkMat,
+    darkMat,
+    darkMat,
+    dashScrMat,
+    darkMat,
+  ]);
   dashScr.position.set(0.55, 1.72, 5.33);
   dashScr.rotation.y = Math.PI;
   dashScr.rotation.x = 0.18;
@@ -486,7 +494,7 @@ function createCruiseShipRig(): CruiseShipRig {
   bridgeFloor.position.set(0, 6.92, 3.8);
   const bridgeRoof = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.2, 3.6), whiteMat);
   bridgeRoof.position.set(0, 8.95, 3.6);
-  const bridgeGlass = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 1.85), glassMat);
+  const bridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(5.4, 1.85, 0.06), glassMat);
   bridgeGlass.position.set(0, 7.95, 5.58);
   bridgeGlass.rotation.x = -0.14;
   const aftDeck3 = new THREE.Mesh(new THREE.BoxGeometry(4.1, 1.65, 6.4), creamMat);
@@ -527,7 +535,15 @@ function createCruiseShipRig(): CruiseShipRig {
   const helmCtx = helmCanvas.getContext('2d');
   const helmTex = new THREE.CanvasTexture(helmCanvas);
   helmTex.colorSpace = THREE.SRGBColorSpace;
-  const helmScr = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.36), new THREE.MeshBasicMaterial({ map: helmTex }));
+  const helmScrMat = new THREE.MeshBasicMaterial({ map: helmTex });
+  const helmScr = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.36, 0.035), [
+    darkMat,
+    darkMat,
+    darkMat,
+    darkMat,
+    helmScrMat,
+    darkMat,
+  ]);
   helmScr.position.set(0, 7.82, 4.56);
   helmScr.rotation.y = Math.PI;
   helmScr.rotation.x = 0.25;
@@ -604,8 +620,7 @@ function createCruiseShipRig(): CruiseShipRig {
 
   // Pooled V-shaped trailing white ocean wake foam puffs
   const wakePuffs: CruiseShipRig['wakePuffs'] = [];
-  const wakeGeo = new THREE.PlaneGeometry(1.9, 3.6);
-  wakeGeo.rotateX(-Math.PI / 2);
+  const wakeGeo = new THREE.BoxGeometry(1.9, 0.12, 3.6);
   const wakeMat = new THREE.MeshBasicMaterial({ color: 0xf0f9ff, transparent: true, opacity: 0.42, depthWrite: false });
   for (let i = 0; i < 24; i++) {
     const m = new THREE.Mesh(wakeGeo, wakeMat);
@@ -719,9 +734,10 @@ export class TransitTravelSystem {
         lg.add(rail);
       }
       const fMat = new THREE.MeshBasicMaterial({ map: tex });
-      const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), fMat);
+      const signMats = [signFrameMat, signFrameMat, signFrameMat, signFrameMat, fMat, signFrameMat];
+      const front = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), signMats);
       front.position.z = depth * 0.5 + 0.015;
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), fMat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), signMats);
       back.rotation.y = Math.PI;
       back.position.z = -depth * 0.5 - 0.015;
       lg.add(front, back);
@@ -778,16 +794,15 @@ export class TransitTravelSystem {
     this.busCorridor = new THREE.Group();
     this.busCorridor.position.y = CRUISE_Y_BUS;
     const road = new THREE.Mesh(
-      new THREE.PlaneGeometry(20, 320),
+      new THREE.BoxGeometry(20, 0.4, 320),
       new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 }),
     );
-    road.rotation.x = -Math.PI / 2;
+    road.position.y = -0.2;
     const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(180, 320),
+      new THREE.BoxGeometry(180, 1.2, 320),
       new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.95 }),
     );
-    grass.rotation.x = -Math.PI / 2;
-    grass.position.y = -0.15;
+    grass.position.y = -0.75;
     this.busCorridor.add(road, grass);
     const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const treeMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
@@ -847,13 +862,12 @@ export class TransitTravelSystem {
     this.oceanCorridor = new THREE.Group();
     this.oceanCorridor.position.y = CRUISE_Y_CRUISE;
     const sea = new THREE.Mesh(
-      new THREE.PlaneGeometry(380, 380),
+      new THREE.BoxGeometry(380, 2.0, 380),
       new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.18, metalness: 0.55 }),
     );
-    sea.rotation.x = -Math.PI / 2;
+    sea.position.y = -1.0;
     this.oceanCorridor.add(sea);
-    const crestGeo = new THREE.PlaneGeometry(9.5, 0.85);
-    crestGeo.rotateX(-Math.PI / 2);
+    const crestGeo = new THREE.BoxGeometry(9.5, 0.1, 0.85);
     const crestMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.28, depthWrite: false });
     for (let i = 0; i < 36; i++) {
       const cm = new THREE.Mesh(crestGeo, crestMat);

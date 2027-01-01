@@ -418,16 +418,16 @@ function createAttachmentModel(kind: 'suppressor' | 'extMag' | 'redDot' | 'goldF
     hood.rotation.z = -Math.PI * 0.09;
     hood.position.set(0.02, 0.0, 0);
     const lens = new THREE.Mesh(
-      new THREE.CircleGeometry(0.175, 18),
+      new THREE.CylinderGeometry(0.175, 0.175, 0.02, 18),
       new THREE.MeshStandardMaterial({
         color: 0x0ea5e9,
         emissive: 0x0284c7,
         emissiveIntensity: 0.35,
         transparent: true,
         opacity: 0.52,
-        side: THREE.DoubleSide,
       }),
     );
+    lens.rotation.x = Math.PI / 2;
     lens.position.set(0.02, 0.04, 0);
     const dot = new THREE.Mesh(
       new THREE.SphereGeometry(0.032, 8, 8),

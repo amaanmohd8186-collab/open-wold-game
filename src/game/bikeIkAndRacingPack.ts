@@ -356,7 +356,7 @@ export class BikeIkAndRacingPack {
 
   private buildMotionStreakPlane(): void {
     // 1-Quad Camera-Space Radial Motion Blur Streaks (high-speed / NOS feel, ~0 GPU cost)
-    const geo = this.trackGeo(new THREE.PlaneGeometry(2.4, 1.5));
+    const geo = this.trackGeo(new THREE.BoxGeometry(2.4, 1.5, 0.02));
     this.motionStreakMat = this.trackMat(
       new THREE.ShaderMaterial({
         uniforms: {

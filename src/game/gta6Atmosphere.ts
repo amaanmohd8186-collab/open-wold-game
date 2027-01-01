@@ -274,9 +274,9 @@ export class Gta6Atmosphere {
     this.cloudMesh.frustumCulled = false;
     this.root.add(this.cloudMesh);
 
-    // 3. Subtle Additive Sun Shafts (5 soft angled planes)
+    // 3. Subtle Additive 3D Sun Shafts (5 soft angled beams)
     const shaftTex = this.createSoftGradientTexture();
-    const shaftGeo = new THREE.PlaneGeometry(24, 140);
+    const shaftGeo = new THREE.BoxGeometry(24, 140, 0.6);
     this.shaftMat = new THREE.MeshBasicMaterial({
       map: shaftTex,
       color: 0xffd2a1,
@@ -284,7 +284,6 @@ export class Gta6Atmosphere {
       opacity: 0.0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      side: THREE.DoubleSide,
       fog: false,
     });
     for (let i = 0; i < 5; i++) {
@@ -358,7 +357,11 @@ export class Gta6Atmosphere {
       if (i === 0) puddleShape.moveTo(px, py);
       else puddleShape.lineTo(px, py);
     }
-    const puddleGeo = new THREE.ShapeGeometry(puddleShape, 10);
+    const puddleGeo = new THREE.ExtrudeGeometry(puddleShape, {
+      depth: 0.018,
+      bevelEnabled: false,
+      curveSegments: 10,
+    });
     // Normalize UVs from [-1..1] to [0..1] for the radial feathered alpha map
     const posAttr = puddleGeo.getAttribute('position');
     const uvs = new Float32Array(posAttr.count * 2);
@@ -405,8 +408,9 @@ export class Gta6Atmosphere {
         maxRadius: 0.28 + rand() * 0.34,
       });
     }
-    const rippleGeo = new THREE.RingGeometry(0.76, 1.0, 14);
-    rippleGeo.rotateX(-Math.PI / 2);
+    const rippleGeo = new THREE.TorusGeometry(0.88, 0.11, 6, 14);
+    rippleGeo.rotateX(Math.PI / 2);
+    rippleGeo.scale(1, 0.18, 1);
     this.rippleMat = new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,

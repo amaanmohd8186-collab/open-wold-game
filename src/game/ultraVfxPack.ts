@@ -155,23 +155,22 @@ export class UltraVfxPack {
     ];
     for (const [px, pz, r] of coords) {
       const gy = this.getSurfaceHeight(px, pz);
-      const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 18), this.puddleMat);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(px, gy + 0.045, pz);
-      mesh.scale.set(1.25, 0.85, 1);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.03, 18), this.puddleMat);
+      mesh.position.set(px, gy + 0.03, pz);
+      mesh.scale.set(1.25, 1, 0.85);
       this.root.add(mesh);
       this.puddles.push(mesh);
     }
 
     // 36 Pooled Expanding Rain Splash Ripple Rings
-    const ringGeo = new THREE.RingGeometry(0.18, 0.25, 18);
-    ringGeo.rotateX(-Math.PI / 2);
+    const ringGeo = new THREE.TorusGeometry(0.215, 0.032, 6, 18);
+    ringGeo.rotateX(Math.PI / 2);
+    ringGeo.scale(1, 0.2, 1);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xdbeafe,
       transparent: true,
       opacity: 0.52,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
     for (let i = 0; i < 36; i++) {
       const mesh = new THREE.Mesh(ringGeo, ringMat);
@@ -218,7 +217,7 @@ export class UltraVfxPack {
 
   private buildVehicleFXAttachments(): void {
     // Glowing red-orange heated brake disc halos
-    const discGeo = new THREE.RingGeometry(0.12, 0.28, 16);
+    const discGeo = new THREE.TorusGeometry(0.2, 0.06, 8, 16);
     discGeo.rotateY(Math.PI / 2);
     this.brakeGlowMat = new THREE.MeshBasicMaterial({
       color: 0xff4d00,
@@ -226,7 +225,6 @@ export class UltraVfxPack {
       opacity: 0.0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
     this.brakeDiscL = new THREE.Mesh(discGeo, this.brakeGlowMat);
     this.brakeDiscR = new THREE.Mesh(discGeo, this.brakeGlowMat);
@@ -241,9 +239,8 @@ export class UltraVfxPack {
       opacity: 0.0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
-    this.heatWarpRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.44, 14), this.heatWarpMat);
+    this.heatWarpRing = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.08, 8, 14), this.heatWarpMat);
     this.heatWarpRing.visible = false;
     this.root.add(this.heatWarpRing);
 

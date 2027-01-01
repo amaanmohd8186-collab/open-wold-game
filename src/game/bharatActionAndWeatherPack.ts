@@ -294,7 +294,7 @@ export class BharatActionAndWeatherPack {
     this.waterfallGroup.position.set(wx, 0, wz);
     this.waterfallGroup.rotation.y = 0.72;
 
-    const fallGeo = this.trackGeo(new THREE.PlaneGeometry(5.6, 17.5, 4, 12));
+    const fallGeo = this.trackGeo(new THREE.BoxGeometry(5.6, 17.5, 0.22, 4, 12, 1));
     const fallMat = this.trackMat(
       new THREE.ShaderMaterial({
         uniforms: this.waterfallUniforms,
@@ -326,7 +326,6 @@ export class BharatActionAndWeatherPack {
         `,
         transparent: true,
         depthWrite: false,
-        side: THREE.DoubleSide,
       }),
     );
 
@@ -336,8 +335,7 @@ export class BharatActionAndWeatherPack {
     this.waterfallGroup.add(curtain);
 
     // Rock cliff backing & pool below waterfall
-    const poolGeo = this.trackGeo(new THREE.CircleGeometry(6.2, 20));
-    poolGeo.rotateX(-Math.PI / 2);
+    const poolGeo = this.trackGeo(new THREE.CylinderGeometry(6.2, 6.2, 0.14, 24));
     const poolMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x0ea5e9,
@@ -350,11 +348,12 @@ export class BharatActionAndWeatherPack {
       }),
     );
     const pool = new THREE.Mesh(poolGeo, poolMat);
-    pool.position.set(0, 4.35, 2.2);
+    pool.position.set(0, 4.29, 2.2);
     this.waterfallGroup.add(pool);
 
-    const ringGeo = this.trackGeo(new THREE.RingGeometry(1.4, 3.6, 20));
-    ringGeo.rotateX(-Math.PI / 2);
+    const ringGeo = this.trackGeo(new THREE.TorusGeometry(2.5, 1.05, 6, 24));
+    ringGeo.rotateX(Math.PI / 2);
+    ringGeo.scale(1, 0.14, 1);
     const ringMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: 0xe0f2fe,
@@ -481,8 +480,7 @@ export class BharatActionAndWeatherPack {
     );
     this.searchlightCone = new THREE.Mesh(coneGeo, this.searchlightConeMat);
 
-    const discGeo = this.trackGeo(new THREE.CircleGeometry(5.2, 20));
-    discGeo.rotateX(-Math.PI / 2);
+    const discGeo = this.trackGeo(new THREE.CylinderGeometry(5.2, 5.2, 0.06, 24));
     this.searchlightDiscMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: 0xe0f2fe,
@@ -547,15 +545,15 @@ export class BharatActionAndWeatherPack {
     this.ghostMesh.visible = false;
     this.root.add(this.ghostMesh);
 
-    const ringGeo = this.trackGeo(new THREE.RingGeometry(2.8, 3.7, 24));
-    ringGeo.rotateX(-Math.PI / 2);
+    const ringGeo = this.trackGeo(new THREE.TorusGeometry(3.25, 0.42, 8, 24));
+    ringGeo.rotateX(Math.PI / 2);
+    ringGeo.scale(1, 0.18, 1);
     const ringMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x22d3ee,
         transparent: true,
         opacity: 0.78,
         blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );

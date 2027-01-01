@@ -182,10 +182,9 @@ export class HighwayRealismSystem {
         opacity: 0,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        side: THREE.DoubleSide,
       }),
     );
-    const discGeo = track(new THREE.RingGeometry(0.11, 0.22, 14));
+    const discGeo = track(new THREE.TorusGeometry(0.165, 0.05, 8, 14));
     discGeo.rotateY(Math.PI / 2);
     for (let i = 0; i < 4; i++) {
       const d = new THREE.Mesh(discGeo, this.brakeDiscMat);

@@ -3,7 +3,6 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { CharacterRig } from './models';
 import type { WorldNpc, WorldVehicle } from './world';
 import type { WeatherType } from './types';
-import { getSoftCumulusCloudTexture } from './cloudTexture';
 
 export interface PhotocinematicWorldUiState {
   volumetricRays: boolean;
@@ -254,32 +253,27 @@ export class PhotocinematicMasterPack {
   }
 
   private buildVolumetricCloudsAndGodRays(): void {
-    // 1. Soft Feathered Volumetric Cumulus Cloud Deck (zero bumpy sphere clusters!)
-    const cloudTex = getSoftCumulusCloudTexture();
+    // 1. Volumetric 3D Cumulus Cloud Deck
     this.cloudTopMat = this.trackMat(
       new THREE.MeshLambertMaterial({
         color: 0xffffff,
-        map: cloudTex,
         emissive: 0xffd5a6,
         emissiveIntensity: 0.16,
         transparent: true,
-        opacity: 0.68,
+        opacity: 0.6,
         depthWrite: false,
-        side: THREE.DoubleSide,
       }),
     );
     this.cloudBottomMat = this.trackMat(
       new THREE.MeshLambertMaterial({
         color: 0xe2e8f0,
-        map: cloudTex,
         transparent: true,
-        opacity: 0.44,
+        opacity: 0.42,
         depthWrite: false,
-        side: THREE.DoubleSide,
       }),
     );
 
-    const puffGeo = this.trackGeo(new THREE.PlaneGeometry(2.5, 1.35));
+    const puffGeo = this.trackGeo(new THREE.IcosahedronGeometry(0.95, 1));
     for (let i = 0; i < 16; i++) {
       const g = new THREE.Group();
       const bx = (hash2D(i, 1, 505) - 0.5) * 380;
@@ -289,7 +283,7 @@ export class PhotocinematicMasterPack {
       for (let p = 0; p < puffCount; p++) {
         const puff = new THREE.Mesh(puffGeo, p === 0 ? this.cloudBottomMat : this.cloudTopMat);
         const s = 9.0 + hash2D(i, p + 10, 505) * 8.0;
-        puff.scale.set(s * 1.35, s * 0.62, 1);
+        puff.scale.set(s * 1.15, s * 0.42, s * 0.78);
         puff.position.set(
           (p - 1) * 7.5,
           p === 0 ? -1.4 : hash2D(i, p + 20, 505) * 2.4,
@@ -447,7 +441,7 @@ export class PhotocinematicMasterPack {
         envMapIntensity: 2.3,
       }),
     );
-    this.wetOverlayMesh = new THREE.Mesh(planeGeo, this.wetOverlayMat);
+    this.wetOverlayMesh = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(size, size, 0.02)), this.wetOverlayMat);
     this.wetOverlayMesh.rotation.x = -Math.PI / 2;
     this.wetOverlayMesh.position.y = 0.036;
     this.wetOverlayMesh.visible = false;
@@ -464,7 +458,7 @@ export class PhotocinematicMasterPack {
         depthTest: false,
       }),
     );
-    const pane = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1.15, 0.68)), this.cockpitRainMat);
+    const pane = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.15, 0.68, 0.015)), this.cockpitRainMat);
     pane.position.set(0, 0.05, -0.68);
     pane.renderOrder = 998;
     this.cockpitRainGroup.add(pane);

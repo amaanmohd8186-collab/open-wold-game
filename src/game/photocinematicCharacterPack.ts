@@ -594,14 +594,14 @@ export class PhotocinematicCharacterPack {
         depthWrite: false,
       }),
     );
-    const scarPatch = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(0.034, 0.04)), scarMat);
+    const scarPatch = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.034, 0.04, 0.008)), scarMat);
     scarPatch.position.set(-0.044, 0.175, 0.102);
     scarPatch.rotation.y = -0.35;
     rig.headGroup.add(scarPatch);
 
-    // 2. Strand-Layered Hair Cards (crown, swept front bangs, sides & temples)
+    // 2. Strand-Layered 3D Hair Locks (crown, swept front bangs, sides & temples)
     const strandHairGroup = new THREE.Group();
-    const cardGeo = this.trackGeo(new THREE.PlaneGeometry(0.068, 0.13));
+    const cardGeo = this.trackGeo(new THREE.BoxGeometry(0.064, 0.13, 0.016));
     const strandCount = isMaleHero ? 16 : 20;
     for (let i = 0; i < strandCount; i++) {
       const frac = i / (strandCount - 1);
@@ -620,7 +620,7 @@ export class PhotocinematicCharacterPack {
     }
     // Swept front hair volume locks
     for (let j = -2; j <= 2; j++) {
-      const lock = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(0.048, 0.095)), this.strandHairMat);
+      const lock = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.046, 0.095, 0.014)), this.strandHairMat);
       lock.position.set(j * 0.024, 0.295 - Math.abs(j) * 0.008, 0.072);
       lock.rotation.set(-0.88, j * 0.18, j * -0.14);
       strandHairGroup.add(lock);

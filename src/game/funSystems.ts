@@ -487,8 +487,7 @@ export class FunExtrasController {
     this.root.add(this.lanternMesh);
 
     // Pooled Holi Gulal Ground Splats
-    const splatGeo = new THREE.CircleGeometry(1.45, 14);
-    splatGeo.rotateX(-Math.PI / 2);
+    const splatGeo = new THREE.CylinderGeometry(1.42, 1.48, 0.035, 14);
     for (let i = 0; i < 24; i++) {
       const m = new THREE.Mesh(
         splatGeo,

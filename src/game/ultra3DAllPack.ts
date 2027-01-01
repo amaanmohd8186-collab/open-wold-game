@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { getSoftCumulusCloudTexture } from './cloudTexture';
 import type { WeatherType } from './types';
 import type { WorldNpc, WorldVehicle } from './world';
 
@@ -99,8 +98,7 @@ export function enhanceVehicleUltra3D(v: WorldVehicle): void {
   });
 
   // Grounded soft contact shadow under chassis
-  const shadowGeo = new THREE.PlaneGeometry(w * 1.18, l * 1.12);
-  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowGeo = new THREE.BoxGeometry(w * 1.18, 0.02, l * 1.12);
   const shadowMat = new THREE.MeshBasicMaterial({
     color: 0x05080f,
     transparent: true,
@@ -267,7 +265,7 @@ export class Ultra3DAllPack {
     this.waterMats.push(waterMat);
 
     const addWaterPatch = (x: number, y: number, z: number, w: number, d: number) => {
-      const geo = new THREE.PlaneGeometry(w, d, 18, 18);
+      const geo = new THREE.BoxGeometry(w, d, 0.25, 18, 18, 1);
       const mesh = new THREE.Mesh(geo, waterMat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(x, y, z);
@@ -286,16 +284,13 @@ export class Ultra3DAllPack {
   private buildVolumetricCloudsAndSkyFX(): void {
     this.cloudMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: getSoftCumulusCloudTexture(),
-      roughness: 1.0,
+      roughness: 0.95,
       metalness: 0.0,
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.62,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
-    const puffGeo = new THREE.PlaneGeometry(2.5, 1.35);
-    puffGeo.rotateX(-Math.PI / 2);
+    const puffGeo = new THREE.IcosahedronGeometry(1.1, 1);
     for (let i = 0; i < 18; i++) {
       const cg = new THREE.Group();
       const puffs = 2;
@@ -303,7 +298,7 @@ export class Ultra3DAllPack {
         const m = new THREE.Mesh(puffGeo, this.cloudMat);
         const rx = 12 + ((i * 7 + p * 3) % 10);
         const rz = 10 + ((i + p * 5) % 8);
-        m.scale.set(rx, 1, rz);
+        m.scale.set(rx * 0.9, 3.2, rz * 0.9);
         m.position.set((p - 0.5) * 9, p * 1.4, Math.sin(i + p) * 2.5);
         m.rotation.y = (i + p) * 0.5;
         cg.add(m);
@@ -387,7 +382,8 @@ export class Ultra3DAllPack {
       const redMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
       const yellowMat = new THREE.MeshBasicMaterial({ color: 0x3b2f0b });
       const greenMat = new THREE.MeshBasicMaterial({ color: 0x0b2d1b });
-      const lensGeo = new THREE.CircleGeometry(0.18, 12);
+      const lensGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.06, 12);
+      lensGeo.rotateX(Math.PI / 2);
 
       const rLens = new THREE.Mesh(lensGeo, redMat);
       rLens.position.set(2.6, 5.56, 0.24);
@@ -403,9 +399,8 @@ export class Ultra3DAllPack {
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       });
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(2.8, 16), glowMat);
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.set(2.6, 0.05, 0.6);
+      const pool = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 0.04, 16), glowMat);
+      pool.position.set(2.6, 0.04, 0.6);
 
       g.add(pole, arm, box, rLens, yLens, gLens, pool);
       g.position.set(ix, gy, iz);

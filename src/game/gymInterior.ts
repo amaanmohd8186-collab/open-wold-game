@@ -390,8 +390,8 @@ export function buildIronGymInterior(textures: ProceduralTextureSet, baseY: numb
     addBox(sg, w + 0.22, h + 0.22, 0.22, 0, 0, 0, frameDarkMat);
     addBox(sg, w + 0.16, 0.07, 0.05, 0, h * 0.5 + 0.06, 0.13, accentMat);
     addBox(sg, w + 0.16, 0.07, 0.05, 0, -h * 0.5 - 0.06, 0.13, accentMat);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
-    face.position.z = 0.12;
+    const face = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), new THREE.MeshBasicMaterial({ map: tex }));
+    face.position.z = 0.11;
     sg.add(face);
     return sg;
   };
@@ -403,19 +403,19 @@ export function buildIronGymInterior(textures: ProceduralTextureSet, baseY: numb
   // Central green fitness turf strip along x = -8.0
   const turfTex = trackTex(makeTurfTex());
   const turf = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.8, 19.0),
+    new THREE.BoxGeometry(2.8, 0.03, 19.0),
     new THREE.MeshStandardMaterial({ map: turfTex, roughness: 0.9 }),
   );
-  turf.rotation.x = -Math.PI / 2;
-  turf.position.set(-8.0, 0.015, 0.4);
+  turf.position.set(-8.0, 0.005, 0.4);
   g.add(turf);
 
-  // Subtle floor ring pads under each exercise station for clear visual guidance
-  const padRingGeo = new THREE.RingGeometry(0.52, 0.64, 24);
-  const padRingMat = new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide });
+  // Subtle 3D floor ring pads under each exercise station for clear visual guidance
+  const padRingGeo = new THREE.TorusGeometry(0.58, 0.06, 6, 24);
+  const padRingMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
   for (const st of GYM_STATIONS) {
     const ring = new THREE.Mesh(padRingGeo, padRingMat);
-    ring.rotation.x = -Math.PI / 2;
+    ring.rotation.x = Math.PI / 2;
+    ring.scale.set(1, 1, 0.22);
     ring.position.set(st.exitX, 0.022, st.exitZ);
     g.add(ring);
   }
@@ -474,8 +474,8 @@ export function buildIronGymInterior(textures: ProceduralTextureSet, baseY: numb
     mg.position.set(x, y, z);
     mg.rotation.y = rotY;
     addBox(mg, w + 0.18, h + 0.18, 0.08, 0, 0, 0, frameDarkMat);
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mirrorMat);
-    pane.position.z = 0.05;
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), mirrorMat);
+    pane.position.z = 0.045;
     mg.add(pane);
     g.add(mg);
   };
@@ -857,10 +857,9 @@ export function buildIronGymInterior(textures: ProceduralTextureSet, baseY: numb
         : mode === 'hiit'
           ? new THREE.MeshStandardMaterial({ map: hiitBeltTex, roughness: 0.65 })
           : rubberMat;
-    const belt = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 1.85), beltMat);
-    belt.rotation.x = -Math.PI / 2;
-    belt.rotation.z = Math.PI / 2;
-    belt.position.set(-0.9, 0.08, 0);
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.025, 1.85), beltMat);
+    belt.rotation.y = Math.PI / 2;
+    belt.position.set(-0.9, 0.075, 0);
     deckPivot.add(belt);
     tg.add(deckPivot);
     // Motor hood
@@ -879,10 +878,10 @@ export function buildIronGymInterior(textures: ProceduralTextureSet, baseY: numb
     con.rotation.x = -0.52;
     addBox(con, 0.92, 0.46, 0.14, 0, 0, 0, frameDarkMat);
     const scr = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.72, 0.36),
+      new THREE.BoxGeometry(0.72, 0.36, 0.03),
       new THREE.MeshBasicMaterial({ map: mode === 'hiit' ? hiitConsoleTex : treadConsoleTex }),
     );
-    scr.position.z = 0.075;
+    scr.position.z = 0.072;
     con.add(scr);
     tg.add(con);
     if (mode === 'hiit') {
@@ -940,7 +939,7 @@ export function buildIronGymInterior(textures: ProceduralTextureSet, baseY: numb
     hPost.rotation.z = 0.22;
     const hBar = addCyl(bg, 0.022, 0.52, -0.44, 1.12, 0, rubberMat, true);
     hBar.rotation.x = Math.PI / 2;
-    const bScr = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.15), new THREE.MeshBasicMaterial({ map: bikeConsoleTex }));
+    const bScr = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.15, 0.025), new THREE.MeshBasicMaterial({ map: bikeConsoleTex }));
     bScr.position.set(-0.46, 1.19, 0);
     bScr.rotation.y = Math.PI / 2;
     bScr.rotation.x = -0.45;
@@ -1029,7 +1028,7 @@ export function buildIronGymInterior(textures: ProceduralTextureSet, baseY: numb
   }
   // Compact standing ZEN YOGA plaque at back edge
   const yogaPlaque = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.9, 0.48),
+    new THREE.BoxGeometry(1.9, 0.48, 0.04),
     new THREE.MeshBasicMaterial({
       map: trackTex(makeBoardTex('YOGA & ZEN', 'BREATH · STRETCH · BALANCE', '#042f2e', '#f8fafc', '#2dd4bf', 256, 64)),
     }),
@@ -1056,11 +1055,11 @@ export function buildIronGymInterior(textures: ProceduralTextureSet, baseY: numb
   // Reception monitor
   addBox(deskGrp, 0.06, 0.38, 0.62, 0.05, 1.42, 0.95, frameDarkMat);
   const monFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.54, 0.3),
+    new THREE.BoxGeometry(0.54, 0.3, 0.025),
     new THREE.MeshBasicMaterial({ map: trackTex(makeConsoleTex('MEMBERS: 42', '#34d399')) }),
   );
   monFace.rotation.y = Math.PI / 2;
-  monFace.position.set(0.09, 1.42, 0.95);
+  monFace.position.set(0.088, 1.42, 0.95);
   deskGrp.add(monFace);
   g.add(deskGrp);
   pushCol(12.2, 8.4, 1.4, 2.35, 1.6);

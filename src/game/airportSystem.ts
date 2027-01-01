@@ -466,8 +466,12 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
   avionicsTex.colorSpace = THREE.SRGBColorSpace;
   ownedTextures.push(avionicsTex);
   const avMat = new THREE.MeshBasicMaterial({ map: avionicsTex });
+  const avHousingMat = navyMat;
   for (const ax of [-0.55, 0.55]) {
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.34), avMat);
+    const scr = new THREE.Mesh(
+      new THREE.BoxGeometry(0.84, 0.34, 0.045),
+      [avHousingMat, avHousingMat, avHousingMat, avHousingMat, avMat, avHousingMat],
+    );
     scr.position.set(ax, 3.16, 8.26);
     scr.rotation.y = Math.PI;
     scr.rotation.x = 0.22;
@@ -544,7 +548,11 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
   body.add(rearWall);
   const exitTex = createSignTexture('EXIT · AIR BHARAT', 'FASTEN SEATBELT', '#064e3b', '#34d399', '#ecfdf5');
   ownedTextures.push(exitTex);
-  const exitBoard = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.28), new THREE.MeshBasicMaterial({ map: exitTex }));
+  const exitMat = new THREE.MeshBasicMaterial({ map: exitTex });
+  const exitBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(1.05, 0.28, 0.055),
+    [binMat, binMat, binMat, binMat, exitMat, binMat],
+  );
   exitBoard.position.set(0, 4.28, -7.48);
   body.add(exitBoard);
   for (const side of [-1, 1]) {
@@ -553,7 +561,10 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
     body.add(archPost);
   }
   const seatbeltMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
-  const frontBoard = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.24), new THREE.MeshBasicMaterial({ map: exitTex }));
+  const frontBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.96, 0.24, 0.055),
+    [binMat, binMat, binMat, binMat, exitMat, binMat],
+  );
   frontBoard.position.set(0, 4.45, 6.64);
   frontBoard.rotation.y = Math.PI;
   body.add(frontBoard);
@@ -563,12 +574,13 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
   beltSignR.position.set(0, 4.06, -7.48);
   body.add(beltSignF, beltSignR);
 
-  // 10 rows of 2+2 royal-blue passenger seats with saffron headrests & tiny seatback screens
+  // 10 rows of 2+2 royal-blue passenger seats with saffron headrests & slim 3D seatback screens
   const seatPairCushGeo = new THREE.BoxGeometry(1.02, 0.14, 0.48);
   const seatPairBackGeo = new THREE.BoxGeometry(1.02, 0.68, 0.11);
   const seatHeadGeo = new THREE.BoxGeometry(0.36, 0.19, 0.13);
-  const ifeGeo = new THREE.PlaneGeometry(0.24, 0.15);
+  const ifeGeo = new THREE.BoxGeometry(0.25, 0.16, 0.028);
   const ifeMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9 });
+  const ifeBoxMats = [navyMat, navyMat, navyMat, navyMat, ifeMat, navyMat];
   const paxShirtColors = [0xe11d48, 0x059669, 0xf59e0b, 0x7c3aed, 0x0284c7];
   const paxTorsoGeo = new THREE.BoxGeometry(0.36, 0.44, 0.22);
   const paxHeadGeo = new THREE.SphereGeometry(0.14, 8, 8);
@@ -589,8 +601,8 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
       for (const ox of [-0.24, 0.24]) {
         const head = new THREE.Mesh(seatHeadGeo, headrestMat);
         head.position.set(sx + ox, 3.64, rz - 0.2);
-        const ife = new THREE.Mesh(ifeGeo, ifeMat);
-        ife.position.set(sx + ox, 3.30, rz - 0.265);
+        const ife = new THREE.Mesh(ifeGeo, ifeBoxMats);
+        ife.position.set(sx + ox, 3.30, rz - 0.27);
         ife.rotation.y = Math.PI;
         body.add(head, ife);
       }
@@ -634,7 +646,10 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
       body.add(grnStripe);
     }
 
-    const badge = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.62), liveryMat);
+    const badge = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 0.62, 0.045),
+      [navyMat, navyMat, navyMat, navyMat, liveryMat, navyMat],
+    );
     badge.position.set(side * 1.48, 4.40, 1.4);
     badge.rotation.y = side * (Math.PI / 2);
     badge.rotation.z = side * 0.44;
@@ -842,21 +857,13 @@ function createAirlinerRig(ownedTextures: THREE.Texture[]): AirlinerRig {
     eng.add(rPlume);
     reversePlumes.push(rPlume);
 
-    // High-altitude engine & wingtip condensation contrails
-    const engTrail = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 42), contrailMat);
-    engTrail.rotation.x = -Math.PI / 2;
+    // High-altitude 3D volumetric engine condensation contrail cones
+    const engTrail = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.92, 42, 8), contrailMat);
+    engTrail.rotation.x = Math.PI / 2;
     engTrail.position.set(0, 0, -23.2);
     engTrail.visible = false;
     eng.add(engTrail);
     contrailStreaks.push(engTrail);
-
-    const engTrailV = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 42), contrailMat);
-    engTrailV.rotation.z = Math.PI / 2;
-    engTrailV.rotation.x = -Math.PI / 2;
-    engTrailV.position.set(0, 0, -23.2);
-    engTrailV.visible = false;
-    eng.add(engTrailV);
-    contrailStreaks.push(engTrailV);
 
     wingPivot.add(eng);
   }
@@ -1152,9 +1159,12 @@ export class AirportFlightSystem {
       bar.position.set(-16.65, sy, -9.8);
       this.gateGroup.add(bar);
     }
-    const signBoard = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), this.gateSignMat);
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(3.6, 0.9, 0.05),
+      [deskMat, deskMat, deskMat, deskMat, this.gateSignMat, deskMat],
+    );
     signBoard.rotation.y = Math.PI / 2;
-    signBoard.position.set(-16.55, 2.55, -9.8);
+    signBoard.position.set(-16.57, 2.55, -9.8);
     this.gateGroup.add(signCase, signBoard);
 
     // Security Metal Detector Arch at (-12.2, 0, -6.8) relative to anchor
@@ -1211,13 +1221,13 @@ export class AirportFlightSystem {
     this.marshaller.rightForearm.add(wandR);
     this.gateGroup.add(this.marshaller.group);
 
-    // Glowing waypoint ring at check-in desk when ticket is booked
+    // Glowing 3D torus waypoint ring at check-in desk when ticket is booked
     this.gateBeacon = new THREE.Group();
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(1.7, 2.35, 24),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+      new THREE.TorusGeometry(2.02, 0.16, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 }),
     );
-    ring.rotation.x = -Math.PI / 2;
+    ring.rotation.x = Math.PI / 2;
     this.gateBeacon.add(ring);
     const col = new THREE.Mesh(
       new THREE.CylinderGeometry(0.25, 1.1, 14, 12, 1, true),
@@ -1254,16 +1264,26 @@ export class AirportFlightSystem {
       });
     }
 
-    // 5. High-Altitude Soft Fluffy Cumulus Cloud Bank for cruising_clouds (no boxy facets!)
-    const cloudGeo = new THREE.PlaneGeometry(2.6, 1.4);
-    cloudGeo.rotateX(-Math.PI / 2);
-    const cloudMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      map: getSoftCumulusCloudTexture(),
+    // 5. High-Altitude Volumetric 3D Fluffy Cumulus Cloud Bank for cruising_clouds
+    const cloudGeo = new THREE.IcosahedronGeometry(0.92, 1);
+    const cloudPos = cloudGeo.attributes.position as THREE.BufferAttribute;
+    for (let vi = 0; vi < cloudPos.count; vi++) {
+      const vx = cloudPos.getX(vi);
+      const vy = cloudPos.getY(vi);
+      const vz = cloudPos.getZ(vi);
+      const billow = 0.88 + Math.sin(vx * 3.1 + vz * 2.4) * 0.18 + Math.cos(vy * 3.5) * 0.12;
+      cloudPos.setXYZ(vi, vx * billow, vy * (vy > 0 ? 0.62 : 0.34) * billow, vz * billow);
+    }
+    cloudGeo.computeVertexNormals();
+    const cloudMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      emissive: 0xe2e8f0,
+      emissiveIntensity: 0.34,
+      roughness: 0.94,
+      metalness: 0.0,
       transparent: true,
       opacity: 0.88,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
     const cloudCount = 56;
     this.cloudMesh = new THREE.InstancedMesh(cloudGeo, cloudMat, cloudCount);
@@ -1349,15 +1369,21 @@ export class AirportFlightSystem {
       this.gateGroup.add(bar);
     }
 
-    // 4-lamp PAPI glide-slope indicator beside touchdown zone
+    // 4-lamp 3D PAPI glide-slope indicator beside touchdown zone with convex lenses & sun hoods
+    const papiLensGeo = new THREE.SphereGeometry(0.22, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const papiHoodGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.28, 10, 1, true, -Math.PI * 0.5, Math.PI);
     for (let i = 0; i < 4; i++) {
       const pm = new THREE.MeshBasicMaterial({ color: i < 2 ? 0xffffff : 0xef4444 });
       this.papiMats.push(pm);
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 0.45), deskMat);
       box.position.set(-14.6 - i * 1.15, 0.38, 22);
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.24, 10), pm);
-      lens.position.set(0, 0, 0.24);
-      box.add(lens);
+      const lens = new THREE.Mesh(papiLensGeo, pm);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(0, 0, 0.22);
+      const hood = new THREE.Mesh(papiHoodGeo, deskMat);
+      hood.rotation.x = Math.PI / 2;
+      hood.position.set(0, 0.04, 0.34);
+      box.add(lens, hood);
       this.gateGroup.add(box);
     }
 

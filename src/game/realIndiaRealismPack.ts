@@ -513,10 +513,10 @@ export class RealIndiaRealismPack {
       wallLowL.position.set(-1.24, 1.08, 0);
       const wallLowR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.88, carLen), bodyMat);
       wallLowR.position.set(1.24, 1.08, 0);
-      const winL = new THREE.Mesh(new THREE.PlaneGeometry(carLen - 0.6, 1.38), glassPaneMat);
+      const winL = new THREE.Mesh(new THREE.BoxGeometry(carLen - 0.6, 1.38, 0.06), glassPaneMat);
       winL.rotation.y = Math.PI / 2;
       winL.position.set(-1.24, 2.2, 0);
-      const winR = new THREE.Mesh(new THREE.PlaneGeometry(carLen - 0.6, 1.38), glassPaneMat);
+      const winR = new THREE.Mesh(new THREE.BoxGeometry(carLen - 0.6, 1.38, 0.06), glassPaneMat);
       winR.rotation.y = Math.PI / 2;
       winR.position.set(1.24, 2.2, 0);
 
@@ -570,7 +570,7 @@ export class RealIndiaRealismPack {
       if (i === 0) {
         const nose = new THREE.Mesh(new THREE.BoxGeometry(2.58, 1.0, 0.75), bodyMat);
         nose.position.set(0, 1.15, carLen * 0.5 + 0.35);
-        const windshield = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.2), glassPaneMat);
+        const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 0.06), glassPaneMat);
         windshield.position.set(0, 2.28, carLen * 0.5 + 0.04);
         const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.24, 0.14), headLightMat);
         hlL.position.set(-0.78, 1.06, carLen * 0.5 + 0.74);
@@ -781,8 +781,7 @@ export class RealIndiaRealismPack {
   private buildStreetlampsHeatAndMud(): void {
     // 1. Night Streetlamps with Soft Ground Light Pools along Main Roads
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.32 });
-    const glowGeo = new THREE.CircleGeometry(4.2, 16);
-    glowGeo.rotateX(-Math.PI / 2);
+    const glowGeo = new THREE.CylinderGeometry(4.2, 4.2, 0.04, 16);
 
     const lampCoords: Array<[number, number]> = [
       [-9, -32],
@@ -813,18 +812,17 @@ export class RealIndiaRealismPack {
       this.lampGlowMats.push(gMat);
     }
 
-    // 2. Afternoon Highway Heat Haze Shimmer Layers
+    // 2. Afternoon Highway Heat Haze Shimmer Volumes
     this.heatHazeMat = new THREE.MeshBasicMaterial({
       color: 0xfef3c7,
       transparent: true,
       opacity: 0.0,
-      side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     for (const hz of [-42, -16, 12]) {
       const hy = this.getSurfaceHeight(0, hz);
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(14, 2.2), this.heatHazeMat);
+      const plane = new THREE.Mesh(new THREE.BoxGeometry(14, 2.2, 0.12), this.heatHazeMat);
       plane.position.set(0, hy + 1.15, hz);
       this.root.add(plane);
       this.heatHazePlanes.push(plane);

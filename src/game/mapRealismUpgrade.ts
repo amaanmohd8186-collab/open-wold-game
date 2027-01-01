@@ -74,9 +74,10 @@ export class MapRealismUpgrade {
     const plazaOuter = new THREE.Mesh(track(new THREE.CylinderGeometry(9.6, 9.85, 0.09, 40)), graniteMat);
     plazaOuter.position.y = 0.035;
     plazaOuter.receiveShadow = true;
-    const plazaRing = new THREE.Mesh(track(new THREE.RingGeometry(7.2, 8.15, 36)), darkStoneMat);
-    plazaRing.rotation.x = -Math.PI / 2;
-    plazaRing.position.y = 0.084;
+    const plazaRing = new THREE.Mesh(track(new THREE.TorusGeometry(7.68, 0.44, 6, 36)), darkStoneMat);
+    plazaRing.rotation.x = Math.PI / 2;
+    plazaRing.scale.set(1, 1, 0.16);
+    plazaRing.position.y = 0.082;
     plazaRing.receiveShadow = true;
     this.group.add(plazaOuter, plazaRing);
 
@@ -420,10 +421,9 @@ export class MapRealismUpgrade {
       this.swayingGroups.push({ obj: crownGroup, phase: idx * 1.3, amp: 0.018 });
       // Subtle round ground ring & shadow
       const shadow = new THREE.Mesh(
-        track(new THREE.PlaneGeometry(7.2 * sc, 7.2 * sc)),
+        track(new THREE.BoxGeometry(7.2 * sc, 0.02, 7.2 * sc)),
         track(new THREE.MeshBasicMaterial({ map: textures.contactShadow, transparent: true, opacity: 0.42, depthWrite: false })),
       );
-      shadow.rotation.x = -Math.PI / 2;
       shadow.position.y = 0.04;
       tree.add(shadow);
       this.group.add(tree);

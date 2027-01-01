@@ -403,7 +403,7 @@ export class MumbaiMeterDownPack {
     const plinthMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92 });
     const parapetMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 });
     const tankMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 });
-    const winSidePlaneGeo = new THREE.PlaneGeometry(1, 1);
+    const winSidePlaneGeo = new THREE.BoxGeometry(1, 1, 0.06);
 
     const shopSigns = [
       { t: 'लक्ष्मी वस्त्र भांडार', s: 'SAREE & SUITS • DADAR', bg: '#7f1d1d', fg: '#fde047', bd: '#f97316' },
@@ -630,9 +630,8 @@ export class MumbaiMeterDownPack {
       depthWrite: false,
     });
     for (const [px, pz, r] of [[-71.8, -36, 2.2], [-76.2, -4, 2.6], [-72.0, 26, 2.3]] as const) {
-      const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 18), puddleMat);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(px, gy + 0.148, pz);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.03, 18), puddleMat);
+      mesh.position.set(px, gy + 0.145, pz);
       this.root.add(mesh);
       this.puddles.push({ mesh, x: px, z: pz, r });
     }
@@ -818,7 +817,7 @@ export class MumbaiMeterDownPack {
         '#fde047',
         '#f97316',
       );
-      const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.32), new THREE.MeshBasicMaterial({ map: plateTex }));
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.32, 0.04), new THREE.MeshBasicMaterial({ map: plateTex }));
       plate.position.set(0, 0.78, -1.24);
       plate.rotation.y = Math.PI;
       const drv = buildSculptedHumanFigure({
@@ -880,7 +879,7 @@ export class MumbaiMeterDownPack {
     const truckBuilt = buildSculptedTrafficTruck(false, 0xea580c);
     const truck = truckBuilt.group;
     const trHeaderTex = this.makeSignTex('नाशिक - मुंबई', 'सफर • HORN OK PLEASE', '#7f1d1d', '#fde047', '#22d3ee');
-    const trHeader = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.45), new THREE.MeshBasicMaterial({ map: trHeaderTex }));
+    const trHeader = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.45, 0.05), new THREE.MeshBasicMaterial({ map: trHeaderTex }));
     trHeader.position.set(0, 2.28, 2.86);
     const tdDriver = buildSculptedHumanFigure({
       shirtColor: 0x3b82f6,

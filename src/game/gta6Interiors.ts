@@ -110,7 +110,7 @@ function make3dSignBox(
   const botGlow = topGlow.clone();
   botGlow.position.y = -h * 0.5 - 0.04;
   // Recessed glowing front face
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  const face = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), new THREE.MeshBasicMaterial({ map: tex }));
   face.position.z = depth * 0.5 + 0.015;
   sg.add(topRail, botRail, leftRail, rightRail, topGlow, botGlow, face);
   return sg;
@@ -136,7 +136,7 @@ function make3dDeskMonitor(w: number, h: number, screenHex: number): THREE.Group
   bLeft.position.set(-w * 0.5 - 0.018, panelY, 0.008);
   const bRight = bLeft.clone();
   bRight.position.x = w * 0.5 + 0.018;
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: screenHex }));
+  const scr = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), new THREE.MeshBasicMaterial({ color: screenHex }));
   scr.position.set(0, panelY, 0.034);
   // Slim 3D angled keyboard in front of monitor
   const kb = new THREE.Mesh(new THREE.BoxGeometry(w * 0.58, 0.022, 0.16), bodyMat);
@@ -536,7 +536,7 @@ export class Gta6Interiors {
       // Outer insulated shell (back, left, right, top, bottom kicker)
       const backP = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.2, 0.14), coolerBodyMat);
       backP.position.set(0, 1.1, -0.33);
-      const backLit = new THREE.Mesh(new THREE.PlaneGeometry(1.44, 1.72), coolerBackMat);
+      const backLit = new THREE.Mesh(new THREE.BoxGeometry(1.44, 1.72, 0.03), coolerBackMat);
       backLit.position.set(0, 1.18, -0.25);
       const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 0.8), coolerBodyMat);
       sideL.position.set(-0.78, 1.1, 0);
@@ -696,11 +696,10 @@ export class Gta6Interiors {
 
     // Distant glowing sea & skyline outside the balcony
     const sea = new THREE.Mesh(
-      new THREE.PlaneGeometry(340, 220),
+      new THREE.BoxGeometry(340, 1.2, 220),
       new THREE.MeshBasicMaterial({ color: 0x0c4a6e })
     );
-    sea.rotation.x = -Math.PI / 2;
-    sea.position.set(0, -18, -130);
+    sea.position.set(0, -18.6, -130);
     g.add(sea);
 
     this.skylineMat = new THREE.MeshBasicMaterial({ color: 0x1e1b4b });
@@ -762,7 +761,7 @@ export class Gta6Interiors {
     const tvSoundbar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 2.8), tvMat);
     tvSoundbar.position.set(-halfW + 0.36, 1.06, 1.0);
     this.tvScreenMat = new THREE.MeshBasicMaterial({ color: 0xec4899 });
-    const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.72, 1.94), this.tvScreenMat);
+    const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(3.72, 1.94, 0.04), this.tvScreenMat);
     tvScreen.rotation.y = Math.PI / 2;
     tvScreen.position.set(-halfW + 0.43, 2.4, 1.0);
     g.add(tvFrame, tvTop, tvBot, tvSoundbar, tvScreen);
@@ -1032,7 +1031,7 @@ export class Gta6Interiors {
     ecgMount.position.set(halfW - 0.18, 2.25, 3.7);
     const ecgLed = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
     ecgLed.position.set(halfW - 0.46, 1.74, 2.95);
-    const ecgScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.74, 0.88), new THREE.MeshBasicMaterial({ map: this.ecgTex }));
+    const ecgScreen = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.88, 0.04), new THREE.MeshBasicMaterial({ map: this.ecgTex }));
     ecgScreen.rotation.y = -Math.PI / 2;
     ecgScreen.position.set(halfW - 0.42, 2.25, 3.7);
     g.add(ecgBox, ecgTop, ecgBot, ecgMount, ecgLed, ecgScreen);
@@ -1252,7 +1251,7 @@ export class Gta6Interiors {
     board.position.set(-halfW + 0.3, 2.55, 2.6);
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.65 });
     const backCork = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.5, 0.09), woodMat);
-    const corkFace = new THREE.Mesh(new THREE.PlaneGeometry(4.95, 2.25), new THREE.MeshBasicMaterial({ map: corkTex }));
+    const corkFace = new THREE.Mesh(new THREE.BoxGeometry(4.95, 2.25, 0.03), new THREE.MeshBasicMaterial({ map: corkTex }));
     corkFace.position.z = 0.05;
     // 3D mitered wooden frame rails + bottom marker ledge
     const bfTop = new THREE.Mesh(new THREE.BoxGeometry(5.32, 0.14, 0.16), woodMat);

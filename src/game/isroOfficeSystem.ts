@@ -168,7 +168,7 @@ export class ISROOfficeSystem {
     chestLight.position.set(0.08, 1.36, 0.34);
     group.add(chestLight);
 
-    const flagPatch = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.12), badgeMat);
+    const flagPatch = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.025), badgeMat);
     flagPatch.position.set(-0.19, 1.48, 0.23);
     group.add(flagPatch);
 
@@ -404,9 +404,10 @@ export class ISROOfficeSystem {
     this.screenTex.colorSpace = THREE.SRGBColorSpace;
     this.ownedTextures.push(this.screenTex);
 
+    const wallScreenMat = new THREE.MeshBasicMaterial({ map: this.screenTex });
     const wallScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(14.5, 4.6),
-      new THREE.MeshBasicMaterial({ map: this.screenTex }),
+      new THREE.BoxGeometry(14.5, 4.6, 0.14),
+      [darkFloorMat, darkFloorMat, darkFloorMat, darkFloorMat, wallScreenMat, darkFloorMat],
     );
     wallScreen.position.set(0, 4.35, -9.22);
     this.officeGroup.add(wallScreen);

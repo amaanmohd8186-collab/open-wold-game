@@ -859,17 +859,14 @@ export function buildStateVisualRealism(opts: {
   if (rockInst.instanceColor) rockInst.instanceColor.needsUpdate = true;
   group.add(rockInst);
 
-  // 4. Soft distant horizon mist wisps (1 draw call, adds aerial depth & cinematic mood)
+  // 4. Soft volumetric 3D distant horizon mist banks (1 draw call, adds aerial depth & cinematic mood)
   const mistCount = 18;
-  const mistGeo = new THREE.PlaneGeometry(115, 34);
-  const mistTex = createSoftMistTexture(ownedTextures);
+  const mistGeo = new THREE.IcosahedronGeometry(1, 1);
   const mistMat = new THREE.MeshBasicMaterial({
     color: pal.mistHex,
-    map: mistTex,
     transparent: true,
-    opacity: biome === 'northeast' || biome === 'kashmir' || biome === 'kerala' ? 0.26 : 0.16,
+    opacity: biome === 'northeast' || biome === 'kashmir' || biome === 'kerala' ? 0.14 : 0.09,
     depthWrite: false,
-    side: THREE.DoubleSide,
   });
   const mistInst = new THREE.InstancedMesh(mistGeo, mistMat, mistCount);
   mistInst.name = 'StateHorizonMist';
@@ -882,7 +879,7 @@ export function buildStateVisualRealism(opts: {
     dummy.position.set(mx, my, mz);
     dummy.rotation.set(0, -a + Math.PI / 2, 0);
     const sc = 0.85 + rng() * 0.65;
-    dummy.scale.set(sc, 0.8 + rng() * 0.5, 1);
+    dummy.scale.set(sc * 52, (0.8 + rng() * 0.5) * 14, sc * 16);
     dummy.updateMatrix();
     mistInst.setMatrixAt(i, dummy.matrix);
   }
@@ -1002,7 +999,7 @@ export function buildStateVisualRealism(opts: {
       metalness: 0.06,
     });
     const { map: winMap, emissiveMap: winEmissive } = createFacadeWindowPanelTexture(ownedTextures);
-    const winGeo = new THREE.PlaneGeometry(1, 1);
+    const winGeo = new THREE.BoxGeometry(1, 1, 0.14);
     windowMat = new THREE.MeshStandardMaterial({
       map: winMap,
       emissive: new THREE.Color(0xffd27d),
@@ -1125,8 +1122,7 @@ export function buildStateVisualRealism(opts: {
   shadowDiscTex.colorSpace = THREE.SRGBColorSpace;
   ownedTextures.push(shadowDiscTex);
 
-  const shadowGeo = new THREE.PlaneGeometry(5.6, 5.6);
-  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowGeo = new THREE.CylinderGeometry(2.8, 2.8, 0.024, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: shadowDiscTex,
     transparent: true,
@@ -1234,8 +1230,7 @@ export function buildStateVisualRealism(opts: {
     poolTex.colorSpace = THREE.SRGBColorSpace;
     ownedTextures.push(poolTex);
 
-    const poolGeo = new THREE.PlaneGeometry(11.5, 11.5);
-    poolGeo.rotateX(-Math.PI / 2);
+    const poolGeo = new THREE.CylinderGeometry(5.75, 5.75, 0.024, 14);
     poolMat = new THREE.MeshBasicMaterial({
       map: poolTex,
       transparent: true,
@@ -1326,9 +1321,9 @@ export function buildStateVisualRealism(opts: {
     ramps.push({ x: rx, z: rz, heading, width: 4.8, length: 8.5, label });
   }
 
-  // 10. Parked Vehicle & Dynamic NPC Soft Contact Shadow Discs (2 draw calls, reuses shadowDiscTex)
-  const vehShadowGeo = new THREE.PlaneGeometry(3.2, 5.2);
-  vehShadowGeo.rotateX(-Math.PI / 2);
+  // 10. Parked Vehicle & Dynamic NPC 3D Soft Contact Shadow Discs (2 draw calls, reuses shadowDiscTex)
+  const vehShadowGeo = new THREE.CylinderGeometry(1, 1, 0.024, 14);
+  vehShadowGeo.scale(1.6, 1, 2.6);
   const vehShadowMat = new THREE.MeshBasicMaterial({
     map: shadowDiscTex,
     transparent: true,
@@ -1350,8 +1345,7 @@ export function buildStateVisualRealism(opts: {
     vehShadowMat.dispose();
   }
 
-  const npcShadowGeo = new THREE.PlaneGeometry(1.45, 1.45);
-  npcShadowGeo.rotateX(-Math.PI / 2);
+  const npcShadowGeo = new THREE.CylinderGeometry(0.725, 0.725, 0.024, 12);
   const npcShadowMat = new THREE.MeshBasicMaterial({
     map: shadowDiscTex,
     transparent: true,

@@ -360,8 +360,7 @@ export class SoukAndMosqueFX {
     // Drifting Volumetric Sunbeam Raycast Shafts through skylight gaps
     const beamZPositions = [-12.4, -6.2, 0.0, 6.2, 12.4];
     const shaftGeo = new THREE.CylinderGeometry(1.15, 2.55, 8.6, 16, 1, true);
-    const floorGlowGeo = new THREE.CircleGeometry(2.3, 20);
-    floorGlowGeo.rotateX(-Math.PI / 2);
+    const floorGlowGeo = new THREE.CylinderGeometry(2.3, 2.3, 0.03, 20);
 
     for (let i = 0; i < beamZPositions.length; i++) {
       const bz = beamZPositions[i];

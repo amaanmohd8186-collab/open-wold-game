@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { WeatherType } from './types';
-import { getSoftCumulusCloudTexture } from './cloudTexture';
 
 function hash2D(x: number, y: number, seed = 701): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
@@ -615,15 +614,13 @@ export class GhatHillsAndNaturePack {
   }
 
   private buildMountainMistClouds(): void {
-    const puffGeo = this.trackGeo(new THREE.PlaneGeometry(19, 10.5));
+    const puffGeo = this.trackGeo(new THREE.IcosahedronGeometry(7.2, 1));
     this.cloudMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: 0xf8fafc,
-        map: getSoftCumulusCloudTexture(),
         transparent: true,
-        opacity: 0.36,
+        opacity: 0.28,
         depthWrite: false,
-        side: THREE.DoubleSide,
       }),
     );
     const anchors: Array<[number, number, number, number]> = [
@@ -636,7 +633,7 @@ export class GhatHillsAndNaturePack {
       for (let p = 0; p < 2; p++) {
         const m = new THREE.Mesh(puffGeo, this.cloudMat);
         m.position.set(cx + (p - 0.5) * 6.5, cy + (p % 2) * 1.4, cz + (p - 0.5) * 3.0);
-        m.scale.set(sc, sc * 0.9, 1);
+        m.scale.set(sc * 1.45, sc * 0.42, sc * 0.95);
         m.rotation.y = p === 0 ? 0.35 : -0.75;
         this.cloudGroup.add(m);
       }

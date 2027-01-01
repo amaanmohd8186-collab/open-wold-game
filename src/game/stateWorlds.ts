@@ -1766,11 +1766,10 @@ function buildBiomeWorld(
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
-  // Animated GLSL rippling water surface with sun specular glints & Fresnel sky reflection
+  // Animated 3D GLSL rippling water body with sun specular glints & Fresnel sky reflection
   const { material: waterMat, uniforms: waterUniforms } = createRealisticStateWaterMaterial(biome);
-  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(BIOME_TERRAIN_SIZE, BIOME_TERRAIN_SIZE), waterMat);
-  waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.y = waterLevel;
+  const waterMesh = new THREE.Mesh(new THREE.BoxGeometry(BIOME_TERRAIN_SIZE, 2.2, BIOME_TERRAIN_SIZE), waterMat);
+  waterMesh.position.y = waterLevel - 1.1;
   group.add(waterMesh);
 
   // Standardized Regional Airport
@@ -2305,8 +2304,8 @@ function buildBiomeWorld(
         wg.position.set(wx, wy, wz);
         wg.rotation.y = ry;
         const frame = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.15, 0.14), winFrameMat);
-        const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.92), winGlassMat);
-        glass.position.z = 0.08;
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.92, 0.06), winGlassMat);
+        glass.position.z = 0.06;
         const chajja = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.48), trimMat);
         chajja.position.set(0, 0.66, 0.22);
         chajja.rotation.x = 0.16;

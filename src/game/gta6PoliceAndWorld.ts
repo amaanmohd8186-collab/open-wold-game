@@ -267,12 +267,12 @@ export class Gta6PoliceAndWorld {
     // Reusable witness overhead '!' marker & glowing phone
     this.witnessMarkerGroup = new THREE.Group();
     const excMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide });
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 0.18), excMat);
     bar.position.y = 0.42;
     const dot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), excMat);
     dot.position.y = -0.02;
-    const halo = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.58, 16), ringMat);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.51, 0.065, 8, 18), ringMat);
     halo.position.y = 0.28;
     this.witnessMarkerGroup.add(bar, dot, halo);
     this.witnessMarkerGroup.visible = false;

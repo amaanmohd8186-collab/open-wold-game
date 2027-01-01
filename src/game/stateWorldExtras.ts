@@ -678,16 +678,16 @@ function addRoadRibbon(
     const mz = (a.z + b.z) * 0.5;
     const my = (a.y + b.y) * 0.5;
     const overWater = getHeight(mx, mz) < waterLevel + 0.05;
-    const segGeo = new THREE.PlaneGeometry(width, len + 0.85);
+    const segGeo = new THREE.BoxGeometry(width, 0.26, len + 0.85);
     const mesh = new THREE.Mesh(segGeo, overWater ? bridgeMat : roadMat);
-    mesh.position.set(mx, my, mz);
+    mesh.position.set(mx, my - 0.13, mz);
     _vA.set(a.x, a.y, a.z);
     _vB.set(b.x, b.y, b.z);
     _vDir.subVectors(_vB, _vA).normalize();
     mesh.rotation.order = 'YXZ';
     mesh.rotation.y = heading;
     const pitch = Math.asin(clamp(-(b.y - a.y) / Math.max(0.2, Math.hypot(len, b.y - a.y)), -0.45, 0.45));
-    mesh.rotation.x = -Math.PI / 2 + pitch;
+    mesh.rotation.x = pitch;
     mesh.receiveShadow = true;
     parent.add(mesh);
 
@@ -796,11 +796,12 @@ function addArchGate(
   g.add(beam);
   const tex = makeCanvasSign(subtitle ? [title, subtitle] : [title], bg, fg, border, 640, 160, ownedTextures);
   const sMat = new THREE.MeshBasicMaterial({ map: tex });
-  const front = new THREE.Mesh(new THREE.PlaneGeometry(width + 0.9, 1.75), sMat);
-  front.position.set(0, height - 0.35, 0.3);
-  const back = front.clone();
+  const signGeo = new THREE.BoxGeometry(width + 0.9, 1.75, 0.08);
+  const front = new THREE.Mesh(signGeo, sMat);
+  front.position.set(0, height - 0.35, 0.29);
+  const back = new THREE.Mesh(signGeo, sMat);
   back.rotation.y = Math.PI;
-  back.position.z = -0.3;
+  back.position.set(0, height - 0.35, -0.29);
   g.add(front, back);
   parent.add(g);
 }
@@ -843,11 +844,10 @@ function addCampfire(
     flames.push(f);
   }
   const glow = new THREE.Mesh(
-    new THREE.CircleGeometry(1.9, 14),
+    new THREE.CylinderGeometry(1.4, 1.75, 0.06, 14),
     new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.22, depthWrite: false }),
   );
-  glow.rotation.x = -Math.PI / 2;
-  glow.position.y = 0.04;
+  glow.position.y = 0.03;
   g.add(glow);
   parent.add(g);
   list.push({ x, y: y + 0.5, z, flames, phase });
@@ -1437,12 +1437,13 @@ export function buildStateWorldExtras(input: BuildStateExtrasInput): StateWorldE
       l.position.set(0, 4.98, lz);
       g.add(l);
     }
-    // Portal header arches
+    // 3D Portal header arches
     const pTex = makeCanvasSign(['BRO TUNNEL · HEADLIGHTS ON'], '#facc15', '#0f172a', '#0f172a', 512, 96, ownedTextures);
     const pMat = new THREE.MeshBasicMaterial({ map: pTex });
+    const pSignGeo = new THREE.BoxGeometry(8.6, 1.15, 0.12);
     for (const dir of [-1, 1]) {
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 1.15), pMat);
-      sign.position.set(0, 5.9, dir * (length * 0.5 + 0.08));
+      const sign = new THREE.Mesh(pSignGeo, pMat);
+      sign.position.set(0, 5.9, dir * (length * 0.5 + 0.09));
       if (dir < 0) sign.rotation.y = Math.PI;
       g.add(sign);
     }
@@ -1623,11 +1624,22 @@ export function buildStateWorldExtras(input: BuildStateExtrasInput): StateWorldE
     const flagCols = [0xf97316, 0xffffff, 0x16a34a];
     const tFlag = new THREE.Group();
     tFlag.position.set(ax - 2, ay + 9.4, az + 9);
+    const flagSegGeo = new THREE.BoxGeometry(1.08, 0.62, 0.05);
     for (let fi = 0; fi < 3; fi++) {
-      const st = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.62), new THREE.MeshStandardMaterial({ color: flagCols[fi], side: THREE.DoubleSide }));
-      st.position.set(1.6, 0.62 - fi * 0.62, 0);
-      tFlag.add(st);
+      const bandMat = new THREE.MeshStandardMaterial({ color: flagCols[fi], roughness: 0.72 });
+      for (let ws = 0; ws < 3; ws++) {
+        const st = new THREE.Mesh(flagSegGeo, bandMat);
+        st.position.set(0.55 + ws * 1.05, 0.62 - fi * 0.62, ws === 1 ? 0.06 : -0.02);
+        st.rotation.y = ws === 1 ? -0.14 : 0.14;
+        tFlag.add(st);
+      }
     }
+    const chakra = new THREE.Mesh(
+      new THREE.TorusGeometry(0.19, 0.032, 6, 16),
+      new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.5 }),
+    );
+    chakra.position.set(1.6, 0, 0.06);
+    tFlag.add(chakra);
     group.add(fpole, tFlag);
     prayerFlags.push(tFlag);
 
@@ -2187,10 +2199,10 @@ export function buildStateWorldExtras(input: BuildStateExtrasInput): StateWorldE
   const m2Group = new THREE.Group();
   m2Group.position.set(m2x, m2y + 0.08, m2z);
   const m2Ring = new THREE.Mesh(
-    new THREE.RingGeometry(1.5, 2.2, 24),
-    new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+    new THREE.TorusGeometry(1.85, 0.17, 8, 24),
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.9 }),
   );
-  m2Ring.rotation.x = -Math.PI / 2;
+  m2Ring.rotation.x = Math.PI / 2;
   const m2Beam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.22, 0.72, 6.2, 10, 1, true),
     new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),

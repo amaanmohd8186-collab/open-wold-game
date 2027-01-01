@@ -206,10 +206,6 @@ export class CityMotionExtras {
       group.add(truss);
 
       for (const sx of [-width * 0.5 - 0.08, width * 0.5 + 0.08]) {
-        const bal = new THREE.Mesh(track(new THREE.PlaneGeometry(diag, 0.92)), glassMat);
-        bal.position.set(sx, riseY * 0.5 + 0.48, runZ * 0.5);
-        bal.rotation.y = Math.PI / 2;
-        bal.rotation.x = 0;
         // Align glass panel along slope
         const holder = new THREE.Group();
         holder.position.set(sx, riseY * 0.5 + 0.46, runZ * 0.5);
@@ -221,7 +217,6 @@ export class CityMotionExtras {
         strip.position.y = -0.32;
         holder.add(pane, rail, strip);
         group.add(holder);
-        void bal;
       }
 
       const stepGeo = track(new THREE.BoxGeometry(width - 0.06, 0.14, (runZ / stepCount) * 0.86));
@@ -302,8 +297,9 @@ export class CityMotionExtras {
     this.worldGroup.add(this.steamMesh);
 
     // 5. Helicopter rotor-wash expanding dust / water ripple rings (pooled 10 rings)
-    const ringGeo = track(new THREE.RingGeometry(1.1, 1.95, 22));
-    ringGeo.rotateX(-Math.PI / 2);
+    const ringGeo = track(new THREE.TorusGeometry(1.52, 0.24, 6, 22));
+    ringGeo.rotateX(Math.PI / 2);
+    ringGeo.scale(1, 0.18, 1);
     for (let i = 0; i < 10; i++) {
       const mat = track(
         new THREE.MeshBasicMaterial({
@@ -311,7 +307,6 @@ export class CityMotionExtras {
           transparent: true,
           opacity: 0,
           depthWrite: false,
-          side: THREE.DoubleSide,
         }),
       );
       const m = new THREE.Mesh(ringGeo, mat);

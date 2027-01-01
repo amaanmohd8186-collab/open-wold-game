@@ -109,7 +109,6 @@ import {
   ZiplineRig,
 } from './models';
 import { ProceduralTextureSet } from './textures';
-import { getSoftSunCoronaTexture } from './cloudTexture';
 import {
   ChapterMissionDef,
   HornStyleId,
@@ -794,7 +793,7 @@ export function buildLeonidaWorld(
   scene.add(oceanMesh);
 
   const oceanFoamStrip = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 210),
+    new THREE.BoxGeometry(3.4, 0.05, 210),
     new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,
@@ -802,8 +801,7 @@ export function buildLeonidaWorld(
       depthWrite: false,
     }),
   );
-  oceanFoamStrip.rotation.x = -Math.PI / 2;
-  oceanFoamStrip.position.set(101.4, -0.15, 0);
+  oceanFoamStrip.position.set(101.4, -0.17, 0);
   scene.add(oceanFoamStrip);
 
   // 3. Realistic PBR Road Grid + Deduplicated Material Cache + Curbs + Intersections
@@ -842,11 +840,10 @@ export function buildLeonidaWorld(
   const makeRoad = (x: number, z: number, len: number, width: number, horizontal: boolean) => {
     const repY = Math.max(1, Math.round(len / 14));
     const mat = getRoadMat(repY);
-    const geo = new THREE.PlaneGeometry(width, len);
-    geo.rotateX(-Math.PI / 2);
+    const geo = new THREE.BoxGeometry(width, 0.06, len);
     if (horizontal) geo.rotateY(Math.PI / 2);
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, 0.045, z);
+    mesh.position.set(x, 0.018, z);
     mesh.receiveShadow = true;
     scene.add(mesh);
   };
@@ -913,9 +910,8 @@ export function buildLeonidaWorld(
     transparent: true,
     opacity: 0.9,
   });
-  const swampWater = new THREE.Mesh(new THREE.PlaneGeometry(168, 114), swampWaterMat);
-  swampWater.rotation.x = -Math.PI / 2;
-  swampWater.position.set(-42, -0.24, 154);
+  const swampWater = new THREE.Mesh(new THREE.BoxGeometry(168, 0.6, 114), swampWaterMat);
+  swampWater.position.set(-42, -0.53, 154);
   swampWater.receiveShadow = true;
   scene.add(swampWater);
 
@@ -1210,31 +1206,27 @@ export function buildLeonidaWorld(
   scene.add(airportApron);
 
   const runwayMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.88, metalness: 0.06 });
-  const runwayStrip = new THREE.Mesh(new THREE.PlaneGeometry(24, 114), runwayMat);
-  runwayStrip.rotation.x = -Math.PI / 2;
-  runwayStrip.position.set(-132, 0.024, 14);
+  const runwayStrip = new THREE.Mesh(new THREE.BoxGeometry(24, 0.04, 114), runwayMat);
+  runwayStrip.position.set(-132, 0.005, 14);
   runwayStrip.receiveShadow = true;
   scene.add(runwayStrip);
 
-  const taxiway = new THREE.Mesh(new THREE.PlaneGeometry(42, 12), runwayMat);
-  taxiway.rotation.x = -Math.PI / 2;
-  taxiway.position.set(-101, 0.022, 38);
+  const taxiway = new THREE.Mesh(new THREE.BoxGeometry(42, 0.04, 12), runwayMat);
+  taxiway.position.set(-101, 0.003, 38);
   taxiway.receiveShadow = true;
   scene.add(taxiway);
 
   const stripeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
   const thresholdMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
   for (let rz = -34; rz <= 62; rz += 9) {
-    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 4.4), stripeWhiteMat);
-    dash.rotation.x = -Math.PI / 2;
-    dash.position.set(-132, 0.032, rz);
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 4.4), stripeWhiteMat);
+    dash.position.set(-132, 0.026, rz);
     scene.add(dash);
   }
   for (const tz of [-39, 67]) {
     for (let tx = -141; tx <= -123; tx += 3.6) {
-      const bar = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 5.2), thresholdMat);
-      bar.rotation.x = -Math.PI / 2;
-      bar.position.set(tx, 0.032, tz);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.02, 5.2), thresholdMat);
+      bar.position.set(tx, 0.026, tz);
       scene.add(bar);
     }
   }
@@ -1531,7 +1523,7 @@ export function buildLeonidaWorld(
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -3,
   });
-  const makeOrganicPuddleGeo = (seed: number): THREE.ShapeGeometry => {
+  const makeOrganicPuddleGeo = (seed: number): THREE.ExtrudeGeometry => {
     const pts: THREE.Vector2[] = [];
     const segs = 28;
     for (let i = 0; i < segs; i++) {
@@ -1544,7 +1536,7 @@ export function buildLeonidaWorld(
       pts.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r));
     }
     const shape = new THREE.Shape(pts);
-    const geo = new THREE.ShapeGeometry(shape, 12);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.018, bevelEnabled: false, curveSegments: 12 });
     geo.rotateX(-Math.PI / 2);
     return geo;
   };
@@ -1593,9 +1585,8 @@ export function buildLeonidaWorld(
     [76, 134, 14.2, 12.2], [188, 188, 12.2, 12.2],
   ];
   for (const [jx, jz, jw, jd] of intersectionJunctions) {
-    const patch = new THREE.Mesh(new THREE.PlaneGeometry(jw, jd), interMat);
-    patch.rotation.x = -Math.PI / 2;
-    patch.position.set(jx, 0.052, jz);
+    const patch = new THREE.Mesh(new THREE.BoxGeometry(jw, 0.06, jd), interMat);
+    patch.position.set(jx, 0.024, jz);
     patch.receiveShadow = true;
     scene.add(patch);
   }
@@ -1656,8 +1647,7 @@ export function buildLeonidaWorld(
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -3,
   });
-  const cwGeo = new THREE.PlaneGeometry(11.2, 2.8);
-  cwGeo.rotateX(-Math.PI / 2);
+  const cwGeo = new THREE.BoxGeometry(11.2, 0.02, 2.8);
   const intersections = [
     [-38, -38],
     [38, -38],
@@ -1789,7 +1779,7 @@ export function buildLeonidaWorld(
 
   // Central Vice Plaza Park (Textured Lawn + Cross Walkways + Curb + Benches + Fountain Spire)
   const centralPark = new THREE.Mesh(
-    new THREE.PlaneGeometry(54, 54),
+    new THREE.BoxGeometry(54, 0.06, 54),
     new THREE.MeshStandardMaterial({
       map: textures.parkGrass,
       normalMap: textures.grassNormal,
@@ -1797,8 +1787,7 @@ export function buildLeonidaWorld(
       roughness: 0.88,
     }),
   );
-  centralPark.rotation.x = -Math.PI / 2;
-  centralPark.position.set(0, 0.032, 0);
+  centralPark.position.set(0, 0.004, 0);
   centralPark.receiveShadow = true;
   scene.add(centralPark);
 
@@ -1808,13 +1797,11 @@ export function buildLeonidaWorld(
     normalScale: new THREE.Vector2(0.45, 0.45),
     roughness: 0.78,
   });
-  const pathNS = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 54), parkPathMat);
-  pathNS.rotation.x = -Math.PI / 2;
-  pathNS.position.set(0, 0.04, 0);
+  const pathNS = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.05, 54), parkPathMat);
+  pathNS.position.set(0, 0.016, 0);
   pathNS.receiveShadow = true;
-  const pathEW = new THREE.Mesh(new THREE.PlaneGeometry(54, 6.5), parkPathMat);
-  pathEW.rotation.x = -Math.PI / 2;
-  pathEW.position.set(0, 0.04, 0);
+  const pathEW = new THREE.Mesh(new THREE.BoxGeometry(54, 0.05, 6.5), parkPathMat);
+  pathEW.position.set(0, 0.016, 0);
   pathEW.receiveShadow = true;
   scene.add(pathNS, pathEW);
 
@@ -2838,11 +2825,12 @@ export function buildLeonidaWorld(
       new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 }),
     );
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(4.4, 4.9, 28),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }),
+      new THREE.TorusGeometry(4.65, 0.25, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
     );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.07;
+    ring.rotation.x = Math.PI / 2;
+    ring.scale.set(1, 1, 0.16);
+    ring.position.y = 0.065;
     const hMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const hL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.04, 3.2), hMat);
     hL.position.set(-1.05, 0.07, 0);
@@ -3569,12 +3557,12 @@ export function buildLeonidaWorld(
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xf43f5e,
       transparent: true,
-      opacity: 0.42,
-      side: THREE.DoubleSide,
+      opacity: 0.46,
     });
-    const ringMesh = new THREE.Mesh(new THREE.RingGeometry(td.radius - 0.5, td.radius, 36), ringMat);
-    ringMesh.rotation.x = -Math.PI / 2;
-    ringMesh.position.set(td.x, 0.04, td.z);
+    const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(td.radius - 0.25, 0.26, 8, 36), ringMat);
+    ringMesh.rotation.x = Math.PI / 2;
+    ringMesh.scale.set(1, 1, 0.22);
+    ringMesh.position.set(td.x, 0.06, td.z);
     scene.add(ringMesh);
     turfs.push({
       id: td.id,
@@ -3964,9 +3952,8 @@ export function buildLeonidaWorld(
 
     // Kaccha Mitti Dirt Roads linking Sunshine Autos (-101, -64) -> Village Center (-136, -112)
     const addDirtRoad = (x: number, z: number, w: number, l: number) => {
-      const r = new THREE.Mesh(new THREE.PlaneGeometry(w, l), kachhaRoadMat);
-      r.rotation.x = -Math.PI / 2;
-      r.position.set(x, 0.024, z);
+      const r = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, l), kachhaRoadMat);
+      r.position.set(x, 0.002, z);
       r.receiveShadow = true;
       scene.add(r);
     };
@@ -4292,12 +4279,11 @@ export function buildLeonidaWorld(
   scene.add(chiliadMesh);
   // Dirt connector road between Gaon (-154, -126) and Mount Chiliad Trailhead (-182, -148)
   const chiliadLink = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.5, 42),
+    new THREE.BoxGeometry(7.5, 0.05, 42),
     new THREE.MeshStandardMaterial({ color: 0x926842, roughness: 0.94 }),
   );
-  chiliadLink.rotation.x = -Math.PI / 2;
-  chiliadLink.rotation.z = 0.72;
-  chiliadLink.position.set(-168, 0.025, -138);
+  chiliadLink.rotation.y = 0.72;
+  chiliadLink.position.set(-168, 0.004, -138);
   chiliadLink.receiveShadow = true;
   scene.add(chiliadLink);
 
@@ -4938,14 +4924,25 @@ export function buildLeonidaWorld(
 
   const celestialMat = new THREE.MeshBasicMaterial({
     color: 0xffe8b6,
-    map: getSoftSunCoronaTexture(),
     transparent: true,
     opacity: 0.96,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
   });
-  const celestialOrb = new THREE.Mesh(new THREE.PlaneGeometry(78, 78), celestialMat);
+  const celestialOrb = new THREE.Mesh(new THREE.SphereGeometry(10.5, 18, 14), celestialMat);
+  const celestialAura = new THREE.Mesh(
+    new THREE.SphereGeometry(24, 16, 12),
+    new THREE.MeshBasicMaterial({
+      color: 0xffedd5,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    }),
+  );
+  celestialOrb.add(celestialAura);
   celestialOrb.position.set(220, 72, -80);
   scene.add(celestialOrb);
 

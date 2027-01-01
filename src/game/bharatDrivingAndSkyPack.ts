@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { getSoftCumulusCloudTexture } from './cloudTexture';
 import type { StateBiomeId, WeatherType } from './types';
 import type { WorldVehicle } from './world';
 
@@ -88,7 +87,7 @@ export class BharatDrivingAndSkyPack {
   private sunHaloMesh!: THREE.Mesh;
   private sunHaloMat!: THREE.MeshBasicMaterial;
   private cloudInst!: THREE.InstancedMesh;
-  private cloudMat!: THREE.MeshBasicMaterial;
+  private cloudMat!: THREE.MeshLambertMaterial;
   private readonly clouds: CloudItem[] = [];
   private birdGroup = new THREE.Group();
   private readonly birds: BirdItem[] = [];
@@ -204,8 +203,7 @@ export class BharatDrivingAndSkyPack {
 
   private buildSkidMarks(): void {
     const maxCount = this.isTouchDevice ? 48 : 80;
-    const geo = this.trackGeo(new THREE.PlaneGeometry(0.32, 0.95));
-    geo.rotateX(-Math.PI / 2);
+    const geo = this.trackGeo(new THREE.BoxGeometry(0.32, 0.022, 0.95));
     const mat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x0f172a,
@@ -251,8 +249,7 @@ export class BharatDrivingAndSkyPack {
 
   private buildVehicleLightPools(): void {
     const beamTex = this.createRadialSoftTex('rgba(255,248,214,0.68)', 'rgba(254,240,138,0.22)');
-    const beamGeo = this.trackGeo(new THREE.PlaneGeometry(5.6, 12.5));
-    beamGeo.rotateX(-Math.PI / 2);
+    const beamGeo = this.trackGeo(new THREE.BoxGeometry(5.6, 0.03, 12.5));
     this.headlightMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: beamTex,
@@ -267,8 +264,7 @@ export class BharatDrivingAndSkyPack {
     this.headlightMesh = new THREE.Mesh(beamGeo, this.headlightMat);
 
     const brakeTex = this.createRadialSoftTex('rgba(244,63,94,0.72)', 'rgba(239,68,68,0.24)');
-    const brakeGeo = this.trackGeo(new THREE.PlaneGeometry(3.4, 3.8));
-    brakeGeo.rotateX(-Math.PI / 2);
+    const brakeGeo = this.trackGeo(new THREE.BoxGeometry(3.4, 0.03, 3.8));
     this.brakelightMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: brakeTex,
@@ -288,33 +284,46 @@ export class BharatDrivingAndSkyPack {
   }
 
   private buildSunHaloAndClouds(): void {
-    const haloTex = this.createRadialSoftTex('rgba(255,253,235,0.95)', 'rgba(253,224,71,0.34)');
-    const haloGeo = this.trackGeo(new THREE.PlaneGeometry(78, 78));
+    const haloGeo = this.trackGeo(new THREE.SphereGeometry(14, 16, 12));
     this.sunHaloMat = this.trackMat(
       new THREE.MeshBasicMaterial({
-        map: haloTex,
+        color: 0xfef3c7,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.34,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         fog: false,
       }),
     );
     this.sunHaloMesh = new THREE.Mesh(haloGeo, this.sunHaloMat);
+    const outerAura = new THREE.Mesh(
+      this.trackGeo(new THREE.SphereGeometry(26, 14, 10)),
+      this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xfde047,
+          transparent: true,
+          opacity: 0.14,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          fog: false,
+        }),
+      ),
+    );
+    this.sunHaloMesh.add(outerAura);
     this.sunHaloMesh.name = 'SkySunMoonHalo';
     this.root.add(this.sunHaloMesh);
 
     const cloudCount = this.isTouchDevice ? 16 : 24;
-    const cloudGeo = this.trackGeo(new THREE.PlaneGeometry(2.6, 1.3));
+    const cloudGeo = this.trackGeo(new THREE.IcosahedronGeometry(1.1, 1));
     this.cloudMat = this.trackMat(
-      new THREE.MeshBasicMaterial({
+      new THREE.MeshLambertMaterial({
         color: 0xffffff,
-        map: getSoftCumulusCloudTexture(),
+        emissive: 0xe2e8f0,
+        emissiveIntensity: 0.25,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.62,
         depthWrite: false,
         fog: false,
-        side: THREE.DoubleSide,
       }),
     );
     this.cloudInst = new THREE.InstancedMesh(cloudGeo, this.cloudMat, cloudCount);
@@ -496,7 +505,7 @@ export class BharatDrivingAndSkyPack {
         playerZ + Math.sin(c.angle) * c.radius,
       );
       this._dummy.quaternion.copy(camera.quaternion);
-      this._dummy.scale.set(c.sx, c.sy, 1);
+      this._dummy.scale.set(c.sx * 0.85, c.sy * 0.65, c.sx * 0.65);
       this._dummy.updateMatrix();
       this.cloudInst.setMatrixAt(i, this._dummy.matrix);
     }

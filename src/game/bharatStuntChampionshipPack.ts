@@ -232,7 +232,7 @@ export class BharatStuntChampionshipPack {
       [131.5, 2.8, 104, 4.4],
     ];
     const torusGeo = this.trackGeo(new THREE.TorusGeometry(1, 0.12, 10, 28));
-    const haloGeo = this.trackGeo(new THREE.RingGeometry(0.68, 0.98, 24));
+    const haloGeo = this.trackGeo(new THREE.TorusGeometry(0.84, 0.12, 8, 24));
     for (let i = 0; i < ringPoints.length; i++) {
       const [rx, ry, rz, rad] = ringPoints[i];
       const rg = new THREE.Group();
@@ -250,7 +250,6 @@ export class BharatStuntChampionshipPack {
           color: i < 5 ? 0xfde047 : 0x67e8f9,
           transparent: true,
           opacity: 0.28,
-          side: THREE.DoubleSide,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         }),

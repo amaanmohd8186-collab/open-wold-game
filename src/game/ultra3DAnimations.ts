@@ -327,7 +327,7 @@ export class Ultra3DAnimationsSystem {
     matParams: { map?: THREE.CanvasTexture; color?: number },
     wind: number,
   ): THREE.Mesh {
-    const geo = new THREE.PlaneGeometry(width, height, 18, 8);
+    const geo = new THREE.BoxGeometry(width, height, 0.045, 18, 8, 1);
     // Anchor left edge at x=0
     geo.translate(width * 0.5, 0, 0);
     const uniforms = {
@@ -339,7 +339,6 @@ export class Ultra3DAnimationsSystem {
     };
     this.flagUniforms.push(uniforms);
     const mat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide,
       uniforms,
       vertexShader: `
         uniform float uTime;
@@ -432,8 +431,9 @@ export class Ultra3DAnimationsSystem {
   }
 
   private buildShockwavePool(): void {
-    const geo = new THREE.RingGeometry(0.6, 1.1, 32);
-    geo.rotateX(-Math.PI / 2);
+    const geo = new THREE.TorusGeometry(0.85, 0.18, 8, 24);
+    geo.rotateX(Math.PI / 2);
+    geo.scale(1, 0.18, 1);
     for (let i = 0; i < 6; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0x22d3ee,
@@ -441,7 +441,6 @@ export class Ultra3DAnimationsSystem {
         opacity: 0,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        side: THREE.DoubleSide,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.visible = false;

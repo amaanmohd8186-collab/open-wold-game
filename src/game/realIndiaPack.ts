@@ -775,9 +775,8 @@ export class RealIndiaAndNpcPack {
     ];
     for (const [px, pz, r] of locs) {
       const gy = this.getSurfaceHeight(px, pz);
-      const m = new THREE.Mesh(new THREE.CircleGeometry(r, 20), this.puddleMat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(px, gy + 0.04, pz);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.03, 20), this.puddleMat);
+      m.position.set(px, gy + 0.03, pz);
       this.root.add(m);
       this.puddles.push(m);
     }

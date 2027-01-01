@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { getSoftCumulusCloudTexture } from './cloudTexture';
 import { CharacterRig, createNpcCharacter } from './models';
 import { buildSculptedTrafficCar, getBeveledBoxGeometry } from './sculpted3DHelpers';
 import { ProceduralTextureSet } from './textures';
@@ -375,24 +374,24 @@ export class WorldMotionRealism {
     // 3 Leaping Dolphins in Vice Bay
     for (let i = 0; i < 3; i++) addCityAnimal('dolphin', 136 + i * 8, -4 + i * 14, 10, 0.48, i * 2.1);
 
-    // 6. Universal Drifting Soft Fluffy Cumulus Billboards (never flat grey saucers!)
+    // 6. Universal Drifting Volumetric 3D Cumulus Cloud Clusters
     this.cloudMat = track(
       new THREE.MeshLambertMaterial({
         color: 0xffffff,
-        map: getSoftCumulusCloudTexture(),
+        emissive: 0xe2e8f0,
+        emissiveIntensity: 0.18,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.54,
         depthWrite: false,
-        side: THREE.DoubleSide,
       }),
     );
-    const puffGeo = track(new THREE.PlaneGeometry(2.5, 1.3));
+    const puffGeo = track(new THREE.IcosahedronGeometry(1.15, 1));
     for (let i = 0; i < 16; i++) {
       const cg = new THREE.Group();
       for (let p = 0; p < 2; p++) {
         const m = new THREE.Mesh(puffGeo, this.cloudMat);
         const rx = 18 + ((i * 7 + p * 5) % 14);
-        m.scale.set(rx * 1.15, rx * 0.6, 1);
+        m.scale.set(rx * 0.95, rx * 0.28, rx * 0.65);
         m.position.set((p - 0.5) * 14, p * 2.4, p * 1.2);
         cg.add(m);
       }

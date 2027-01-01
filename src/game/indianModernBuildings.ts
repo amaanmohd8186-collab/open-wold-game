@@ -315,8 +315,11 @@ export function createModernIndianGlassTower(
   const signTex = textures.createShopSignTexture(tTitle, tSub, '#090d16', `#${accentHex.toString(16).padStart(6, '0')}`);
   const signMat = new THREE.MeshBasicMaterial({ map: signTex });
   for (const side of [-1, 1]) {
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(upperW * 0.86, 1.55), signMat);
-    board.position.set(0, crownY + 0.65, side * (upperD * 0.5 + 0.38));
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(upperW * 0.86, 1.55, 0.14),
+      [p.charcoalMat, p.charcoalMat, p.charcoalMat, p.charcoalMat, signMat, p.charcoalMat],
+    );
+    board.position.set(0, crownY + 0.65, side * (upperD * 0.5 + 0.42));
     if (side < 0) board.rotation.y = Math.PI;
     group.add(board);
   }
@@ -467,8 +470,11 @@ export function createModernIndianLuxuryResidency(
   const rTex = textures.createShopSignTexture(rTitle, rSub, '#0f172a', `#${accentHex.toString(16).padStart(6, '0')}`);
   const rSignMat = new THREE.MeshBasicMaterial({ map: rTex });
   for (const side of [-1, 1]) {
-    const b = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.68, 1.15), rSignMat);
-    b.position.set(0, height + 0.32, side * (hd + 0.30));
+    const b = new THREE.Mesh(
+      new THREE.BoxGeometry(width * 0.68, 1.15, 0.14),
+      [p.charcoalMat, p.charcoalMat, p.charcoalMat, p.charcoalMat, rSignMat, p.charcoalMat],
+    );
+    b.position.set(0, height + 0.32, side * (hd + 0.35));
     if (side < 0) b.rotation.y = Math.PI;
     group.add(b);
   }
@@ -633,8 +639,11 @@ export function enhancePegassiTowerIndian(towerGroup: THREE.Group, textures: Pro
   const tex = textures.createShopSignTexture('BHARAT ICON · PEGASSI', 'NEW INDIA SKYLINE HQ', '#090d16', '#f97316');
   const mat = new THREE.MeshBasicMaterial({ map: tex });
   for (const side of [-1, 1]) {
-    const b = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 2.1), mat);
-    b.position.set(0, 58.9, side * 7.82);
+    const b = new THREE.Mesh(
+      new THREE.BoxGeometry(13.2, 2.1, 0.18),
+      [p.charcoalMat, p.charcoalMat, p.charcoalMat, p.charcoalMat, mat, p.charcoalMat],
+    );
+    b.position.set(0, 58.9, side * 7.88);
     if (side < 0) b.rotation.y = Math.PI;
     towerGroup.add(b);
   }
