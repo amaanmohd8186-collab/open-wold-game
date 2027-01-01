@@ -187,6 +187,10 @@ import {
 import { StreetAndInteriorRealismPack } from './streetAndInteriorRealismPack';
 import { World3DDetailPack } from './world3DDetailPack';
 import { VolumetricWeatherFX } from './volumetricWeatherFX';
+import { DestructiblesSystem } from './destructiblesSystem';
+import { UnderwaterReefSystem } from './underwaterReefSystem';
+import { IndianGaliyanPack } from './indianGaliyanPack';
+import type { DroneVisionMode } from './reconDroneSystem';
 import { GhatHillsAndNaturePack } from './ghatHillsAndNaturePack';
 import { BikeIkAndRacingPack } from './bikeIkAndRacingPack';
 import {
@@ -1417,6 +1421,16 @@ export class LeonidaEngine {
   private streetInteriorRealism: StreetAndInteriorRealismPack | null = null;
   private world3DDetail: World3DDetailPack | null = null;
   private volumetricWeatherFX: VolumetricWeatherFX | null = null;
+  private destructibles: DestructiblesSystem | null = null;
+  private underwaterReef: UnderwaterReefSystem | null = null;
+  private indianGaliyan: IndianGaliyanPack | null = null;
+  private destructiblesBroken = 0;
+  private bulletTimeActive = false;
+  private focusMeter = 100;
+  private droneVisionMode: DroneVisionMode = 'normal';
+  private droneTaggedCount = 0;
+  private k9AlertRingTimer = 0;
+  private k9BarkCooldown = 0;
   private weatherWetness = 0;
   private windStrength = 0.25;
   private tireSprayAccum = 0;
@@ -3119,6 +3133,15 @@ export class LeonidaEngine {
     this.scene.add(this.world3DDetail.root);
     this.volumetricWeatherFX = new VolumetricWeatherFX(this.isTouchDevice, this.isSoftwareGl);
     this.scene.add(this.volumetricWeatherFX.root);
+    this.destructibles = new DestructiblesSystem(
+      (x, z) => this.world.getSurfaceHeight(x, z),
+      this.isTouchDevice,
+    );
+    this.scene.add(this.destructibles.root);
+    this.underwaterReef = new UnderwaterReefSystem(this.isTouchDevice);
+    this.scene.add(this.underwaterReef.root);
+    this.indianGaliyan = new IndianGaliyanPack(this.isTouchDevice);
+    this.scene.add(this.indianGaliyan.root);
     this.bikeIkRacing = new BikeIkAndRacingPack(
       this.scene,
       (x, z) => this.world.getSurfaceHeight(x, z),
@@ -3967,6 +3990,10 @@ export class LeonidaEngine {
           this.triggerDroneEmp();
           return;
         }
+        if (code === 'KeyV' || code === 'KeyN') {
+          this.cycleDroneVision();
+          return;
+        }
         if (code === 'Tab' || code === 'Semicolon') {
           this.toggleDrone(false);
           return;
@@ -4032,6 +4059,7 @@ export class LeonidaEngine {
         else this.triggerDodgeRoll();
       }
       else if (code === 'KeyG') this.togglePartnerMode();
+      else if (code === 'KeyT' && e.shiftKey) this.toggleBulletTime();
       else if (code === 'KeyT') this.activateSpecialSkill();
       else if (code === 'Digit1') this.selectWeapon('fists');
       else if (code === 'Digit2') this.selectWeapon('bat');
@@ -13925,6 +13953,53 @@ export class LeonidaEngine {
           }
         }
       }
+      this.destructibles?.update(dt, ngMain && !ngIndoors, THREE.MathUtils.clamp(nightFactor, 0, 1));
+      this.indianGaliyan?.update(
+        this.elapsed,
+        ngMain && !ngIndoors,
+        THREE.MathUtils.clamp(nightFactor, 0, 1),
+        this.weatherWetness,
+      );
+      if (veh && !ngAir && !ngWater && ngMain) {
+        if (this.destructibles?.checkVehicleCollision(veh.x, veh.y, veh.z, veh.vx, veh.vz)) {
+          this.destructiblesBroken += 1;
+          this.cameraShake = Math.max(this.cameraShake, 0.2);
+          gameAudio.playImpact(0.7);
+          this.spawnBurst(veh.x, veh.y + 1.1, veh.z, 10, 0x38bdf8, 5.2);
+        }
+      }
+      this.underwaterReef?.update(dt, this.elapsed, ngMain && !ngIndoors);
+      if (this.underwaterReef && (this.isSwimming || this.isDiving)) {
+        const chestY = this.isDiving ? -1.1 - this.diveDepth : -0.4;
+        const found = this.underwaterReef.tryCollectChest(this.playerX, chestY, this.playerZ);
+        if (found) {
+          this.awardCash(found.rewardCash, 'Sunken Treasure');
+          this.respect += 180;
+          this.spawnBurst(found.x, found.y + 0.6, found.z, 18, 0xfacc15, 6.2);
+          gameAudio.playMissionComplete();
+          this.showBanner(
+            'Sunken Treasure Found!',
+            `+$${found.rewardCash.toLocaleString()} · ${this.underwaterReef.getCollectedCount()}/${this.underwaterReef.chests.length} chests`,
+            'sunset',
+          );
+          this.emitHud();
+        }
+      }
+      if (this.cityExtras?.isDroneActive()) {
+        let tagged = 0;
+        const dHud = this.cityExtras.getDroneHud();
+        const rangeRef = Math.max(48, dHud?.maxRangeM ?? 72);
+        const cx = this.camera.position.x;
+        const cz = this.camera.position.z;
+        for (let ni = 0; ni < this.world.npcs.length; ni++) {
+          const n = this.world.npcs[ni];
+          if (n.state === 'downed') continue;
+          if (Math.hypot(n.x - cx, n.z - cz) < rangeRef) tagged += 1;
+        }
+        this.droneTaggedCount = Math.min(24, tagged);
+      } else {
+        this.droneTaggedCount = 0;
+      }
       this.bharatProPack?.update(
         dt,
         apX,
@@ -15232,6 +15307,12 @@ export class LeonidaEngine {
             gameAudio.playRicochet();
             hitSomething = true;
           }
+        }
+        if (!hitSomething && this.destructibles?.checkBulletHit(b.x, b.y, b.z, b.vx, b.vz)) {
+          this.destructiblesBroken += 1;
+          gameAudio.playImpact(0.55);
+          this.spawnBurst(b.x, b.y, b.z, 12, 0x38bdf8, 5.4);
+          hitSomething = true;
         }
         if (!hitSomething) {
           for (const v of this.world.vehicles) {
@@ -22046,6 +22127,12 @@ export class LeonidaEngine {
     if (this.k9AttackCooldown > 0) {
       this.k9AttackCooldown = Math.max(0, this.k9AttackCooldown - dt);
     }
+    if (this.k9BarkCooldown > 0) {
+      this.k9BarkCooldown = Math.max(0, this.k9BarkCooldown - dt);
+    }
+    if (this.k9AlertRingTimer > 0) {
+      this.k9AlertRingTimer = Math.max(0, this.k9AlertRingTimer - dt);
+    }
 
     // Look for nearby hostile enemy to assist player
     let hostileTarget: WorldNpc | null = null;
@@ -22061,6 +22148,19 @@ export class LeonidaEngine {
       }
     }
 
+    // Shift collar LED + fire alert bark pulse when locking onto a hostile
+    if (this.k9Rig.collarLedMat) {
+      const targetHex = hostileTarget ? 0xf43f5e : 0x38bdf8;
+      this.k9Rig.collarLedMat.color.setHex(targetHex);
+      this.k9Rig.collarLedMat.emissive.setHex(targetHex);
+    }
+    if (hostileTarget && this.k9BarkCooldown <= 0) {
+      this.k9BarkCooldown = 4.2;
+      this.k9AlertRingTimer = 0.65;
+      gameAudio.playDogBark();
+      if (this.k9Rig.jawGroup) this.k9Rig.jawGroup.rotation.x = 0.42;
+    }
+
     const goalX = hostileTarget
       ? hostileTarget.x
       : this.playerX - Math.cos(this.playerHeading) * 1.45 - Math.sin(this.playerHeading) * 0.9;
@@ -22071,35 +22171,74 @@ export class LeonidaEngine {
     const dx = goalX - this.k9X;
     const dz = goalZ - this.k9Z;
     const dist = Math.hypot(dx, dz);
+    let movingNow = false;
     if (dist > 34) {
       this.k9X = goalX;
       this.k9Z = goalZ;
     } else if (dist > (hostileTarget ? 1.15 : 0.65)) {
-      const spd = hostileTarget ? 12.2 : dist > 5 ? 11.5 : 7.2;
+      movingNow = true;
+      const spd = hostileTarget ? 12.6 : dist > 5 ? 11.5 : 7.2;
       this.k9X = THREE.MathUtils.clamp(this.k9X + (dx / dist) * spd * dt, -270, 290);
       this.k9Z = THREE.MathUtils.clamp(this.k9Z + (dz / dist) * spd * dt, -210, 220);
       this.k9Heading = Math.atan2(dx, dz);
-      this.k9WalkCycle += dt * spd * 1.8;
-      const swing = Math.sin(this.k9WalkCycle) * 0.55;
-      this.k9Rig.legFL.rotation.x = swing;
-      this.k9Rig.legBR.rotation.x = swing;
-      this.k9Rig.legFR.rotation.x = -swing;
-      this.k9Rig.legBL.rotation.x = -swing;
+      this.k9WalkCycle += dt * spd * 1.9;
+      if (hostileTarget && spd > 10) {
+        // Athletic bounding gallop stride
+        const g1 = Math.sin(this.k9WalkCycle) * 0.68;
+        const g2 = Math.sin(this.k9WalkCycle + 0.55) * 0.68;
+        this.k9Rig.legFL.rotation.x = g1;
+        this.k9Rig.legFR.rotation.x = g2;
+        this.k9Rig.legBL.rotation.x = -g1;
+        this.k9Rig.legBR.rotation.x = -g2;
+        this.k9Rig.bodyGroup.position.y = Math.abs(Math.sin(this.k9WalkCycle)) * 0.08;
+        this.k9Rig.bodyGroup.rotation.x = Math.cos(this.k9WalkCycle) * 0.07;
+      } else {
+        const swing = Math.sin(this.k9WalkCycle) * 0.56;
+        this.k9Rig.legFL.rotation.x = swing;
+        this.k9Rig.legBR.rotation.x = swing;
+        this.k9Rig.legFR.rotation.x = -swing;
+        this.k9Rig.legBL.rotation.x = -swing;
+        this.k9Rig.bodyGroup.position.y = Math.abs(Math.sin(this.k9WalkCycle)) * 0.03;
+        this.k9Rig.bodyGroup.rotation.x *= 0.85;
+      }
     } else {
-      this.k9Rig.legFL.rotation.x *= 0.85;
-      this.k9Rig.legFR.rotation.x *= 0.85;
-      this.k9Rig.legBL.rotation.x *= 0.85;
-      this.k9Rig.legBR.rotation.x *= 0.85;
+      this.k9Rig.legFL.rotation.x *= 0.84;
+      this.k9Rig.legFR.rotation.x *= 0.84;
+      this.k9Rig.legBL.rotation.x *= 0.84;
+      this.k9Rig.legBR.rotation.x *= 0.84;
+      this.k9Rig.bodyGroup.position.y *= 0.82;
+      this.k9Rig.bodyGroup.rotation.x *= 0.82;
       if (hostileTarget && this.k9AttackCooldown <= 0) {
         this.k9AttackCooldown = 1.05;
+        this.k9AlertRingTimer = 0.5;
         gameAudio.playDogBark();
-        this.damageNpc(hostileTarget, 26, this.k9Heading, true);
-        this.k9Rig.headGroup.rotation.x = 0.25;
+        this.damageNpc(hostileTarget, 28, this.k9Heading, true);
+        this.k9Rig.headGroup.rotation.x = 0.28;
+        this.k9Rig.bodyGroup.position.y = 0.16; // attack lunge hop
+        if (this.k9Rig.jawGroup) this.k9Rig.jawGroup.rotation.x = 0.5;
+      }
+    }
+
+    if (this.k9Rig.jawGroup) {
+      const pant = movingNow ? 0.08 + Math.abs(Math.sin(this.elapsed * 7.5)) * 0.14 : 0.03;
+      this.k9Rig.jawGroup.rotation.x += (pant - this.k9Rig.jawGroup.rotation.x) * Math.min(1, dt * 8);
+    }
+    if (this.k9Rig.alertRing) {
+      const mat = this.k9Rig.alertRing.material as THREE.MeshBasicMaterial;
+      if (this.k9AlertRingTimer > 0) {
+        const p = 1 - this.k9AlertRingTimer / 0.65;
+        this.k9Rig.alertRing.visible = true;
+        this.k9Rig.alertRing.scale.setScalar(1 + p * 3.8);
+        mat.color.setHex(hostileTarget ? 0xf43f5e : 0x38bdf8);
+        mat.opacity = Math.max(0, (1 - p) * 0.72);
+      } else {
+        this.k9Rig.alertRing.visible = false;
+        mat.opacity = 0;
       }
     }
 
     this.k9Rig.headGroup.rotation.x *= Math.exp(-8 * dt);
-    this.k9Rig.tailGroup.rotation.z = Math.sin(this.elapsed * 9.5) * 0.35;
+    this.k9Rig.tailGroup.rotation.z = Math.sin(this.elapsed * (hostileTarget ? 14 : 9.5)) * (hostileTarget ? 0.22 : 0.42);
     const groundY = this.world.getSurfaceHeight(this.k9X, this.k9Z);
     this.k9Rig.group.position.set(this.k9X, groundY, this.k9Z);
     this.k9Rig.group.rotation.y = this.k9Heading;
@@ -24222,7 +24361,20 @@ export class LeonidaEngine {
       gpsTurnHint: this.gpsTurnHint,
       cabRide: this.cityExtras?.getCabHud() ?? null,
       fishingState: this.cityExtras?.getFishingHud() ?? null,
-      droneState: this.cityExtras?.getDroneHud() ?? null,
+      droneState: (() => {
+        const d = this.cityExtras?.getDroneHud() ?? null;
+        if (!d) return null;
+        return {
+          ...d,
+          visionMode: this.droneVisionMode,
+          taggedCount: this.droneTaggedCount,
+        };
+      })(),
+      bulletTimeActive: this.bulletTimeActive,
+      focusMeter: Math.round(this.focusMeter),
+      chestsCollected: this.underwaterReef?.getCollectedCount() ?? 0,
+      chestsTotal: this.underwaterReef?.chests.length ?? 0,
+      destructiblesBroken: this.destructiblesBroken,
       baraatNearby: this.baraatNearby,
       isBaraatDancing: Boolean(this.cityExtras && this.baraatNearby && this.activeRig && this.activeRig.leftShoulder.rotation.z > 1.8),
       echallanFlashAlpha: this.echallanFlashAlpha,
@@ -24629,16 +24781,28 @@ export class LeonidaEngine {
     if (this.slowMoTimer > 0) {
       this.slowMoTimer = Math.max(0, this.slowMoTimer - rawClampedDt);
     }
+    if (this.bulletTimeActive && this.phase === 'playing' && !this.outcomeState) {
+      this.focusMeter = Math.max(0, this.focusMeter - rawClampedDt * 24);
+      if (this.focusMeter <= 0.1) {
+        this.bulletTimeActive = false;
+        this.pushPopup('Focus depleted', 'cyan');
+        this.emitHud();
+      }
+    } else if (this.focusMeter < 100) {
+      this.focusMeter = Math.min(100, this.focusMeter + rawClampedDt * 12);
+    }
     const specialSlowMo = this.specialActiveTimer > 0 && this.protagonist === 'lucia' ? 0.56 : 1.0;
     const timeScale = this.weaponWheelOpen
       ? 0.22
       : this.killCam
-        ? 0.26
+        ? 0.24
         : this.outcomeState
           ? 0.28
-          : this.slowMoTimer > 0
-            ? 0.45
-            : specialSlowMo;
+          : this.bulletTimeActive
+            ? 0.3
+            : this.slowMoTimer > 0
+              ? 0.45
+              : specialSlowMo;
     const dt =
       rawClampedDt *
       Math.min(
@@ -24851,6 +25015,9 @@ export class LeonidaEngine {
     this.nextGenWorldFX?.dispose();
     this.world3DDetail?.dispose();
     this.volumetricWeatherFX?.dispose();
+    this.destructibles?.dispose();
+    this.underwaterReef?.dispose();
+    this.indianGaliyan?.dispose();
     this.gta4World?.dispose();
     this.mapLifePack?.dispose();
     this.pbrPolish.dispose();
@@ -25137,6 +25304,41 @@ export class LeonidaEngine {
     this.cityExtras?.cancelFishing();
     this.cityExtras?.launchDrone(px, py, pz, heading);
     this.pushPopup('RC Recon Drone launched!', 'cyan');
+    this.emitHud();
+  }
+
+  public toggleBulletTime(): void {
+    gameAudio.init();
+    if (this.phase !== 'playing' || this.outcomeState) return;
+    if (this.bulletTimeActive) {
+      this.bulletTimeActive = false;
+      this.emitHud();
+      return;
+    }
+    if (this.focusMeter < 12) {
+      this.pushPopup('Focus recharging...', 'alert');
+      this.emitHud();
+      return;
+    }
+    this.bulletTimeActive = true;
+    this.pushPopup('Bullet-Time Focus Active', 'cyan');
+    this.emitHud();
+  }
+
+  public cycleDroneVision(): void {
+    this.droneVisionMode =
+      this.droneVisionMode === 'normal'
+        ? 'thermal'
+        : this.droneVisionMode === 'thermal'
+          ? 'nv'
+          : 'normal';
+    const label =
+      this.droneVisionMode === 'thermal'
+        ? 'Thermal IR Optics'
+        : this.droneVisionMode === 'nv'
+          ? 'Night Vision Optics'
+          : 'Standard Optics';
+    this.pushPopup(label, 'cyan');
     this.emitHud();
   }
 

@@ -17,6 +17,7 @@ import { InstallAppBadge } from './components/InstallAppButton';
 import type { CarModConfig } from './game/carModGaragePack';
 import type { DailyMissionsState } from './game/dailyMissionsPack';
 import { StatsModal } from './components/StatsModal';
+import { GunWorkbenchModal } from './components/GunWorkbenchModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ACHIEVEMENTS_CATALOG, ALL_LEONIDA_DISTRICTS } from './game/data';
 import { subscribeCloudAuth } from './game/cloudSync';
@@ -334,6 +335,7 @@ export default function App() {
   const [portraitDismissed, setPortraitDismissed] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [bazaarOpen, setBazaarOpen] = useState(false);
+  const [workbenchOpen, setWorkbenchOpen] = useState(false);
   const [cloudModal, setCloudModal] = useState<{ open: boolean; tab: CloudModalTab }>({
     open: false,
     tab: 'leaderboard',
@@ -378,6 +380,19 @@ export default function App() {
     } catch {
       // Orientation lock requires fullscreen on Android Chrome and is unsupported on desktop/iOS Safari
     }
+  }, []);
+
+  useEffect(() => {
+    const onWorkbenchKey = (ev: KeyboardEvent) => {
+      if (ev.code === 'KeyG' && ev.shiftKey && !ev.ctrlKey && !ev.metaKey) {
+        ev.preventDefault();
+        setWorkbenchOpen((v) => !v);
+      } else if (ev.code === 'Escape') {
+        setWorkbenchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onWorkbenchKey);
+    return () => window.removeEventListener('keydown', onWorkbenchKey);
   }, []);
 
   useEffect(() => {
@@ -823,6 +838,9 @@ export default function App() {
           onToggleDrone={() => engineRef.current?.toggleDrone()}
           onDroneEmp={() => engineRef.current?.triggerDroneEmp()}
           onSnapDronePhoto={() => engineRef.current?.snapDronePhoto()}
+          onCycleDroneVision={() => engineRef.current?.cycleDroneVision()}
+          onToggleBulletTime={() => engineRef.current?.toggleBulletTime()}
+          onOpenGunWorkbench={() => setWorkbenchOpen(true)}
           onTravelByTrain={(id, startAtStation) =>
             engineRef.current?.travelByTrain(id, startAtStation)
           }
@@ -1085,6 +1103,18 @@ export default function App() {
           onContinueFreeRoam={() => engineRef.current?.setPhase('playing')}
         />
       )}
+
+      <GunWorkbenchModal
+        open={workbenchOpen && hud.phase === 'playing'}
+        onClose={() => setWorkbenchOpen(false)}
+        weapons={hud.weapons}
+        equippedWeapon={hud.equippedWeapon}
+        weaponMods={hud.weaponMods}
+        cash={hud.cash}
+        gameMode={hud.gameMode}
+        onSelectWeapon={(id) => engineRef.current?.selectWeapon(id)}
+        onBuyOrToggleMod={(mod) => engineRef.current?.buyWeaponAttachment(mod)}
+      />
 
       {isPortraitMobile && !portraitDismissed && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0b0e17]/95 px-6 text-center">

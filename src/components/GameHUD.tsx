@@ -225,6 +225,9 @@ interface GameHUDProps {
   onToggleDrone?: () => void;
   onDroneEmp?: () => void;
   onSnapDronePhoto?: () => void;
+  onCycleDroneVision?: () => void;
+  onToggleBulletTime?: () => void;
+  onOpenGunWorkbench?: () => void;
   onTravelByTrain?: (stateId: string, startAtStation?: boolean) => void;
   onAutoToRailwayStation?: () => void;
   onSkipRailwayJourney?: () => void;
@@ -542,6 +545,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onToggleDrone,
   onDroneEmp,
   onSnapDronePhoto,
+  onCycleDroneVision,
+  onToggleBulletTime,
+  onOpenGunWorkbench,
   onTravelByTrain,
   onAutoToRailwayStation,
   onSkipRailwayJourney,
@@ -6306,64 +6312,164 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {/* Flyable RC Recon Drone Viewfinder Overlay */}
-      {hud.droneState?.active && (
-        <div className="pointer-events-none fixed inset-0 z-30">
-          <div className="absolute left-5 top-5 h-7 w-7 border-l-2 border-t-2 border-[#22d3ee]" />
-          <div className="absolute right-5 top-5 h-7 w-7 border-r-2 border-t-2 border-[#22d3ee]" />
-          <div className="absolute bottom-5 left-5 h-7 w-7 border-b-2 border-l-2 border-[#22d3ee]" />
-          <div className="absolute bottom-5 right-5 h-7 w-7 border-b-2 border-r-2 border-[#22d3ee]" />
-          <div className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2">
-            <div className="absolute left-0 top-1/2 h-px w-full bg-[#22d3ee]/70" />
-            <div className="absolute left-1/2 top-0 h-full w-px bg-[#22d3ee]/70" />
+      {hud.droneState?.active && (() => {
+        const vm = hud.droneState.visionMode ?? 'normal';
+        const tintClass =
+          vm === 'thermal'
+            ? 'bg-[radial-gradient(circle_at_center,rgba(249,115,22,0.12)_0%,rgba(124,45,18,0.42)_100%)] mix-blend-screen'
+            : vm === 'nv'
+              ? 'bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.16)_0%,rgba(6,78,59,0.46)_100%)] mix-blend-screen'
+              : '';
+        const borderTone =
+          vm === 'thermal'
+            ? 'border-amber-400'
+            : vm === 'nv'
+              ? 'border-emerald-400'
+              : 'border-[#22d3ee]';
+        const textTone =
+          vm === 'thermal'
+            ? 'text-amber-300'
+            : vm === 'nv'
+              ? 'text-emerald-300'
+              : 'text-[#67e8f9]';
+        return (
+          <div className="pointer-events-none fixed inset-0 z-30">
+            {tintClass && <div className={`absolute inset-0 ${tintClass}`} />}
+            <div className={`absolute left-5 top-5 h-7 w-7 border-l-2 border-t-2 ${borderTone}`} />
+            <div className={`absolute right-5 top-5 h-7 w-7 border-r-2 border-t-2 ${borderTone}`} />
+            <div className={`absolute bottom-5 left-5 h-7 w-7 border-b-2 border-l-2 ${borderTone}`} />
+            <div className={`absolute bottom-5 right-5 h-7 w-7 border-b-2 border-r-2 ${borderTone}`} />
+            <div className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2">
+              <div className={`absolute left-0 top-1/2 h-px w-full opacity-75 ${vm === 'thermal' ? 'bg-amber-400' : vm === 'nv' ? 'bg-emerald-400' : 'bg-[#22d3ee]'}`} />
+              <div className={`absolute left-1/2 top-0 h-full w-px opacity-75 ${vm === 'thermal' ? 'bg-amber-400' : vm === 'nv' ? 'bg-emerald-400' : 'bg-[#22d3ee]'}`} />
+            </div>
+            <div className={`absolute left-1/2 top-5 flex -translate-x-1/2 items-center gap-4 border-b bg-[#0b101a]/75 px-4 py-1.5 font-mono text-[11px] font-semibold tabular-nums backdrop-blur-sm ${borderTone}/50 ${textTone}`}>
+              <span>{vm === 'thermal' ? 'IR THERMAL' : vm === 'nv' ? 'NIGHT VISION' : 'RC DRONE'}</span>
+              <span>ALT {hud.droneState.altitudeM}m</span>
+              <span>
+                RNG {hud.droneState.distanceM}/{hud.droneState.maxRangeM}m
+              </span>
+              {(hud.droneState.taggedCount ?? 0) > 0 && (
+                <span className="text-rose-300">TAG {hud.droneState.taggedCount}</span>
+              )}
+              <span className={hud.droneState.batteryPct < 20 ? 'text-[#f87171]' : 'text-[#4ade80]'}>
+                BAT {hud.droneState.batteryPct}%
+              </span>
+            </div>
+            <div className={`pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 border bg-[#0b101a]/88 px-3 py-1.5 text-xs font-semibold backdrop-blur-sm rounded-lg ${borderTone}/45`}>
+              {onCycleDroneVision && (
+                <button
+                  type="button"
+                  onClick={onCycleDroneVision}
+                  className="cursor-pointer rounded border border-white/15 bg-white/5 px-2.5 py-1 text-white hover:bg-white/10"
+                >
+                  Optic: {vm.toUpperCase()} [V]
+                </button>
+              )}
+              {onDroneEmp && (
+                <button
+                  type="button"
+                  disabled={hud.droneState.empCooldownSec > 0}
+                  onClick={onDroneEmp}
+                  className={`flex items-center gap-1 rounded px-2.5 py-1 ${
+                    hud.droneState.empCooldownSec > 0
+                      ? 'cursor-not-allowed bg-[#1e293b] text-[#64748b]'
+                      : 'cursor-pointer bg-[#22d3ee] text-[#0b101a]'
+                  }`}
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  <span>
+                    {hud.droneState.empCooldownSec > 0 ? `EMP ${hud.droneState.empCooldownSec}s` : 'EMP Pulse [F]'}
+                  </span>
+                </button>
+              )}
+              {onSnapDronePhoto && (
+                <button
+                  type="button"
+                  onClick={onSnapDronePhoto}
+                  className="flex cursor-pointer items-center gap-1 rounded border border-[#38bdf8]/50 bg-[#141c2b] px-2.5 py-1 text-[#7dd3fc]"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  <span>Snap</span>
+                </button>
+              )}
+              {onToggleDrone && (
+                <button
+                  type="button"
+                  onClick={onToggleDrone}
+                  className="cursor-pointer rounded border border-[#f43f5e]/55 bg-[#1e293b] px-2.5 py-1 text-[#fda4af]"
+                >
+                  Recall [ESC]
+                </button>
+              )}
+            </div>
           </div>
-          <div className="absolute left-1/2 top-5 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-[#22d3ee]/50 bg-[#0b101a]/92 px-3.5 py-1.5 font-mono text-[11px] font-bold text-[#67e8f9]">
-            <span>RC DRONE</span>
-            <span>ALT {hud.droneState.altitudeM}m</span>
-            <span>
-              RNG {hud.droneState.distanceM}/{hud.droneState.maxRangeM}m
-            </span>
-            <span className={hud.droneState.batteryPct < 20 ? 'text-[#f87171]' : 'text-[#4ade80]'}>
-              BAT {hud.droneState.batteryPct}%
-            </span>
+        );
+      })()}
+
+      {/* Bullet-Time Slow-Motion Vignette & Regenerating Focus Bar */}
+      {hud.bulletTimeActive && (
+        <div
+          className="pointer-events-none fixed inset-0 z-20"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, transparent 48%, rgba(14,165,233,0.22) 100%)',
+          }}
+        />
+      )}
+      {hud.phase === 'playing' && !hud.droneState?.active && (hud.bulletTimeActive || (hud.focusMeter ?? 100) < 99) && (
+        <div className="pointer-events-none fixed left-1/2 bottom-24 z-30 flex -translate-x-1/2 items-center gap-2.5">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-cyan-300 drop-shadow">
+            Focus
+          </span>
+          <div className="h-[3px] w-32 bg-white/15 rounded-full overflow-hidden">
+            <div
+              className={`h-full transition-all duration-100 ${
+                hud.bulletTimeActive ? 'bg-cyan-300' : 'bg-cyan-500/80'
+              }`}
+              style={{ width: `${Math.max(0, Math.min(100, hud.focusMeter ?? 100))}%` }}
+            />
           </div>
-          <div className="pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-[#22d3ee]/45 bg-[#0b101a]/92 px-3 py-1.5 text-xs font-bold">
-            {onDroneEmp && (
-              <button
-                type="button"
-                disabled={hud.droneState.empCooldownSec > 0}
-                onClick={onDroneEmp}
-                className={`flex items-center gap-1 rounded px-2.5 py-1 ${
-                  hud.droneState.empCooldownSec > 0
-                    ? 'cursor-not-allowed bg-[#1e293b] text-[#64748b]'
-                    : 'cursor-pointer bg-[#22d3ee] text-[#0b101a]'
-                }`}
-              >
-                <Zap className="h-3.5 w-3.5" />
-                <span>
-                  {hud.droneState.empCooldownSec > 0 ? `EMP ${hud.droneState.empCooldownSec}s` : 'EMP Pulse [F]'}
-                </span>
-              </button>
-            )}
-            {onSnapDronePhoto && (
-              <button
-                type="button"
-                onClick={onSnapDronePhoto}
-                className="flex cursor-pointer items-center gap-1 rounded border border-[#38bdf8]/50 bg-[#141c2b] px-2.5 py-1 text-[#7dd3fc]"
-              >
-                <Camera className="h-3.5 w-3.5" />
-                <span>Snap Photo</span>
-              </button>
-            )}
-            {onToggleDrone && (
-              <button
-                type="button"
-                onClick={onToggleDrone}
-                className="cursor-pointer rounded border border-[#f43f5e]/55 bg-[#1e293b] px-2.5 py-1 text-[#fda4af]"
-              >
-                Recall [ESC]
-              </button>
-            )}
-          </div>
+        </div>
+      )}
+
+      {/* Underwater Coral Reef Treasure Chest Counter */}
+      {hud.phase === 'playing' && (hud.isSwimming || hud.isDiving) && (hud.chestsTotal ?? 0) > 0 && (
+        <div className="pointer-events-none fixed left-1/2 top-20 z-30 flex -translate-x-1/2 items-center gap-2 border-b border-amber-400/50 bg-slate-950/65 px-3.5 py-1 text-[11px] font-semibold tracking-wider text-amber-300 tabular-nums backdrop-blur-sm">
+          <span>REEF TREASURE</span>
+          <span className="text-white">
+            {hud.chestsCollected ?? 0}/{hud.chestsTotal ?? 0}
+          </span>
+        </div>
+      )}
+
+      {/* Minimal Quick-Action Strip: 3D Gun Workbench + Bullet-Time Focus */}
+      {hud.phase === 'playing' && !hud.droneState?.active && !hud.killCamActive && (
+        <div className="pointer-events-auto fixed left-4 bottom-24 z-30 flex flex-col gap-1.5">
+          {onOpenGunWorkbench && (
+            <button
+              type="button"
+              onClick={onOpenGunWorkbench}
+              className="flex cursor-pointer items-center gap-1.5 rounded-md border border-white/15 bg-slate-950/72 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-300 backdrop-blur-sm transition-colors hover:border-amber-400/60 hover:bg-slate-900/90"
+              title="3D Gun Workbench [Shift+G]"
+            >
+              <span>Workbench</span>
+            </button>
+          )}
+          {onToggleBulletTime && (
+            <button
+              type="button"
+              onClick={onToggleBulletTime}
+              className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] backdrop-blur-sm transition-colors ${
+                hud.bulletTimeActive
+                  ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200'
+                  : 'border-white/15 bg-slate-950/72 text-slate-200 hover:border-cyan-400/50'
+              }`}
+              title="Bullet-Time Focus [Shift+T]"
+            >
+              <span>Slow-Mo</span>
+            </button>
+          )}
         </div>
       )}
 

@@ -321,6 +321,8 @@ export interface DroneHudState {
   maxRangeM: number;
   batteryPct: number;
   empCooldownSec: number;
+  visionMode?: 'normal' | 'thermal' | 'nv';
+  taggedCount?: number;
 }
 
 export type AirportFlightPhase =
@@ -1400,6 +1402,11 @@ export interface HudSnapshot {
   isStoppie: boolean;
   lookBehind: boolean;
   killCamActive: boolean;
+  bulletTimeActive?: boolean;
+  focusMeter?: number;
+  chestsCollected?: number;
+  chestsTotal?: number;
+  destructiblesBroken?: number;
   trunkStash: TrunkStashState | null;
   gpsRoute: Array<{ x: number; z: number }>;
   gpsTurnHint: string | null;

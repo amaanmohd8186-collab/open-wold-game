@@ -10181,93 +10181,192 @@ export interface K9DogRig {
   legFR: THREE.Group;
   legBL: THREE.Group;
   legBR: THREE.Group;
+  jawGroup?: THREE.Group;
+  alertRing?: THREE.Mesh;
+  collarLedMat?: THREE.MeshStandardMaterial;
 }
 
-// 75. Tactical K9 Companion ("Rex") — Multi-Part German Shepherd Rig
+// 75. Tactical K9 Companion ("Rex") — Sculpted Multi-Part German Shepherd Rig
 export function createK9DogMesh(textures: ProceduralTextureSet): K9DogRig {
   const group = new THREE.Group();
   const bodyGroup = new THREE.Group();
   group.add(bodyGroup);
 
-  const tanMat = new THREE.MeshStandardMaterial({ color: 0xb47b44, roughness: 0.78, metalness: 0.04 });
-  const saddleMat = new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.85, metalness: 0.06 });
-  const collarMat = new THREE.MeshStandardMaterial({
-    color: 0x0ea5e9,
-    emissive: 0x0284c7,
-    emissiveIntensity: 0.9,
-    roughness: 0.3,
+  const tanMat = new THREE.MeshStandardMaterial({ color: 0xba7d43, roughness: 0.76, metalness: 0.04 });
+  const chestTanMat = new THREE.MeshStandardMaterial({ color: 0xc99357, roughness: 0.8, metalness: 0.02 });
+  const saddleMat = new THREE.MeshStandardMaterial({ color: 0x1b1917, roughness: 0.86, metalness: 0.06 });
+  const innerEarMat = new THREE.MeshStandardMaterial({ color: 0x8f5b4a, roughness: 0.88, metalness: 0.0 });
+  const vestMat = new THREE.MeshStandardMaterial({ color: 0x27303f, roughness: 0.68, metalness: 0.22 });
+  const buckleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.82 });
+  const collarLedMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 1.15,
+    roughness: 0.22,
   });
-  const noseMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.25, metalness: 0.1 });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.2, metalness: 0.14 });
+  const tongueMat = new THREE.MeshStandardMaterial({ color: 0xbe4b5e, roughness: 0.48, metalness: 0.04 });
+  const eyeAmberMat = new THREE.MeshStandardMaterial({ color: 0x451a03, emissive: 0x78350f, emissiveIntensity: 0.18, roughness: 0.16, metalness: 0.2 });
 
-  // Torso + dark saddle coat + tactical chest harness
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.44, 8, 12), tanMat);
-  torso.rotation.x = Math.PI / 2;
-  torso.position.set(0, 0.44, 0);
-  torso.castShadow = true;
+  // Sculpted athletic torso: deep ribcage + tapered waist + dark German Shepherd saddle
+  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.195, 0.22, 8, 14), chestTanMat);
+  chest.rotation.x = Math.PI / 2 + 0.08;
+  chest.position.set(0, 0.46, 0.16);
+  chest.scale.set(0.92, 1.0, 1.08);
+  chest.castShadow = true;
 
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.42), saddleMat);
-  saddle.position.set(0, 0.51, -0.02);
+  const ribcage = new THREE.Mesh(new THREE.CapsuleGeometry(0.175, 0.36, 8, 14), tanMat);
+  ribcage.rotation.x = Math.PI / 2;
+  ribcage.position.set(0, 0.445, -0.02);
+  ribcage.scale.set(0.9, 1.0, 0.96);
+  ribcage.castShadow = true;
 
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 8, 14), collarMat);
-  collar.rotation.x = Math.PI * 0.34;
-  collar.position.set(0, 0.52, 0.26);
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.155, 12, 10), tanMat);
+  pelvis.scale.set(0.9, 0.92, 1.15);
+  pelvis.position.set(0, 0.43, -0.24);
+  pelvis.castShadow = true;
 
-  bodyGroup.add(torso, saddle, collar);
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.305, 0.15, 0.42), saddleMat);
+  saddle.position.set(0, 0.518, -0.02);
+  saddle.castShadow = true;
 
-  // Articulated Head + Snout + Upright Ears
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.62, 0.34);
+  // Neck ruff
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.165, 0.26, 12), tanMat);
+  neck.rotation.x = 0.55;
+  neck.position.set(0, 0.55, 0.26);
+  neck.castShadow = true;
 
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), tanMat);
-  cranium.castShadow = true;
-  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.095, 0.18), saddleMat);
-  muzzle.position.set(0, -0.02, 0.14);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), noseMat);
-  nose.position.set(0, 0.0, 0.23);
+  // Sleek Tactical K9 Vest Harness + MOLLE straps + side buckles + glowing ID collar
+  const vestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.28), vestMat);
+  vestPlate.position.set(0, 0.555, 0.02);
+  vestPlate.castShadow = true;
 
-  for (const ex of [-0.075, 0.075]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 6), saddleMat);
-    ear.position.set(ex, 0.15, -0.02);
-    ear.rotation.z = ex < 0 ? 0.16 : -0.16;
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), noseMat);
-    eye.position.set(ex * 0.72, 0.04, 0.11);
-    headGroup.add(ear, eye);
+  const vestHandle = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 6, 12, Math.PI), buckleMat);
+  vestHandle.position.set(0, 0.615, 0.02);
+  vestHandle.rotation.y = Math.PI / 2;
+
+  for (const sx of [-0.175, 0.175]) {
+    const sidePouch = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.11, 0.18), vestMat);
+    sidePouch.position.set(sx, 0.48, 0.02);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.18, 0.036), saddleMat);
+    strap.position.set(sx * 0.92, 0.43, 0.09);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.036, 0.044), buckleMat);
+    buckle.position.set(sx * 0.94, 0.41, 0.09);
+    const patch = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.042, 0.09), collarLedMat);
+    patch.position.set(sx * 1.15, 0.485, 0.02);
+    bodyGroup.add(sidePouch, strap, buckle, patch);
   }
-  headGroup.add(cranium, muzzle, nose);
+
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.138, 0.026, 8, 16), vestMat);
+  collar.rotation.x = Math.PI * 0.34;
+  collar.position.set(0, 0.535, 0.27);
+
+  const collarLed = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.028, 0.03), collarLedMat);
+  collarLed.position.set(0, 0.44, 0.375);
+
+  bodyGroup.add(chest, ribcage, pelvis, saddle, neck, vestPlate, vestHandle, collar, collarLed);
+
+  // Articulated Sculpted Head + Snout + Hinged Jaw + Upright Inner Ears
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.65, 0.355);
+
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 12), tanMat);
+  cranium.scale.set(0.96, 0.95, 1.08);
+  cranium.castShadow = true;
+
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.12), saddleMat);
+  brow.position.set(0, 0.055, 0.065);
+
+  const muzzleTop = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.068, 0.19), saddleMat);
+  muzzleTop.position.set(0, 0.004, 0.145);
+  muzzleTop.castShadow = true;
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), noseMat);
+  nose.scale.set(1.15, 0.85, 0.95);
+  nose.position.set(0, 0.015, 0.242);
+
+  const jawGroup = new THREE.Group();
+  jawGroup.position.set(0, -0.042, 0.07);
+  const lowerJaw = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.034, 0.155), saddleMat);
+  lowerJaw.position.set(0, -0.008, 0.075);
+  const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.014, 0.095), tongueMat);
+  tongue.position.set(0, 0.014, 0.08);
+  jawGroup.add(lowerJaw, tongue);
+
+  for (const ex of [-0.076, 0.076]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.046, 0.145, 7), saddleMat);
+    ear.position.set(ex, 0.155, -0.025);
+    ear.rotation.z = ex < 0 ? 0.14 : -0.14;
+    ear.rotation.x = 0.08;
+    const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.095, 6), innerEarMat);
+    innerEar.position.set(ex * 0.99, 0.145, -0.003);
+    innerEar.rotation.z = ex < 0 ? 0.14 : -0.14;
+    innerEar.rotation.x = 0.1;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.019, 8, 8), eyeAmberMat);
+    eye.position.set(ex * 0.72, 0.042, 0.115);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), noseMat);
+    pupil.position.set(ex * 0.72, 0.042, 0.129);
+    headGroup.add(ear, innerEar, eye, pupil);
+  }
+  headGroup.add(cranium, brow, muzzleTop, nose, jawGroup);
   bodyGroup.add(headGroup);
 
-  // Articulated Tail
+  // Articulated Bushy Tail
   const tailGroup = new THREE.Group();
-  tailGroup.position.set(0, 0.49, -0.32);
-  const tailMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.24, 6, 8), saddleMat);
-  tailMesh.rotation.x = -Math.PI * 0.32;
-  tailMesh.position.set(0, 0.06, -0.1);
-  tailGroup.add(tailMesh);
+  tailGroup.position.set(0, 0.49, -0.34);
+  const tailBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.17, 6, 8), saddleMat);
+  tailBase.rotation.x = -Math.PI * 0.34;
+  tailBase.position.set(0, 0.04, -0.08);
+  const tailTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.16, 6, 8), tanMat);
+  tailTip.rotation.x = -Math.PI * 0.22;
+  tailTip.position.set(0, 0.11, -0.19);
+  tailGroup.add(tailBase, tailTip);
   bodyGroup.add(tailGroup);
 
-  const makeLeg = (x: number, z: number): THREE.Group => {
+  // Sculpted upper-thigh + lower-leg + paws
+  const makeLeg = (x: number, z: number, isBack: boolean): THREE.Group => {
     const leg = new THREE.Group();
-    leg.position.set(x, 0.36, z);
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, 0.32, 8), tanMat);
-    upper.position.y = -0.16;
-    upper.castShadow = true;
-    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), saddleMat);
-    paw.scale.set(1, 0.65, 1.3);
-    paw.position.set(0, -0.32, 0.02);
-    leg.add(upper, paw);
+    leg.position.set(x, 0.375, z);
+    const thigh = new THREE.Mesh(
+      new THREE.CapsuleGeometry(isBack ? 0.056 : 0.048, 0.11, 6, 8),
+      tanMat,
+    );
+    thigh.position.set(0, -0.06, isBack ? -0.015 : 0);
+    thigh.castShadow = true;
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.03, 0.2, 8), isBack ? tanMat : chestTanMat);
+    shin.position.set(0, -0.22, isBack ? 0.012 : 0.005);
+    shin.castShadow = true;
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 6), saddleMat);
+    paw.scale.set(0.95, 0.62, 1.35);
+    paw.position.set(0, -0.335, isBack ? 0.032 : 0.026);
+    leg.add(thigh, shin, paw);
     bodyGroup.add(leg);
     return leg;
   };
 
-  const legFL = makeLeg(-0.11, 0.22);
-  const legFR = makeLeg(0.11, 0.22);
-  const legBL = makeLeg(-0.11, -0.22);
-  const legBR = makeLeg(0.11, -0.22);
+  const legFL = makeLeg(-0.115, 0.23, false);
+  const legFR = makeLeg(0.115, 0.23, false);
+  const legBL = makeLeg(-0.118, -0.235, true);
+  const legBR = makeLeg(0.118, -0.235, true);
 
-  const shadow = createContactShadow(textures.contactShadow, 0.55, 0.95, 0.44);
+  // Expanding ground bark / hostile alert pulse ring
+  const alertRingMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const alertRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.62, 24), alertRingMat);
+  alertRing.rotation.x = -Math.PI / 2;
+  alertRing.position.y = 0.05;
+  alertRing.visible = false;
+  group.add(alertRing);
+
+  const shadow = createContactShadow(textures.contactShadow, 0.58, 1.02, 0.44);
   group.add(shadow);
 
-  return { group, bodyGroup, headGroup, tailGroup, legFL, legFR, legBL, legBR };
+  return { group, bodyGroup, headGroup, tailGroup, legFL, legFR, legBL, legBR, jawGroup, alertRing, collarLedMat };
 }
 
 export function createHighwayDhabaBuilding(
