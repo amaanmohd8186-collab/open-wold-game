@@ -1236,6 +1236,10 @@ export interface HudSnapshot {
     beatIndex: number;
     totalBeats: number;
     canSkip: boolean;
+    isTrailer?: boolean;
+    progress?: number;
+    titleCard?: string;
+    titleSub?: string;
   } | null;
   completion?: {
     percent: number;

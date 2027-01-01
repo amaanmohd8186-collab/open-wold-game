@@ -354,11 +354,14 @@ const CinematicLensShader = {
   `,
 };
 import {
+  buildActionMissionCutscene,
   buildChapterCutscene,
+  buildOpeningTrailerCutscene,
   buildStateArrivalCutscene,
   buildStateMissionCutscene,
   CutsceneController,
 } from './cutsceneSystem';
+import { cinemaAudio } from './cinemaAudio';
 import {
   BIOME_PLAYABLE_HALF,
   getStateInfo,
@@ -1501,6 +1504,8 @@ export class LeonidaEngine {
   private upiPayment: HudSnapshot['upiPayment'] = null;
   private upiTimer = 0;
   private cutscenes!: CutsceneController;
+  private openingTrailerPlayed = false;
+  private cutsceneHudEmitTimer = 0;
   private honour = 0;
   private incomingCall: { id: string; caller: string; role: string; line: string } | null = null;
   private incomingCallTimer = 0;
@@ -2717,9 +2722,21 @@ export class LeonidaEngine {
         this.voiceAnnouncer?.speak(text, { category: 'cutscene', priority: 'high', preferHindi, cooldownMs: 250 });
       },
       onStopSpeak: () => this.voiceAnnouncer?.stop(),
-      onChange: () => this.emitHud(),
+      onScoreCue: (cue, durationSec, isTrailer) => {
+        if (gameAudio.isMuted()) return;
+        cinemaAudio.setMuted(false);
+        if (cue === 'swell') cinemaAudio.playScoreSwell(durationSec, isTrailer);
+        else if (cue === 'boom') cinemaAudio.playTitleBoom();
+        else if (cue === 'whoosh') cinemaAudio.playCutWhoosh();
+      },
+      onStopScore: () => cinemaAudio.stopAll(0.28),
+      onChange: () => {
+        this.cutsceneHudEmitTimer = 0;
+        this.emitHud();
+      },
       onFinish: () => {
         this.heldKeys.clear();
+        cinemaAudio.stopAll(0.35);
         this.emitHud();
       },
     });
@@ -5002,6 +5019,10 @@ export class LeonidaEngine {
         : 'Your customized ride is parked nearby · Right-Click Aim · E Shop/Interior · F Drive',
       'sunset',
     );
+    if (!this.openingTrailerPlayed && !useCustomMapSpawn) {
+      this.openingTrailerPlayed = true;
+      this.playOpeningTrailer();
+    }
     this.emitHud();
   }
 
@@ -7451,6 +7472,27 @@ export class LeonidaEngine {
       650,
     );
     this.showBanner('Leonida Reserve Heist!', `Gas Mask On · +$${loot.toLocaleString()} Looted! 4-Star Alert — Escape!`, 'alert');
+    if (!this.cutscenes?.isActive()) {
+      const heroName = this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair';
+      const py = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      this.cutscenes?.start(
+        buildActionMissionCutscene(
+          'bank_heist_intro',
+          'Reserve Bank Heist',
+          'Vault Breach',
+          'Vault open ho gaya! Cash lekar turant getaway route par nikal pado — police aa rahi hai!',
+          loot,
+          this.playerX,
+          py,
+          this.playerZ,
+          this.playerHeading,
+          -19,
+          this.world.getSurfaceHeight(-19, -31),
+          -31,
+          heroName,
+        ),
+      );
+    }
     this.emitHud();
   }
 
@@ -7542,6 +7584,29 @@ export class LeonidaEngine {
       this.world.jobBeaconGroup.visible = true;
       gameAudio.playMissionStart();
       this.showBanner(this.activeJob.title, this.activeJob.targetLabel, 'alert');
+      if (!this.cutscenes?.isActive()) {
+        const heroName = this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair';
+        const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+        const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+        const h = this.currentVehicle ? this.currentVehicle.heading : this.playerHeading;
+        this.cutscenes?.start(
+          buildActionMissionCutscene(
+            'job_vigilante',
+            this.activeJob.title,
+            'Police Control',
+            `Armed fugitive ${pt.label} ke paas spotted hai — turant rok do!`,
+            1600,
+            px,
+            this.world.getSurfaceHeight(px, pz),
+            pz,
+            h,
+            pt.x,
+            this.world.getSurfaceHeight(pt.x, pt.z),
+            pt.z,
+            heroName,
+          ),
+        );
+      }
       this.emitHud();
       return;
     }
@@ -7562,6 +7627,29 @@ export class LeonidaEngine {
       this.world.jobBeaconGroup.visible = true;
       gameAudio.playMissionStart();
       this.showBanner(this.activeJob.title, this.activeJob.targetLabel, 'alert');
+      if (!this.cutscenes?.isActive()) {
+        const heroName = this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair';
+        const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+        const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+        const h = this.currentVehicle ? this.currentVehicle.heading : this.playerHeading;
+        this.cutscenes?.start(
+          buildActionMissionCutscene(
+            'job_firefighter',
+            this.activeJob.title,
+            'Fire Control',
+            `${p1.label} par badi aag lagi hai — water cannon se turant bujhao!`,
+            1400,
+            px,
+            this.world.getSurfaceHeight(px, pz),
+            pz,
+            h,
+            p1.x,
+            this.world.getSurfaceHeight(p1.x, p1.z),
+            p1.z,
+            heroName,
+          ),
+        );
+      }
       this.emitHud();
       return;
     }
@@ -7618,6 +7706,29 @@ export class LeonidaEngine {
     this.world.jobBeaconGroup.visible = true;
     gameAudio.playMissionStart();
     this.showBanner(this.activeJob.title, this.activeJob.targetLabel, 'sunset');
+    if (!this.cutscenes?.isActive()) {
+      const heroName = this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair';
+      const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+      const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+      const h = this.currentVehicle ? this.currentVehicle.heading : this.playerHeading;
+      this.cutscenes?.start(
+        buildActionMissionCutscene(
+          `job_${kind}`,
+          title,
+          'City Dispatch',
+          targetLabel,
+          rewardCash,
+          px,
+          this.world.getSurfaceHeight(px, pz),
+          pz,
+          h,
+          startX,
+          this.world.getSurfaceHeight(startX, startZ),
+          startZ,
+          heroName,
+        ),
+      );
+    }
     this.emitHud();
   }
 
@@ -8044,6 +8155,7 @@ export class LeonidaEngine {
   public toggleMute(): void {
     gameAudio.setMuted(!gameAudio.isMuted());
     this.voiceAnnouncer?.setGlobalMuted(gameAudio.isMuted());
+    cinemaAudio.setMuted(gameAudio.isMuted());
     this.emitHud();
   }
 
@@ -8180,6 +8292,17 @@ export class LeonidaEngine {
 
   public skipCutscene(): void {
     this.cutscenes?.advanceOrSkip();
+  }
+
+  public playOpeningTrailer(): void {
+    gameAudio.init();
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const py = this.world.getSurfaceHeight(px, pz) + (this.currentVehicle ? 0.2 : this.playerY);
+    const heading = this.currentVehicle ? this.currentVehicle.heading : this.playerHeading;
+    const heroName = this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair';
+    this.cutscenes?.start(buildOpeningTrailerCutscene(px, py, pz, heading, heroName));
+    this.emitHud();
   }
 
   private computeCompletionStats(): NonNullable<HudSnapshot['completion']> {
@@ -13394,6 +13517,40 @@ export class LeonidaEngine {
 
     if (this.cutscenes?.isActive()) {
       this.cutscenes.update(dt);
+      const act = this.cutscenes.getActiveActing();
+      if (act && !this.currentVehicle && this.activeRig) {
+        const t = this.elapsed;
+        if (act === 'talk') {
+          this.activeRig.headGroup.rotation.y = Math.sin(t * 2.2) * 0.14;
+          this.activeRig.headGroup.rotation.x = Math.sin(t * 3.1) * 0.06;
+          this.activeRig.rightShoulder.rotation.x = -0.62 + Math.sin(t * 4.4) * 0.14;
+          this.activeRig.rightForearm.rotation.x = -0.55 + Math.cos(t * 3.8) * 0.16;
+          this.activeRig.leftShoulder.rotation.x = -0.22 + Math.cos(t * 3.1) * 0.08;
+        } else if (act === 'look_target') {
+          this.activeRig.headGroup.rotation.y = Math.sin(t * 1.15) * 0.28;
+          this.activeRig.headGroup.rotation.x = -0.05;
+          this.activeRig.bodyPivot.rotation.y = Math.sin(t * 0.8) * 0.06;
+        } else if (act === 'step_forward') {
+          const sway = Math.sin(t * 3.2);
+          this.activeRig.leftThigh.rotation.x = sway * 0.24;
+          this.activeRig.rightThigh.rotation.x = -sway * 0.24;
+          this.activeRig.leftShoulder.rotation.x = -sway * 0.18;
+          this.activeRig.rightShoulder.rotation.x = sway * 0.18;
+          this.activeRig.headGroup.rotation.y = Math.sin(t * 1.4) * 0.08;
+        } else if (act === 'weapon_check') {
+          this.activeRig.rightShoulder.rotation.x = -0.78 + Math.sin(t * 2.0) * 0.06;
+          this.activeRig.rightForearm.rotation.x = -0.82;
+          this.activeRig.leftShoulder.rotation.x = -0.64;
+          this.activeRig.leftForearm.rotation.x = -0.52 + Math.sin(t * 2.6) * 0.1;
+          this.activeRig.headGroup.rotation.x = 0.12;
+          this.activeRig.headGroup.rotation.y = Math.sin(t * 1.6) * 0.1;
+        }
+      }
+      this.cutsceneHudEmitTimer += dt;
+      if (this.cutsceneHudEmitTimer >= 0.1) {
+        this.cutsceneHudEmitTimer = 0;
+        this.emitHud();
+      }
       this.updateCamera(dt);
       this.updateParticles(dt);
       return;
@@ -17616,6 +17773,29 @@ export class LeonidaEngine {
       `Beat 3 AI Rivals across ${cps.length} checkpoints (${first.label}) · $4,500 1st Prize!`,
       'neon',
     );
+    if (!this.cutscenes?.isActive()) {
+      const heroName = this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair';
+      const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+      const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+      const h = this.currentVehicle ? this.currentVehicle.heading : this.playerHeading;
+      this.cutscenes?.start(
+        buildActionMissionCutscene(
+          'race_street_sprint',
+          'Vice Midnight Sprint',
+          'Underground Race',
+          'Green light lagne wali hai! Teeno rivals ko peeche chhodkar Jeet haasil karo!',
+          4500,
+          px,
+          this.world.getSurfaceHeight(px, pz),
+          pz,
+          h,
+          first.x,
+          firstGroundY,
+          first.z,
+          heroName,
+        ),
+      );
+    }
     this.emitHud();
   }
 
@@ -17664,6 +17844,29 @@ export class LeonidaEngine {
       `Hit all ${cps.length} glowing Vice Bay buoys before time runs out · $3,800 Prize!`,
       'neon',
     );
+    if (!this.cutscenes?.isActive()) {
+      const heroName = this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair';
+      const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+      const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+      const h = this.currentVehicle ? this.currentVehicle.heading : this.playerHeading;
+      this.cutscenes?.start(
+        buildActionMissionCutscene(
+          'race_boat_trial',
+          'Vice Bay Water Trial',
+          'Harbor Control',
+          'Saare glowing buoys time se pehle cross karo — full throttle!',
+          3800,
+          px,
+          this.world.getSurfaceHeight(px, pz),
+          pz,
+          h,
+          first.x,
+          0,
+          first.z,
+          heroName,
+        ),
+      );
+    }
     this.emitHud();
   }
 
@@ -24992,6 +25195,7 @@ export class LeonidaEngine {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
+    cinemaAudio.stopAll(0.05);
     gameAudio.setRainAmbience(0);
     gameAudio.dispose();
     this.world.vehicles = this.mainVehicles;
@@ -27454,6 +27658,27 @@ export class LeonidaEngine {
       'sunset',
       `${approach.toUpperCase()} · Net $${netTake.toLocaleString()}`,
     );
+    if (!this.cutscenes?.isActive()) {
+      const heroName = this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair';
+      const py = this.world.getSurfaceHeight(this.playerX, this.playerZ);
+      this.cutscenes?.start(
+        buildActionMissionCutscene(
+          `heist_${targetId}`,
+          this.plannedHeist.targetName,
+          'Crew Briefing',
+          `${this.plannedHeist.targetName} ka plan lock hai! Getaway ready rakho — bada score hai.`,
+          netTake,
+          this.playerX,
+          py,
+          this.playerZ,
+          this.playerHeading,
+          vaultX,
+          this.world.getSurfaceHeight(vaultX, vaultZ),
+          vaultZ,
+          heroName,
+        ),
+      );
+    }
     this.emitHud();
   }
 

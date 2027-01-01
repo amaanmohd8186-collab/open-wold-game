@@ -228,6 +228,7 @@ interface GameHUDProps {
   onCycleDroneVision?: () => void;
   onToggleBulletTime?: () => void;
   onOpenGunWorkbench?: () => void;
+  onPlayTrailer?: () => void;
   onTravelByTrain?: (stateId: string, startAtStation?: boolean) => void;
   onAutoToRailwayStation?: () => void;
   onSkipRailwayJourney?: () => void;
@@ -548,6 +549,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCycleDroneVision,
   onToggleBulletTime,
   onOpenGunWorkbench,
+  onPlayTrailer,
   onTravelByTrain,
   onAutoToRailwayStation,
   onSkipRailwayJourney,
@@ -4885,60 +4887,104 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         )}
 
-      {/* Cinematic Letterbox Cutscene Overlay */}
-      {hud.activeCutscene && (
-        <div className="pointer-events-auto fixed inset-0 z-40 flex flex-col justify-between">
-          <div className="flex h-16 items-center justify-between border-b border-amber-400/25 bg-black px-5 sm:h-20">
-            <div className="flex items-center gap-2.5">
-              <Sparkles className="h-4 w-4 text-amber-400" />
-              <span className="text-xs font-extrabold tracking-widest text-amber-300 uppercase sm:text-sm">
-                {hud.activeCutscene.title}
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1">
-                {Array.from({ length: hud.activeCutscene.totalBeats }).map((_, idx) => (
-                  <span
-                    key={idx}
-                    className={`h-1.5 rounded-full ${
-                      idx + 1 === hud.activeCutscene?.beatIndex
-                        ? 'w-5 bg-amber-400'
-                        : idx + 1 < (hud.activeCutscene?.beatIndex ?? 1)
-                          ? 'w-2 bg-emerald-400'
-                          : 'w-2 bg-white/25'
-                    }`}
-                  />
-                ))}
+      {/* Cinematic Widescreen 2.39:1 Letterbox Cutscene & Trailer Overlay */}
+      {hud.activeCutscene && (() => {
+        const cs = hud.activeCutscene;
+        const pct = Math.max(0, Math.min(100, Math.round((cs.progress ?? (cs.beatIndex / Math.max(1, cs.totalBeats))) * 100)));
+        const hasLine = Boolean(cs.line && cs.line.trim().length > 0);
+        return (
+          <div className="pointer-events-auto fixed inset-0 z-40 flex flex-col justify-between select-none">
+            {/* Top Letterbox Bar */}
+            <div className="relative flex h-16 items-center justify-between border-b border-rose-500/45 bg-black px-5 sm:h-20 sm:px-8">
+              <div className="flex items-center gap-2.5">
+                <Sparkles className={`h-4 w-4 ${cs.isTrailer ? 'text-rose-400' : 'text-amber-400'}`} />
+                <span className="text-[11px] font-black tracking-[0.22em] text-amber-200 uppercase sm:text-xs">
+                  {cs.title}
+                </span>
               </div>
-              {hud.activeCutscene.canSkip && onSkipCutscene && (
-                <button
-                  type="button"
-                  onClick={onSkipCutscene}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-400/60 bg-[#141c2b] px-3 py-1.5 text-[11px] font-extrabold text-amber-200 hover:bg-amber-400 hover:text-[#0b101a]"
-                >
-                  <FastForward className="h-3.5 w-3.5" />
-                  <span>
-                    {hud.activeCutscene.beatIndex < hud.activeCutscene.totalBeats ? 'Next (Space)' : 'Skip (Space)'}
-                  </span>
-                </button>
+              <div className="flex items-center gap-3">
+                <div className="hidden items-center gap-1 sm:flex">
+                  {Array.from({ length: cs.totalBeats }).map((_, idx) => (
+                    <span
+                      key={idx}
+                      className={`h-1 rounded-full transition-all duration-200 ${
+                        idx + 1 === cs.beatIndex
+                          ? 'w-6 bg-gradient-to-r from-rose-400 to-amber-300'
+                          : idx + 1 < cs.beatIndex
+                            ? 'w-2 bg-cyan-400/90'
+                            : 'w-2 bg-white/20'
+                      }`}
+                    />
+                  ))}
+                </div>
+                {cs.canSkip && onSkipCutscene && (
+                  <button
+                    type="button"
+                    onClick={onSkipCutscene}
+                    className="flex cursor-pointer items-center gap-1.5 rounded-md border border-amber-400/60 bg-zinc-950 px-3 py-1.5 text-[10px] font-extrabold tracking-[0.14em] text-amber-200 uppercase transition-colors hover:bg-amber-400 hover:text-black"
+                  >
+                    <FastForward className="h-3.5 w-3.5" />
+                    <span>
+                      {cs.beatIndex < cs.totalBeats ? 'Next · Space' : 'Skip · Esc'}
+                    </span>
+                  </button>
+                )}
+              </div>
+              {/* Smooth top progress hairline */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/10">
+                <div
+                  className="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-cyan-400 transition-[width] duration-100 ease-linear"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Centered Vice-Neon Movie Title Card */}
+            {cs.titleCard && (
+              <div className="pointer-events-none flex flex-1 flex-col items-center justify-center px-6 text-center">
+                <div className="px-6 py-4">
+                  <div
+                    className="bg-gradient-to-r from-rose-400 via-amber-200 to-cyan-300 bg-clip-text text-4xl font-black tracking-[0.18em] text-transparent uppercase sm:text-6xl"
+                    style={{ filter: 'drop-shadow(0 6px 28px rgba(0,0,0,0.92))' }}
+                  >
+                    {cs.titleCard}
+                  </div>
+                  {cs.titleSub && (
+                    <div
+                      className="mt-2 text-xs font-extrabold tracking-[0.38em] text-amber-100 uppercase sm:text-sm"
+                      style={{ textShadow: '0 2px 14px rgba(0,0,0,0.95)' }}
+                    >
+                      {cs.titleSub}
+                    </div>
+                  )}
+                  <div className="mx-auto mt-3 h-[2px] w-32 bg-gradient-to-r from-transparent via-rose-400 to-transparent" />
+                </div>
+              </div>
+            )}
+
+            {/* Bottom Letterbox Bar + Hinglish Subtitles */}
+            <div className="flex min-h-[96px] flex-col items-center justify-center border-t border-cyan-400/35 bg-black px-5 py-3.5 text-center sm:min-h-[116px] sm:px-8">
+              <div className="mb-1.5 flex items-center gap-2">
+                <span className="rounded bg-gradient-to-r from-amber-400 to-rose-400 px-2 py-0.5 text-[10px] font-black tracking-[0.14em] text-black uppercase">
+                  {cs.speaker}
+                </span>
+                {cs.role && (
+                  <span className="text-[11px] font-semibold tracking-wide text-cyan-300">{cs.role}</span>
+                )}
+              </div>
+              {hasLine ? (
+                <p className="max-w-3xl text-sm font-medium leading-relaxed text-white sm:text-base">
+                  {cs.line}
+                </p>
+              ) : (
+                <p className="text-[10px] font-bold tracking-[0.28em] text-white/45 uppercase">
+                  ESC TO SKIP · SPACE TO CONTINUE
+                </p>
               )}
             </div>
           </div>
-          <div className="flex min-h-[104px] flex-col items-center justify-center border-t border-amber-400/25 bg-black px-5 py-4 text-center sm:min-h-[120px]">
-            <div className="mb-1 flex items-center gap-2">
-              <span className="rounded bg-amber-400 px-2 py-0.5 text-[10px] font-black tracking-wider text-[#0b101a] uppercase">
-                {hud.activeCutscene.speaker}
-              </span>
-              {hud.activeCutscene.role && (
-                <span className="text-[11px] font-semibold text-cyan-300">{hud.activeCutscene.role}</span>
-              )}
-            </div>
-            <p className="max-w-3xl text-sm font-medium leading-relaxed text-white sm:text-base">
-              {hud.activeCutscene.line}
-            </p>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* 100% Career Progress & Controls Guide Modal */}
       {guideOpen && (
@@ -6468,6 +6514,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               title="Bullet-Time Focus [Shift+T]"
             >
               <span>Slow-Mo</span>
+            </button>
+          )}
+          {onPlayTrailer && (
+            <button
+              type="button"
+              onClick={onPlayTrailer}
+              className="flex cursor-pointer items-center gap-1.5 rounded-md border border-white/15 bg-slate-950/72 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-300 backdrop-blur-sm transition-colors hover:border-rose-400/60 hover:bg-slate-900/90"
+              title="Replay Opening Neon Trailer"
+            >
+              <span>Trailer</span>
             </button>
           )}
         </div>

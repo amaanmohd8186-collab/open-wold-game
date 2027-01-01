@@ -841,6 +841,7 @@ export default function App() {
           onCycleDroneVision={() => engineRef.current?.cycleDroneVision()}
           onToggleBulletTime={() => engineRef.current?.toggleBulletTime()}
           onOpenGunWorkbench={() => setWorkbenchOpen(true)}
+          onPlayTrailer={() => engineRef.current?.playOpeningTrailer()}
           onTravelByTrain={(id, startAtStation) =>
             engineRef.current?.travelByTrain(id, startAtStation)
           }
