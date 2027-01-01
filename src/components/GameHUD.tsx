@@ -106,6 +106,7 @@ interface GameHUDProps {
   onSetDayCycleAuto: (auto: boolean) => void;
   onCycleWeather: () => void;
   onCycleCamera: () => void;
+  onCycleScopeZoom?: () => void;
   onToggleInteriorCamera?: () => void;
   onCycleRadio: () => void;
   onToggleMute: () => void;
@@ -429,6 +430,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onSetDayCycleAuto,
   onCycleWeather,
   onCycleCamera,
+  onCycleScopeZoom,
   onToggleInteriorCamera,
   onCycleRadio,
   onToggleMute,
@@ -1246,34 +1248,140 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
 
 
-      {/* Sniper Scope Optical Overlay */}
-      {hud.isSniperScoped && (
-        <div
-          className="pointer-events-none fixed inset-0 z-0 flex items-center justify-center"
-          aria-hidden="true"
-        >
+      {/* Real Glass Optical Sniper Scope Overlay */}
+      {hud.isSniperScoped && (() => {
+        const swayPxX = (hud.scopeSwayX ?? 0) * 680;
+        const swayPxY = (hud.scopeSwayY ?? 0) * 680 - (hud.scopeRecoil ?? 0) * 16;
+        const recoilScale = 1 + (hud.scopeRecoil ?? 0) * 0.045;
+        const reticleColor = hud.aimTargetHostile ? '#f43f5e' : '#22d3ee';
+        const zoomLabel = `${hud.scopeZoom ?? 4}X`;
+        const rangeLabel = hud.scopeRangeMeters && hud.scopeRangeMeters < 180 ? `${hud.scopeRangeMeters}m` : '---';
+        return (
           <div
-            className="h-full w-full"
-            style={{
-              background:
-                'radial-gradient(circle at center, transparent 22%, rgba(4, 7, 14, 0.96) 36%)',
-            }}
-          />
-          <svg
-            viewBox="0 0 200 200"
-            className="pointer-events-none absolute h-[58vmin] w-[58vmin]"
+            className="pointer-events-none fixed inset-0 z-0 flex items-center justify-center overflow-hidden"
+            aria-hidden="true"
           >
-            <circle cx="100" cy="100" r="88" fill="none" stroke="#22d3ee" strokeOpacity="0.45" strokeWidth="1.2" />
-            <line x1="8" y1="100" x2="88" y2="100" stroke="#e2e8f0" strokeOpacity="0.75" strokeWidth="0.9" />
-            <line x1="112" y1="100" x2="192" y2="100" stroke="#e2e8f0" strokeOpacity="0.75" strokeWidth="0.9" />
-            <line x1="100" y1="8" x2="100" y2="88" stroke="#e2e8f0" strokeOpacity="0.75" strokeWidth="0.9" />
-            <line x1="100" y1="112" x2="100" y2="192" stroke="#e2e8f0" strokeOpacity="0.75" strokeWidth="0.9" />
-            <circle cx="100" cy="100" r="2.2" fill={hud.aimTargetHostile ? '#f43f5e' : '#22d3ee'} />
-          </svg>
-        </div>
-      )}
+            {/* Eyepiece vignette + subtle cyan anti-reflective glass coating */}
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(circle at center, rgba(186,230,253,0.03) 0%, rgba(56,189,248,0.07) 26%, rgba(15,23,42,0.55) 31%, rgba(2,6,14,0.97) 36%, #000 48%)',
+              }}
+            />
 
-      {/* Dynamic Center Aim Reticle (On Foot or Drive-By) */}
+            {/* Optical glass lens assembly with dynamic breathing sway & recoil kick */}
+            <div
+              className="relative flex h-[64vmin] w-[64vmin] items-center justify-center will-change-transform"
+              style={{
+                transform: `translate3d(${swayPxX.toFixed(1)}px, ${swayPxY.toFixed(1)}px, 0) scale(${recoilScale.toFixed(3)})`,
+              }}
+            >
+              <svg viewBox="0 0 240 240" className="h-full w-full drop-shadow-[0_0_12px_rgba(34,211,238,0.22)]">
+                <defs>
+                  <linearGradient id="lensSheen" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.22" />
+                    <stop offset="32%" stopColor="#38bdf8" stopOpacity="0.04" />
+                    <stop offset="70%" stopColor="#0ea5e9" stopOpacity="0" />
+                    <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0.12" />
+                  </linearGradient>
+                  <radialGradient id="glassEdge" cx="50%" cy="50%" r="50%">
+                    <stop offset="82%" stopColor="transparent" />
+                    <stop offset="94%" stopColor="#0891b2" stopOpacity="0.18" />
+                    <stop offset="100%" stopColor="#020617" stopOpacity="0.92" />
+                  </radialGradient>
+                </defs>
+
+                {/* Coated glass surface & chromatic inner rim */}
+                <circle cx="120" cy="120" r="106" fill="url(#lensSheen)" />
+                <circle cx="120" cy="120" r="106" fill="url(#glassEdge)" />
+                <circle cx="120" cy="120" r="106" fill="none" stroke="#0f172a" strokeWidth="6" />
+                <circle cx="120" cy="120" r="103" fill="none" stroke="#38bdf8" strokeOpacity="0.32" strokeWidth="0.9" />
+                <circle cx="120" cy="120" r="100" fill="none" stroke="#f43f5e" strokeOpacity="0.12" strokeWidth="0.6" />
+
+                {/* Curved glass specular reflection arc */}
+                <path
+                  d="M 52 72 A 82 82 0 0 1 118 38"
+                  fill="none"
+                  stroke="#e0f2fe"
+                  strokeOpacity="0.34"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 186 168 A 82 82 0 0 1 132 200"
+                  fill="none"
+                  stroke="#7dd3fc"
+                  strokeOpacity="0.18"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+
+                {/* Outer heavy duplex posts */}
+                <line x1="16" y1="120" x2="64" y2="120" stroke="#020617" strokeWidth="2.8" />
+                <line x1="176" y1="120" x2="224" y2="120" stroke="#020617" strokeWidth="2.8" />
+                <line x1="120" y1="16" x2="120" y2="64" stroke="#020617" strokeWidth="2.8" />
+                <line x1="120" y1="176" x2="120" y2="224" stroke="#020617" strokeWidth="2.8" />
+
+                {/* Fine etched crosshair lines */}
+                <line x1="16" y1="120" x2="112" y2="120" stroke="#f8fafc" strokeOpacity="0.82" strokeWidth="0.65" />
+                <line x1="128" y1="120" x2="224" y2="120" stroke="#f8fafc" strokeOpacity="0.82" strokeWidth="0.65" />
+                <line x1="120" y1="16" x2="120" y2="112" stroke="#f8fafc" strokeOpacity="0.82" strokeWidth="0.65" />
+                <line x1="120" y1="128" x2="120" y2="224" stroke="#f8fafc" strokeOpacity="0.82" strokeWidth="0.65" />
+
+                {/* Windage mil-dot ticks */}
+                {[72, 84, 96, 108, 132, 144, 156, 168].map((x) => (
+                  <g key={`wx-${x}`}>
+                    <line x1={x} y1={x % 24 === 0 ? 115.5 : 117.5} x2={x} y2={x % 24 === 0 ? 124.5 : 122.5} stroke="#e2e8f0" strokeOpacity="0.8" strokeWidth="0.7" />
+                    <circle cx={x} cy="120" r="0.9" fill="#f8fafc" fillOpacity="0.9" />
+                  </g>
+                ))}
+
+                {/* Elevation / Bullet Drop Compensator (BDC) ticks */}
+                {[72, 84, 96, 108, 132, 144, 156, 168].map((y) => (
+                  <g key={`wy-${y}`}>
+                    <line
+                      x1={y > 120 && y % 24 === 0 ? 113 : 117}
+                      y1={y}
+                      x2={y > 120 && y % 24 === 0 ? 127 : 123}
+                      y2={y}
+                      stroke={y > 120 ? '#e0f2fe' : '#e2e8f0'}
+                      strokeOpacity="0.8"
+                      strokeWidth="0.7"
+                    />
+                    <circle cx="120" cy={y} r="0.9" fill="#f8fafc" fillOpacity="0.9" />
+                  </g>
+                ))}
+
+                {/* Glowing center precision dot */}
+                <circle cx="120" cy="120" r="4.2" fill="none" stroke={reticleColor} strokeOpacity="0.45" strokeWidth="0.6" />
+                <circle cx="120" cy="120" r="1.5" fill={reticleColor} />
+              </svg>
+
+              {/* Unboxed minimal tabular optics readouts tucked in lower bezel rim */}
+              <div className="absolute bottom-[13%] left-1/2 flex -translate-x-1/2 items-center gap-6 font-mono text-[11px] font-semibold tracking-[0.18em] text-cyan-200/90 tabular-nums drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+                <button
+                  type="button"
+                  onClick={() => onCycleScopeZoom?.()}
+                  className="pointer-events-auto cursor-pointer transition hover:text-white"
+                  title="Scroll wheel or click to zoom (4X / 8X / 12X)"
+                >
+                  {zoomLabel}
+                </button>
+                <span className="h-2.5 w-px bg-cyan-300/35" />
+                <span className={hud.aimTargetHostile ? 'text-rose-400' : 'text-cyan-200/90'}>
+                  RNG {rangeLabel}
+                </span>
+              </div>
+              <div className="absolute bottom-[7%] left-1/2 -translate-x-1/2 font-mono text-[9px] tracking-[0.22em] text-slate-300/55 uppercase">
+                Scroll Zoom
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Dynamic Center Aim Reticle (On Foot or Drive-By) + Holographic Red-Dot ADS */}
       {!hud.isSniperScoped &&
         ((hud.mode === 'foot' &&
           !hud.isSwimming &&
@@ -1293,17 +1401,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             className="pointer-events-none fixed top-1/2 left-1/2 z-0 -translate-x-1/2 -translate-y-1/2"
             aria-hidden="true"
           >
-            <div
-              className={`relative rounded-full border transition-all duration-100 ${
-                hud.isAiming ? 'h-3.5 w-3.5' : 'h-6 w-6'
-              } ${hud.aimTargetHostile ? 'border-[#f43f5e]' : 'border-white/50'}`}
-            >
+            {hud.isRedDotAds ? (
+              <svg viewBox="0 0 64 64" className="h-14 w-14 drop-shadow-[0_0_8px_rgba(244,63,94,0.65)]">
+                <circle cx="32" cy="32" r="18" fill="none" stroke={hud.aimTargetHostile ? '#fb7185' : '#f43f5e'} strokeOpacity="0.82" strokeWidth="1.4" />
+                <line x1="8" y1="32" x2="18" y2="32" stroke="#f43f5e" strokeOpacity="0.85" strokeWidth="1.4" />
+                <line x1="46" y1="32" x2="56" y2="32" stroke="#f43f5e" strokeOpacity="0.85" strokeWidth="1.4" />
+                <line x1="32" y1="8" x2="32" y2="18" stroke="#f43f5e" strokeOpacity="0.85" strokeWidth="1.4" />
+                <line x1="32" y1="46" x2="32" y2="56" stroke="#f43f5e" strokeOpacity="0.85" strokeWidth="1.4" />
+                <circle cx="32" cy="32" r="2.2" fill={hud.aimTargetHostile ? '#fef08a' : '#f43f5e'} />
+              </svg>
+            ) : (
               <div
-                className={`absolute top-1/2 left-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full ${
-                  hud.aimTargetHostile ? 'bg-[#f43f5e]' : 'bg-white/85'
-                }`}
-              />
-            </div>
+                className={`relative rounded-full border transition-all duration-100 ${
+                  hud.isAiming ? 'h-3.5 w-3.5' : 'h-6 w-6'
+                } ${hud.aimTargetHostile ? 'border-[#f43f5e]' : 'border-white/50'}`}
+              >
+                <div
+                  className={`absolute top-1/2 left-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                    hud.aimTargetHostile ? 'bg-[#f43f5e]' : 'bg-white/85'
+                  }`}
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -1398,6 +1517,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               landmarks={hud.landmarks}
               customWaypoint={hud.customWaypoint}
               gpsRoute={hud.gpsRoute}
+              weather={hud.weather}
+              wetness={hud.weatherWetness ?? 0}
               onOpenWorldMap={() => setMapOpen(true)}
             />
             {hud.gpsTurnHint && (
@@ -2541,6 +2662,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 landmarks={hud.landmarks}
                 customWaypoint={hud.customWaypoint}
                 gpsRoute={hud.gpsRoute}
+                weather={hud.weather}
+                wetness={hud.weatherWetness ?? 0}
                 onOpenWorldMap={() => setMapOpen(true)}
               />
               <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-lg border border-white/10 bg-[#080d17]/74 px-1.5 py-1 shadow-md">

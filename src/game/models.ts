@@ -29,6 +29,7 @@ import {
   createClothSpringState,
   createHeroClothUniforms,
 } from './clothWindSystem';
+import { createMuzzleFlashStar, createSculptedWeapon3D } from './weapon3DSystem';
 
 export interface CharacterRig {
   group: THREE.Group;
@@ -93,8 +94,9 @@ export interface CharacterRig {
   rightDumbbell?: THREE.Group;
   weapons?: Partial<Record<WeaponId, THREE.Group>>;
   leftDualWeapons?: Partial<Record<WeaponId, THREE.Group>>;
-  muzzleFlash?: THREE.Mesh;
-  leftMuzzleFlash?: THREE.Mesh;
+  muzzleFlash?: THREE.Object3D;
+  leftMuzzleFlash?: THREE.Object3D;
+  laserBeam?: THREE.Mesh;
   topMat?: THREE.MeshStandardMaterial;
   hemMat?: THREE.MeshStandardMaterial;
   innerShirtMat?: THREE.MeshStandardMaterial;
@@ -497,308 +499,7 @@ export function createHandItemMesh(kind: 'chai' | 'kirana' | 'medical' | 'garmen
 }
 
 export function createWeaponMesh(kind: WeaponId): THREE.Group {
-  const g = new THREE.Group();
-  if (kind === 'fists') {
-    g.visible = false;
-    return g;
-  }
-
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0xb47b44, roughness: 0.65 });
-  const gripMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.78 });
-  const gunmetalMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    metalness: 0.85,
-    roughness: 0.25,
-  });
-  gunmetalMat.userData.isWeaponMetal = true;
-  const steelMat = new THREE.MeshStandardMaterial({
-    color: 0x94a3b8,
-    metalness: 0.9,
-    roughness: 0.2,
-  });
-  const oliveMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.58, metalness: 0.22 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.92, roughness: 0.22 });
-  const suppressorMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.28 });
-  const redDotHousingMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.8, roughness: 0.3 });
-  const redDotLensMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
-
-  const addAttachments = (supZ: number, supY: number, opticZ: number, opticY: number) => {
-    const sup = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.14, 10), suppressorMat);
-    sup.rotation.x = Math.PI / 2;
-    sup.position.set(0, supY, supZ);
-    sup.userData.isSuppressor = true;
-    sup.visible = false;
-    g.add(sup);
-
-    const opticGroup = new THREE.Group();
-    opticGroup.userData.isRedDot = true;
-    opticGroup.visible = false;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.024, 0.055), redDotHousingMat);
-    base.position.set(0, opticY, opticZ);
-    const reticle = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.018, 0.008), redDotLensMat);
-    reticle.position.set(0, opticY + 0.014, opticZ);
-    opticGroup.add(base, reticle);
-    g.add(opticGroup);
-  };
-
-  if (kind === 'bat') {
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.24, 10), gripMat);
-    handle.position.set(0, -0.02, 0.06);
-    handle.rotation.x = Math.PI * 0.45;
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.024, 0.58, 12), woodMat);
-    barrel.position.set(0, 0.03, 0.43);
-    barrel.rotation.x = Math.PI * 0.45;
-    barrel.castShadow = true;
-    g.add(handle, barrel);
-  } else if (kind === 'katana') {
-    const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.021, 0.24, 10), gripMat);
-    hilt.rotation.x = Math.PI / 2;
-    hilt.position.set(0, 0.0, 0.04);
-    const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.014, 12), goldMat);
-    tsuba.rotation.x = Math.PI / 2;
-    tsuba.position.set(0, 0.0, 0.16);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.038, 0.78), steelMat);
-    blade.position.set(0, 0.006, 0.55);
-    blade.castShadow = true;
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.012, 0.78), goldMat);
-    edge.position.set(0, 0.024, 0.55);
-    g.add(hilt, tsuba, blade, edge);
-  } else if (kind === 'pistol') {
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.125, 0.052), gripMat);
-    grip.position.set(0, -0.048, 0.01);
-    grip.rotation.x = 0.22;
-    const triggerGuard = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.005, 6, 10), gunmetalMat);
-    triggerGuard.rotation.y = Math.PI / 2;
-    triggerGuard.position.set(0, -0.008, 0.055);
-    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.052, 0.24), gunmetalMat);
-    slide.position.set(0, 0.024, 0.095);
-    slide.castShadow = true;
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 8), steelMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.026, 0.23);
-    g.add(grip, triggerGuard, slide, barrel);
-    addAttachments(0.32, 0.026, 0.09, 0.056);
-  } else if (kind === 'smg') {
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.12, 0.048), gripMat);
-    grip.position.set(0, -0.045, 0.0);
-    grip.rotation.x = 0.18;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.078, 0.28), gunmetalMat);
-    body.position.set(0, 0.024, 0.09);
-    body.castShadow = true;
-    const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 10), steelMat);
-    shroud.rotation.x = Math.PI / 2;
-    shroud.position.set(0, 0.03, 0.28);
-    const extMag = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.18, 0.042), gripMat);
-    extMag.position.set(0, -0.09, 0.14);
-    extMag.rotation.x = 0.12;
-    const foregrip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.09, 8), gripMat);
-    foregrip.position.set(0, -0.042, 0.23);
-    const wireStock = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.05, 0.15), steelMat);
-    wireStock.position.set(0, 0.02, -0.1);
-    g.add(grip, body, shroud, extMag, foregrip, wireStock);
-    addAttachments(0.42, 0.03, 0.11, 0.072);
-  } else if (kind === 'shotgun') {
-    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.09, 0.25), woodMat);
-    stock.position.set(0, -0.015, -0.09);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.11, 0.048), gripMat);
-    grip.position.set(0, -0.045, 0.01);
-    grip.rotation.x = 0.24;
-    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.078, 0.24), gunmetalMat);
-    receiver.position.set(0, 0.022, 0.11);
-    receiver.castShadow = true;
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.54, 10), steelMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.045, 0.48);
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.44, 8), gunmetalMat);
-    tube.rotation.x = Math.PI / 2;
-    tube.position.set(0, 0.01, 0.43);
-    const pump = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.22, 10), woodMat);
-    pump.rotation.x = Math.PI / 2;
-    pump.position.set(0, 0.005, 0.41);
-    g.add(stock, grip, receiver, barrel, tube, pump);
-    addAttachments(0.79, 0.045, 0.12, 0.068);
-  } else if (kind === 'rifle') {
-    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.1, 0.24), woodMat);
-    stock.position.set(0, 0.0, -0.1);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.12, 0.046), gripMat);
-    grip.position.set(0, -0.048, 0.0);
-    grip.rotation.x = 0.22;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.084, 0.34), gunmetalMat);
-    body.position.set(0, 0.025, 0.14);
-    body.castShadow = true;
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.4, 10), steelMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.038, 0.46);
-    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.18, 0.072), gripMat);
-    mag.position.set(0, -0.088, 0.19);
-    mag.rotation.x = 0.26;
-    const forend = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.19), woodMat);
-    forend.position.set(0, 0.016, 0.34);
-    g.add(stock, grip, body, barrel, mag, forend);
-    addAttachments(0.71, 0.038, 0.15, 0.074);
-  } else if (kind === 'sniper') {
-    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.11, 0.28), gripMat);
-    stock.position.set(0, -0.01, -0.12);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.12, 0.048), gripMat);
-    grip.position.set(0, -0.048, 0.0);
-    grip.rotation.x = 0.22;
-    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.08, 0.36), gunmetalMat);
-    receiver.position.set(0, 0.025, 0.14);
-    receiver.castShadow = true;
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.62, 10), steelMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.038, 0.6);
-    const brake = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.036, 0.07), gunmetalMat);
-    brake.position.set(0, 0.038, 0.92);
-    const scopeTube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.022, 0.28, 12), gunmetalMat);
-    scopeTube.rotation.x = Math.PI / 2;
-    scopeTube.position.set(0, 0.092, 0.16);
-    const scopeLens = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.022, 0.01, 10),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
-    );
-    scopeLens.rotation.x = Math.PI / 2;
-    scopeLens.position.set(0, 0.092, 0.305);
-    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.11, 0.08), gripMat);
-    mag.position.set(0, -0.05, 0.18);
-    g.add(stock, grip, receiver, barrel, brake, scopeTube, scopeLens, mag);
-    addAttachments(0.99, 0.038, 0.16, 0.125);
-  } else if (kind === 'rpg') {
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.052, 1.04, 14), oliveMat);
-    tube.rotation.x = Math.PI / 2;
-    tube.position.set(0, 0.04, 0.16);
-    tube.castShadow = true;
-    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.05, 0.16, 12), steelMat);
-    exhaust.rotation.x = Math.PI / 2;
-    exhaust.position.set(0, 0.04, -0.4);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.13, 0.048), gripMat);
-    grip.position.set(0, -0.045, 0.02);
-    const foregrip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.11, 0.044), gripMat);
-    foregrip.position.set(0, -0.04, 0.25);
-    const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.078, 0.24, 12), oliveMat);
-    warhead.rotation.x = Math.PI / 2;
-    warhead.position.set(0, 0.04, 0.78);
-    g.add(tube, exhaust, grip, foregrip, warhead);
-  } else if (kind === 'chainsaw') {
-    const engineBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.19, 0.28),
-      new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.42, metalness: 0.25 }),
-    );
-    engineBody.position.set(0, 0.03, 0.05);
-    engineBody.castShadow = true;
-    const topHandle = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.015, 6, 12), gripMat);
-    topHandle.rotation.y = Math.PI / 2;
-    topHandle.position.set(0, 0.13, 0.04);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.11, 0.62), steelMat);
-    bar.position.set(0, 0.015, 0.46);
-    bar.castShadow = true;
-    const chainStrip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.13, 0.64), gunmetalMat);
-    chainStrip.position.set(0, 0.015, 0.46);
-    const muffler = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.09), gunmetalMat);
-    muffler.position.set(0.08, 0.02, 0.06);
-    g.add(engineBody, topHandle, bar, chainStrip, muffler);
-  } else if (kind === 'minigun') {
-    const motorHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 12), gunmetalMat);
-    motorHousing.rotation.x = Math.PI / 2;
-    motorHousing.position.set(0, 0.02, 0.08);
-    motorHousing.castShadow = true;
-    const topGrip = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 6, 12), gripMat);
-    topGrip.position.set(0, 0.14, 0.02);
-    const ammoDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.24, 12), oliveMat);
-    ammoDrum.rotation.z = Math.PI / 2;
-    ammoDrum.position.set(0.06, -0.1, 0.12);
-
-    const barrelCluster = new THREE.Group();
-    barrelCluster.position.set(0, 0.02, 0.56);
-    barrelCluster.userData.isMinigunBarrels = true;
-    for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * Math.PI * 2;
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.64, 8), steelMat);
-      b.rotation.x = Math.PI / 2;
-      b.position.set(Math.cos(ang) * 0.055, Math.sin(ang) * 0.055, 0);
-      barrelCluster.add(b);
-    }
-    const clampRing = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.012, 6, 14), gunmetalMat);
-    clampRing.position.set(0, 0, 0.22);
-    barrelCluster.add(clampRing);
-    g.add(motorHousing, topGrip, ammoDrum, barrelCluster);
-  } else if (kind === 'grenade') {
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), oliveMat);
-    body.scale.set(0.88, 1.15, 0.88);
-    body.position.set(0, 0.01, 0.03);
-    const fuze = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.035, 8), steelMat);
-    fuze.position.set(0, 0.075, 0.03);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.004, 6, 10), goldMat);
-    ring.position.set(0.02, 0.08, 0.03);
-    g.add(body, fuze, ring);
-  } else if (kind === 'katta') {
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.11, 0.055), woodMat);
-    grip.position.set(0, -0.04, 0.0);
-    grip.rotation.x = 0.45;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.055, 0.16), gunmetalMat);
-    body.position.set(0, 0.02, 0.09);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.24, 10), steelMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.035, 0.24);
-    g.add(grip, body, barrel);
-  } else if (kind === 'taser') {
-    const taserMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4, metalness: 0.3 });
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.115, 0.048), gripMat);
-    grip.position.set(0, -0.045, 0.0);
-    grip.rotation.x = 0.24;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.058, 0.22), taserMat);
-    body.position.set(0, 0.022, 0.085);
-    const prongL = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.045, 6), steelMat);
-    prongL.rotation.x = Math.PI / 2;
-    prongL.position.set(-0.014, 0.022, 0.21);
-    const prongR = prongL.clone();
-    prongR.position.x = 0.014;
-    g.add(grip, body, prongL, prongR);
-  } else if (kind === 'flamethrower') {
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.38, metalness: 0.45 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.48), gunmetalMat);
-    body.position.set(0, 0.02, 0.18);
-    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.26, 12), redMat);
-    tank.rotation.x = Math.PI / 2;
-    tank.position.set(0.06, -0.07, 0.22);
-    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.032, 0.26, 10), steelMat);
-    nozzle.rotation.x = Math.PI / 2;
-    nozzle.position.set(0, 0.03, 0.54);
-    const pilot = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-    pilot.position.set(0, 0.03, 0.68);
-    g.add(body, tank, nozzle, pilot);
-  } else if (kind === 'stinger') {
-    const camGreen = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.55 });
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.062, 1.15, 14), camGreen);
-    tube.rotation.x = Math.PI / 2;
-    tube.position.set(0, 0.05, 0.18);
-    const seeker = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.14), gunmetalMat);
-    seeker.position.set(0, 0.05, 0.78);
-    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
-    lens.position.set(0, 0.05, 0.85);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.13, 0.05), gripMat);
-    grip.position.set(0, -0.04, 0.04);
-    g.add(tube, seeker, lens, grip);
-  } else if (kind === 'sticky_c4') {
-    const brick = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.085), oliveMat);
-    brick.position.set(0, 0.01, 0.04);
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-    led.position.set(0.03, 0.038, 0.04);
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.018, 0.05), gunmetalMat);
-    pad.position.set(-0.02, 0.036, 0.04);
-    g.add(brick, led, pad);
-  } else if (kind === 'molotov') {
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0x15803d, transparent: true, opacity: 0.78, roughness: 0.15 }));
-    glass.position.set(0, 0.02, 0.03);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.028, 0.06, 8), new THREE.MeshStandardMaterial({ color: 0x15803d, transparent: true, opacity: 0.78 }));
-    neck.position.set(0, 0.12, 0.03);
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.08, 8), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-    flame.position.set(0, 0.17, 0.03);
-    g.add(glass, neck, flame);
-  }
-
-  g.visible = false;
-  return g;
+  return createSculptedWeapon3D(kind);
 }
 
 export function createLootPickupMesh(kind: LootPickupKind): THREE.Group {
@@ -1673,13 +1374,28 @@ export function createProtagonistCharacter(
     wMesh.position.set(0, 0, 0.015);
     handGripPivot.add(wMesh);
   }
-  const muzzleFlash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.085, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a }),
-  );
+  const muzzleFlash = createMuzzleFlashStar(1.0);
   muzzleFlash.position.set(0, 0.03, 0.3);
   muzzleFlash.visible = false;
   handGripPivot.add(muzzleFlash);
+
+  // Unit-length tactical laser beam (+Z), scaled dynamically to hit distance
+  const laserGeo = new THREE.CylinderGeometry(0.0022, 0.0022, 1, 6);
+  laserGeo.rotateX(Math.PI / 2);
+  laserGeo.translate(0, 0, 0.5);
+  const laserBeam = new THREE.Mesh(
+    laserGeo,
+    new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  laserBeam.frustumCulled = false;
+  laserBeam.visible = false;
+  handGripPivot.add(laserBeam);
 
   const leftHandGripPivot = new THREE.Group();
   leftHandGripPivot.position.set(0, -0.27, 0.012);
@@ -1696,10 +1412,7 @@ export function createProtagonistCharacter(
     lwMesh.visible = false;
     leftHandGripPivot.add(lwMesh);
   }
-  const leftMuzzleFlash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.085, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a }),
-  );
+  const leftMuzzleFlash = createMuzzleFlashStar(0.88);
   leftMuzzleFlash.position.set(0, 0.03, 0.3);
   leftMuzzleFlash.visible = false;
   leftHandGripPivot.add(leftMuzzleFlash);
@@ -2450,6 +2163,7 @@ export function createProtagonistCharacter(
     leftDualWeapons,
     muzzleFlash,
     leftMuzzleFlash,
+    laserBeam,
     topMat,
     hemMat,
     innerShirtMat,
@@ -3068,7 +2782,7 @@ export function createNpcCharacter(
   group.add(shadow);
 
   let npcWeapons: Partial<Record<WeaponId, THREE.Group>> | undefined;
-  let npcMuzzle: THREE.Mesh | undefined;
+  let npcMuzzle: THREE.Object3D | undefined;
   let npcGripPivot: THREE.Group | undefined;
   if (weaponKind && weaponKind !== 'fists') {
     npcGripPivot = new THREE.Group();
@@ -3084,13 +2798,19 @@ export function createNpcCharacter(
     wMesh.position.set(0, 0, 0.015);
     npcGripPivot.add(wMesh);
     npcWeapons = { [weaponKind]: wMesh };
-    npcMuzzle = new THREE.Mesh(
-      new THREE.SphereGeometry(0.07, 6, 6),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a }),
-    );
-    const muzzleZ =
-      weaponKind === 'shotgun' || weaponKind === 'rifle' ? 0.68 : weaponKind === 'smg' ? 0.36 : 0.28;
-    npcMuzzle.position.set(0, 0.03, muzzleZ);
+    npcMuzzle = createMuzzleFlashStar(0.75);
+    const anchors = wMesh.userData.anchors as { muzzleLocal?: THREE.Vector3 } | undefined;
+    if (anchors?.muzzleLocal) {
+      npcMuzzle.position.set(
+        anchors.muzzleLocal.x,
+        anchors.muzzleLocal.y,
+        anchors.muzzleLocal.z + 0.015,
+      );
+    } else {
+      const muzzleZ =
+        weaponKind === 'shotgun' || weaponKind === 'rifle' ? 0.68 : weaponKind === 'smg' ? 0.36 : 0.28;
+      npcMuzzle.position.set(0, 0.03, muzzleZ);
+    }
     npcMuzzle.visible = false;
     npcGripPivot.add(npcMuzzle);
   }

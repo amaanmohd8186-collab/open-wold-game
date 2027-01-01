@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { LandmarkInfo, MinimapBlip } from '../game/types';
+import { LandmarkInfo, MinimapBlip, WeatherType } from '../game/types';
 
 interface MinimapProps {
   playerX: number;
@@ -10,6 +10,8 @@ interface MinimapProps {
   landmarks: LandmarkInfo[];
   customWaypoint: { x: number; z: number } | null;
   gpsRoute?: Array<{ x: number; z: number }>;
+  weather?: WeatherType;
+  wetness?: number;
   onOpenWorldMap?: () => void;
 }
 
@@ -94,6 +96,8 @@ export const Minimap: React.FC<MinimapProps> = ({
   landmarks,
   customWaypoint,
   gpsRoute,
+  weather = 'clear',
+  wetness = 0,
   onOpenWorldMap,
 }) => {
   const [tilt3d, setTilt3d] = useState(true);
@@ -567,14 +571,30 @@ export const Minimap: React.FC<MinimapProps> = ({
           </svg>
         </div>
 
-        {/* Horizon atmospheric depth vignette for 3D GPS visor feel */}
+        {/* Horizon atmospheric depth + live weather visor tint */}
         <div
-          className={`pointer-events-none absolute inset-0 ${
-            tilt3d
-              ? 'bg-gradient-to-b from-[#04111d]/82 via-transparent to-[#04111d]/45'
-              : 'bg-gradient-to-b from-[#04111d]/22 via-transparent to-[#04111d]/25'
+          className={`pointer-events-none absolute inset-0 transition-colors duration-700 ${
+            weather === 'storm'
+              ? 'bg-gradient-to-b from-[#0f172a]/88 via-[#1e293b]/20 to-[#020617]/55'
+              : weather === 'rain'
+                ? 'bg-gradient-to-b from-[#0c2033]/82 via-[#0f344d]/16 to-[#04111d]/48'
+                : tilt3d
+                  ? 'bg-gradient-to-b from-[#04111d]/82 via-transparent to-[#04111d]/45'
+                  : 'bg-gradient-to-b from-[#04111d]/22 via-transparent to-[#04111d]/25'
           }`}
         />
+
+        {/* Subtle North compass tick around radar bezel */}
+        <div
+          className="pointer-events-none absolute top-0.5 right-1 font-mono text-[8px] font-bold tracking-widest text-[#bae6fd]/85 tabular-nums drop-shadow"
+          aria-hidden="true"
+        >
+          {(() => {
+            const deg = ((Math.round((-playerHeading * 180) / Math.PI) % 360) + 360) % 360;
+            const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+            return `${dirs[Math.round(deg / 45) % 8]} ${deg}°`;
+          })()}
+        </div>
 
         {/* Compact 3D / 2D Projection Toggle */}
         <button
@@ -593,8 +613,17 @@ export const Minimap: React.FC<MinimapProps> = ({
           M
         </span>
       </div>
-      <div className="max-w-[82px] truncate px-0.5 text-[9px] font-semibold tracking-wide text-[#f8fafc]/90 sm:max-w-[114px] sm:text-[10px] lg:max-w-[152px] [@media(max-height:500px)]:hidden">
-        {district}
+      <div className="flex max-w-[152px] items-center gap-1.5 px-0.5 text-[9px] font-semibold tracking-wide text-[#f8fafc]/90 sm:text-[10px] [@media(max-height:500px)]:hidden">
+        <span className="truncate">{district}</span>
+        {weather !== 'clear' && (
+          <>
+            <span className="text-white/35" aria-hidden="true">·</span>
+            <span className="shrink-0 font-mono text-[8px] font-medium tracking-wider text-[#7dd3fc] uppercase tabular-nums">
+              {weather === 'storm' ? 'Storm' : 'Rain'}
+              {wetness > 0.15 ? ` ${Math.round(wetness * 100)}%` : ''}
+            </span>
+          </>
+        )}
       </div>
     </div>
   );

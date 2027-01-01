@@ -172,6 +172,11 @@ import {
 import { UltraVfxPack, type UltraVfxUiState } from './ultraVfxPack';
 import { MumbaiMeterDownPack, type MeterDownUiState } from './mumbaiMeterDownPack';
 import {
+  getWeaponAnchorWorld,
+  solveWeaponGripPose,
+  type WeaponAnchorMeta,
+} from './weapon3DSystem';
+import {
   PhotocinematicCharacterPack,
   type PhotocinematicUiState,
 } from './photocinematicCharacterPack';
@@ -180,6 +185,8 @@ import {
   type PhotocinematicWorldUiState,
 } from './photocinematicMasterPack';
 import { StreetAndInteriorRealismPack } from './streetAndInteriorRealismPack';
+import { World3DDetailPack } from './world3DDetailPack';
+import { VolumetricWeatherFX } from './volumetricWeatherFX';
 import { GhatHillsAndNaturePack } from './ghatHillsAndNaturePack';
 import { BikeIkAndRacingPack } from './bikeIkAndRacingPack';
 import {
@@ -1283,6 +1290,13 @@ export class LeonidaEngine {
   private firingHeld = false;
   private isAiming = false;
   private isCrouching = false;
+  private scopeZoomLevel: 1 | 2 | 3 = 1;
+  private scopeSwayX = 0;
+  private scopeSwayY = 0;
+  private scopeRecoil = 0;
+  private scopeRangeMeters = 0;
+  private gunRecoilSpring = 0;
+  private readonly _muzzleWorld = new THREE.Vector3();
   private dodgeTimer = 0;
   private dodgeDirX = 0;
   private dodgeDirZ = 0;
@@ -1401,6 +1415,11 @@ export class LeonidaEngine {
   private photoChar: PhotocinematicCharacterPack | null = null;
   private photoMaster: PhotocinematicMasterPack | null = null;
   private streetInteriorRealism: StreetAndInteriorRealismPack | null = null;
+  private world3DDetail: World3DDetailPack | null = null;
+  private volumetricWeatherFX: VolumetricWeatherFX | null = null;
+  private weatherWetness = 0;
+  private windStrength = 0.25;
+  private tireSprayAccum = 0;
   private ghatHills: GhatHillsAndNaturePack | null = null;
   private bikeIkRacing: BikeIkAndRacingPack | null = null;
   private actionWeatherPack: BharatActionAndWeatherPack | null = null;
@@ -3090,6 +3109,16 @@ export class LeonidaEngine {
       this.isSoftwareGl,
       maxAniso,
     );
+    this.world3DDetail = new World3DDetailPack({
+      scene: this.scene,
+      colliders: this.world.colliders,
+      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+      isTouchDevice: this.isTouchDevice,
+      isSoftwareGl: this.isSoftwareGl,
+    });
+    this.scene.add(this.world3DDetail.root);
+    this.volumetricWeatherFX = new VolumetricWeatherFX(this.isTouchDevice, this.isSoftwareGl);
+    this.scene.add(this.volumetricWeatherFX.root);
     this.bikeIkRacing = new BikeIkAndRacingPack(
       this.scene,
       (x, z) => this.world.getSurfaceHeight(x, z),
@@ -3462,6 +3491,7 @@ export class LeonidaEngine {
     window.addEventListener('blur', this.handleBlur);
     this.renderer.domElement.addEventListener('pointerdown', this.handleCanvasPointerDown);
     this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
+    this.renderer.domElement.addEventListener('wheel', this.handleWheel, { passive: false });
     window.addEventListener('pointerup', this.handleGlobalPointerUp);
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
@@ -3525,11 +3555,29 @@ export class LeonidaEngine {
         rig.backWeaponGroup.visible =
           isActive && hasHeavy && !holdingHeavy && !hasLootBag && !this.isSwimming;
       }
+      const activeWepObj = rig.weapons?.[this.equippedWeapon];
+      const activeAnchors = activeWepObj?.userData?.anchors as WeaponAnchorMeta | undefined;
+      const useSup =
+        this.weaponMods.suppressor &&
+        (this.equippedWeapon === 'pistol' ||
+          this.equippedWeapon === 'smg' ||
+          this.equippedWeapon === 'rifle' ||
+          this.equippedWeapon === 'sniper');
       if (rig.muzzleFlash) {
-        rig.muzzleFlash.position.set(0, my, mz + (this.weaponMods.suppressor ? 0.1 : 0));
+        if (activeAnchors) {
+          const mLocal = useSup ? activeAnchors.suppressedMuzzleLocal : activeAnchors.muzzleLocal;
+          rig.muzzleFlash.position.set(mLocal.x, mLocal.y, mLocal.z + 0.015);
+        } else {
+          rig.muzzleFlash.position.set(0, my, mz + (useSup ? 0.1 : 0));
+        }
       }
       if (rig.leftMuzzleFlash) {
-        rig.leftMuzzleFlash.position.set(0, my, mz + (this.weaponMods.suppressor ? 0.1 : 0));
+        if (activeAnchors) {
+          const mLocal = useSup ? activeAnchors.suppressedMuzzleLocal : activeAnchors.muzzleLocal;
+          rig.leftMuzzleFlash.position.set(mLocal.x, mLocal.y, mLocal.z + 0.015);
+        } else {
+          rig.leftMuzzleFlash.position.set(0, my, mz + (useSup ? 0.1 : 0));
+        }
       }
       const canDualNow =
         isActive &&
@@ -3545,11 +3593,13 @@ export class LeonidaEngine {
             lwMesh.traverse((child) => {
               if (child.userData.isSuppressor) child.visible = this.weaponMods.suppressor;
               else if (child.userData.isRedDot) child.visible = this.weaponMods.redDot;
+              else if (child.userData.isExtMag) child.visible = this.weaponMods.extMag;
               if (child instanceof THREE.Mesh) {
                 const mat = child.material as THREE.MeshStandardMaterial;
                 if (mat?.userData?.isWeaponMetal) {
-                  mat.color.setHex(this.weaponMods.goldFinish ? 0xfacc15 : 0x1e293b);
-                  mat.metalness = this.weaponMods.goldFinish ? 0.94 : 0.85;
+                  mat.color.setHex(this.weaponMods.goldFinish ? 0xfacc15 : 0x94a3b8);
+                  mat.metalness = this.weaponMods.goldFinish ? 0.94 : 0.88;
+                  mat.roughness = this.weaponMods.goldFinish ? 0.2 : 0.26;
                 }
               }
             });
@@ -3571,12 +3621,15 @@ export class LeonidaEngine {
               child.visible = this.weaponMods.suppressor;
             } else if (child.userData.isRedDot) {
               child.visible = this.weaponMods.redDot;
+            } else if (child.userData.isExtMag) {
+              child.visible = this.weaponMods.extMag;
             }
             if (child instanceof THREE.Mesh) {
               const mat = child.material as THREE.MeshStandardMaterial;
               if (mat?.userData?.isWeaponMetal) {
-                mat.color.setHex(this.weaponMods.goldFinish ? 0xfacc15 : 0x1e293b);
-                mat.metalness = this.weaponMods.goldFinish ? 0.94 : 0.85;
+                mat.color.setHex(this.weaponMods.goldFinish ? 0xfacc15 : 0x94a3b8);
+                mat.metalness = this.weaponMods.goldFinish ? 0.94 : 0.88;
+                mat.roughness = this.weaponMods.goldFinish ? 0.2 : 0.26;
               }
             }
           });
@@ -3617,6 +3670,25 @@ export class LeonidaEngine {
   private handleContextMenu = (e: MouseEvent) => {
     e.preventDefault();
   };
+
+  private handleWheel = (e: WheelEvent) => {
+    if (this.phase === 'playing' && this.isAiming && this.equippedWeapon === 'sniper' && !this.currentVehicle) {
+      e.preventDefault();
+      if (e.deltaY < 0) {
+        this.scopeZoomLevel = this.scopeZoomLevel === 1 ? 2 : this.scopeZoomLevel === 2 ? 3 : 3;
+      } else if (e.deltaY > 0) {
+        this.scopeZoomLevel = this.scopeZoomLevel === 3 ? 2 : this.scopeZoomLevel === 2 ? 1 : 1;
+      }
+      gameAudio.playReloadClick();
+      this.emitHud();
+    }
+  };
+
+  public cycleScopeZoom(): void {
+    this.scopeZoomLevel = this.scopeZoomLevel === 1 ? 2 : this.scopeZoomLevel === 2 ? 3 : 1;
+    gameAudio.playReloadClick();
+    this.emitHud();
+  }
 
   private handleDeviceOrientation = (e: DeviceOrientationEvent) => {
     if (!this.gyroSteerEnabled || !this.currentVehicle) return;
@@ -8922,6 +8994,7 @@ export class LeonidaEngine {
     this.fullEffectsPack?.spawnShockwave(x, y, z, Math.max(9, radius * 1.15), 0xfef08a, 0.65);
     this.nextGenRealism?.blastPropsAt(x, y, z, Math.max(7.5, radius * 1.15), 18);
     this.nextGenWorldFX?.spawnBlastCrater(x, z, Math.max(2.6, radius * 0.45));
+    this.volumetricWeatherFX?.spawnExplosionFX(x, y, z, Math.max(0.85, radius / 6.5));
     this.gunfireAlertTimer = Math.max(this.gunfireAlertTimer, 7.5);
     this.gta4World?.scatterBirdsAt(x, z, 42);
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
@@ -9373,6 +9446,14 @@ export class LeonidaEngine {
         this.gunfireAlertTimer = 1.6;
       }
       this.muzzleFlashTimer = silenced ? 0.03 : 0.06;
+      this.gunRecoilSpring = 1.0;
+      this.scopeRecoil = 1.0;
+      if (this.activeRig.muzzleFlash) {
+        this.activeRig.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
+      }
+      if (this.activeRig.leftMuzzleFlash) {
+        this.activeRig.leftMuzzleFlash.rotation.z = Math.random() * Math.PI * 2;
+      }
       this.cameraShake = Math.max(
         this.cameraShake,
         w.id === 'shotgun' || w.id === 'katta' || w.id === 'sniper'
@@ -9413,9 +9494,22 @@ export class LeonidaEngine {
                     ? 0.002
                     : 0.018) * redDotTight;
       const floorY = this.activeInterior ? -40 : this.world.getSurfaceHeight(originX, originZ);
-      const startX = originX + Math.sin(aimYaw) * 0.85;
-      const startY = floorY + (this.isCrouching ? 1.05 : 1.38);
-      const startZ = originZ + Math.cos(aimYaw) * 0.85;
+      let startX = originX + Math.sin(aimYaw) * 0.85;
+      let startY = floorY + (this.isCrouching ? 1.05 : 1.38);
+      let startZ = originZ + Math.cos(aimYaw) * 0.85;
+      if (!inVehicle && this.activeRig.handGripPivot) {
+        const wPos = getWeaponAnchorWorld(
+          this.activeRig.weapons?.[w.id],
+          this.activeRig.handGripPivot,
+          silenced ? 'suppressedMuzzleLocal' : 'muzzleLocal',
+          this._muzzleWorld,
+        );
+        if (wPos && Math.hypot(wPos.x - originX, wPos.z - originZ) < 2.2) {
+          startX = wPos.x;
+          startY = wPos.y;
+          startZ = wPos.z;
+        }
+      }
       const bSpeed = w.id === 'sniper' ? 128 : w.id === 'minigun' ? 92 : 82;
       const sharpMul = this.sharpshooterBonus ? 1.15 : 1.0;
       const skillMul = 1 + (this.skills.shooting / 100) * 0.25;
@@ -10059,6 +10153,7 @@ export class LeonidaEngine {
     this.fullEffectsPack?.spawnShockwave(v.x, v.y + 0.25, v.z, 13.5, 0xf97316, 0.7);
     this.nextGenRealism?.blastPropsAt(v.x, v.y + 0.35, v.z, 11.5, 22);
     this.nextGenWorldFX?.spawnBlastCrater(v.x, v.z, 4.2);
+    this.volumetricWeatherFX?.spawnExplosionFX(v.x, v.y + 0.5, v.z, 1.3);
     this.nextGenWorldFX?.detachVehiclePart(v.x, v.y, v.z, v.vx, v.vz, true);
     this.gunfireAlertTimer = Math.max(this.gunfireAlertTimer, 8.0);
     const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
@@ -13769,6 +13864,67 @@ export class LeonidaEngine {
         getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
         cameraQuat: this.camera.quaternion,
       });
+      // Smooth real-time weather wetness & wind dynamics driving 3D puddles, flora, clouds & tire spray
+      const targetWet =
+        this.weather === 'storm' ? 1.0 : this.weather === 'rain' ? 0.78 : 0.0;
+      const wetRate = targetWet > this.weatherWetness ? 0.22 : 0.08;
+      this.weatherWetness += (targetWet - this.weatherWetness) * Math.min(1, dt * wetRate * 4.5);
+      const targetWind =
+        this.weather === 'storm' ? 1.0 : this.weather === 'rain' ? 0.62 : 0.22;
+      this.windStrength += (targetWind - this.windStrength) * Math.min(1, dt * 1.4);
+      const hour = this.gameTimeHours;
+      const nightFactor =
+        hour >= 20 || hour < 5.5
+          ? 1.0
+          : hour >= 18
+            ? (hour - 18) / 2
+            : hour < 7
+              ? 1 - (hour - 5.5) / 1.5
+              : 0;
+      this.world3DDetail?.update({
+        dt,
+        elapsed: this.elapsed,
+        visible: ngMain && !ngIndoors,
+        weather: this.weather,
+        wetness: this.weatherWetness,
+        windStrength: this.windStrength,
+        nightFactor: THREE.MathUtils.clamp(nightFactor, 0, 1),
+        lightningFlash: this.lightningFlash,
+      });
+      this.volumetricWeatherFX?.update({
+        dt,
+        elapsed: this.elapsed,
+        visible: true,
+        isIndoors: ngIndoors,
+        playerX: apX,
+        playerZ: apZ,
+        weather: this.weather,
+        wetness: this.weatherWetness,
+        windStrength: this.windStrength,
+        nightFactor: THREE.MathUtils.clamp(nightFactor, 0, 1),
+        lightningFlash: this.lightningFlash,
+        getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+      });
+      // Wet-tire puddle spray plumes when driving through rain puddles
+      if (veh && !ngAir && !ngWater && ngMain && this.weatherWetness > 0.18 && Math.abs(veh.speed) > 4) {
+        const puddleHit = this.world3DDetail?.getPuddleHitAt(veh.x, veh.z) ?? 0;
+        if (puddleHit > 0.05) {
+          this.tireSprayAccum += dt * (12 + Math.abs(veh.speed) * 0.9);
+          while (this.tireSprayAccum >= 1) {
+            this.tireSprayAccum -= 1;
+            const sinH = Math.sin(veh.heading);
+            const cosH = Math.cos(veh.heading);
+            const side = Math.random() > 0.5 ? 0.72 : -0.72;
+            this.volumetricWeatherFX?.spawnTireSpray(
+              veh.x - sinH * 1.1 + cosH * side,
+              veh.y,
+              veh.z - cosH * 1.1 - sinH * side,
+              veh.vx,
+              veh.vz,
+            );
+          }
+        }
+      }
       this.bharatProPack?.update(
         dt,
         apX,
@@ -15083,6 +15239,7 @@ export class LeonidaEngine {
             if (Math.hypot(v.x - b.x, v.z - b.z) < 1.85) {
               this.spawnBurst(b.x, b.y, b.z, 6, 0xfbbf24, 4.2);
               this.nextGenWorldFX?.spawnBulletMark(b.x, b.z);
+              this.volumetricWeatherFX?.spawnImpactFX(b.x, b.y, b.z);
               gameAudio.playImpact(0.35);
               gameAudio.playRicochet();
               this.damageVehicle(v, b.damage * 0.68, true);
@@ -15129,6 +15286,7 @@ export class LeonidaEngine {
           }
           this.spawnBurst(b.x, b.y, b.z, 6, 0xf43f5e, 3.8);
           this.nextGenWorldFX?.spawnBulletMark(b.x, b.z);
+          this.volumetricWeatherFX?.spawnImpactFX(b.x, b.y, b.z);
           b.active = false;
           _dummyScale.set(0, 0, 0);
           _dummyPos.set(0, -50, 0);
@@ -15699,14 +15857,26 @@ export class LeonidaEngine {
 
     if (targetNpc) {
       this.partnerHeading = Math.atan2(targetNpc.x - this.partnerX, targetNpc.z - this.partnerZ);
-      rig.rightShoulder.rotation.set(-1.34, 0.08, 0);
-      rig.rightForearm.rotation.x = -0.22;
-      rig.handGripPivot?.rotation.set(Math.PI / 2, 0, 0);
-      rig.leftShoulder.rotation.set(-1.12, 0.45, 0.2);
-      rig.leftForearm.rotation.x = -0.6;
+      solveWeaponGripPose({
+        hipGroup: rig.hipGroup,
+        rightShoulder: rig.rightShoulder,
+        rightForearm: rig.rightForearm,
+        handGripPivot: rig.handGripPivot,
+        leftShoulder: rig.leftShoulder,
+        leftForearm: rig.leftForearm,
+        leftHandGripPivot: rig.leftHandGripPivot,
+        weaponId: 'pistol',
+        weaponMesh: rig.weapons?.pistol,
+        aiming: true,
+        recoilKick: Math.max(0, (this.partnerAttackCooldown - 0.65) / 0.17),
+        isHero: true,
+      });
       if (this.partnerAttackCooldown <= 0) {
         this.partnerAttackCooldown = 0.82;
-        if (rig.muzzleFlash) rig.muzzleFlash.visible = true;
+        if (rig.muzzleFlash) {
+          rig.muzzleFlash.visible = true;
+          rig.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
+        }
         gameAudio.playGunshot('pistol');
         const floorY = this.world.getSurfaceHeight(this.partnerX, this.partnerZ);
         this.spawnBullet(
@@ -15726,22 +15896,37 @@ export class LeonidaEngine {
       rig.rightThigh.rotation.x = -s * 0.55;
       rig.leftShin.rotation.x = Math.max(0.05, -s * 0.5);
       rig.rightShin.rotation.x = Math.max(0.05, s * 0.5);
-      rig.leftShoulder.rotation.set(-s * 0.45, 0, 0);
-      rig.rightShoulder.rotation.set(-0.35, 0.1, -0.1);
-      rig.leftForearm.rotation.x = -0.35;
-      rig.rightForearm.rotation.x = -0.55;
-      rig.handGripPivot?.rotation.set(Math.PI * 0.35, 0.15, 0);
+      rig.hipGroup.rotation.y *= 1 - Math.min(1, 10 * dt);
+      solveWeaponGripPose({
+        hipGroup: rig.hipGroup,
+        rightShoulder: rig.rightShoulder,
+        rightForearm: rig.rightForearm,
+        handGripPivot: rig.handGripPivot,
+        leftShoulder: rig.leftShoulder,
+        leftForearm: rig.leftForearm,
+        weaponId: 'pistol',
+        weaponMesh: rig.weapons?.pistol,
+        aiming: false,
+        isHero: true,
+      });
     } else {
       const damp = 1 - Math.exp(-10 * dt);
       rig.leftThigh.rotation.x *= 1 - damp;
       rig.rightThigh.rotation.x *= 1 - damp;
       rig.leftShin.rotation.x *= 1 - damp;
       rig.rightShin.rotation.x *= 1 - damp;
-      rig.leftShoulder.rotation.set(0, 0, 0);
-      rig.rightShoulder.rotation.set(-0.28, 0.08, -0.08);
-      rig.leftForearm.rotation.x = -0.2;
-      rig.rightForearm.rotation.x = -0.45;
-      rig.handGripPivot?.rotation.set(Math.PI * 0.35, 0.12, 0);
+      solveWeaponGripPose({
+        hipGroup: rig.hipGroup,
+        rightShoulder: rig.rightShoulder,
+        rightForearm: rig.rightForearm,
+        handGripPivot: rig.handGripPivot,
+        leftShoulder: rig.leftShoulder,
+        leftForearm: rig.leftForearm,
+        weaponId: 'pistol',
+        weaponMesh: rig.weapons?.pistol,
+        aiming: false,
+        isHero: true,
+      });
     }
 
     if (this.fistBumpTimer > 0) {
@@ -16690,13 +16875,13 @@ export class LeonidaEngine {
     }
 
     const holdingGun = !this.getWeaponSpec(this.equippedWeapon).isMelee;
-    const isTwoHanded =
-      this.equippedWeapon === 'shotgun' ||
-      this.equippedWeapon === 'rifle' ||
-      this.equippedWeapon === 'sniper' ||
-      this.equippedWeapon === 'rpg' ||
-      this.equippedWeapon === 'minigun';
     const poseDamp = 1 - Math.exp(-14 * dt);
+    this.gunRecoilSpring *= Math.exp(-15 * dt);
+    this.scopeRecoil *= Math.exp(-9.5 * dt);
+    const swayScale = this.isCrouching ? 0.38 : moving ? 1.55 : 0.85;
+    this.scopeSwayX = Math.sin(this.elapsed * 1.15) * 0.0085 * swayScale + Math.sin(this.elapsed * 2.4) * 0.0022 * swayScale;
+    this.scopeSwayY = Math.cos(this.elapsed * 1.65) * 0.0068 * swayScale + Math.sin(this.elapsed * 0.7) * 0.0024 * swayScale;
+    if (rig.laserBeam) rig.laserBeam.visible = false;
 
     // Reset arm side offsets unless overridden by gun pose
     rig.leftShoulder.rotation.y = 0;
@@ -16866,45 +17051,65 @@ export class LeonidaEngine {
       } else if (holdingGun) {
         const activeCombatStance = this.isAiming || this.firingHeld || this.attackAnimTimer > 0;
         const isDualNow = this.dualWield && (this.equippedWeapon === 'pistol' || this.equippedWeapon === 'smg');
-        if (this.equippedWeapon === 'rpg') {
-          const kick = this.attackAnimTimer > 0 ? Math.sin((this.attackAnimTimer / 0.28) * Math.PI) * 0.18 : 0;
-          rig.rightShoulder.rotation.set(-1.68 - kick, 0.06, 0);
-          rig.rightForearm.rotation.x = -0.35;
-          rig.handGripPivot?.rotation.set(Math.PI * 0.62, 0, 0);
-          rig.leftShoulder.rotation.set(-1.38, 0.38, 0.16);
-          rig.leftForearm.rotation.x = -0.58;
-        } else if (activeCombatStance) {
-          const kick =
-            this.attackAnimTimer > 0
-              ? Math.sin((this.attackAnimTimer / 0.24) * Math.PI) * (this.equippedWeapon === 'shotgun' ? 0.28 : 0.16)
-              : 0;
-          rig.rightShoulder.rotation.set(-1.34 - kick, 0.08, 0);
-          rig.rightForearm.rotation.x = -0.22;
-          rig.handGripPivot?.rotation.set(Math.PI / 2, 0, 0);
-          if (isDualNow) {
-            rig.leftShoulder.rotation.set(-1.34 - kick, -0.08, 0);
-            rig.leftForearm.rotation.x = -0.22;
-            rig.leftHandGripPivot?.rotation.set(Math.PI / 2, 0, 0);
-          } else if (isTwoHanded || this.isAiming) {
-            rig.leftShoulder.rotation.set(-1.12, 0.48, 0.22);
-            rig.leftForearm.rotation.x = -0.62;
+        const activeWepMesh = rig.weapons?.[this.equippedWeapon];
+        const aimPitch = this.isAiming ? THREE.MathUtils.clamp(-this.cameraPitchOffset, -0.5, 0.5) : 0;
+        solveWeaponGripPose({
+          hipGroup: rig.hipGroup,
+          rightShoulder: rig.rightShoulder,
+          rightForearm: rig.rightForearm,
+          handGripPivot: rig.handGripPivot,
+          leftShoulder: rig.leftShoulder,
+          leftForearm: rig.leftForearm,
+          leftHandGripPivot: rig.leftHandGripPivot,
+          weaponId: this.equippedWeapon,
+          weaponMesh: activeWepMesh,
+          aiming: activeCombatStance,
+          isDualWield: isDualNow,
+          aimPitch,
+          recoilKick: this.gunRecoilSpring,
+          swayX: activeCombatStance ? this.scopeSwayX : 0,
+          swayY: activeCombatStance ? this.scopeSwayY : 0,
+          isHero: true,
+        });
+        const showLaser =
+          !isDualNow &&
+          (this.isAiming || this.weaponMods.redDot) &&
+          this.equippedWeapon !== 'grenade' &&
+          this.equippedWeapon !== 'sticky_c4' &&
+          this.equippedWeapon !== 'molotov' &&
+          this.equippedWeapon !== 'taser';
+        if (rig.laserBeam && showLaser && rig.handGripPivot) {
+          const anchors = activeWepMesh?.userData?.anchors as WeaponAnchorMeta | undefined;
+          const lOff = anchors?.laserLocal ?? { x: 0.025, y: 0.028, z: 0.24 };
+          rig.laserBeam.position.set(lOff.x, lOff.y, lOff.z + 0.015);
+          // Ray-clamp laser length along barrel forward axis against nearby NPCs/vehicles
+          const maxLen = 52;
+          let hitLen = maxLen;
+          const dirX = Math.sin(this.playerHeading);
+          const dirZ = Math.cos(this.playerHeading);
+          for (let i = 0; i < this.world.npcs.length; i++) {
+            const npc = this.world.npcs[i];
+            if (npc.hp <= 0) continue;
+            const dx = npc.x - this.playerX;
+            const dz = npc.z - this.playerZ;
+            const proj = dx * dirX + dz * dirZ;
+            if (proj > 0.6 && proj < hitLen) {
+              const perp = Math.abs(dx * dirZ - dz * dirX);
+              if (perp < 0.65) hitLen = proj;
+            }
           }
-          if (this.attackAnimTimer > 0 && !isDualNow) {
-            rig.hipGroup.rotation.y = -0.14;
+          for (let i = 0; i < this.world.vehicles.length; i++) {
+            const v = this.world.vehicles[i];
+            const dx = v.x - this.playerX;
+            const dz = v.z - this.playerZ;
+            const proj = dx * dirX + dz * dirZ;
+            if (proj > 1.0 && proj < hitLen) {
+              const perp = Math.abs(dx * dirZ - dz * dirX);
+              if (perp < v.spec.width * 0.65) hitLen = proj;
+            }
           }
-        } else {
-          // Natural Low-Ready Tactical Carry (barrel angled slightly down across chest/front, NEVER pointing at sky)
-          rig.rightShoulder.rotation.set(isTwoHanded ? -0.58 : -0.44, isTwoHanded ? 0.34 : 0.1, -0.14);
-          rig.rightForearm.rotation.x = isTwoHanded ? -0.78 : -0.62;
-          rig.handGripPivot?.rotation.set(isTwoHanded ? Math.PI * 0.42 : Math.PI * 0.36, isTwoHanded ? 0.44 : 0.16, 0);
-          if (isDualNow) {
-            rig.leftShoulder.rotation.set(-0.44, -0.1, 0.14);
-            rig.leftForearm.rotation.x = -0.62;
-            rig.leftHandGripPivot?.rotation.set(Math.PI * 0.36, -0.16, 0);
-          } else if (isTwoHanded) {
-            rig.leftShoulder.rotation.set(-0.54, 0.56, 0.12);
-            rig.leftForearm.rotation.x = -0.92;
-          }
+          rig.laserBeam.scale.set(1, 1, hitLen);
+          rig.laserBeam.visible = true;
         }
       } else if (this.attackAnimTimer > 0) {
         const swing = Math.sin((this.attackAnimTimer / 0.28) * Math.PI);
@@ -20386,14 +20591,24 @@ export class LeonidaEngine {
           npc.rig.rightShin.rotation.x = Math.max(0, s * 0.5);
         }
 
-        const npcTwoHanded = npc.weapon === 'rifle' || npc.weapon === 'shotgun' || npc.weapon === 'smg' || npc.weapon === 'sniper';
-        npc.rig.rightShoulder.rotation.set(-1.32, 0.08, 0);
-        npc.rig.rightForearm.rotation.x = -0.24;
-        npc.rig.handGripPivot?.rotation.set(Math.PI / 2, 0, 0);
-        if (npcTwoHanded) {
-          npc.rig.leftShoulder.rotation.set(-1.1, 0.46, 0.2);
-          npc.rig.leftForearm.rotation.x = -0.62;
+        if (npc.weapon !== 'bat' && npc.weapon !== 'fists' && npc.rig.handGripPivot) {
+          solveWeaponGripPose({
+            hipGroup: npc.rig.hipGroup,
+            rightShoulder: npc.rig.rightShoulder,
+            rightForearm: npc.rig.rightForearm,
+            handGripPivot: npc.rig.handGripPivot,
+            leftShoulder: npc.rig.leftShoulder,
+            leftForearm: npc.rig.leftForearm,
+            weaponId: npc.weapon,
+            weaponMesh: npc.rig.weapons?.[npc.weapon],
+            aiming: true,
+            recoilKick: Math.max(0, (npc.attackCooldown - 0.72) / 0.25),
+            isHero: false,
+          });
         } else {
+          npc.rig.rightShoulder.rotation.set(-1.32, 0.08, 0);
+          npc.rig.rightForearm.rotation.x = -0.24;
+          npc.rig.handGripPivot?.rotation.set(Math.PI / 2, 0, 0);
           npc.rig.leftShoulder.rotation.set(0, 0, 0);
           npc.rig.leftForearm.rotation.x = -0.25;
         }
@@ -20404,7 +20619,10 @@ export class LeonidaEngine {
             this.damagePlayer(11);
           } else {
             npc.attackCooldown = npc.role === 'police' ? 0.95 : 1.15;
-            if (npc.rig.muzzleFlash) npc.rig.muzzleFlash.visible = true;
+            if (npc.rig.muzzleFlash) {
+              npc.rig.muzzleFlash.visible = true;
+              npc.rig.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
+            }
             gameAudio.playGunshot('pistol');
             const aimJitter = (Math.random() - 0.5) * 0.12;
             this.spawnBullet(
@@ -22525,19 +22743,54 @@ export class LeonidaEngine {
         this.camera.position.lerp(_camDesired, 1 - Math.exp(-12 * dt));
         _camTarget.set(px, py + 0.29, pz);
       } else {
+        const swayOffX = isScoped ? Math.cos(angle) * (this.scopeSwayX * 18) : 0;
+        const swayOffZ = isScoped ? -Math.sin(angle) * (this.scopeSwayX * 18) : 0;
+        const swayOffY = isScoped ? this.scopeSwayY * 18 + this.scopeRecoil * 0.42 : 0;
         _camTarget.set(
-          px + Math.sin(angle) * lookDist + lookAheadX,
-          py + (isScoped ? 0.1 : 0.6),
-          pz + Math.cos(angle) * lookDist + lookAheadZ,
+          px + Math.sin(angle) * lookDist + lookAheadX + swayOffX,
+          py + (isScoped ? 0.1 : 0.6) + swayOffY,
+          pz + Math.cos(angle) * lookDist + lookAheadZ + swayOffZ,
         );
       }
     }
 
     const footSpeed = Math.hypot(this.playerVx, this.playerVz);
     const isScopedFov = this.isAiming && this.equippedWeapon === 'sniper' && !this.currentVehicle;
+    if (isScopedFov) {
+      const rdx = _camTarget.x - this.camera.position.x;
+      const rdz = _camTarget.z - this.camera.position.z;
+      const rLen = Math.hypot(rdx, rdz) || 1;
+      const sdx = rdx / rLen;
+      const sdz = rdz / rLen;
+      let minRange = 180;
+      for (let i = 0; i < this.world.npcs.length; i++) {
+        const npc = this.world.npcs[i];
+        if (npc.hp <= 0) continue;
+        const dx = npc.x - px;
+        const dz = npc.z - pz;
+        const proj = dx * sdx + dz * sdz;
+        if (proj > 2 && proj < minRange && Math.abs(dx * sdz - dz * sdx) < 1.3) {
+          minRange = proj;
+        }
+      }
+      for (let i = 0; i < this.world.vehicles.length; i++) {
+        const v = this.world.vehicles[i];
+        const dx = v.x - px;
+        const dz = v.z - pz;
+        const proj = dx * sdx + dz * sdz;
+        if (proj > 2 && proj < minRange && Math.abs(dx * sdz - dz * sdx) < v.spec.width * 0.85) {
+          minRange = proj;
+        }
+      }
+      this.scopeRangeMeters = Math.round(minRange);
+    }
     const isPhotoInspect = !this.currentVehicle && Boolean(this.photoChar?.isFaceCloseUpActive());
     const targetFov = isScopedFov
-      ? 24
+      ? this.scopeZoomLevel === 1
+        ? 28
+        : this.scopeZoomLevel === 2
+          ? 16
+          : 10
       : isPhotoInspect
         ? 40
         : this.isAiming && !this.currentVehicle
@@ -23735,6 +23988,18 @@ export class LeonidaEngine {
       isCrouching: this.isCrouching,
       isAiming: this.isAiming,
       isSniperScoped: this.isAiming && this.equippedWeapon === 'sniper' && !this.currentVehicle,
+      isRedDotAds:
+        this.isAiming &&
+        this.weaponMods.redDot &&
+        this.equippedWeapon !== 'sniper' &&
+        !this.currentVehicle &&
+        !this.getWeaponSpec(this.equippedWeapon).isMelee,
+      scopeZoom: this.scopeZoomLevel === 1 ? 4 : this.scopeZoomLevel === 2 ? 8 : 12,
+      scopeRangeMeters: this.scopeRangeMeters,
+      scopeSwayX: this.scopeSwayX,
+      scopeSwayY: this.scopeSwayY,
+      scopeRecoil: this.scopeRecoil,
+      weatherWetness: this.weatherWetness,
       partnerMode: this.partnerMode,
       vehicleName: this.currentVehicle ? this.currentVehicle.spec.name : null,
       vehicleKind: this.currentVehicle ? this.currentVehicle.spec.kind : null,
@@ -24525,7 +24790,8 @@ export class LeonidaEngine {
     }
 
     this.hudEmitTimer += rawClampedDt;
-    const hudInterval = this.isTouchDevice || this.avgFrameMs > 22 ? 0.2 : 0.12;
+    const scopedNow = this.isAiming && this.equippedWeapon === 'sniper' && !this.currentVehicle;
+    const hudInterval = scopedNow ? 0.05 : this.isTouchDevice || this.avgFrameMs > 22 ? 0.2 : 0.12;
     if (this.hudEmitTimer >= hudInterval) {
       this.hudEmitTimer = 0;
       this.emitHud();
@@ -24556,6 +24822,7 @@ export class LeonidaEngine {
     window.removeEventListener('blur', this.handleBlur);
     this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasPointerDown);
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
+    this.renderer.domElement.removeEventListener('wheel', this.handleWheel);
     window.removeEventListener('pointerup', this.handleGlobalPointerUp);
     window.removeEventListener('deviceorientation', this.handleDeviceOrientation);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
@@ -24582,6 +24849,8 @@ export class LeonidaEngine {
     this.trishul?.dispose();
     this.nextGenRealism?.dispose();
     this.nextGenWorldFX?.dispose();
+    this.world3DDetail?.dispose();
+    this.volumetricWeatherFX?.dispose();
     this.gta4World?.dispose();
     this.mapLifePack?.dispose();
     this.pbrPolish.dispose();

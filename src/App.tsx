@@ -162,6 +162,12 @@ const INITIAL_HUD: HudSnapshot = {
   isCrouching: false,
   isAiming: false,
   isSniperScoped: false,
+  isRedDotAds: false,
+  scopeZoom: 4,
+  scopeRangeMeters: 0,
+  scopeSwayX: 0,
+  scopeSwayY: 0,
+  scopeRecoil: 0,
   partnerMode: 'follow',
   weaponMods: {
     suppressor: false,
@@ -693,6 +699,7 @@ export default function App() {
           onSetDayCycleAuto={(auto) => engineRef.current?.setDayCycleAuto(auto)}
           onCycleWeather={() => engineRef.current?.cycleWeather()}
           onCycleCamera={() => engineRef.current?.cycleCameraMode()}
+          onCycleScopeZoom={() => engineRef.current?.cycleScopeZoom()}
           onToggleInteriorCamera={() => engineRef.current?.toggleInteriorCamera()}
           onCycleRadio={() => engineRef.current?.cycleRadioStation()}
           onToggleMute={() => engineRef.current?.toggleMute()}

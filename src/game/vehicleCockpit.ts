@@ -81,6 +81,10 @@ export class VehicleCockpitRig {
   private readonly rightWiperPivot = new THREE.Group();
   private readonly rickWiperPivot = new THREE.Group();
   private readonly shifterPivot = new THREE.Group();
+  private readonly rpmNeedlePivot = new THREE.Group();
+  private readonly speedNeedlePivot = new THREE.Group();
+  private smoothRpmNeedle = 0.1;
+  private smoothSpeedNeedle = 0;
 
   // Animated 3D driver hands & forearms (car + handlebar vehicles)
   private readonly skinMat: THREE.MeshStandardMaterial;
@@ -347,6 +351,37 @@ export class VehicleCockpitRig {
     clusterScreen.position.set(0, -0.24, -0.568);
     clusterScreen.rotation.x = -0.2;
     this.carGroup.add(clusterScreen);
+
+    // Physical 3D recessed aluminum gauge bezels & sweeping indicator needles
+    const bezelMat = track(
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.22 }),
+    );
+    const capMat = track(
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.28 }),
+    );
+    const rpmNeedleMat = track(new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+    const spdNeedleMat = track(new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+
+    const dialPositions: Array<[number, THREE.Group, THREE.Material]> = [
+      [-0.1127, this.rpmNeedlePivot, rpmNeedleMat],
+      [0.1127, this.speedNeedlePivot, spdNeedleMat],
+    ];
+    for (const [dx, needlePivot, nMat] of dialPositions) {
+      const bezel = new THREE.Mesh(track(new THREE.TorusGeometry(0.052, 0.0036, 10, 28)), bezelMat);
+      bezel.position.set(dx, -0.00875, 0.009);
+      clusterScreen.add(bezel);
+
+      needlePivot.position.set(dx, -0.00875, 0.011);
+      const blade = new THREE.Mesh(track(new THREE.BoxGeometry(0.0028, 0.041, 0.0022)), nMat);
+      blade.position.y = 0.0175;
+      needlePivot.add(blade);
+
+      const cap = new THREE.Mesh(track(new THREE.CylinderGeometry(0.006, 0.006, 0.004, 12)), capMat);
+      cap.rotation.x = Math.PI / 2;
+      needlePivot.add(cap);
+
+      clusterScreen.add(needlePivot);
+    }
 
     // Side center-console infotainment screen (right side)
     const infoBezel = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.13, 0.02)), darkTrimMat);
@@ -1573,6 +1608,15 @@ export class VehicleCockpitRig {
         this.activeArchetype === 'rickshaw' ? rickSweep : carSweep,
       );
     }
+
+    // Smooth physical 3D gauge needles sweeping 240 deg arc (clockwise from +2.1 to -2.1 rad)
+    const needleDamp = 1 - Math.exp(-14 * Math.min(0.05, dt));
+    const targetRpm = Math.max(0.04, Math.min(1, input.rpm));
+    const targetSpd = Math.min(1, Math.abs(input.speedKmh) / 280);
+    this.smoothRpmNeedle += (targetRpm - this.smoothRpmNeedle) * needleDamp;
+    this.smoothSpeedNeedle += (targetSpd - this.smoothSpeedNeedle) * needleDamp;
+    this.rpmNeedlePivot.rotation.z = THREE.MathUtils.lerp(2.15, -2.15, this.smoothRpmNeedle);
+    this.speedNeedlePivot.rotation.z = THREE.MathUtils.lerp(2.15, -2.15, this.smoothSpeedNeedle);
 
     // Throttle live gauge canvas redraws (~16 Hz -> crisp & ultra-fast on mobile)
     if (input.elapsed - this.lastClusterAt >= 0.06 || this.lastClusterAt < 0) {

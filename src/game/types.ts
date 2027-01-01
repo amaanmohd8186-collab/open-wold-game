@@ -1199,6 +1199,13 @@ export interface HudSnapshot {
   isCrouching: boolean;
   isAiming: boolean;
   isSniperScoped: boolean;
+  isRedDotAds?: boolean;
+  scopeZoom?: number;
+  scopeRangeMeters?: number;
+  scopeSwayX?: number;
+  scopeSwayY?: number;
+  scopeRecoil?: number;
+  weatherWetness?: number;
   partnerMode: 'follow' | 'hold';
   weaponMods: WeaponAttachmentFlags;
   driftCombo: number;
