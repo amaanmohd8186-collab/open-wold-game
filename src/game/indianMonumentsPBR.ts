@@ -28,6 +28,10 @@ export interface IndianMaterialLibrary {
   bangalorePorphyry: THREE.MeshStandardMaterial;
   mangaloreTile: THREE.MeshStandardMaterial;
   slateRoof: THREE.MeshStandardMaterial;
+  lateriteStone: THREE.MeshStandardMaterial;
+  goaLime: THREE.MeshStandardMaterial;
+  bambooThatch: THREE.MeshStandardMaterial;
+  coralSand: THREE.MeshStandardMaterial;
   glassModern: THREE.MeshPhysicalMaterial;
   ivoryGranite: THREE.MeshStandardMaterial;
   crimsonBand: THREE.MeshStandardMaterial;
@@ -757,6 +761,44 @@ export function getIndianMonumentMaterials(maxAniso = 4): IndianMaterialLibrary 
       weatherStreaks: true,
     }),
   );
+  // 16. Coastal Laterite Masonry (Goa, Daman & Diu, Kerala forts)
+  const lateriteSet = trackSet(
+    buildAshlarSet(res, 9601, 2, 2, maxAniso, {
+      baseHex: '#8d3b2c',
+      altHexes: ['#793124', '#a14635', '#6e2c20'],
+      mortarHex: 'rgba(42,18,12,0.58)',
+      rows: 10,
+      cols: 6,
+      roughMin: 0.78,
+      roughMax: 0.94,
+      weatherStreaks: true,
+    }),
+  );
+  // 17. Bamboo & Cane Weave (Nagaland, Manipur, Meghalaya, Mizoram)
+  const bambooSet = trackSet(
+    buildAshlarSet(res, 9701, 3, 2, maxAniso, {
+      baseHex: '#b4884c',
+      altHexes: ['#a17740', '#c4985a', '#8f6835'],
+      mortarHex: 'rgba(62,40,18,0.48)',
+      rows: 14,
+      cols: 10,
+      roughMin: 0.72,
+      roughMax: 0.88,
+    }),
+  );
+  // 18. Coral Limestone (Lakshadweep & Andaman islands)
+  const coralSet = trackSet(
+    buildAshlarSet(res, 9801, 2, 2, maxAniso, {
+      baseHex: '#e6e0d0',
+      altHexes: ['#f0ebde', '#d8d0be', '#ece6d8'],
+      mortarHex: 'rgba(130,122,106,0.34)',
+      rows: 8,
+      cols: 5,
+      roughMin: 0.62,
+      roughMax: 0.82,
+      weatherStreaks: true,
+    }),
+  );
 
   const mkStd = (s: IndianPbrSet, bumpScale: number, metalness = 0.05): THREE.MeshStandardMaterial =>
     trackMat(
@@ -796,6 +838,10 @@ export function getIndianMonumentMaterials(maxAniso = 4): IndianMaterialLibrary 
     bangalorePorphyry: mkStd(bangaloreSet, 0.065, 0.08),
     mangaloreTile: mkStd(mangaloreSet, 0.095, 0.04),
     slateRoof: mkStd(slateSet, 0.08, 0.08),
+    lateriteStone: mkStd(lateriteSet, 0.105, 0.04),
+    goaLime: trackMat(new THREE.MeshStandardMaterial({ color: 0xf7efe0, roughness: 0.68, metalness: 0.03 })),
+    bambooThatch: mkStd(bambooSet, 0.09, 0.03),
+    coralSand: mkStd(coralSet, 0.06, 0.04),
     glassModern: trackMat(
       new THREE.MeshPhysicalMaterial({
         color: 0x1e4e68,

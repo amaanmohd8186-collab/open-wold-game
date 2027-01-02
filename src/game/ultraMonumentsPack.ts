@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getIndianMonumentMaterials } from './indianMonumentsPBR';
 import { MONUMENT_ANCHORS } from './indiaGeographyRegistry';
 import { buildTop12RegionalClusters } from './regionalBuildingsPack';
+import { buildRemainingStatesLandmarks } from './remainingStatesPack';
 
 function makeArchWallShape(width: number, height: number, archW: number, archH: number): THREE.Shape {
   const hw = width * 0.5;
@@ -1297,6 +1298,8 @@ export function buildUltraIndianMonuments(
 
   // Build authentic non-boxy regional building clusters around every Top 12 state
   buildTop12RegionalClusters(scene, colliders);
+  // Build sculpted non-boxy landmarks & regional buildings for all 25 remaining states & UTs
+  buildRemainingStatesLandmarks(scene, colliders);
 
   return { indiaGateFlame: igFlame };
 }
