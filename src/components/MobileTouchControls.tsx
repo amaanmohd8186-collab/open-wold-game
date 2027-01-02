@@ -27,10 +27,12 @@ import {
 } from 'lucide-react';
 import {
   CameraMode,
+  CustomAmmoType,
   FunExtrasHudState,
   InteractiveSpot,
   InventoryItemId,
   InventoryItemState,
+  SquadOrderMode,
   VehicleKind,
   WeaponId,
   WeaponSlotInfo,
@@ -55,7 +57,11 @@ interface MobileTouchControlsProps {
   aimTargetHostile: boolean;
   isAiming: boolean;
   isCrouching: boolean;
-  partnerMode: 'follow' | 'hold';
+  partnerMode: SquadOrderMode;
+  ammoType?: CustomAmmoType;
+  onCycleCustomAmmo?: () => void;
+  underwaterHarpoonCooldown?: number;
+  onTriggerHarpoon?: () => void;
   nitroFuel: number;
   nitroActive: boolean;
   plantedC4Count: number;
@@ -118,6 +124,10 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   isAiming,
   isCrouching,
   partnerMode,
+  ammoType = 'standard',
+  onCycleCustomAmmo,
+  underwaterHarpoonCooldown = 0,
+  onTriggerHarpoon,
   nitroFuel,
   nitroActive,
   plantedC4Count,
@@ -912,13 +922,42 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
                 </div>
               )}
               <div className="flex max-w-full flex-wrap items-center justify-end gap-1 sm:gap-1.5">
+                {isSwimming && onTriggerHarpoon && (
+                  <button
+                    type="button"
+                    disabled={underwaterHarpoonCooldown > 0.05}
+                    onClick={onTriggerHarpoon}
+                    className="flex h-8 items-center gap-1 rounded-full border border-cyan-400/75 bg-[#0b101a]/90 px-2.5 text-[9px] font-bold text-cyan-200 active:scale-95 disabled:opacity-55 sm:h-9 sm:text-[10px]"
+                  >
+                    <span>
+                      {underwaterHarpoonCooldown > 0.05
+                        ? `HARPOON ${underwaterHarpoonCooldown.toFixed(1)}s`
+                        : 'HARPOON'}
+                    </span>
+                  </button>
+                )}
+                {onCycleCustomAmmo && !activeWeapon?.isMelee && (
+                  <button
+                    type="button"
+                    onClick={onCycleCustomAmmo}
+                    className={`flex h-8 items-center gap-1 rounded-full border px-2 text-[9px] font-bold active:scale-95 sm:h-9 sm:px-2.5 sm:text-[10px] ${
+                      ammoType === 'incendiary'
+                        ? 'border-orange-400 bg-[#1a120a] text-orange-300'
+                        : ammoType === 'ap'
+                          ? 'border-sky-400 bg-[#0b1524] text-sky-300'
+                          : 'border-white/25 bg-[#0b101a]/88 text-slate-200'
+                    }`}
+                  >
+                    <span>{ammoType === 'incendiary' ? 'INC' : ammoType === 'ap' ? 'AP' : 'STD'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onTogglePartnerMode}
                   className="flex h-8 items-center gap-1 rounded-full border border-[#34d399]/60 bg-[#0b101a]/88 px-2 text-[9px] font-bold text-[#6ee7b7] active:scale-95 sm:h-9 sm:px-2.5 sm:text-[10px]"
                 >
                   <Users className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                  <span>{partnerMode === 'follow' ? 'ALLY' : 'HOLD'}</span>
+                  <span>{partnerMode.toUpperCase()}</span>
                 </button>
                 <button
                   type="button"

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import redSandstonePhotoUrl from '../assets/images/red_sandstone_tex_1798886012748.jpg';
+import khondalitePhotoUrl from '../assets/images/khondalite_relief_tex_1798886014118.jpg';
 
 export interface IndianPbrSet {
   albedo: THREE.CanvasTexture;
@@ -22,6 +24,11 @@ export interface IndianMaterialLibrary {
   khondalite: THREE.MeshStandardMaterial;
   terracottaBrick: THREE.MeshStandardMaterial;
   gopuramPainted: THREE.MeshStandardMaterial;
+  himalayanGranite: THREE.MeshStandardMaterial;
+  bangalorePorphyry: THREE.MeshStandardMaterial;
+  mangaloreTile: THREE.MeshStandardMaterial;
+  slateRoof: THREE.MeshStandardMaterial;
+  glassModern: THREE.MeshPhysicalMaterial;
   ivoryGranite: THREE.MeshStandardMaterial;
   crimsonBand: THREE.MeshStandardMaterial;
   whitewashWall: THREE.MeshStandardMaterial;
@@ -543,6 +550,8 @@ export function getIndianMonumentMaterials(maxAniso = 4): IndianMaterialLibrary 
   const res = isLowMem ? 512 : 1024;
   const sets: IndianPbrSet[] = [];
   const mats: THREE.Material[] = [];
+  const photoTextures: THREE.Texture[] = [];
+  let disposed = false;
 
   const trackSet = (s: IndianPbrSet): IndianPbrSet => {
     sets.push(s);
@@ -551,6 +560,37 @@ export function getIndianMonumentMaterials(maxAniso = 4): IndianMaterialLibrary 
   const trackMat = <T extends THREE.Material>(m: T): T => {
     mats.push(m);
     return m;
+  };
+  const upgradeMapFromPhoto = (
+    mat: THREE.MeshStandardMaterial,
+    url: string,
+    rx: number,
+    ry: number,
+  ): void => {
+    if (typeof window === 'undefined') return;
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      url,
+      (tex) => {
+        if (disposed) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(rx, ry);
+        tex.anisotropy = Math.max(1, Math.min(8, maxAniso));
+        tex.needsUpdate = true;
+        mat.map = tex;
+        mat.needsUpdate = true;
+        photoTextures.push(tex);
+      },
+      undefined,
+      () => {
+        // Keep procedural 1024px PBR texture active if photo scan fails to decode
+      },
+    );
   };
 
   // 1. Makrana White Marble (Taj Mahal, Victoria Memorial, Golden Temple base)
@@ -665,6 +705,59 @@ export function getIndianMonumentMaterials(maxAniso = 4): IndianMaterialLibrary 
     }),
   );
 
+  // 12. Himalayan Dressed Grey Granite (Kedarnath Temple & Uttarakhand shrines)
+  const himalayanSet = trackSet(
+    buildAshlarSet(res, 8001, 2, 2, maxAniso, {
+      baseHex: '#7d8287',
+      altHexes: ['#6c7278', '#8c9298', '#62686e'],
+      mortarHex: 'rgba(34,38,42,0.58)',
+      rows: 9,
+      cols: 5,
+      roughMin: 0.72,
+      roughMax: 0.9,
+      weatherStreaks: true,
+    }),
+  );
+  // 13. Bangalore Grey Granite + Pink Magadi / Dark Turuvekere bands (Vidhana Soudha)
+  const bangaloreSet = trackSet(
+    buildAshlarSet(res, 8501, 2, 2, maxAniso, {
+      baseHex: '#c6bfb2',
+      altHexes: ['#b7afa2', '#cfc6b8', '#b59f96'],
+      mortarHex: 'rgba(72,64,58,0.42)',
+      rows: 10,
+      cols: 6,
+      roughMin: 0.48,
+      roughMax: 0.66,
+      weatherStreaks: true,
+    }),
+  );
+  // 14. Mangalore Terracotta Roof Tiles (Karnataka, Kerala & coastal wings)
+  const mangaloreSet = trackSet(
+    buildAshlarSet(res, 9001, 3, 3, maxAniso, {
+      baseHex: '#a7492d',
+      altHexes: ['#933d24', '#ba5537', '#86351f'],
+      mortarHex: 'rgba(46,16,10,0.58)',
+      rows: 16,
+      cols: 12,
+      roughMin: 0.66,
+      roughMax: 0.84,
+      weatherStreaks: true,
+    }),
+  );
+  // 15. Himalayan Dark Slate Shingles (Kedarnath / Himachal pitched roofs)
+  const slateSet = trackSet(
+    buildAshlarSet(res, 9501, 3, 3, maxAniso, {
+      baseHex: '#3f4750',
+      altHexes: ['#343b43', '#4c5661', '#2d333a'],
+      mortarHex: 'rgba(18,22,26,0.65)',
+      rows: 14,
+      cols: 10,
+      roughMin: 0.56,
+      roughMax: 0.78,
+      weatherStreaks: true,
+    }),
+  );
+
   const mkStd = (s: IndianPbrSet, bumpScale: number, metalness = 0.05): THREE.MeshStandardMaterial =>
     trackMat(
       new THREE.MeshStandardMaterial({
@@ -678,10 +771,15 @@ export function getIndianMonumentMaterials(maxAniso = 4): IndianMaterialLibrary 
       }),
     );
 
+  const redSandstoneMat = mkStd(redSet, 0.085, 0.04);
+  const khondaliteMat = mkStd(khondSet, 0.11, 0.05);
+  upgradeMapFromPhoto(redSandstoneMat, redSandstonePhotoUrl, 2, 2);
+  upgradeMapFromPhoto(khondaliteMat, khondalitePhotoUrl, 2, 2);
+
   cachedLib = {
     marble: mkStd(marbleSet, 0.035, 0.08),
     marbleChevron: mkStd(marbleChevronSet, 0.03, 0.08),
-    redSandstone: mkStd(redSet, 0.075, 0.04),
+    redSandstone: redSandstoneMat,
     buffSandstone: mkStd(buffSet, 0.07, 0.04),
     pinkJaipur: mkStd(pinkSet, 0.09, 0.04),
     jaipurWhiteTrim: trackMat(new THREE.MeshStandardMaterial({ color: 0xfbf0e9, roughness: 0.52, metalness: 0.04 })),
@@ -691,9 +789,23 @@ export function getIndianMonumentMaterials(maxAniso = 4): IndianMaterialLibrary 
     patinatedBronze: trackMat(new THREE.MeshStandardMaterial({ color: 0x6f553b, roughness: 0.36, metalness: 0.78 })),
     rivetedSteel: mkStd(steelSet, 0.06, 0.84),
     darkSteel: trackMat(new THREE.MeshStandardMaterial({ color: 0x2c363e, roughness: 0.44, metalness: 0.82 })),
-    khondalite: mkStd(khondSet, 0.095, 0.05),
+    khondalite: khondaliteMat,
     terracottaBrick: mkStd(brickSet, 0.085, 0.04),
     gopuramPainted: mkStd(gopuramSet, 0.1, 0.06),
+    himalayanGranite: mkStd(himalayanSet, 0.11, 0.05),
+    bangalorePorphyry: mkStd(bangaloreSet, 0.065, 0.08),
+    mangaloreTile: mkStd(mangaloreSet, 0.095, 0.04),
+    slateRoof: mkStd(slateSet, 0.08, 0.08),
+    glassModern: trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x1e4e68,
+        roughness: 0.12,
+        metalness: 0.38,
+        reflectivity: 0.95,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+      }),
+    ),
     ivoryGranite: trackMat(new THREE.MeshStandardMaterial({ color: 0xede3cf, roughness: 0.48, metalness: 0.06 })),
     crimsonBand: trackMat(new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.65, metalness: 0.05 })),
     whitewashWall: trackMat(new THREE.MeshStandardMaterial({ color: 0xf3f0e8, roughness: 0.78, metalness: 0.02 })),
@@ -738,11 +850,13 @@ export function getIndianMonumentMaterials(maxAniso = 4): IndianMaterialLibrary 
       }),
     ),
     dispose: () => {
+      disposed = true;
       for (const s of sets) {
         s.albedo.dispose();
         s.bump.dispose();
         s.roughness.dispose();
       }
+      for (const t of photoTextures) t.dispose();
       for (const m of mats) m.dispose();
       cachedLib = null;
     },

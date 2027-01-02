@@ -26,6 +26,7 @@ import type { VisionMode } from './game/bharatActionAndWeatherPack';
 import type { LeonidaEngine } from './game/engine';
 import { SHARED_CUSTOM_MAP_HUD, type LobbySpawnId } from './game/starterData';
 import {
+  AirdropKind,
   BeardStyleId,
   CustomMapSettings,
   Gta6InteriorId,
@@ -35,6 +36,7 @@ import {
   HeistTargetId,
   HudSnapshot,
   RideableKind,
+  SquadOrderMode,
   TattooId,
   TransitControlAction,
   TransitMode,
@@ -316,6 +318,8 @@ const INITIAL_HUD: HudSnapshot = {
     openHeistPlannerSignal: 0,
   },
   gta6Realism: null,
+  nextGenWorld: null,
+  bonnieClyde: null,
 };
 
 const checkPortraitMobile = () => {
@@ -568,6 +572,15 @@ export default function App() {
       }
     };
 
+    const onIconsBaked = (ev: Event) => {
+      if (cancelled) return;
+      const detail = (ev as CustomEvent<Record<string, string>>).detail;
+      if (detail && typeof detail === 'object') {
+        setItemIcons(detail);
+      }
+    };
+    window.addEventListener('bharat:item_icons', onIconsBaked);
+
     // Yield 1 animation frame so title/portrait UI renders immediately before WebGL scene build
     bootRaf = requestAnimationFrame(() => {
       if (!cancelled) void boot();
@@ -576,6 +589,7 @@ export default function App() {
     return () => {
       cancelled = true;
       if (bootRaf) cancelAnimationFrame(bootRaf);
+      window.removeEventListener('bharat:item_icons', onIconsBaked);
       if (created) {
         created.dispose();
       }
@@ -624,7 +638,13 @@ export default function App() {
   }
 
   return (
-    <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#0b0e17]">
+    <div
+      className="relative h-[100dvh] w-screen overflow-hidden bg-[#121524]"
+      style={{
+        background:
+          'radial-gradient(ellipse at 50% 24%, #2d1f36 0%, #171a2b 48%, #0b0e17 100%)',
+      }}
+    >
       <div
         ref={canvasMountRef}
         className="h-full w-full"
@@ -973,6 +993,18 @@ export default function App() {
           onAutoStageHeist={() => engineRef.current?.autoStageHeist()}
           onTriggerHeistBreach={() => engineRef.current?.triggerHeistBreach()}
           onCancelPlannedHeist={() => engineRef.current?.cancelPlannedHeist()}
+          onSetSquadOrder={(order: SquadOrderMode) => engineRef.current?.setSquadOrder(order)}
+          onCycleCustomAmmo={() => engineRef.current?.cycleCustomAmmo()}
+          onRequestAirdrop={(kind?: AirdropKind) => engineRef.current?.requestBlackMarketAirdrop(kind)}
+          onTriggerPlateSwap={() => engineRef.current?.triggerPayNSprayPlateSwap()}
+          onInteractNightclub={() => engineRef.current?.interactNightclubEmpire()}
+          onTriggerClubRaid={() => engineRef.current?.triggerClubRaidTest()}
+          onTriggerHarpoon={() => engineRef.current?.triggerUnderwaterHarpoon()}
+          onTriggerWingsuitPad={() => engineRef.current?.triggerWingsuitLaunchPad()}
+          onShowroomRestockAndPlate={() => engineRef.current?.showroomRestockAndPlate()}
+          onCoopMissionSwitch={() => engineRef.current?.triggerCoopMissionSwitch()}
+          onTriggerSetPieceAction={() => engineRef.current?.triggerStorySetPieceAction()}
+          onSkipVillainIntro={() => engineRef.current?.skipVillainIntro()}
         />
       )}
 

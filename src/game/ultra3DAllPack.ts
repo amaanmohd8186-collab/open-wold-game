@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { WeatherType } from './types';
 import type { WorldNpc, WorldVehicle } from './world';
+import { MONUMENT_ANCHORS } from './indiaGeographyRegistry';
 
 const _mat = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
@@ -274,11 +275,11 @@ export class Ultra3DAllPack {
     };
 
     // Golden Temple Amrit Sarovar Pool
-    addWaterPatch(112, 0.44, -138, 18.2, 16.2);
+    addWaterPatch(MONUMENT_ANCHORS.goldenTemple.x, 0.44, MONUMENT_ANCHORS.goldenTemple.z, 18.2, 16.2);
     // Taj Mahal Charbagh Reflecting Pool
-    addWaterPatch(244, 0.24, -19.4, 4.7, 5.2);
-    // Coastal Bay Shimmer Band east of Mumbai / Gateway of India
-    addWaterPatch(148, 0.14, 12, 86, 130);
+    addWaterPatch(MONUMENT_ANCHORS.tajMahal.x, 0.24, MONUMENT_ANCHORS.tajMahal.z + 12.1, 4.7, 7.6);
+    // Coastal Arabian Sea Shimmer Band west of Mumbai / Gateway of India
+    addWaterPatch(MONUMENT_ANCHORS.gatewayOfIndia.x - 46, 0.14, MONUMENT_ANCHORS.gatewayOfIndia.z, 76, 130);
   }
 
   private buildVolumetricCloudsAndSkyFX(): void {

@@ -1627,7 +1627,8 @@ export class LobbyShowcaseStage {
       mat.opacity = coneOpacity + Math.sin(elapsed * 1.5 + i * 1.3) * 0.015;
     }
     this.fxUpdateAccum += dt;
-    const doFxUpload = this.fxUpdateAccum >= 0.042;
+    const fxThreshold = dt > 0.025 ? 0.075 : 0.055;
+    const doFxUpload = this.fxUpdateAccum >= fxThreshold;
     if (doFxUpload) {
       const fxDt = this.fxUpdateAccum;
       this.fxUpdateAccum = 0;

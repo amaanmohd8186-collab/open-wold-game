@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CharacterRig, createNpcCharacter } from './models';
 import type { ProceduralTextureSet } from './textures';
 import type { HudSnapshot, OutfitId, StateBiomeId } from './types';
+import { MONUMENT_ANCHORS } from './indiaGeographyRegistry';
 
 export interface TrishulCollider {
   minX: number;
@@ -105,14 +106,15 @@ interface HonourGuard {
   phase: number;
 }
 
-export const AMAR_JAWAN_POS = { x: 0, z: -16.5 };
+export const AMAR_JAWAN_POS = { x: MONUMENT_ANCHORS.indiaGate.x, z: MONUMENT_ANCHORS.indiaGate.z + 5.5 };
 export const ARMY_CANTT_POS = { x: -86, z: -74 };
 
 const PROTECTED_ZONES: ProtectedZoneDef[] = [
-  { id: 'india_gate', name: 'India Gate · Amar Jawan Jyoti', x: 0, z: -20, radius: 19, kind: 'monument', scope: 'main' },
-  { id: 'taj_mahal', name: 'Taj Mahal Heritage Zone', x: 244, z: -30, radius: 26, kind: 'monument', scope: 'main' },
-  { id: 'gateway_india', name: 'Gateway of India', x: 96, z: 0, radius: 19, kind: 'monument', scope: 'main' },
-  { id: 'golden_temple', name: 'Golden Temple Sanctum', x: 112, z: -138, radius: 22, kind: 'monument', scope: 'main' },
+  { id: 'india_gate', name: 'India Gate · Amar Jawan Jyoti', x: MONUMENT_ANCHORS.indiaGate.x, z: MONUMENT_ANCHORS.indiaGate.z + 2, radius: 19, kind: 'monument', scope: 'main' },
+  { id: 'taj_mahal', name: 'Taj Mahal Heritage Zone', x: MONUMENT_ANCHORS.tajMahal.x, z: MONUMENT_ANCHORS.tajMahal.z, radius: 26, kind: 'monument', scope: 'main' },
+  { id: 'gateway_india', name: 'Gateway of India', x: MONUMENT_ANCHORS.gatewayOfIndia.x, z: MONUMENT_ANCHORS.gatewayOfIndia.z, radius: 19, kind: 'monument', scope: 'main' },
+  { id: 'golden_temple', name: 'Golden Temple Sanctum', x: MONUMENT_ANCHORS.goldenTemple.x, z: MONUMENT_ANCHORS.goldenTemple.z, radius: 22, kind: 'monument', scope: 'main' },
+  { id: 'kedarnath', name: 'Kedarnath Temple Sanctum', x: MONUMENT_ANCHORS.kedarnath.x, z: MONUMENT_ANCHORS.kedarnath.z, radius: 18, kind: 'monument', scope: 'main' },
   { id: 'army_cantt', name: 'Trishul Army Cantt', x: ARMY_CANTT_POS.x, z: ARMY_CANTT_POS.z, radius: 21, kind: 'base', scope: 'main' },
   { id: 'area_69', name: 'Restricted Defence Sector 69', x: -222, z: 20, radius: 44, kind: 'base', scope: 'main' },
   { id: 'ladakh_base', name: 'Ladakh Indian Army Base', x: 196, z: -22, radius: 24, kind: 'base', scope: 'ladakh' },

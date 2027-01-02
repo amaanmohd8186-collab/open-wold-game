@@ -22,8 +22,10 @@ import {
   Dumbbell,
   Eye,
   Flag,
+  Flame,
   Gamepad2,
   Hand,
+  Heart,
   Landmark,
   Map as MapIcon,
   Maximize2,
@@ -61,6 +63,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  AirdropKind,
   BeardStyleId,
   CustomMapSettings,
   EmoteId,
@@ -78,6 +81,7 @@ import {
   RadioStationId,
   RideableKind,
   SideJobKind,
+  SquadOrderMode,
   TattooId,
   TimeOfDay,
   TrainControlAction,
@@ -308,6 +312,18 @@ interface GameHUDProps {
   onAutoStageHeist?: () => void;
   onTriggerHeistBreach?: () => void;
   onCancelPlannedHeist?: () => void;
+  onSetSquadOrder?: (order: SquadOrderMode) => void;
+  onCycleCustomAmmo?: () => void;
+  onRequestAirdrop?: (kind?: AirdropKind) => void;
+  onTriggerPlateSwap?: () => void;
+  onInteractNightclub?: () => void;
+  onTriggerClubRaid?: () => void;
+  onTriggerHarpoon?: () => void;
+  onTriggerWingsuitPad?: () => void;
+  onShowroomRestockAndPlate?: () => void;
+  onCoopMissionSwitch?: () => void;
+  onTriggerSetPieceAction?: () => void;
+  onSkipVillainIntro?: () => void;
 }
 
 const WantedStar: React.FC<{ active: boolean; icons?: Record<string, string> }> = ({ active, icons }) => {
@@ -636,6 +652,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onAutoStageHeist,
   onTriggerHeistBreach,
   onCancelPlannedHeist,
+  onSetSquadOrder,
+  onCycleCustomAmmo,
+  onRequestAirdrop,
+  onTriggerPlateSwap,
+  onInteractNightclub,
+  onTriggerClubRaid,
+  onTriggerHarpoon,
+  onTriggerWingsuitPad,
+  onShowroomRestockAndPlate,
+  onCoopMissionSwitch,
+  onTriggerSetPieceAction,
+  onSkipVillainIntro,
   itemIcons,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
@@ -1890,6 +1918,32 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           )}
 
+          {hud.nextGenWorld?.breakingNews && !hud.hotwireState && !hud.gullyCricketState && (
+            <div className="pointer-events-none flex max-w-[360px] items-center gap-2 rounded-lg border border-rose-500/55 bg-[#0a0e18]/92 px-3 py-1 text-left shadow-lg sm:max-w-[460px]">
+              <span
+                className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-black tracking-wider uppercase ${
+                  hud.nextGenWorld.breakingNews.urgency === 'breaking'
+                    ? 'bg-rose-600 text-white'
+                    : hud.nextGenWorld.breakingNews.urgency === 'empire'
+                      ? 'bg-amber-400 text-[#0a0e18]'
+                      : hud.nextGenWorld.breakingNews.urgency === 'sport'
+                        ? 'bg-emerald-500 text-[#0a0e18]'
+                        : 'bg-cyan-400 text-[#0a0e18]'
+                }`}
+              >
+                {hud.nextGenWorld.breakingNews.tag}
+              </span>
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-[10.5px] font-extrabold text-white">
+                  {hud.nextGenWorld.breakingNews.headline}
+                </div>
+                <div className="truncate text-[9px] text-slate-300">
+                  {hud.nextGenWorld.breakingNews.sub}
+                </div>
+              </div>
+            </div>
+          )}
+
           {hud.storyBanner && !hud.hotwireState && !hud.gullyCricketState && (
             <div
               className={`max-w-[290px] rounded-xl border px-3 py-1 text-center shadow-lg sm:max-w-md sm:px-4 ${
@@ -2692,6 +2746,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onExitFunRide={onExitFunRide}
             cameraMode={hud.cameraMode}
             onToggleInteriorCamera={onToggleInteriorCamera}
+            ammoType={hud.nextGenWorld?.ammoType}
+            onCycleCustomAmmo={onCycleCustomAmmo}
+            underwaterHarpoonCooldown={hud.nextGenWorld?.shipwreck.harpoonCooldownSec}
+            onTriggerHarpoon={onTriggerHarpoon}
           />
           )
         ) : (
@@ -3086,10 +3144,77 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     <button
                       type="button"
                       onClick={onTogglePartnerMode}
-                      className="cursor-pointer rounded-lg border border-white/15 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-emerald-200"
+                      className="cursor-pointer rounded-lg border border-emerald-400/35 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-emerald-200"
                     >
-                      Partner: {hud.partnerMode === 'follow' ? 'Follow' : 'Hold'}
+                      Squad: {hud.partnerMode.toUpperCase()}
                     </button>
+                    {onSetSquadOrder && (
+                      <div className="col-span-2 grid grid-cols-4 gap-1">
+                        {(['follow', 'hold', 'flank', 'regroup'] as const).map((ord) => (
+                          <button
+                            key={ord}
+                            type="button"
+                            onClick={() => onSetSquadOrder(ord)}
+                            className={`cursor-pointer rounded border py-1 text-[9.5px] font-bold uppercase ${
+                              hud.partnerMode === ord
+                                ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
+                                : 'border-white/10 bg-[#111827] text-slate-300'
+                            }`}
+                          >
+                            {ord}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {onCycleCustomAmmo && (
+                      <button
+                        type="button"
+                        onClick={onCycleCustomAmmo}
+                        className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+                          hud.nextGenWorld?.ammoType === 'incendiary'
+                            ? 'border-orange-400 bg-orange-500/20 text-orange-200'
+                            : hud.nextGenWorld?.ammoType === 'ap'
+                              ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                              : 'border-white/15 bg-[#141c2b] text-slate-200'
+                        }`}
+                      >
+                        Ammo: {(hud.nextGenWorld?.ammoType ?? 'standard').toUpperCase()}
+                      </button>
+                    )}
+                    {onTriggerPlateSwap && (
+                      <button
+                        type="button"
+                        onClick={onTriggerPlateSwap}
+                        className="cursor-pointer rounded-lg border border-amber-400/40 bg-[#141c2b] px-2 py-1.5 text-[11px] font-medium text-amber-200"
+                      >
+                        Swap Plate
+                      </button>
+                    )}
+                    {onRequestAirdrop && (
+                      <div className="col-span-2 grid grid-cols-3 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onRequestAirdrop('supply')}
+                          className="cursor-pointer rounded border border-amber-400/40 bg-[#141c2b] py-1 text-[10px] font-bold text-amber-200"
+                        >
+                          Drop Ammo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRequestAirdrop('armor')}
+                          className="cursor-pointer rounded border border-sky-400/40 bg-[#141c2b] py-1 text-[10px] font-bold text-sky-200"
+                        >
+                          Drop Armor
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRequestAirdrop('getaway')}
+                          className="cursor-pointer rounded border border-emerald-400/40 bg-[#141c2b] py-1 text-[10px] font-bold text-emerald-200"
+                        >
+                          Drop Bike
+                        </button>
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={onToggleDualWield}
@@ -4829,14 +4954,173 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Tactical Mid-Story Choice Modal */}
+      {/* 3D Villain Intro Freeze-Frame Card */}
+      {hud.bonnieClyde?.villainIntroCard && !hud.activeCutscene && (
+        <div className="pointer-events-auto fixed inset-x-0 bottom-20 z-40 flex justify-center px-4">
+          <div className="w-full max-w-xl rounded-2xl border border-rose-500/75 bg-[#0a0e18] px-5 py-4 text-white shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 font-mono text-[10px] font-black tracking-[0.18em] text-rose-400 uppercase">
+                  <Swords className="h-3.5 w-3.5 shrink-0" />
+                  <span>SYNDICATE NEMESIS · {hud.bonnieClyde.villainIntroCard.title}</span>
+                </div>
+                <h3 className="font-display mt-1 text-2xl font-black tracking-wide text-white uppercase">
+                  {hud.bonnieClyde.villainIntroCard.name}
+                </h3>
+                <p className="mt-1.5 text-sm italic text-amber-100/90">
+                  &ldquo;{hud.bonnieClyde.villainIntroCard.quote}&rdquo;
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-2">
+                <span className="rounded-lg border border-amber-400/50 bg-[#1a1308] px-2.5 py-1 font-mono text-xs font-black tabular-nums text-amber-300">
+                  BOUNTY ${hud.bonnieClyde.villainIntroCard.bountyCash.toLocaleString()}
+                </span>
+                <button
+                  type="button"
+                  onClick={onSkipVillainIntro}
+                  className="min-h-[38px] cursor-pointer rounded-lg border border-white/20 bg-[#161e2e] px-3 py-1 text-xs font-bold text-slate-200 hover:border-rose-400 hover:text-white"
+                >
+                  Skip ({hud.bonnieClyde.villainIntroCard.timerSec}s)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Active Nemesis Boss Multi-Phase Health & Armor HUD */}
+      {hud.bonnieClyde?.activeBoss && !hud.bonnieClyde.villainIntroCard && !hud.activeCutscene && (
+        <div className="pointer-events-none fixed left-1/2 top-16 z-30 w-[min(92vw,420px)] -translate-x-1/2 rounded-xl border border-rose-500/60 bg-[#0a0e18] px-4 py-2.5 text-white shadow-xl">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="truncate font-display text-sm font-black tracking-wide text-white uppercase">
+                {hud.bonnieClyde.activeBoss.name}
+              </div>
+              <div className="truncate text-[10.5px] text-rose-300">
+                {hud.bonnieClyde.activeBoss.title}
+              </div>
+            </div>
+            <div className="shrink-0 text-right font-mono text-[10.5px] font-black tabular-nums">
+              <span className="rounded border border-rose-400/40 bg-[#230c14] px-2 py-0.5 text-rose-300">
+                PHASE {hud.bonnieClyde.activeBoss.phase}/3
+              </span>
+              <span className="ml-2 text-slate-300">{hud.bonnieClyde.activeBoss.distM}m</span>
+            </div>
+          </div>
+          {hud.bonnieClyde.activeBoss.armorPct > 0 && (
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full bg-cyan-400 transition-all"
+                style={{ width: `${hud.bonnieClyde.activeBoss.armorPct}%` }}
+              />
+            </div>
+          )}
+          <div className="mt-1.5 flex items-center gap-2">
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full bg-gradient-to-r from-rose-600 to-amber-400 transition-all"
+                style={{
+                  width: `${Math.max(
+                    0,
+                    Math.min(100, (hud.bonnieClyde.activeBoss.hp / Math.max(1, hud.bonnieClyde.activeBoss.maxHp)) * 100),
+                  )}%`,
+                }}
+              />
+            </div>
+            <span className="font-mono text-[10px] font-bold tabular-nums text-slate-200">
+              {hud.bonnieClyde.activeBoss.hp}/{hud.bonnieClyde.activeBoss.maxHp}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Playable Bollywood Set-Piece Progress & Action Bar */}
+      {hud.bonnieClyde?.setPiece && !hud.bonnieClyde.villainIntroCard && !hud.activeCutscene && (
+        <div
+          className={`pointer-events-auto fixed left-1/2 z-30 w-[min(94vw,460px)] -translate-x-1/2 rounded-xl border border-amber-400/65 bg-[#0a0e18] px-4 py-2.5 text-white shadow-xl ${
+            hud.bonnieClyde.activeBoss ? 'top-36' : 'top-16'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 font-mono text-[10px] font-black tracking-wider text-amber-300 uppercase">
+                <Flame className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span className="truncate">{hud.bonnieClyde.setPiece.title}</span>
+              </div>
+              <p className="mt-0.5 truncate text-xs text-slate-200">
+                {hud.bonnieClyde.setPiece.objective}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onTriggerSetPieceAction}
+              disabled={!hud.bonnieClyde.setPiece.actionReady}
+              className={`min-h-[40px] shrink-0 cursor-pointer rounded-lg px-3 py-1.5 font-mono text-[11px] font-black transition-colors ${
+                hud.bonnieClyde.setPiece.actionReady
+                  ? 'bg-amber-400 text-[#120b02] hover:bg-amber-300'
+                  : 'border border-white/15 bg-[#151c2c] text-slate-400'
+              }`}
+            >
+              {hud.bonnieClyde.setPiece.actionLabel}
+            </button>
+          </div>
+          <div className="mt-2 flex items-center gap-2.5">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full bg-gradient-to-r from-amber-400 to-cyan-400 transition-all"
+                style={{ width: `${hud.bonnieClyde.setPiece.progressPct}%` }}
+              />
+            </div>
+            <span className="font-mono text-[10px] font-bold tabular-nums text-amber-200">
+              {hud.bonnieClyde.setPiece.progressPct}% · {hud.bonnieClyde.setPiece.timerSec}s
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Co-Op Dual Character Switch Mission Prompt (GTA V / VI Style) */}
+      {hud.bonnieClyde?.dualSwitchPrompt && !hud.activeCutscene && !hud.tacticalChoice && (
+        <div className="pointer-events-auto fixed bottom-28 right-4 z-30">
+          <button
+            type="button"
+            onClick={onCoopMissionSwitch}
+            className="flex min-h-[46px] cursor-pointer items-center gap-2.5 rounded-xl border border-cyan-400/75 bg-[#0a0e18] px-3.5 py-2 text-left text-white shadow-xl transition hover:border-amber-300 hover:bg-[#11192b]"
+          >
+            <Users className="h-4 w-4 shrink-0 text-cyan-300" />
+            <div>
+              <div className="font-mono text-[10px] font-black tracking-wider text-cyan-300 uppercase">
+                Switch to {hud.bonnieClyde.dualSwitchPrompt.targetName} [TAB] · {hud.bonnieClyde.dualSwitchPrompt.roleLabel}
+              </div>
+              <div className="text-[11px] font-medium text-slate-200">
+                {hud.bonnieClyde.dualSwitchPrompt.hint}
+              </div>
+            </div>
+          </button>
+        </div>
+      )}
+
+      {/* Tactical Mid-Story Choice Modal (Loyalty vs Betrayal + Arjun-Kavya Trust) */}
       {hud.tacticalChoice && !hud.activeCutscene && (
         <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
           <div className="w-full max-w-lg rounded-2xl border border-amber-400/50 bg-[#0b101a] p-5 text-white shadow-2xl sm:p-6">
-            <div className="text-[11px] font-extrabold tracking-[0.14em] text-amber-300 uppercase">
-              Operation Trishul · Tactical Choice
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-extrabold tracking-[0.14em] text-amber-300 uppercase">
+                Dil, Dushman &amp; Loot · Loyalty vs Betrayal
+              </div>
+              <div className="flex items-center gap-1.5 font-mono text-[11px] font-black tabular-nums text-rose-300">
+                <Heart className="h-3.5 w-3.5 text-rose-400" />
+                <span>
+                  Bond {hud.bonnieClyde?.bondTrust ?? 68}% · {hud.bonnieClyde?.bondLabel ?? 'Growing Chemistry'}
+                </span>
+              </div>
             </div>
-            <h3 className="font-display mt-1 text-xl font-bold text-white">
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all"
+                style={{ width: `${hud.bonnieClyde?.bondTrust ?? 68}%` }}
+              />
+            </div>
+            <h3 className="font-display mt-3 text-xl font-bold text-white">
               {hud.tacticalChoice.title}
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-300">
@@ -4846,10 +5130,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <button
                 type="button"
                 onClick={() => onResolveTacticalChoice?.('honor')}
-                className="cursor-pointer rounded-xl border border-emerald-400/50 bg-[#0f1f1b] p-3.5 text-left transition-colors hover:border-emerald-300 hover:bg-[#132a24]"
+                className="min-h-[84px] cursor-pointer rounded-xl border border-emerald-400/50 bg-[#0f1f1b] p-3.5 text-left transition-colors hover:border-emerald-300 hover:bg-[#132a24]"
               >
-                <div className="text-xs font-extrabold tracking-wide text-emerald-300 uppercase">
-                  Honour Path
+                <div className="flex items-center justify-between text-xs font-extrabold tracking-wide text-emerald-300 uppercase">
+                  <span>Partner Loyalty</span>
+                  <span className="font-mono tabular-nums">
+                    +{(hud.tacticalChoice.honorOption.trustDelta ?? 12)}% Trust
+                  </span>
                 </div>
                 <div className="mt-1 text-sm font-bold text-white">
                   {hud.tacticalChoice.honorOption.label}
@@ -4861,10 +5148,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <button
                 type="button"
                 onClick={() => onResolveTacticalChoice?.('rogue')}
-                className="cursor-pointer rounded-xl border border-rose-400/50 bg-[#210f15] p-3.5 text-left transition-colors hover:border-rose-300 hover:bg-[#2c141c]"
+                className="min-h-[84px] cursor-pointer rounded-xl border border-rose-400/50 bg-[#210f15] p-3.5 text-left transition-colors hover:border-rose-300 hover:bg-[#2c141c]"
               >
-                <div className="text-xs font-extrabold tracking-wide text-rose-300 uppercase">
-                  Rogue Path
+                <div className="flex items-center justify-between text-xs font-extrabold tracking-wide text-rose-300 uppercase">
+                  <span>Betrayal / Greed</span>
+                  <span className="font-mono tabular-nums">
+                    {(hud.tacticalChoice.rogueOption.trustDelta ?? -15)}% Trust
+                  </span>
                 </div>
                 <div className="mt-1 text-sm font-bold text-white">
                   {hud.tacticalChoice.rogueOption.label}
@@ -5633,6 +5923,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 >
                   Penthouse
                 </button>
+                {onShowroomRestockAndPlate && (
+                  <button
+                    type="button"
+                    onClick={onShowroomRestockAndPlate}
+                    className="min-h-[36px] cursor-pointer rounded-md border border-emerald-400/50 bg-[#10241d] px-2.5 text-[11px] font-bold whitespace-nowrap text-emerald-200"
+                  >
+                    Restock &amp; Swap Plate
+                  </button>
+                )}
               </>
             )}
 
@@ -5845,11 +6144,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   />
                 </div>
               </div>
-              <div className="mt-1 flex items-center justify-between text-[10px]">
-                <span className="font-mono text-sky-300">STM {hud.gta6.fightClub.staminaPct}% · Combo x{hud.gta6.fightClub.combo}</span>
-                {hud.gta6.fightClub.enemyTelegraph && (
+              <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+                <span className="font-mono text-sky-300">
+                  STM {hud.gta6.fightClub.staminaPct}% · Combo x{hud.gta6.fightClub.combo}
+                  {hud.nextGenWorld?.akhada.championWon ? ' · Bharat Kesari' : ` · ${hud.nextGenWorld?.akhada.title ?? 'Akhada'}`}
+                </span>
+                {hud.nextGenWorld?.akhada.slowMoActive ? (
+                  <span className="rounded bg-emerald-500 px-1.5 py-0.5 font-extrabold text-[#0b101a]">
+                    SLOW-MO PARRY!
+                  </span>
+                ) : hud.nextGenWorld?.akhada.parryWindowActive ? (
+                  <span className="rounded bg-amber-400 px-1.5 py-0.5 font-extrabold text-[#0b101a]">
+                    PARRY WINDOW!
+                  </span>
+                ) : hud.gta6.fightClub.enemyTelegraph ? (
                   <span className="rounded bg-rose-600 px-1.5 py-0.5 font-extrabold text-white">INCOMING! BLOCK / DODGE</span>
-                )}
+                ) : null}
               </div>
               {hud.gta6.fightClub.result ? (
                 <div className="mt-2 flex items-center justify-center gap-2">
@@ -5882,20 +6192,26 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <button
                     type="button"
                     onClick={() => onFightClubAction?.('heavy')}
-                    className="min-h-[44px] cursor-pointer rounded-md bg-rose-500 text-xs font-extrabold text-white"
+                    className={`min-h-[44px] cursor-pointer rounded-md text-xs font-extrabold ${
+                      hud.nextGenWorld?.akhada.finisherReady
+                        ? 'border-2 border-amber-300 bg-rose-600 text-amber-100'
+                        : 'bg-rose-500 text-white'
+                    }`}
                   >
-                    HEAVY
+                    {hud.nextGenWorld?.akhada.finisherReady ? 'SLAM!' : 'HEAVY'}
                   </button>
                   <button
                     type="button"
                     onClick={() => onFightClubAction?.('block')}
                     className={`min-h-[44px] cursor-pointer rounded-md border text-xs font-extrabold ${
-                      hud.gta6.fightClub.blocking
-                        ? 'border-sky-300 bg-sky-500 text-[#0b101a]'
-                        : 'border-sky-400/50 bg-[#141c2b] text-sky-200'
+                      hud.nextGenWorld?.akhada.parryWindowActive
+                        ? 'border-amber-300 bg-amber-400 text-[#0b101a]'
+                        : hud.gta6.fightClub.blocking
+                          ? 'border-sky-300 bg-sky-500 text-[#0b101a]'
+                          : 'border-sky-400/50 bg-[#141c2b] text-sky-200'
                     }`}
                   >
-                    BLOCK
+                    {hud.nextGenWorld?.akhada.parryWindowActive ? 'PARRY!' : 'BLOCK'}
                   </button>
                   <button
                     type="button"
@@ -6406,6 +6722,223 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </span>
               ))}
             </div>
+          );
+        })()}
+
+      {/* Next-Level Gameplay & Immersion Contextual HUD (Shipwreck, Wingsuit Course, Nightclub, Airdrop, Plate Swap, Hood Slide) */}
+      {hud.phase === 'playing' &&
+        !hud.droneState?.active &&
+        !hud.airportFlight &&
+        !hud.railwayJourney &&
+        hud.nextGenWorld &&
+        (() => {
+          const nw = hud.nextGenWorld;
+          return (
+            <>
+              {/* Compact Squad / Custom Ammo / Plate / Airdrop Telemetry Bar */}
+              {!hud.hudMinimal && (
+                <div className="pointer-events-auto fixed bottom-3 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-1.5 rounded-lg border border-white/10 bg-[#0a0e18]/90 px-2.5 py-1 text-[10px] font-bold text-slate-200 shadow-lg sm:flex">
+                  <button
+                    type="button"
+                    onClick={onTogglePartnerMode}
+                    title="Cycle Squad Order (Follow / Hold / Flank / Regroup)"
+                    className="cursor-pointer rounded border border-emerald-400/35 bg-[#111a24] px-2 py-0.5 text-emerald-300 hover:border-emerald-300"
+                  >
+                    SQUAD: {nw.squadOrder.toUpperCase()}
+                  </button>
+                  {onCycleCustomAmmo && (
+                    <button
+                      type="button"
+                      onClick={onCycleCustomAmmo}
+                      title="Cycle Custom Ammo (Standard / Incendiary / AP)"
+                      className={`cursor-pointer rounded border px-2 py-0.5 ${
+                        nw.ammoType === 'incendiary'
+                          ? 'border-orange-400/65 bg-[#24160b] text-orange-300'
+                          : nw.ammoType === 'ap'
+                            ? 'border-sky-400/65 bg-[#0c1a2e] text-sky-300'
+                            : 'border-white/15 bg-[#141c2b] text-slate-200'
+                      }`}
+                    >
+                      AMMO: {nw.ammoType === 'incendiary' ? `INC (${nw.ammoReserves.incendiary})` : nw.ammoType === 'ap' ? `AP (${nw.ammoReserves.ap})` : 'STD'}
+                    </button>
+                  )}
+                  <span className="rounded border border-amber-400/30 bg-[#141c2b] px-2 py-0.5 font-mono text-amber-200">
+                    {nw.plateText}
+                  </span>
+                  {nw.airdrop.status === 'inbound' && (
+                    <span className="rounded border border-cyan-400/50 bg-[#0c1b29] px-2 py-0.5 font-mono text-cyan-200 tabular-nums">
+                      DRONE {nw.airdrop.timerSec.toFixed(1)}s ({nw.airdrop.distM}m)
+                    </span>
+                  )}
+                  {nw.airdrop.status === 'landed' && (
+                    <span className="rounded border border-emerald-400/60 bg-[#0e261d] px-2 py-0.5 font-mono text-emerald-200 tabular-nums">
+                      AIRDROP CRATE {nw.airdrop.distM}m
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Pay'n'Spray Plate Swap Context Bar */}
+              {nw.nearPayNSpray && onTriggerPlateSwap && (
+                <div className="pointer-events-auto fixed bottom-28 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-amber-400/70 bg-[#0a0e18]/94 px-3 py-1.5 text-xs font-bold text-white shadow-xl">
+                  <span className="text-amber-300">PAY&apos;N&apos;SPRAY BAY · {nw.plateText}</span>
+                  <button
+                    type="button"
+                    onClick={onTriggerPlateSwap}
+                    className="cursor-pointer rounded bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-[#0a0e18]"
+                  >
+                    Respray &amp; Swap Plate ($450)
+                  </button>
+                </div>
+              )}
+
+              {/* Car Hood-Slide Parkour Ready Prompt */}
+              {(nw.parkour.hoodSlideReady || nw.parkour.hoodSliding) && (
+                <div className="pointer-events-none fixed bottom-40 left-1/2 z-30 -translate-x-1/2 rounded-md border border-cyan-400/60 bg-[#0a0e18]/92 px-3 py-1 text-[11px] font-extrabold text-cyan-200 shadow-lg">
+                  {nw.parkour.hoodSliding ? 'HOOD SLIDE!' : '[SPACE / JUMP] HOOD SLIDE'}
+                </div>
+              )}
+
+              {/* Skyscraper Wingsuit Launch Pad & Aerial Ring Course */}
+              {nw.wingsuitCourse.nearLaunchPad && !nw.wingsuitCourse.active && onTriggerWingsuitPad && (
+                <div className="pointer-events-auto fixed bottom-28 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-lg border border-cyan-400/75 bg-[#0a0e18]/94 px-3.5 py-2 text-xs font-bold text-white shadow-2xl">
+                  <span className="text-cyan-300">{nw.wingsuitCourse.nearLaunchPad}</span>
+                  <button
+                    type="button"
+                    onClick={onTriggerWingsuitPad}
+                    className="cursor-pointer rounded bg-cyan-400 px-3 py-1 text-[11px] font-extrabold text-[#0a0e18]"
+                  >
+                    Base-Jump &amp; Start Course [F]
+                  </button>
+                </div>
+              )}
+              {nw.wingsuitCourse.active && (
+                <div className="pointer-events-none fixed top-24 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-cyan-400/70 bg-[#0a0e18]/92 px-4 py-1.5 text-xs font-bold text-white shadow-xl">
+                  <span className="text-cyan-300 uppercase">{nw.wingsuitCourse.courseName}</span>
+                  <span className="font-mono text-amber-300 tabular-nums">
+                    RING {nw.wingsuitCourse.ringIndex}/{nw.wingsuitCourse.totalRings}
+                  </span>
+                  <span className="font-mono text-white tabular-nums">
+                    {nw.wingsuitCourse.elapsedSec.toFixed(1)}s
+                  </span>
+                  {nw.wingsuitCourse.speedBoostSec > 0 && (
+                    <span className="rounded bg-emerald-400 px-1.5 py-0.5 text-[10px] font-black text-[#0a0e18]">
+                      TURBO BOOST
+                    </span>
+                  )}
+                  {nw.wingsuitCourse.bestTimeSec !== null && (
+                    <span className="font-mono text-[10px] text-slate-300">
+                      Best {nw.wingsuitCourse.bestTimeSec.toFixed(1)}s
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Underwater Shipwreck Bullion Vault & Marine Hazards HUD */}
+              {(nw.shipwreck.underwater || nw.shipwreck.nearWreck) && (
+                <div className="pointer-events-auto fixed top-24 left-1/2 z-30 flex w-[min(92vw,360px)] -translate-x-1/2 flex-col gap-1.5 rounded-xl border border-cyan-400/65 bg-[#0a0e18]/94 p-2.5 text-xs text-white shadow-2xl">
+                  <div className="flex items-center justify-between font-extrabold">
+                    <span className="text-cyan-300">SUNKEN SHIPWRECK VAULT</span>
+                    <span className="font-mono text-amber-300 tabular-nums">
+                      Gold {nw.shipwreck.bullionLooted} · O2 {nw.shipwreck.oxygenPct}%
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[10px]">
+                    <span className="text-slate-300">
+                      {nw.shipwreck.vaultOpen
+                        ? 'VAULT OPEN — Swim inside for Gold Bullion!'
+                        : nw.shipwreck.cutting
+                          ? `Torch Cutting Lock: ${nw.shipwreck.lockPct}%`
+                          : nw.shipwreck.nearWreck
+                            ? `Vault Lock: ${nw.shipwreck.lockPct}% (Stay close to cut)`
+                            : 'Dive toward Wreck Beacon'}
+                    </span>
+                    {nw.shipwreck.sharkDistM !== null && (
+                      <span className="font-mono font-bold text-rose-300 tabular-nums">
+                        Predator {nw.shipwreck.sharkDistM}m
+                      </span>
+                    )}
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded bg-slate-800">
+                    <div
+                      className={`h-full ${nw.shipwreck.vaultOpen ? 'bg-emerald-400' : 'bg-cyan-400'}`}
+                      style={{ width: `${nw.shipwreck.lockPct}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[10px] font-bold text-rose-300">
+                      {nw.shipwreck.hazardWarning ?? 'Rebreather Active'}
+                    </span>
+                    {onTriggerHarpoon && (
+                      <button
+                        type="button"
+                        disabled={nw.shipwreck.harpoonCooldownSec > 0.05}
+                        onClick={onTriggerHarpoon}
+                        className="shrink-0 cursor-pointer rounded bg-cyan-400 px-2.5 py-1 text-[10px] font-extrabold text-[#0a0e18] disabled:opacity-50"
+                      >
+                        {nw.shipwreck.harpoonCooldownSec > 0.05
+                          ? `Harpoon ${nw.shipwreck.harpoonCooldownSec.toFixed(1)}s`
+                          : 'Fire Harpoon [E]'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Nightclub Empire & Syndicate Raid Defense HUD */}
+              {(nw.nightclub.nearClub || nw.nightclub.raidActive) && (
+                <div className="pointer-events-auto fixed left-3 top-28 z-30 flex w-[min(86vw,300px)] flex-col gap-1.5 rounded-xl border border-fuchsia-400/65 bg-[#0a0e18]/94 p-2.5 text-xs text-white shadow-2xl sm:left-4">
+                  <div className="flex items-center justify-between font-extrabold">
+                    <span className="text-fuchsia-300">CLUB INDRA NIGHTCLUB</span>
+                    <span className="font-mono text-emerald-300 tabular-nums">
+                      Safe ${nw.nightclub.vaultCash.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-300">
+                    <span>Hype {nw.nightclub.hypePct}% · DJ {nw.nightclub.partyActive ? 'LIVE' : 'STANDBY'}</span>
+                    {nw.nightclub.raidActive && (
+                      <span className="font-bold text-rose-300">
+                        RAID W{nw.nightclub.raidWave} · {nw.nightclub.raidEnemiesLeft} Left
+                      </span>
+                    )}
+                  </div>
+                  {nw.nightclub.raidActive && (
+                    <div className="h-1.5 w-full overflow-hidden rounded bg-slate-800">
+                      <div
+                        className="h-full bg-fuchsia-400"
+                        style={{ width: `${nw.nightclub.gateHpPct}%` }}
+                      />
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1.5">
+                    {onInteractNightclub && (
+                      <button
+                        type="button"
+                        onClick={onInteractNightclub}
+                        className="flex-1 cursor-pointer rounded bg-fuchsia-500 px-2.5 py-1 text-[10px] font-extrabold text-white"
+                      >
+                        {!nw.nightclub.owned
+                          ? 'Buy Club ($25,000)'
+                          : nw.nightclub.vaultCash >= 200
+                            ? `Collect $${nw.nightclub.vaultCash.toLocaleString()} & Toggle DJ`
+                            : nw.nightclub.partyActive
+                              ? 'Pause DJ Party'
+                              : 'Start DJ Party'}
+                      </button>
+                    )}
+                    {nw.nightclub.owned && !nw.nightclub.raidActive && onTriggerClubRaid && (
+                      <button
+                        type="button"
+                        onClick={onTriggerClubRaid}
+                        className="cursor-pointer rounded border border-rose-400/55 bg-[#141c2b] px-2 py-1 text-[10px] font-bold text-rose-200"
+                      >
+                        Defend Raid
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
           );
         })()}
 

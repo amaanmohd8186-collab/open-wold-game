@@ -321,7 +321,7 @@ export function StoryOverlay({ visible, getEngine }: StoryOverlayProps) {
                   </h2>
                 </div>
                 <p className="text-[10.5px] text-amber-200/80">
-                  Underworld Kingpin · Spy Betrayal Duo · Family Revenge
+                  Dil, Dushman &amp; Loot · Bonnie &amp; Clyde Outlaw Romance
                 </p>
               </div>
               <button

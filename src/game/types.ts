@@ -813,6 +813,7 @@ export interface ChapterTacticalOption {
   honourDelta: number;
   respectDelta: number;
   cashDelta: number;
+  trustDelta?: number;
   reply: string;
 }
 
@@ -829,6 +830,26 @@ export interface ChapterPhoneCall {
   role: string;
   line: string;
 }
+
+export interface ChapterVillainBossDef {
+  name: string;
+  title: string;
+  quote: string;
+  bountyCash: number;
+  hp: number;
+  armorShield?: boolean;
+  weapon: WeaponId;
+  shirtColor?: number;
+}
+
+export interface ChapterDualSwitchPromptDef {
+  target: ProtagonistId;
+  roleLabel: string;
+  hint: string;
+  vantagePos?: { x: number; z: number };
+}
+
+export type BollywoodSetPieceKind = 'konkan_train_heist' | 'marine_chopper_chase';
 
 export interface ChapterMissionDef {
   id: string;
@@ -855,6 +876,9 @@ export interface ChapterMissionDef {
     label: string;
     dialogue?: string;
     enemyCount?: number;
+    switchPrompt?: ChapterDualSwitchPromptDef;
+    villainIntro?: ChapterVillainBossDef;
+    setPiece?: BollywoodSetPieceKind;
   }>;
 }
 
@@ -1220,7 +1244,7 @@ export interface HudSnapshot {
   scopeSwayY?: number;
   scopeRecoil?: number;
   weatherWetness?: number;
-  partnerMode: 'follow' | 'hold';
+  partnerMode: SquadOrderMode;
   weaponMods: WeaponAttachmentFlags;
   driftCombo: number;
   workoutActive: boolean;
@@ -1539,6 +1563,8 @@ export interface HudSnapshot {
   megaExpansion?: MegaExpansionHudState | null;
   nextGenAction?: NextGenActionHudState | null;
   gta6Realism?: Gta6RealismHudState | null;
+  nextGenWorld?: NextGenWorldHudState | null;
+  bonnieClyde?: BonnieClydeHudState | null;
 }
 
 export interface StuntChampionshipHudState {
@@ -1725,3 +1751,130 @@ export interface Gta6RealismHudState {
   openStocksSignal?: number;
 }
 
+export type SquadOrderMode = 'follow' | 'hold' | 'flank' | 'regroup';
+
+export type CustomAmmoType = 'standard' | 'incendiary' | 'ap';
+
+export type PlateStyleId = 'private' | 'ev' | 'commercial' | 'vip';
+
+export type AirdropKind = 'supply' | 'armor' | 'getaway';
+
+export interface NextGenWorldHudState {
+  squadOrder: SquadOrderMode;
+  ammoType: CustomAmmoType;
+  ammoReserves: {
+    incendiary: number;
+    ap: number;
+  };
+  airdrop: {
+    status: 'idle' | 'inbound' | 'landed' | 'cooldown';
+    kind: AirdropKind;
+    cooldownSec: number;
+    distM: number;
+    timerSec: number;
+  };
+  plateText: string;
+  plateStyle: PlateStyleId;
+  nearPayNSpray: boolean;
+  nightclub: {
+    owned: boolean;
+    vaultCash: number;
+    hypePct: number;
+    raidActive: boolean;
+    raidWave: number;
+    raidEnemiesLeft: number;
+    gateHpPct: number;
+    nearClub: boolean;
+    partyActive: boolean;
+  };
+  shipwreck: {
+    nearWreck: boolean;
+    underwater: boolean;
+    oxygenPct: number;
+    lockPct: number;
+    vaultOpen: boolean;
+    cutting: boolean;
+    hazardWarning: string | null;
+    sharkDistM: number | null;
+    harpoonCooldownSec: number;
+    bullionLooted: number;
+  };
+  akhada: {
+    parryWindowActive: boolean;
+    slowMoActive: boolean;
+    finisherReady: boolean;
+    tier: number;
+    title: string;
+    championWon: boolean;
+  };
+  breakingNews: {
+    tag: string;
+    headline: string;
+    sub: string;
+    urgency: 'breaking' | 'empire' | 'sport' | 'stunt';
+  } | null;
+  wingsuitCourse: {
+    active: boolean;
+    courseId: string;
+    courseName: string;
+    ringIndex: number;
+    totalRings: number;
+    elapsedSec: number;
+    bestTimeSec: number | null;
+    speedBoostSec: number;
+    nearLaunchPad: string | null;
+  };
+  parkour: {
+    hoodSlideReady: boolean;
+    hoodSliding: boolean;
+    stallsSmashed: number;
+  };
+  showroomActionsReady: boolean;
+}
+
+export type BondStateLabel =
+  | 'Devoted Partners'
+  | 'Growing Chemistry'
+  | 'Strained Trust'
+  | 'On the Brink';
+
+export interface BonnieClydeHudState {
+  bondTrust: number; // 0..100 shared Arjun <-> Kavya trust & romance meter
+  bondLabel: BondStateLabel;
+  betrayalCount: number;
+  loyaltyCount: number;
+  dualSwitchPrompt: {
+    target: ProtagonistId;
+    targetName: string;
+    roleLabel: string;
+    hint: string;
+  } | null;
+  villainIntroCard: {
+    name: string;
+    title: string;
+    quote: string;
+    bountyCash: number;
+    timerSec: number;
+  } | null;
+  activeBoss: {
+    name: string;
+    title: string;
+    hp: number;
+    maxHp: number;
+    phase: 1 | 2 | 3;
+    armorPct: number;
+    distM: number;
+  } | null;
+  setPiece: {
+    kind: BollywoodSetPieceKind;
+    title: string;
+    phaseLabel: string;
+    objective: string;
+    progressPct: number;
+    hullOrSafePct: number;
+    timerSec: number;
+    targetsLeft: number;
+    actionLabel: string;
+    actionReady: boolean;
+  } | null;
+}

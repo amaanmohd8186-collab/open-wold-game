@@ -273,7 +273,7 @@ function BharatWordmark() {
     <div className="pointer-events-none flex flex-col items-center">
       <svg
         viewBox="0 0 360 72"
-        className="h-[34px] w-auto overflow-visible drop-shadow-[0_4px_10px_rgba(0,0,0,0.88)] sm:h-[46px] md:h-[52px]"
+        className="h-[34px] w-auto overflow-visible drop-shadow-[0_4px_10px_rgba(0,0,0,0.88)] sm:h-[46px] md:h-[52px] [@media(max-height:480px)]:h-[24px]"
         aria-label="BHARAT"
       >
         <defs>
@@ -310,9 +310,9 @@ function BharatWordmark() {
         <polygon points="32,12 58,12 40,56 26,56" fill="url(#bharatSaffron)" opacity="0.92" />
         <polygon points="24,38 56,28 52,35 22,45" fill="#fde68a" opacity="0.88" />
       </svg>
-      <div className="font-display -mt-1 flex items-baseline gap-1 text-[10px] leading-none font-extrabold tracking-[0.14em] text-[#f1f5f9] uppercase drop-shadow-[0_2px_6px_rgba(0,0,0,0.92)] sm:text-[13px] md:text-[14px]">
+      <div className="font-display -mt-1 flex items-baseline gap-1 text-[10px] leading-none font-extrabold tracking-[0.14em] text-[#f1f5f9] uppercase drop-shadow-[0_2px_6px_rgba(0,0,0,0.92)] sm:text-[13px] md:text-[14px] [@media(max-height:480px)]:mt-0 [@media(max-height:480px)]:text-[9.5px]">
         <span>GRAND OPEN-WORLD</span>
-        <span className="bg-gradient-to-b from-[#fef08a] via-[#f5b851] to-[#c2781a] bg-clip-text pr-0.5 text-[12px] font-black italic text-transparent sm:text-[15px] md:text-[17px]">
+        <span className="bg-gradient-to-b from-[#fef08a] via-[#f5b851] to-[#c2781a] bg-clip-text pr-0.5 text-[12px] font-black italic text-transparent sm:text-[15px] md:text-[17px] [@media(max-height:480px)]:text-[11px]">
           VI
         </span>
       </div>
@@ -359,10 +359,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [spoilerOn, setSpoilerOn] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
+  const [launching, setLaunching] = useState(false);
 
   useEffect(() => {
     onSetIntroCoverActive?.(showIntro);
   }, [showIntro, onSetIntroCoverActive]);
+
+  useEffect(() => {
+    if (!launching) return;
+    const t = window.setTimeout(() => setLaunching(false), 3000);
+    return () => window.clearTimeout(t);
+  }, [launching]);
 
   const charFileRef = useRef<HTMLInputElement | null>(null);
   const mapFileRef = useRef<HTMLInputElement | null>(null);
@@ -527,6 +534,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       : SPAWN_OPTIONS.find((s) => s.id === spawnId)?.label ?? 'Ocean Drive';
   const weatherLabel = WEATHER_OPTIONS.find((w) => w.id === hud.weather)?.label ?? 'Clear';
 
+  const handleLaunchPlay = useCallback(() => {
+    if (launching) return;
+    setLaunching(true);
+    onSetIntroCoverActive?.(false);
+    onStart(selected, spawnId);
+  }, [launching, onSetIntroCoverActive, onStart, selected, spawnId]);
+
+  const handleLaunchContinue = useCallback(() => {
+    if (launching || !hud.hasSavedCareer) return;
+    setLaunching(true);
+    onSetIntroCoverActive?.(false);
+    onContinueCareer();
+  }, [hud.hasSavedCareer, launching, onContinueCareer, onSetIntroCoverActive]);
+
   if (showIntro) {
     return (
       <Gta6IntroScreen
@@ -534,14 +555,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         hasCareerSave={hud.hasSavedCareer}
         muted={hud.muted}
         onToggleMute={onToggleMute}
-        onPlay={() => {
-          onSetIntroCoverActive?.(false);
-          onStart(selected, spawnId);
-        }}
-        onContinue={() => {
-          onSetIntroCoverActive?.(false);
-          onContinueCareer();
-        }}
+        onPlay={handleLaunchPlay}
+        onContinue={handleLaunchContinue}
         onOpenLobby={() => {
           onSetIntroCoverActive?.(false);
           setShowIntro(false);
@@ -596,7 +611,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Top-left Camera Preset Card */}
       {!uiHidden && (
-        <aside className="pointer-events-auto absolute top-[max(0.5rem,env(safe-area-inset-top))] left-[max(0.6rem,env(safe-area-inset-left))] w-[132px] rounded-md border border-white/18 bg-[#1c2026]/82 px-2.5 py-2 shadow-[0_10px_28px_rgba(0,0,0,0.42)] sm:top-[max(1rem,env(safe-area-inset-top))] sm:left-5 sm:w-[164px] sm:px-3 sm:py-2.5 [@media(max-height:430px)]:top-2 [@media(max-height:430px)]:w-[128px] [@media(max-height:430px)]:py-1.5">
+        <aside className="pointer-events-auto absolute top-[max(0.5rem,env(safe-area-inset-top))] left-[max(0.6rem,env(safe-area-inset-left))] w-[132px] rounded-md border border-white/18 bg-[#1c2026]/82 px-2.5 py-2 shadow-[0_10px_28px_rgba(0,0,0,0.42)] sm:top-[max(1rem,env(safe-area-inset-top))] sm:left-5 sm:w-[164px] sm:px-3 sm:py-2.5 [@media(max-height:480px)]:top-2 [@media(max-height:480px)]:w-[126px] [@media(max-height:480px)]:py-1.5">
           <label
             htmlFor="lobby-camera-preset"
             className="block text-[8px] font-bold tracking-[0.14em] text-white/68 uppercase sm:text-[9px]"
@@ -656,7 +671,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Top-right Atmosphere & Utility Icon Strip */}
       {!uiHidden && (
-        <div className="pointer-events-auto absolute top-[max(0.45rem,env(safe-area-inset-top))] right-[max(0.6rem,env(safe-area-inset-right))] flex items-center gap-1 sm:top-4 sm:right-5 sm:gap-1.5">
+        <div className="pointer-events-auto absolute top-[max(0.45rem,env(safe-area-inset-top))] right-[max(0.6rem,env(safe-area-inset-right))] z-30 flex items-center gap-1 sm:top-4 sm:right-5 sm:gap-1.5 [@media(max-height:480px)]:top-1.5 [@media(max-height:480px)]:gap-1">
           <button
             type="button"
             onClick={handleToggleRain}
@@ -748,7 +763,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {!uiHidden && (
         <section
           aria-label="Bharat Grand Open-World VI Menu"
-          className="pointer-events-auto absolute inset-x-3 top-[116px] sm:inset-x-auto sm:top-[6.5%] sm:right-[7%] sm:w-[min(56vw,600px)] sm:[transform:perspective(1400px)_rotateY(-6deg)_rotateX(1deg)] md:top-[7.5%] md:right-[10.5%] md:w-[min(52vw,610px)] lg:top-[8.5%] lg:right-[13.5%] [@media(max-height:430px)]:top-[38px] [@media(max-height:430px)]:right-[4%] [@media(max-height:430px)]:w-[min(64vw,530px)]"
+          className="pointer-events-auto absolute inset-x-3 top-[116px] sm:inset-x-auto sm:top-[6.5%] sm:right-[7%] sm:w-[min(56vw,600px)] sm:[transform:perspective(1400px)_rotateY(-6deg)_rotateX(1deg)] md:top-[7.5%] md:right-[10.5%] md:w-[min(52vw,610px)] lg:top-[8.5%] lg:right-[13.5%] [@media(max-height:480px)]:inset-x-auto [@media(max-height:480px)]:top-[44px] [@media(max-height:480px)]:right-[3%] [@media(max-height:480px)]:w-[min(64vw,510px)] [@media(max-height:480px)]:[transform:none]"
         >
           {/* Outer double-rim holographic hairline frame */}
           <div
@@ -757,20 +772,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           />
 
           {/* Main translucent smoky slate card */}
-          <div className="relative rounded-[8px] border border-white/30 bg-gradient-to-b from-[#1c212b]/80 via-[#151a23]/84 to-[#12161f]/86 px-2.5 pt-2 pb-4 shadow-[0_18px_46px_rgba(0,0,0,0.48)] sm:px-4 sm:pt-3 sm:pb-6 [@media(max-height:430px)]:px-2.5 [@media(max-height:430px)]:pt-1.5 [@media(max-height:430px)]:pb-3.5">
-            {/* Overlapping top-center chrome BHARAT VI wordmark */}
-            <div className="-mt-9 flex justify-center sm:-mt-12 md:-mt-14 [@media(max-height:430px)]:-mt-8">
+          <div className="relative rounded-[8px] border border-white/30 bg-gradient-to-b from-[#1c212b]/80 via-[#151a23]/84 to-[#12161f]/86 px-2.5 pt-2 pb-4 shadow-[0_18px_46px_rgba(0,0,0,0.48)] sm:px-4 sm:pt-3 sm:pb-6 [@media(max-height:480px)]:px-2.5 [@media(max-height:480px)]:pt-1.5 [@media(max-height:480px)]:pb-3.5">
+            {/* Overlapping top-center chrome BHARAT VI wordmark (sits cleanly inside card below icon bar on compact landscape) */}
+            <div className="-mt-9 flex justify-center sm:-mt-12 md:-mt-14 [@media(max-height:480px)]:mt-0">
               <BharatWordmark />
             </div>
 
-            <p className="font-display mt-1 text-center text-[9px] font-bold tracking-[0.22em] text-[#f5b851] uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)] sm:mt-1.5 sm:text-[11px] [@media(max-height:430px)]:mt-0.5 [@media(max-height:430px)]:text-[8.5px]">
+            <p className="font-display mt-1 text-center text-[9px] font-bold tracking-[0.22em] text-[#f5b851] uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)] sm:mt-1.5 sm:text-[11px] [@media(max-height:480px)]:mt-0.5 [@media(max-height:480px)]:text-[8px]">
               INCREDIBLE INDIA
             </p>
 
             {/* 5 Numbered Icon Tile Tabs */}
             <nav
               aria-label="Lobby sections"
-              className="mt-2 grid grid-cols-5 gap-1 sm:mt-3 sm:gap-2 [@media(max-height:430px)]:mt-1.5 [@media(max-height:430px)]:gap-1"
+              className="mt-2 grid grid-cols-5 gap-1 sm:mt-3 sm:gap-2 [@media(max-height:480px)]:mt-1.5 [@media(max-height:480px)]:gap-1"
             >
               {MENU_TABS.map(({ id, num, label, icon: Icon }) => {
                 const active = activeTab === id;
@@ -780,18 +795,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     type="button"
                     onClick={() => handleSelectTab(id)}
                     aria-pressed={active}
-                    className={`flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[5px] border py-1.5 transition-all active:scale-[0.97] sm:gap-1 sm:py-2.5 [@media(max-height:430px)]:py-1 ${
+                    className={`flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[5px] border py-1.5 transition-all active:scale-[0.97] sm:gap-1 sm:py-2.5 [@media(max-height:480px)]:py-1 ${
                       active
                         ? 'border-[#f5b851] bg-gradient-to-b from-[#f5b851]/28 via-[#f5b851]/10 to-[#14181f]/55 text-white shadow-[0_0_16px_rgba(245,184,81,0.34),inset_0_1px_0_rgba(255,236,184,0.45)]'
                         : 'border-white/20 bg-white/[0.04] text-white/88 hover:border-white/38 hover:bg-white/[0.09] hover:text-white'
                     }`}
                   >
                     <Icon
-                      className={`h-3.5 w-3.5 sm:h-5 sm:w-5 [@media(max-height:430px)]:h-3.5 [@media(max-height:430px)]:w-3.5 ${
+                      className={`h-3.5 w-3.5 sm:h-5 sm:w-5 [@media(max-height:480px)]:h-3 [@media(max-height:480px)]:w-3 ${
                         active ? 'text-[#fde68a]' : 'text-white/90'
                       }`}
                     />
-                    <span className="font-display text-[8px] leading-none font-bold tracking-[0.06em] whitespace-nowrap uppercase sm:text-[10.5px] [@media(max-height:430px)]:text-[7.5px]">
+                    <span className="font-display text-[8px] leading-none font-bold tracking-[0.06em] whitespace-nowrap uppercase sm:text-[10.5px] [@media(max-height:480px)]:text-[7.5px]">
                       {num} {label}
                     </span>
                   </button>
@@ -801,12 +816,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
             {/* Tab 1: PLAY */}
             {activeTab === 'play' && (
-              <div className="mt-2 sm:mt-3 [@media(max-height:430px)]:mt-1.5">
+              <div className="mt-2 sm:mt-3 [@media(max-height:480px)]:mt-1.5">
                 <div className="grid grid-cols-3 gap-1.5 sm:mx-auto sm:max-w-[88%] sm:gap-2">
                   <button
                     type="button"
                     onClick={() => onSetGameMode('story')}
-                    className={`font-display cursor-pointer rounded-[4px] border py-1 text-[8.5px] font-bold tracking-[0.09em] whitespace-nowrap uppercase transition-colors active:scale-[0.97] sm:py-1.5 sm:text-[10px] [@media(max-height:430px)]:py-0.5 ${
+                    className={`font-display cursor-pointer rounded-[4px] border py-1 text-[8.5px] font-bold tracking-[0.09em] whitespace-nowrap uppercase transition-colors active:scale-[0.97] sm:py-1.5 sm:text-[10px] [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[8px] ${
                       hud.gameMode === 'story'
                         ? 'border-[#f5b851]/85 bg-[#f5b851]/18 text-white shadow-[0_0_10px_rgba(245,184,81,0.22)]'
                         : 'border-white/20 bg-[#10141c]/65 text-white/82 hover:border-white/38'
@@ -817,7 +832,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => onSetGameMode('sandbox')}
-                    className={`font-display cursor-pointer rounded-[4px] border py-1 text-[8.5px] font-bold tracking-[0.09em] whitespace-nowrap uppercase transition-colors active:scale-[0.97] sm:py-1.5 sm:text-[10px] [@media(max-height:430px)]:py-0.5 ${
+                    className={`font-display cursor-pointer rounded-[4px] border py-1 text-[8.5px] font-bold tracking-[0.09em] whitespace-nowrap uppercase transition-colors active:scale-[0.97] sm:py-1.5 sm:text-[10px] [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[8px] ${
                       hud.gameMode === 'sandbox'
                         ? 'border-[#f5b851]/85 bg-[#f5b851]/18 text-white shadow-[0_0_10px_rgba(245,184,81,0.22)]'
                         : 'border-white/20 bg-[#10141c]/65 text-white/82 hover:border-white/38'
@@ -827,10 +842,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={onContinueCareer}
-                    disabled={!hud.hasSavedCareer}
-                    className={`font-display rounded-[4px] border py-1 text-[8.5px] font-bold tracking-[0.09em] whitespace-nowrap uppercase transition-colors sm:py-1.5 sm:text-[10px] [@media(max-height:430px)]:py-0.5 ${
-                      hud.hasSavedCareer
+                    onClick={handleLaunchContinue}
+                    disabled={!hud.hasSavedCareer || launching}
+                    className={`font-display rounded-[4px] border py-1 text-[8.5px] font-bold tracking-[0.09em] whitespace-nowrap uppercase transition-colors sm:py-1.5 sm:text-[10px] [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[8px] ${
+                      hud.hasSavedCareer && !launching
                         ? 'cursor-pointer border-white/25 bg-[#10141c]/65 text-white/90 hover:border-[#f5b851]/70 active:scale-[0.97]'
                         : 'cursor-not-allowed border-white/12 bg-[#10141c]/40 text-white/38'
                     }`}
@@ -840,27 +855,27 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </div>
 
                 {/* Spawn Location & Starter Vehicle side-by-side preview cards */}
-                <div className="mt-2 grid grid-cols-2 gap-1.5 sm:mt-2.5 sm:gap-2.5 [@media(max-height:430px)]:mt-1.5">
+                <div className="mt-2 grid grid-cols-2 gap-1.5 sm:mt-2.5 sm:gap-2.5 [@media(max-height:480px)]:mt-1.5">
                   <button
                     type="button"
                     onClick={handleCycleSpawn}
                     title="Click to switch spawn location"
-                    className="group flex cursor-pointer items-center gap-2 rounded-[5px] border border-white/20 bg-[#0e1219]/72 p-1.5 text-left transition-colors hover:border-[#f5b851]/65 sm:gap-2.5 sm:p-2 [@media(max-height:430px)]:p-1"
+                    className="group flex cursor-pointer items-center gap-2 rounded-[5px] border border-white/20 bg-[#0e1219]/72 p-1.5 text-left transition-colors hover:border-[#f5b851]/65 sm:gap-2.5 sm:p-2 [@media(max-height:480px)]:p-1"
                   >
-                    <div className="h-[46px] w-[54px] shrink-0 overflow-hidden rounded-[4px] border border-white/18 bg-[#0b1524] sm:h-[68px] sm:w-[82px] [@media(max-height:430px)]:h-[40px] [@media(max-height:430px)]:w-[48px]">
+                    <div className="h-[46px] w-[54px] shrink-0 overflow-hidden rounded-[4px] border border-white/18 bg-[#0b1524] sm:h-[68px] sm:w-[82px] [@media(max-height:480px)]:h-[38px] [@media(max-height:480px)]:w-[46px]">
                       <SpawnPreviewArt spawnId={spawnId} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="font-display text-[7.5px] font-bold tracking-[0.12em] text-[#f5b851] uppercase sm:text-[9px]">
                         SPAWN LOCATION
                       </div>
-                      <div className="truncate text-[11px] leading-tight font-semibold text-white sm:text-[13px] [@media(max-height:430px)]:text-[10px]">
+                      <div className="truncate text-[11px] leading-tight font-semibold text-white sm:text-[13px] [@media(max-height:480px)]:text-[10px]">
                         {activeSpawnLabel}
                       </div>
-                      <div className="font-mono-num mt-0.5 text-[8.5px] leading-snug text-white/80 tabular-nums sm:text-[10px] [@media(max-height:430px)]:text-[8px]">
+                      <div className="font-mono-num mt-0.5 text-[8.5px] leading-snug text-white/80 tabular-nums sm:text-[10px] [@media(max-height:480px)]:text-[8px]">
                         Live Time: {hud.gameTimeFormatted}
                       </div>
-                      <div className="text-[8.5px] leading-snug text-white/78 sm:text-[10px] [@media(max-height:430px)]:text-[8px]">
+                      <div className="text-[8.5px] leading-snug text-white/78 sm:text-[10px] [@media(max-height:480px)]:text-[8px]">
                         Weather: {weatherLabel}
                       </div>
                     </div>
@@ -870,20 +885,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     type="button"
                     onClick={() => handleSelectTab('garage')}
                     title="Click to customize starter vehicle"
-                    className="group flex cursor-pointer items-center justify-between gap-1.5 overflow-hidden rounded-[5px] border border-white/20 bg-[#0e1219]/72 p-1.5 text-left transition-colors hover:border-[#f5b851]/65 sm:p-2 [@media(max-height:430px)]:p-1"
+                    className="group flex cursor-pointer items-center justify-between gap-1.5 overflow-hidden rounded-[5px] border border-white/20 bg-[#0e1219]/72 p-1.5 text-left transition-colors hover:border-[#f5b851]/65 sm:p-2 [@media(max-height:480px)]:p-1"
                   >
                     <div className="min-w-0 flex-1 self-start">
                       <div className="font-display text-[7.5px] font-bold tracking-[0.12em] text-[#f5b851] uppercase sm:text-[9px]">
                         STARTER VEHICLE
                       </div>
-                      <div className="truncate text-[11px] leading-tight font-semibold text-white sm:text-[13px] [@media(max-height:430px)]:text-[10px]">
+                      <div className="truncate text-[11px] leading-tight font-semibold text-white sm:text-[13px] [@media(max-height:480px)]:text-[10px]">
                         {activeRideName}
                       </div>
-                      <div className="font-mono-num mt-1 hidden text-[9.5px] text-white/62 tabular-nums sm:block [@media(max-height:430px)]:hidden">
+                      <div className="font-mono-num mt-1 hidden text-[9.5px] text-white/62 tabular-nums sm:block [@media(max-height:480px)]:hidden">
                         {topKmh} km/h · Tap to tune
                       </div>
                     </div>
-                    <div className="relative flex h-[46px] w-[58px] shrink-0 items-center justify-center rounded-[4px] bg-gradient-to-b from-white/[0.04] to-[#f5b851]/[0.1] sm:h-[68px] sm:w-[88px] [@media(max-height:430px)]:h-[40px] [@media(max-height:430px)]:w-[52px]">
+                    <div className="relative flex h-[46px] w-[58px] shrink-0 items-center justify-center rounded-[4px] bg-gradient-to-b from-white/[0.04] to-[#f5b851]/[0.1] sm:h-[68px] sm:w-[88px] [@media(max-height:480px)]:h-[38px] [@media(max-height:480px)]:w-[50px]">
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute right-1 bottom-1 left-1 h-2 rounded-full border border-[#f5b851]/35 bg-[#f5b851]/12"
@@ -902,7 +917,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
             {/* Tab 2: HERO */}
             {activeTab === 'hero' && (
-              <div className="mt-2 flex max-h-[30dvh] flex-col gap-1.5 overflow-y-auto pr-0.5 sm:mt-2.5 sm:max-h-[195px] sm:gap-2 [@media(max-height:430px)]:max-h-[108px]">
+              <div className="mt-2 flex max-h-[30dvh] flex-col gap-1.5 overflow-y-auto pr-0.5 sm:mt-2.5 sm:max-h-[195px] sm:gap-2 [@media(max-height:480px)]:max-h-[106px]">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1">
                     {(['jason', 'lucia'] as const).map((pid) => (
@@ -1114,7 +1129,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
             {/* Tab 3: GARAGE */}
             {activeTab === 'garage' && (
-              <div className="mt-2 flex max-h-[30dvh] flex-col gap-2 overflow-y-auto pr-0.5 sm:mt-2.5 sm:max-h-[195px] [@media(max-height:430px)]:max-h-[108px]">
+              <div className="mt-2 flex max-h-[30dvh] flex-col gap-2 overflow-y-auto pr-0.5 sm:mt-2.5 sm:max-h-[195px] [@media(max-height:480px)]:max-h-[106px]">
                 <div className="flex gap-1.5 overflow-x-auto pb-0.5">
                   {LOBBY_STARTER_KINDS.map((kind) => {
                     const label = RIDE_LABELS[kind] ?? VEHICLE_SPECS[kind]?.name ?? kind;
@@ -1225,7 +1240,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
             {/* Tab 4: WORLD */}
             {activeTab === 'world' && (
-              <div className="mt-2 flex max-h-[30dvh] flex-col gap-2 overflow-y-auto pr-0.5 sm:mt-2.5 sm:max-h-[195px] [@media(max-height:430px)]:max-h-[108px]">
+              <div className="mt-2 flex max-h-[30dvh] flex-col gap-2 overflow-y-auto pr-0.5 sm:mt-2.5 sm:max-h-[195px] [@media(max-height:480px)]:max-h-[106px]">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                   <div className="flex flex-wrap items-center gap-1">
                     <span className="text-[9px] font-bold tracking-wider text-white/55 uppercase">
@@ -1337,7 +1352,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
             {/* Tab 5: SETTINGS */}
             {activeTab === 'settings' && (
-              <div className="mt-2 flex max-h-[30dvh] flex-col gap-2 overflow-y-auto pr-0.5 sm:mt-2.5 sm:max-h-[195px] [@media(max-height:430px)]:max-h-[108px]">
+              <div className="mt-2 flex max-h-[30dvh] flex-col gap-2 overflow-y-auto pr-0.5 sm:mt-2.5 sm:max-h-[195px] [@media(max-height:480px)]:max-h-[106px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5 text-[#f5b851]" />
@@ -1394,13 +1409,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
 
           {/* Centered glowing PLAY NOW CTA overlapping bottom edge */}
-          <div className="relative -mt-3.5 flex justify-center sm:-mt-4 [@media(max-height:430px)]:-mt-3">
+          <div className="relative -mt-3.5 flex justify-center sm:-mt-4 [@media(max-height:480px)]:-mt-3">
             <button
               type="button"
-              onClick={() => onStart(selected, spawnId)}
-              className="font-display cursor-pointer rounded-[7px] border border-[#f5b851] bg-gradient-to-b from-[#2f271e] via-[#1d1b1d] to-[#131316] px-7 py-1.5 text-[11px] font-extrabold tracking-[0.14em] text-white uppercase shadow-[0_0_22px_rgba(245,184,81,0.45),inset_0_1px_0_rgba(255,232,175,0.5)] transition-all hover:border-[#fde68a] hover:brightness-115 active:scale-[0.97] sm:px-10 sm:py-2 sm:text-[13px] [@media(max-height:430px)]:px-6 [@media(max-height:430px)]:py-1 [@media(max-height:430px)]:text-[10px]"
+              disabled={launching}
+              onClick={handleLaunchPlay}
+              className="font-display cursor-pointer rounded-[7px] border border-[#f5b851] bg-gradient-to-b from-[#2f271e] via-[#1d1b1d] to-[#131316] px-7 py-1.5 text-[11px] font-extrabold tracking-[0.14em] text-white uppercase shadow-[0_0_22px_rgba(245,184,81,0.45),inset_0_1px_0_rgba(255,232,175,0.5)] transition-all hover:border-[#fde68a] hover:brightness-115 active:scale-[0.97] disabled:opacity-75 sm:px-10 sm:py-2 sm:text-[13px] [@media(max-height:480px)]:px-6 [@media(max-height:480px)]:py-1 [@media(max-height:480px)]:text-[10px]"
             >
-              PLAY NOW
+              {launching ? 'LAUNCHING...' : 'PLAY NOW'}
             </button>
           </div>
         </section>

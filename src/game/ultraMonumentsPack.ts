@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { getIndianMonumentMaterials } from './indianMonumentsPBR';
+import { MONUMENT_ANCHORS } from './indiaGeographyRegistry';
+import { buildTop12RegionalClusters } from './regionalBuildingsPack';
 
 function makeArchWallShape(width: number, height: number, archW: number, archH: number): THREE.Shape {
   const hw = width * 0.5;
@@ -36,13 +38,33 @@ function makeOnionDomeGeo(radius: number, height: number, segs = 24): THREE.Lath
 function makeShikharaGeo(baseR: number, height: number, segs = 8): THREE.LatheGeometry {
   const pts: THREE.Vector2[] = [
     new THREE.Vector2(baseR, 0),
-    new THREE.Vector2(baseR * 0.96, height * 0.22),
-    new THREE.Vector2(baseR * 0.84, height * 0.48),
-    new THREE.Vector2(baseR * 0.62, height * 0.72),
-    new THREE.Vector2(baseR * 0.34, height * 0.9),
-    new THREE.Vector2(baseR * 0.12, height),
+    new THREE.Vector2(baseR * 0.97, height * 0.2),
+    new THREE.Vector2(baseR * 0.86, height * 0.44),
+    new THREE.Vector2(baseR * 0.64, height * 0.68),
+    new THREE.Vector2(baseR * 0.36, height * 0.88),
+    new THREE.Vector2(baseR * 0.14, height),
   ];
   return new THREE.LatheGeometry(pts, segs);
+}
+
+/** Concave parabolic silhouette used on authentic Dravidian temple gopurams (Meenakshi). */
+function makeParabolicGopuramCore(baseW: number, topW: number, height: number, depth: number): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-baseW * 0.5, 0);
+  s.lineTo(baseW * 0.5, 0);
+  s.quadraticCurveTo(baseW * 0.32, height * 0.58, topW * 0.5, height);
+  s.lineTo(-topW * 0.5, height);
+  s.quadraticCurveTo(-baseW * 0.32, height * 0.58, -baseW * 0.5, 0);
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.12,
+    bevelSize: 0.1,
+    bevelSegments: 2,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  return geo;
 }
 
 function buildChhatri(
@@ -104,16 +126,38 @@ function addGroundUplight(
   parent.add(housing, lens);
 }
 
+function buildKonarkHorse(stoneMat: THREE.Material): THREE.Group {
+  const h = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 1.9), stoneMat);
+  base.position.y = 0.21;
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.35, 10), stoneMat);
+  torso.rotation.x = Math.PI * 0.42;
+  torso.position.set(0, 1.08, 0);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.28, 0.78, 8), stoneMat);
+  neck.rotation.x = -0.55;
+  neck.position.set(0, 1.65, 0.52);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.56, 8), stoneMat);
+  head.rotation.x = Math.PI * 0.58;
+  head.position.set(0, 1.92, 0.85);
+  for (const [lx, lz, rx] of [[-0.22, 0.52, -0.45], [0.22, 0.52, -0.35], [-0.22, -0.48, 0.15], [0.22, -0.48, 0.15]]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.9, 6), stoneMat);
+    leg.position.set(lx, 0.72, lz);
+    leg.rotation.x = rx;
+    h.add(leg);
+  }
+  h.add(base, torso, neck, head);
+  return h;
+}
+
 export interface UltraMonumentsResult {
   indiaGateFlame: THREE.Mesh;
 }
 
 /**
- * Builds 21 real-life-textured Indian state monuments using shared 1024px multi-channel
- * PBR materials (Makrana marble + pietra dura, Agra red sandstone, Dholpur buff,
- * Jaipur pink jharokhas, Kharodi basalt, Deccan stucco, 24K fluted gold leaf,
- * painted Dravidian gopurams, khondalite, riveted steel & terracotta brick).
- * Preserves all exact original coordinates & colliders.
+ * Builds 23 real-life-textured Indian state monuments positioned strictly using
+ * TRUE INDIA GPS anchors (`MONUMENT_ANCHORS`), combining photoreal stone scans,
+ * 1024px multi-channel PBR maps, and sculpted non-boxy architecture + Top 12
+ * regional building clusters around every iconic state landmark.
  */
 export function buildUltraIndianMonuments(
   scene: THREE.Object3D,
@@ -150,8 +194,9 @@ export function buildUltraIndianMonuments(
   });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 1. INDIA GATE — Delhi NCR Central Plaza (0, 0, -22)
+  // 1. INDIA GATE — Delhi NCR
   // ═══════════════════════════════════════════════════════════════════════════
+  const igPos = MONUMENT_ANCHORS.indiaGate;
   const ig = new THREE.Group();
   const igPlinth = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.45, 4.6), redSandstoneMat);
   igPlinth.position.y = 0.22;
@@ -226,16 +271,17 @@ export function buildUltraIndianMonuments(
     addGroundUplight(ig, ux, 0.45, 2.05, darkSteelMat, floodGlowMat);
     addGroundUplight(ig, ux, 0.45, -2.05, darkSteelMat, floodGlowMat);
   }
-  ig.position.set(0, 0, -22);
+  ig.position.set(igPos.x, 0, igPos.z);
   scene.add(ig);
   colliders.push(
-    { minX: -4.4, maxX: -2.0, minZ: -23.4, maxZ: -20.6, label: 'India Gate Pillar' },
-    { minX: 2.0, maxX: 4.4, minZ: -23.4, maxZ: -20.6, label: 'India Gate Pillar' },
+    { minX: igPos.x - 4.4, maxX: igPos.x - 2.0, minZ: igPos.z - 1.4, maxZ: igPos.z + 1.4, label: 'India Gate Pillar' },
+    { minX: igPos.x + 2.0, maxX: igPos.x + 4.4, minZ: igPos.z - 1.4, maxZ: igPos.z + 1.4, label: 'India Gate Pillar' },
   );
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 2. TAJ MAHAL & DARWAZA-E-RAUZA — Agra / UP Sector (244, 0, -30)
+  // 2. TAJ MAHAL & DARWAZA-E-RAUZA — Agra / Uttar Pradesh
   // ═══════════════════════════════════════════════════════════════════════════
+  const tajPos = MONUMENT_ANCHORS.tajMahal;
   const taj = new THREE.Group();
   const tajTerrace = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.45, 15.4), redSandstoneMat);
   tajTerrace.position.y = 0.22;
@@ -256,7 +302,6 @@ export function buildUltraIndianMonuments(
   poolIsland.position.set(0, 0.17, 12.1);
   taj.add(poolRim, poolWater, poolIsland);
 
-  // Darwaza-e-Rauza (Great Red Sandstone Entrance Gateway facing Taj)
   const darwaza = new THREE.Group();
   const dwGeo = new THREE.ExtrudeGeometry(makeArchWallShape(9.4, 5.4, 3.6, 4.0), {
     depth: 1.9,
@@ -282,8 +327,9 @@ export function buildUltraIndianMonuments(
   darwaza.position.set(0, 0, 17.8);
   taj.add(darwaza);
 
-  // Main marble mausoleum cube with beveled chamfer corners
-  const tajBody = new THREE.Mesh(new THREE.BoxGeometry(7.2, 5.2, 7.2), marbleMat);
+  // Chamfered octagonal Hasht-Bihisht marble mausoleum body
+  const tajBody = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 4.8, 5.2, 8), marbleMat);
+  tajBody.rotation.y = Math.PI / 8;
   tajBody.position.y = 4.45;
   tajBody.castShadow = true;
   tajBody.receiveShadow = true;
@@ -292,28 +338,28 @@ export function buildUltraIndianMonuments(
   for (let i = 0; i < 4; i++) {
     const face = new THREE.Group();
     const pishtaq = new THREE.Mesh(new THREE.BoxGeometry(3.85, 6.05, 0.54), marbleMat);
-    pishtaq.position.set(0, 4.85, 3.68);
+    pishtaq.position.set(0, 4.85, 3.88);
     pishtaq.castShadow = true;
     const frameTop = new THREE.Mesh(new THREE.BoxGeometry(3.92, 0.32, 0.58), chevronMat);
-    frameTop.position.set(0, 7.75, 3.7);
+    frameTop.position.set(0, 7.75, 3.9);
     const iwanVoid = new THREE.Mesh(new THREE.BoxGeometry(2.35, 3.75, 0.22), archVoidMat);
-    iwanVoid.position.set(0, 3.9, 3.86);
+    iwanVoid.position.set(0, 3.9, 4.06);
     const iwanArch = new THREE.Mesh(new THREE.CylinderGeometry(1.17, 1.17, 0.22, 18, 1, false, 0, Math.PI), archVoidMat);
     iwanArch.rotation.z = Math.PI / 2;
     iwanArch.rotation.y = Math.PI / 2;
-    iwanArch.position.set(0, 5.75, 3.86);
+    iwanArch.position.set(0, 5.75, 4.06);
     for (const nx of [-2.45, 2.45]) {
       for (const ny of [3.2, 5.2]) {
         const niche = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 0.16), archVoidMat);
-        niche.position.set(nx, ny, 3.6);
+        niche.position.set(nx, ny, 3.8);
         face.add(niche);
       }
     }
     for (const gx of [-1.92, 1.92]) {
       const gul = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 7.45, 8), marbleMat);
-      gul.position.set(gx, 5.6, 3.9);
+      gul.position.set(gx, 5.6, 4.1);
       const gCap = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), goldMat);
-      gCap.position.set(gx, 9.45, 3.9);
+      gCap.position.set(gx, 9.45, 4.1);
       face.add(gul, gCap);
     }
     face.add(pishtaq, frameTop, iwanVoid, iwanArch);
@@ -368,18 +414,18 @@ export function buildUltraIndianMonuments(
     taj.add(minar);
   }
 
-  // Plinth dusk floodlights
   for (const [fx, fz] of [[-4.0, 5.2], [0, 5.2], [4.0, 5.2], [-5.2, 0], [5.2, 0], [-4.0, -5.2], [4.0, -5.2]]) {
     addGroundUplight(taj, fx, 1.8, fz, darkSteelMat, floodGlowMat);
   }
 
-  taj.position.set(244, 0, -30);
+  taj.position.set(tajPos.x, 0, tajPos.z);
   scene.add(taj);
-  colliders.push({ minX: 238.2, maxX: 249.8, minZ: -35.8, maxZ: -24.2, label: 'Taj Mahal Plinth' });
+  colliders.push({ minX: tajPos.x - 5.8, maxX: tajPos.x + 5.8, minZ: tajPos.z - 5.8, maxZ: tajPos.z + 5.8, label: 'Taj Mahal Plinth' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 3. HAWA MAHAL — Jaipur / Rajasthan (-63, 0, 20)
+  // 3. HAWA MAHAL — Jaipur / Rajasthan
   // ═══════════════════════════════════════════════════════════════════════════
+  const hawaPos = MONUMENT_ANCHORS.hawaMahal;
   const hawa = new THREE.Group();
   const hwBase = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.5, 10.4), hawaTrimMat);
   hwBase.position.y = 0.25;
@@ -429,13 +475,14 @@ export function buildUltraIndianMonuments(
   for (const uz of [-3.6, 0, 3.6]) {
     addGroundUplight(hawa, 2.0, 0, uz, darkTrimMat, floodGlowMat);
   }
-  hawa.position.set(-63, 0, 20);
+  hawa.position.set(hawaPos.x, 0, hawaPos.z);
   scene.add(hawa);
-  colliders.push({ minX: -64.2, maxX: -61.8, minZ: 15.2, maxZ: 24.8, label: 'Hawa Mahal' });
+  colliders.push({ minX: hawaPos.x - 1.2, maxX: hawaPos.x + 1.2, minZ: hawaPos.z - 4.8, maxZ: hawaPos.z + 4.8, label: 'Hawa Mahal' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 4. CHARMINAR — Hyderabad / Telangana (172, 0, 188)
+  // 4. CHARMINAR — Hyderabad / Telangana
   // ═══════════════════════════════════════════════════════════════════════════
+  const cmPos = MONUMENT_ANCHORS.charminar;
   const cm = new THREE.Group();
   const cmPlinth = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.45, 6.8), darkTrimMat);
   cmPlinth.position.y = 0.22;
@@ -451,7 +498,13 @@ export function buildUltraIndianMonuments(
   for (let i = 0; i < 4; i++) {
     const face = new THREE.Group();
     const archWall = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(makeArchWallShape(5.5, 4.4, 2.7, 3.6), { depth: 0.72, bevelEnabled: false }),
+      new THREE.ExtrudeGeometry(makeArchWallShape(5.5, 4.4, 2.7, 3.6), {
+        depth: 0.72,
+        bevelEnabled: true,
+        bevelThickness: 0.06,
+        bevelSize: 0.05,
+        bevelSegments: 2,
+      }),
       charminarMat,
     );
     archWall.position.set(0, 0.45, 2.08);
@@ -471,19 +524,19 @@ export function buildUltraIndianMonuments(
 
   for (const [cx, cz] of [[-2.55, -2.55], [2.55, -2.55], [-2.55, 2.55], [2.55, 2.55]]) {
     const minar = new THREE.Group();
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.62, 10.6, 8), charminarMat);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.62, 10.6, 12), charminarMat);
     shaft.position.y = 5.5;
     shaft.castShadow = true;
     minar.add(shaft);
     for (const [by, br] of [[4.2, 0.74], [6.8, 0.68], [9.3, 0.64]]) {
-      const balc = new THREE.Mesh(new THREE.CylinderGeometry(br, br * 0.85, 0.34, 8), marbleMat);
+      const balc = new THREE.Mesh(new THREE.CylinderGeometry(br, br * 0.85, 0.34, 12), marbleMat);
       balc.position.y = by;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(br * 0.96, 0.06, 6, 8), darkTrimMat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(br * 0.96, 0.06, 6, 12), darkTrimMat);
       ring.rotation.x = Math.PI / 2;
       ring.position.y = by + 0.18;
       minar.add(balc, ring);
     }
-    const dome = new THREE.Mesh(makeOnionDomeGeo(0.58, 1.35, 12), marbleMat);
+    const dome = new THREE.Mesh(makeOnionDomeGeo(0.58, 1.35, 16), marbleMat);
     dome.position.y = 10.75;
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.65, 8), goldMat);
     tip.position.y = 12.3;
@@ -491,15 +544,16 @@ export function buildUltraIndianMonuments(
     minar.position.set(cx, 0.45, cz);
     cm.add(minar);
   }
-  cm.position.set(172, 0, 188);
+  cm.position.set(cmPos.x, 0, cmPos.z);
   scene.add(cm);
-  colliders.push({ minX: 169.1, maxX: 174.9, minZ: 185.1, maxZ: 190.9, label: 'Charminar Monument' });
+  colliders.push({ minX: cmPos.x - 2.9, maxX: cmPos.x + 2.9, minZ: cmPos.z - 2.9, maxZ: cmPos.z + 2.9, label: 'Charminar Monument' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 5. STATUE OF UNITY — Gujarat Waterfront (82, 0, 152)
+  // 5. STATUE OF UNITY — Gujarat Waterfront (Sculpted Walking Bronze)
   // ═══════════════════════════════════════════════════════════════════════════
+  const souPos = MONUMENT_ANCHORS.statueOfUnity;
   const sou = new THREE.Group();
-  const souStep1 = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.4, 0.8, 16), redSandstoneMat);
+  const souStep1 = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.6, 0.8, 16), rockMat);
   souStep1.position.y = 0.4;
   const souPedestal = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 3.6, 3.6, 12), darkSteelMat);
   souPedestal.position.y = 2.6;
@@ -508,47 +562,54 @@ export function buildUltraIndianMonuments(
   souRim.position.y = 4.4;
   sou.add(souStep1, souPedestal, souRim);
 
-  const robe = new THREE.Mesh(
+  // Walking split-stride sculpted bronze dhoti legs
+  const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.82, 5.2, 12), bronzeMat);
+  leftLeg.position.set(-0.62, 7.0, 0.25);
+  leftLeg.rotation.x = 0.08;
+  const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.82, 5.2, 12), bronzeMat);
+  rightLeg.position.set(0.62, 7.0, -0.25);
+  rightLeg.rotation.x = -0.08;
+  sou.add(leftLeg, rightLeg);
+
+  const torso = new THREE.Mesh(
     new THREE.LatheGeometry([
-      new THREE.Vector2(1.85, 0),
-      new THREE.Vector2(1.55, 2.2),
-      new THREE.Vector2(1.25, 4.6),
-      new THREE.Vector2(1.42, 6.2),
-      new THREE.Vector2(1.52, 8.8),
-      new THREE.Vector2(1.85, 10.6),
-      new THREE.Vector2(1.48, 11.4),
-      new THREE.Vector2(0.55, 11.8),
+      new THREE.Vector2(1.48, 0),
+      new THREE.Vector2(1.32, 1.8),
+      new THREE.Vector2(1.52, 4.2),
+      new THREE.Vector2(1.92, 6.2),
+      new THREE.Vector2(1.52, 7.1),
+      new THREE.Vector2(0.58, 7.6),
     ], 18),
     bronzeMat,
   );
-  robe.position.y = 4.45;
-  robe.castShadow = true;
+  torso.position.y = 9.0;
+  torso.castShadow = true;
 
   // Viewing gallery chest recess glow
-  const gallery = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.34, 0.18), floodGlowMat);
-  gallery.position.set(0, 13.0, 1.55);
+  const gallery = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.34, 0.2), floodGlowMat);
+  gallery.position.set(0, 13.0, 1.56);
 
-  const shawl = new THREE.Mesh(new THREE.TorusGeometry(1.46, 0.34, 10, 16), bronzeMat);
-  shawl.rotation.set(0.62, 0.25, 0.3);
-  shawl.position.set(0, 13.7, 0.15);
+  const shawl = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.36, 10, 18), bronzeMat);
+  shawl.rotation.set(0.62, 0.25, 0.32);
+  shawl.position.set(0, 13.7, 0.16);
   for (const sx of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 5.2, 10), bronzeMat);
-    arm.position.set(sx * 1.72, 12.1, 0);
-    arm.rotation.z = sx * 0.08;
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 5.4, 12), bronzeMat);
+    arm.position.set(sx * 1.76, 12.1, 0);
+    arm.rotation.z = sx * 0.09;
     sou.add(arm);
   }
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.9, 10), bronzeMat);
   neck.position.y = 16.5;
   const head = new THREE.Mesh(new THREE.SphereGeometry(1.05, 16, 14), bronzeMat);
-  head.scale.set(0.88, 1.12, 0.94);
+  head.scale.set(0.88, 1.14, 0.94);
   head.position.y = 17.75;
-  sou.add(robe, gallery, shawl, neck, head);
-  sou.position.set(82, 0, 152);
+  sou.add(torso, gallery, shawl, neck, head);
+  sou.position.set(souPos.x, 0, souPos.z);
   scene.add(sou);
-  colliders.push({ minX: 78.6, maxX: 85.4, minZ: 148.6, maxZ: 155.4, label: 'Statue of Unity' });
+  colliders.push({ minX: souPos.x - 3.4, maxX: souPos.x + 3.4, minZ: souPos.z - 3.4, maxZ: souPos.z + 3.4, label: 'Statue of Unity' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 6. HIMALAYAN SNOW PEAKS (J&K / Ladakh / Himachal ridge)
+  // 6. HIMALAYAN SNOW PEAKS (J&K / Ladakh / Himachal / Uttarakhand ridge)
   // ═══════════════════════════════════════════════════════════════════════════
   for (const [px, pz, rad, h] of [
     [-58, -135, 16, 26],
@@ -567,8 +628,9 @@ export function buildUltraIndianMonuments(
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 7. GOLDEN TEMPLE (HARMANDIR SAHIB) — Amritsar / Punjab (112, 0, -138)
+  // 7. GOLDEN TEMPLE (HARMANDIR SAHIB) — Amritsar / Punjab
   // ═══════════════════════════════════════════════════════════════════════════
+  const gtPos = MONUMENT_ANCHORS.goldenTemple;
   const gt = new THREE.Group();
   const gtParikrama = new THREE.Mesh(new THREE.BoxGeometry(24.5, 0.36, 22.5), marbleMat);
   gtParikrama.position.y = 0.18;
@@ -583,11 +645,11 @@ export function buildUltraIndianMonuments(
     }
   }
   const deorhi = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(makeArchWallShape(5.2, 4.4, 2.5, 3.0), { depth: 1.4, bevelEnabled: false }),
+    new THREE.ExtrudeGeometry(makeArchWallShape(5.2, 4.4, 2.5, 3.0), { depth: 1.4, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05 }),
     marbleMat,
   );
   deorhi.position.set(0, 0.36, 9.2);
-  const deorhiDome = new THREE.Mesh(makeOnionDomeGeo(1.05, 1.65, 12), goldMat);
+  const deorhiDome = new THREE.Mesh(makeOnionDomeGeo(1.05, 1.65, 14), goldMat);
   deorhiDome.position.set(0, 4.75, 9.9);
   gt.add(gtParikrama, gtSarovar, gtBridge, deorhi, deorhiDome);
 
@@ -613,13 +675,14 @@ export function buildUltraIndianMonuments(
     ch.position.set(cx, 5.0, cz);
     gt.add(ch);
   }
-  gt.position.set(112, 0, -138);
+  gt.position.set(gtPos.x, 0, gtPos.z);
   scene.add(gt);
-  colliders.push({ minX: 108.8, maxX: 115.2, minZ: -141.2, maxZ: -134.8, label: 'Golden Temple Sanctum' });
+  colliders.push({ minX: gtPos.x - 3.2, maxX: gtPos.x + 3.2, minZ: gtPos.z - 3.2, maxZ: gtPos.z + 3.2, label: 'Golden Temple Sanctum' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 8. GATEWAY OF INDIA — Mumbai Waterfront (96, 0, 0)
+  // 8. GATEWAY OF INDIA — Mumbai Waterfront / Maharashtra
   // ═══════════════════════════════════════════════════════════════════════════
+  const gwPos = MONUMENT_ANCHORS.gatewayOfIndia;
   const gw = new THREE.Group();
   const gwDeck = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.36, 12.8), basaltMat);
   gwDeck.position.y = 0.18;
@@ -662,23 +725,24 @@ export function buildUltraIndianMonuments(
   for (const uz of [-3.5, 0, 3.5]) {
     addGroundUplight(gw, -2.5, 0.36, uz, darkSteelMat, floodGlowMat);
   }
-  gw.position.set(96, 0, 0);
+  gw.position.set(gwPos.x, 0, gwPos.z);
   scene.add(gw);
   colliders.push(
-    { minX: 94.1, maxX: 97.9, minZ: -4.9, maxZ: -2.3, label: 'Gateway of India Pier' },
-    { minX: 94.1, maxX: 97.9, minZ: 2.3, maxZ: 4.9, label: 'Gateway of India Pier' },
+    { minX: gwPos.x - 1.9, maxX: gwPos.x + 1.9, minZ: gwPos.z - 4.9, maxZ: gwPos.z - 2.3, label: 'Gateway of India Pier' },
+    { minX: gwPos.x - 1.9, maxX: gwPos.x + 1.9, minZ: gwPos.z + 2.3, maxZ: gwPos.z + 4.9, label: 'Gateway of India Pier' },
   );
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 9. HOWRAH BRIDGE — Kolkata / West Bengal (136, 0, -54)
+  // 9. HOWRAH BRIDGE — Kolkata / West Bengal (Curved Parabolic Cantilever Truss)
   // ═══════════════════════════════════════════════════════════════════════════
+  const hbPos = MONUMENT_ANCHORS.howrahBridge;
   const hb = new THREE.Group();
   for (const tx of [-16, 16]) {
     for (const tz of [-6.4, 6.4]) {
       const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.15, 16.5, 1.15), steelMat);
       pylon.position.set(tx, 8.7, tz);
       pylon.castShadow = true;
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 1.8), darkSteelMat);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.4, 1.9), darkSteelMat);
       foot.position.set(tx, 0.7, tz);
       hb.add(pylon, foot);
     }
@@ -697,33 +761,52 @@ export function buildUltraIndianMonuments(
     addLanternPost(hb, tx, 16.95, 6.4, darkSteelMat, lanternGlowMat);
     addLanternPost(hb, tx, 16.95, -6.4, darkSteelMat, lanternGlowMat);
   }
+  // True parabolic top chords + curved cantilevered wing chords via TubeGeometry
   for (const tz of [-6.4, 6.4]) {
-    const segs = 10;
-    for (let i = 0; i < segs; i++) {
-      const x0 = -16 + (i / segs) * 32;
-      const x1 = -16 + ((i + 1) / segs) * 32;
-      const mx = (x0 + x1) * 0.5;
-      const y0 = 16.2 - Math.abs(x0) * 0.16;
-      const y1 = 16.2 - Math.abs(x1) * 0.16;
-      const my = (y0 + y1) * 0.5;
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      const chord = new THREE.Mesh(new THREE.BoxGeometry(len + 0.15, 0.65, 0.62), steelMat);
-      chord.position.set(mx, my, tz);
-      chord.rotation.z = Math.atan2(y1 - y0, x1 - x0);
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, my, 6), darkSteelMat);
-      rod.position.set(mx, my * 0.5, tz);
-      const diag = new THREE.Mesh(new THREE.BoxGeometry(0.28, my * 0.72, 0.28), steelMat);
-      diag.position.set(mx, my * 0.64, tz);
-      diag.rotation.z = i % 2 === 0 ? 0.42 : -0.42;
-      hb.add(chord, rod, diag);
+    const mainCurvePts = [
+      new THREE.Vector3(-25, 4.8, tz),
+      new THREE.Vector3(-16, 16.6, tz),
+      new THREE.Vector3(-8, 12.2, tz),
+      new THREE.Vector3(0, 11.2, tz),
+      new THREE.Vector3(8, 12.2, tz),
+      new THREE.Vector3(16, 16.6, tz),
+      new THREE.Vector3(25, 4.8, tz),
+    ];
+    const mainCurve = new THREE.CatmullRomCurve3(mainCurvePts);
+    const chordMesh = new THREE.Mesh(new THREE.TubeGeometry(mainCurve, 36, 0.34, 8, false), steelMat);
+    chordMesh.castShadow = true;
+    hb.add(chordMesh);
+
+    const lowerDeck = new THREE.Mesh(new THREE.BoxGeometry(50, 0.6, 0.65), darkSteelMat);
+    lowerDeck.position.set(0, 1.4, tz);
+    hb.add(lowerDeck);
+
+    // Vertical suspension hanger cables + K-brace diagonals sampled along curve
+    const segs = 14;
+    for (let i = 1; i < segs; i++) {
+      const p = mainCurve.getPoint(i / segs);
+      const rodH = Math.max(0.5, p.y - 1.4);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, rodH, 6), darkSteelMat);
+      rod.position.set(p.x, 1.4 + rodH * 0.5, tz);
+      hb.add(rod);
+      if (i % 2 === 0 && i < segs - 1) {
+        const pNext = mainCurve.getPoint((i + 1) / segs);
+        const midX = (p.x + pNext.x) * 0.5;
+        const midY = 1.4 + Math.min(p.y, pNext.y) * 0.45;
+        const diag = new THREE.Mesh(new THREE.BoxGeometry(0.22, rodH * 0.72, 0.22), steelMat);
+        diag.position.set(midX, midY, tz);
+        diag.rotation.z = (i / 2) % 2 === 0 ? 0.44 : -0.44;
+        hb.add(diag);
+      }
     }
   }
-  hb.position.set(136, 0, -54);
+  hb.position.set(hbPos.x, 0, hbPos.z);
   scene.add(hb);
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 10. VARANASI GANGA GHAT & KASHI VISHWANATH (181, 0, -22)
+  // 10. VARANASI GANGA GHAT & KASHI VISHWANATH — Uttar Pradesh
   // ═══════════════════════════════════════════════════════════════════════════
+  const ghatPos = MONUMENT_ANCHORS.varanasiGhat;
   const ghat = new THREE.Group();
   for (let s = 0; s < 5; s++) {
     const step = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.48 + s * 0.42, 18), sandstoneMat);
@@ -757,12 +840,13 @@ export function buildUltraIndianMonuments(
     addLanternPost(ghat, -1.6, 0.55, cz + 1.0, goldMat, lanternGlowMat);
     ghat.add(pole, canopy);
   });
-  ghat.position.set(181, 0, -22);
+  ghat.position.set(ghatPos.x, 0, ghatPos.z);
   scene.add(ghat);
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 11. MEGHALAYA WATERFALL & TEA TERRACES (194, 0, -138)
+  // 11. MEGHALAYA WATERFALL & TEA TERRACES — North-East
   // ═══════════════════════════════════════════════════════════════════════════
+  const mgPos = MONUMENT_ANCHORS.meghalayaFalls;
   const megha = new THREE.Group();
   const cliff = new THREE.Mesh(new THREE.ConeGeometry(7.4, 14.0, 8), rockMat);
   cliff.position.y = 7.0;
@@ -776,27 +860,32 @@ export function buildUltraIndianMonuments(
   const t2 = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.8, 3.6), teaMat);
   t2.position.set(-7.5, 1.2, -1.8);
   megha.add(cliff, cascade, splashPool, t1, t2);
-  megha.position.set(194, 0, -138);
+  megha.position.set(mgPos.x, 0, mgPos.z);
   scene.add(megha);
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 12. RED FORT (LAL QILA) — Delhi NCR (-26, 0, -24)
+  // 12. RED FORT (LAL QILA) — Delhi NCR (Photo-Scanned Agra Red Sandstone)
   // ═══════════════════════════════════════════════════════════════════════════
+  const rfPos = MONUMENT_ANCHORS.redFort;
   const rf = new THREE.Group();
   const rfWall = new THREE.Mesh(new THREE.BoxGeometry(13.5, 5.2, 4.2), redSandstoneMat);
   rfWall.position.y = 2.6;
   rfWall.castShadow = true;
   rfWall.receiveShadow = true;
   rf.add(rfWall);
-  // Battlement merlons
   for (let mx = -6.2; mx <= 6.2; mx += 1.05) {
     const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.72, 0.55), redSandstoneMat);
     merlon.position.set(mx, 5.55, 1.85);
     rf.add(merlon);
   }
-  // Towering Lahori Gate center block & octagonal flanking bastions
   const lahori = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(makeArchWallShape(5.2, 7.6, 2.3, 4.4), { depth: 4.9, bevelEnabled: false }),
+    new THREE.ExtrudeGeometry(makeArchWallShape(5.2, 7.6, 2.3, 4.4), {
+      depth: 4.9,
+      bevelEnabled: true,
+      bevelThickness: 0.08,
+      bevelSize: 0.06,
+      bevelSegments: 2,
+    }),
     redSandstoneMat,
   );
   lahori.position.set(0, 0, -2.45);
@@ -815,7 +904,6 @@ export function buildUltraIndianMonuments(
     cup.position.set(bx, 7.6, 0);
     rf.add(cup);
   }
-  // Ceremonial Indian National Tricolour mast
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.4, 6), steelMat);
   pole.position.set(0, 10.6, 2.1);
   const fSaf = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.34, 0.04), new THREE.MeshStandardMaterial({ color: 0xff9933, roughness: 0.65 }));
@@ -825,13 +913,14 @@ export function buildUltraIndianMonuments(
   fWhi.position.set(0.9, 12.16, 2.1);
   fGrn.position.set(0.9, 11.82, 2.1);
   rf.add(pole, fSaf, fWhi, fGrn);
-  rf.position.set(-26, 0, -24);
+  rf.position.set(rfPos.x, 0, rfPos.z);
   scene.add(rf);
-  colliders.push({ minX: -32.7, maxX: -19.3, minZ: -26.2, maxZ: -21.8, label: 'Red Fort (Lal Qila)' });
+  colliders.push({ minX: rfPos.x - 6.7, maxX: rfPos.x + 6.7, minZ: rfPos.z - 2.2, maxZ: rfPos.z + 2.2, label: 'Red Fort (Lal Qila)' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 13. VICTORIA MEMORIAL — Kolkata / West Bengal (116, 0, -34)
+  // 13. VICTORIA MEMORIAL — Kolkata / West Bengal
   // ═══════════════════════════════════════════════════════════════════════════
+  const vmPos = MONUMENT_ANCHORS.victoriaMemorial;
   const vm = new THREE.Group();
   const vmBase = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.85, 8.6), marbleMat);
   vmBase.position.y = 0.42;
@@ -853,13 +942,14 @@ export function buildUltraIndianMonuments(
   const vmPool = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.14, 3.6), waterMat);
   vmPool.position.set(0, 0.08, 6.4);
   vm.add(vmPool);
-  vm.position.set(116, 0, -34);
+  vm.position.set(vmPos.x, 0, vmPos.z);
   scene.add(vm);
-  colliders.push({ minX: 110.2, maxX: 121.8, minZ: -38.1, maxZ: -29.9, label: 'Victoria Memorial' });
+  colliders.push({ minX: vmPos.x - 5.8, maxX: vmPos.x + 5.8, minZ: vmPos.z - 4.1, maxZ: vmPos.z + 4.1, label: 'Victoria Memorial' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 14. MYSORE PALACE — Karnataka (-124, 0, 2)
+  // 14. MYSORE PALACE — Karnataka
   // ═══════════════════════════════════════════════════════════════════════════
+  const mpPos = MONUMENT_ANCHORS.mysorePalace;
   const mp = new THREE.Group();
   const mpBase = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.7, 7.6), M.ivoryGranite);
   mpBase.position.y = 0.35;
@@ -869,7 +959,6 @@ export function buildUltraIndianMonuments(
   const mpCenter = new THREE.Mesh(new THREE.BoxGeometry(4.4, 6.2, 6.3), M.ivoryGranite);
   mpCenter.position.y = 3.8;
   mp.add(mpBase, mpHall, mpCenter);
-  // Iconic terracotta-red Indo-Saracenic domes with golden finials
   const mpMainDome = new THREE.Mesh(makeOnionDomeGeo(1.75, 2.8, 18), M.redSandstone);
   mpMainDome.position.y = 6.9;
   const mpMainPin = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.0, 8), goldMat);
@@ -880,80 +969,120 @@ export function buildUltraIndianMonuments(
     ch.position.set(dx, 4.9, dz);
     mp.add(ch);
   }
-  // Golden dusk architectural outline glow strips (Myore Palace illumination aesthetic)
   for (const ly of [1.8, 3.6, 4.85]) {
     const strip = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.1, 0.14), lanternGlowMat);
     strip.position.set(0, ly, 3.08);
     mp.add(strip);
   }
-  mp.position.set(-124, 0, 2);
+  mp.position.set(mpPos.x, 0, mpPos.z);
   scene.add(mp);
-  colliders.push({ minX: -130.8, maxX: -117.2, minZ: -1.6, maxZ: 5.6, label: 'Mysore Palace' });
+  colliders.push({ minX: mpPos.x - 6.8, maxX: mpPos.x + 6.8, minZ: mpPos.z - 3.6, maxZ: mpPos.z + 3.6, label: 'Mysore Palace' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 15. MEENAKSHI TEMPLE GOPURAM — Tamil Nadu (96, 0, 74)
+  // 15. MEENAKSHI TEMPLE GOPURAM — Madurai / Tamil Nadu (Concave Parabolic)
   // ═══════════════════════════════════════════════════════════════════════════
+  const mnPos = MONUMENT_ANCHORS.meenakshiTemple;
   const mn = new THREE.Group();
-  const mnPlinth = new THREE.Mesh(new THREE.BoxGeometry(8.8, 1.4, 5.2), sandstoneMat);
-  mnPlinth.position.y = 0.7;
+  const mnPlinth = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.45, 5.8), sandstoneMat);
+  mnPlinth.position.y = 0.72;
   mn.add(mnPlinth);
+  // Sculpted sweeping concave parabolic gopuram body (NO stacked rectangular boxes!)
+  const gopCore = new THREE.Mesh(makeParabolicGopuramCore(8.4, 3.1, 11.6, 4.1), M.gopuramPainted);
+  gopCore.position.y = 1.45;
+  gopCore.castShadow = true;
+  mn.add(gopCore);
+  // Horizontal carved cornice ledges & projecting mini-shrine pilasters along the curve
   for (let t = 0; t < 7; t++) {
-    const w = 7.4 - t * 0.76;
-    const d = 4.2 - t * 0.36;
-    const h = 1.65;
-    const tier = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M.gopuramPainted);
-    tier.position.y = 1.4 + t * h + h * 0.5;
-    tier.castShadow = true;
-    const eave = new THREE.Mesh(new THREE.BoxGeometry(w + 0.32, 0.18, d + 0.28), goldMat);
-    eave.position.y = 1.4 + (t + 1) * h;
-    mn.add(tier, eave);
+    const frac = (t + 1) / 7;
+    const inv = 1 - frac;
+    const y = 1.45 + frac * 11.2;
+    const curW = 3.1 + (8.4 - 3.1) * (inv * inv * 0.72 + inv * 0.28);
+    const curD = 2.4 + (4.3 - 2.4) * inv;
+    const ledge = new THREE.Mesh(new THREE.BoxGeometry(curW + 0.55, 0.22, curD + 0.55), goldMat);
+    ledge.position.y = y;
+    mn.add(ledge);
+    const shrines = Math.max(3, 7 - t);
+    for (let s = 0; s < shrines; s++) {
+      const sx = -curW * 0.42 + (s / Math.max(1, shrines - 1)) * curW * 0.84;
+      const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.78, 8), M.gopuramPainted);
+      pil.position.set(sx, y - 0.55, curD * 0.5 + 0.14);
+      const pilB = pil.clone();
+      pilB.position.z = -curD * 0.5 - 0.14;
+      mn.add(pil, pilB);
+    }
   }
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 2.8, 14, 1, false, 0, Math.PI), M.gopuramPainted);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.12, 3.2, 16, 1, false, 0, Math.PI), M.gopuramPainted);
   barrel.rotation.z = Math.PI / 2;
-  barrel.position.y = 13.0;
+  barrel.position.y = 13.05;
   mn.add(barrel);
-  for (let kx = -1.1; kx <= 1.1; kx += 0.55) {
-    const kal = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.85, 8), goldMat);
-    kal.position.set(kx, 14.3, 0);
+  for (let kx = -1.3; kx <= 1.3; kx += 0.65) {
+    const kal = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.92, 8), goldMat);
+    kal.position.set(kx, 14.48, 0);
     mn.add(kal);
   }
-  mn.position.set(96, 0, 74);
+  mn.position.set(mnPos.x, 0, mnPos.z);
   scene.add(mn);
-  colliders.push({ minX: 91.6, maxX: 100.4, minZ: 71.4, maxZ: 76.6, label: 'Meenakshi Gopuram' });
+  colliders.push({ minX: mnPos.x - 4.8, maxX: mnPos.x + 4.8, minZ: mnPos.z - 2.9, maxZ: mnPos.z + 2.9, label: 'Meenakshi Gopuram' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 16. KONARK SUN TEMPLE WHEEL PAVILION — Odisha (126, 0, -8)
+  // 16. KONARK SUN TEMPLE — Odisha (Pidha Roof + 4 Carved Wheels + Horses)
   // ═══════════════════════════════════════════════════════════════════════════
+  const knPos = MONUMENT_ANCHORS.konarkSunTemple;
   const kn = new THREE.Group();
-  const knBase = new THREE.Mesh(new THREE.BoxGeometry(8.8, 2.4, 6.2), M.khondalite);
-  knBase.position.y = 1.2;
+  const knBase = new THREE.Mesh(new THREE.BoxGeometry(9.8, 2.5, 6.8), M.khondalite);
+  knBase.position.y = 1.25;
   knBase.castShadow = true;
-  const knTop = new THREE.Mesh(makeShikharaGeo(2.8, 5.8, 8), M.khondalite);
-  knTop.position.y = 2.4;
-  knTop.castShadow = true;
-  kn.add(knBase, knTop);
-  // Iconic sculpted spoked Konark chariot wheels flanking plinth
-  const rimGeo = new THREE.TorusGeometry(1.35, 0.16, 8, 24);
-  const spokeGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6);
-  for (const wx of [-2.4, 2.4]) {
-    const wheel = new THREE.Group();
-    wheel.add(new THREE.Mesh(rimGeo, M.khondalite));
-    for (let s = 0; s < 6; s++) {
-      const sp = new THREE.Mesh(spokeGeo, M.khondalite);
-      sp.rotation.z = (s / 6) * Math.PI;
-      wheel.add(sp);
-    }
-    wheel.add(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.3, 12).rotateX(Math.PI / 2), goldMat));
-    wheel.position.set(wx, 1.38, 3.22);
-    kn.add(wheel);
+  kn.add(knBase);
+  // Authentic stepped pyramidal Jagamohana pidha roof tiers
+  for (let p = 0; p < 6; p++) {
+    const pw = 8.4 - p * 1.05;
+    const pd = 6.0 - p * 0.72;
+    const tier = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.56, pd), M.khondalite);
+    tier.position.y = 2.75 + p * 0.62;
+    tier.castShadow = true;
+    kn.add(tier);
   }
-  kn.position.set(126, 0, -8);
+  const knAmalaka = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.55, 0.55, 16), M.khondalite);
+  knAmalaka.position.y = 6.65;
+  const knKalash = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.35, 10), goldMat);
+  knKalash.position.y = 7.6;
+  kn.add(knAmalaka, knKalash);
+
+  // 4 sculpted spoked Konark chariot wheels (2 on south flank, 2 on north flank)
+  const rimGeo = new THREE.TorusGeometry(1.38, 0.17, 10, 24);
+  const innerRimGeo = new THREE.TorusGeometry(0.75, 0.08, 8, 18);
+  const spokeGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.68, 6);
+  for (const wz of [-3.54, 3.54]) {
+    for (const wx of [-2.8, 2.8]) {
+      const wheel = new THREE.Group();
+      wheel.add(new THREE.Mesh(rimGeo, M.khondalite), new THREE.Mesh(innerRimGeo, M.khondalite));
+      for (let s = 0; s < 8; s++) {
+        const sp = new THREE.Mesh(spokeGeo, M.khondalite);
+        sp.rotation.z = (s / 8) * Math.PI;
+        wheel.add(sp);
+      }
+      wheel.add(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.34, 12).rotateX(Math.PI / 2), goldMat));
+      wheel.position.set(wx, 1.42, wz);
+      kn.add(wheel);
+    }
+  }
+  // Rearing stone horse chariot team on east stair side
+  const horseL = buildKonarkHorse(M.khondalite);
+  horseL.position.set(6.2, 0, -1.6);
+  horseL.rotation.y = Math.PI / 2;
+  const horseR = buildKonarkHorse(M.khondalite);
+  horseR.position.set(6.2, 0, 1.6);
+  horseR.rotation.y = Math.PI / 2;
+  kn.add(horseL, horseR);
+
+  kn.position.set(knPos.x, 0, knPos.z);
   scene.add(kn);
-  colliders.push({ minX: 121.6, maxX: 130.4, minZ: -11.1, maxZ: -4.9, label: 'Konark Sun Temple' });
+  colliders.push({ minX: knPos.x - 4.9, maxX: knPos.x + 4.9, minZ: knPos.z - 3.4, maxZ: knPos.z + 3.4, label: 'Konark Sun Temple' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 17. SANCHI STUPA — Madhya Pradesh (-18, 0, 26)
+  // 17. SANCHI STUPA — Madhya Pradesh
   // ═══════════════════════════════════════════════════════════════════════════
+  const scPos = MONUMENT_ANCHORS.sanchiStupa;
   const sc = new THREE.Group();
   const scBase = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.9, 1.1, 24), M.limestone);
   scBase.position.y = 0.55;
@@ -969,7 +1098,6 @@ export function buildUltraIndianMonuments(
     disc.position.y = cy;
     sc.add(disc);
   }
-  // Carved Torana entrance gateway
   for (const tx of [-1.25, 1.25]) {
     const tp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.6, 0.32), sandstoneMat);
     tp.position.set(tx, 1.8, 6.2);
@@ -981,13 +1109,14 @@ export function buildUltraIndianMonuments(
     sc.add(bar);
   }
   sc.add(scBase, scDome, harmika, chhatriMast);
-  sc.position.set(-18, 0, 26);
+  sc.position.set(scPos.x, 0, scPos.z);
   scene.add(sc);
-  colliders.push({ minX: -23.6, maxX: -12.4, minZ: 20.4, maxZ: 31.6, label: 'Sanchi Stupa' });
+  colliders.push({ minX: scPos.x - 5.6, maxX: scPos.x + 5.6, minZ: scPos.z - 5.6, maxZ: scPos.z + 5.6, label: 'Sanchi Stupa' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 18. MAHABODHI TEMPLE — Bihar (-48, 0, 72)
+  // 18. MAHABODHI TEMPLE — Bihar
   // ═══════════════════════════════════════════════════════════════════════════
+  const mbPos = MONUMENT_ANCHORS.mahabodhi;
   const mb = new THREE.Group();
   const mbBase = new THREE.Mesh(new THREE.BoxGeometry(6.8, 2.2, 6.8), M.terracottaBrick);
   mbBase.position.y = 1.1;
@@ -1005,13 +1134,14 @@ export function buildUltraIndianMonuments(
     sub.position.set(cx, 2.2, cz);
     mb.add(sub);
   }
-  mb.position.set(-48, 0, 72);
+  mb.position.set(mbPos.x, 0, mbPos.z);
   scene.add(mb);
-  colliders.push({ minX: -51.4, maxX: -44.6, minZ: 68.6, maxZ: 75.4, label: 'Mahabodhi Temple' });
+  colliders.push({ minX: mbPos.x - 3.4, maxX: mbPos.x + 3.4, minZ: mbPos.z - 3.4, maxZ: mbPos.z + 3.4, label: 'Mahabodhi Temple' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 19. TAWANG MONASTERY — Arunachal Pradesh (82, 0, -102)
+  // 19. TAWANG MONASTERY — Arunachal Pradesh
   // ═══════════════════════════════════════════════════════════════════════════
+  const twPos = MONUMENT_ANCHORS.tawangMonastery;
   const tw = new THREE.Group();
   const twBase = new THREE.Mesh(new THREE.BoxGeometry(9.2, 3.8, 6.8), M.whitewashWall);
   twBase.position.y = 1.9;
@@ -1024,13 +1154,14 @@ export function buildUltraIndianMonuments(
   const twCrown = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.35, 8), goldMat);
   twCrown.position.y = 6.35;
   tw.add(twBase, twBand, twRoof, twCrown);
-  tw.position.set(82, 0, -102);
+  tw.position.set(twPos.x, 0, twPos.z);
   scene.add(tw);
-  colliders.push({ minX: 77.4, maxX: 86.6, minZ: -105.4, maxZ: -98.6, label: 'Tawang Monastery' });
+  colliders.push({ minX: twPos.x - 4.6, maxX: twPos.x + 4.6, minZ: twPos.z - 3.4, maxZ: twPos.z + 3.4, label: 'Tawang Monastery' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 20. MATRIMANDIR & WHITE TOWN ARCH — Puducherry (148, 0, 48)
+  // 20. MATRIMANDIR & WHITE TOWN ARCH — Puducherry
   // ═══════════════════════════════════════════════════════════════════════════
+  const pyPos = MONUMENT_ANCHORS.matrimandir;
   const py = new THREE.Group();
   const matDome = new THREE.Mesh(new THREE.IcosahedronGeometry(3.2, 1), goldMat);
   matDome.scale.set(1.15, 0.92, 1.15);
@@ -1038,20 +1169,20 @@ export function buildUltraIndianMonuments(
   matDome.castShadow = true;
   const matBase = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 5.2, 0.55, 16), marbleMat);
   matBase.position.y = 0.27;
-  // Adjacent French-colonial mustard arch wall
   const wtArch = new THREE.Mesh(
     new THREE.ExtrudeGeometry(makeArchWallShape(5.2, 4.2, 2.2, 2.9), { depth: 0.75, bevelEnabled: false }),
     M.mustardColonial,
   );
   wtArch.position.set(-6.4, 0, 2.0);
   py.add(matBase, matDome, wtArch);
-  py.position.set(148, 0, 48);
+  py.position.set(pyPos.x, 0, pyPos.z);
   scene.add(py);
-  colliders.push({ minX: 144.6, maxX: 151.4, minZ: 44.6, maxZ: 51.4, label: 'Matrimandir Dome' });
+  colliders.push({ minX: pyPos.x - 3.4, maxX: pyPos.x + 3.4, minZ: pyPos.z - 3.4, maxZ: pyPos.z + 3.4, label: 'Matrimandir Dome' });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 21. KERALA BACKWATER PAVILION & HOUSEBOAT JETTY (-44, 0, 134)
+  // 21. KERALA BACKWATER PAVILION & HOUSEBOAT JETTY
   // ═══════════════════════════════════════════════════════════════════════════
+  const klPos = MONUMENT_ANCHORS.keralaPavilion;
   const kl = new THREE.Group();
   const klDeck = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.5, 5.4), M.teakWood);
   klDeck.position.y = 0.25;
@@ -1068,9 +1199,104 @@ export function buildUltraIndianMonuments(
   addLanternPost(kl, -3.9, 0.5, 2.3, M.teakWood, lanternGlowMat);
   addLanternPost(kl, 3.9, 0.5, 2.3, M.teakWood, lanternGlowMat);
   kl.add(klDeck, klRoof);
-  kl.position.set(-44, 0, 134);
+  kl.position.set(klPos.x, 0, klPos.z);
   scene.add(kl);
-  colliders.push({ minX: -48.2, maxX: -39.8, minZ: 131.4, maxZ: 136.6, label: 'Kerala Backwater Pavilion' });
+  colliders.push({ minX: klPos.x - 4.2, maxX: klPos.x + 4.2, minZ: klPos.z - 2.6, maxZ: klPos.z + 2.6, label: 'Kerala Backwater Pavilion' });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 22. VIDHANA SOUDHA — Bengaluru / Karnataka (NEW Top 12 Neo-Dravidian Icon)
+  // ═══════════════════════════════════════════════════════════════════════════
+  const vsPos = MONUMENT_ANCHORS.vidhanaSoudha;
+  const vs = new THREE.Group();
+  // Ceremonial grand front staircase (tiered plinth steps)
+  for (let s = 0; s < 5; s++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.24, 3.6 - s * 0.45), M.ivoryGranite);
+    step.position.set(0, 0.12 + s * 0.24, 4.4 - s * 0.22);
+    step.receiveShadow = true;
+    vs.add(step);
+  }
+  const vsBase = new THREE.Mesh(new THREE.BoxGeometry(16.4, 1.35, 7.6), M.bangalorePorphyry);
+  vsBase.position.y = 0.67;
+  const vsHall = new THREE.Mesh(new THREE.BoxGeometry(14.8, 4.2, 6.2), M.bangalorePorphyry);
+  vsHall.position.y = 3.45;
+  vsHall.castShadow = true;
+  vsHall.receiveShadow = true;
+  const vsCornice = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.42, 6.9), M.ivoryGranite);
+  vsCornice.position.y = 5.68;
+  vs.add(vsBase, vsHall, vsCornice);
+  // 12 fluted monumental front portico columns
+  for (let c = 0; c < 12; c++) {
+    const cx = -6.0 + (c / 11) * 12.0;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 4.1, 10), M.ivoryGranite);
+    col.position.set(cx, 3.4, 3.38);
+    col.castShadow = true;
+    vs.add(col);
+  }
+  // Towering central stepped Neo-Dravidian dome + 4 corner vimana domes
+  const vsDrum = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.55, 1.85, 16), M.bangalorePorphyry);
+  vsDrum.position.y = 6.75;
+  const vsMainDome = new THREE.Mesh(makeOnionDomeGeo(2.45, 3.35, 22), M.bangalorePorphyry);
+  vsMainDome.position.y = 7.62;
+  const vsMainPin = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.25, 8), goldMat);
+  vsMainPin.position.y = 11.45;
+  vs.add(vsDrum, vsMainDome, vsMainPin);
+  for (const [vx, vz] of [[-5.8, -2.0], [5.8, -2.0], [-5.8, 2.0], [5.8, 2.0]]) {
+    const vCh = buildChhatri(0.95, 1.2, M.bangalorePorphyry, M.ivoryGranite, goldMat);
+    vCh.position.set(vx, 5.85, vz);
+    vs.add(vCh);
+  }
+  vs.position.set(vsPos.x, 0, vsPos.z);
+  scene.add(vs);
+  colliders.push({ minX: vsPos.x - 8.2, maxX: vsPos.x + 8.2, minZ: vsPos.z - 3.8, maxZ: vsPos.z + 3.8, label: 'Vidhana Soudha' });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 23. KEDARNATH TEMPLE — Uttarakhand (NEW Top 12 Himalayan Ashlar Icon)
+  // ═══════════════════════════════════════════════════════════════════════════
+  const kdPos = MONUMENT_ANCHORS.kedarnath;
+  const kd = new THREE.Group();
+  // Stepped Mandakini stone plinth
+  const kdStep1 = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.85, 12.6), M.himalayanGranite);
+  kdStep1.position.y = 0.42;
+  kdStep1.receiveShadow = true;
+  const kdStep2 = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.8, 10.2), M.himalayanGranite);
+  kdStep2.position.y = 1.25;
+  kd.add(kdStep1, kdStep2);
+  // Pillared Mandapa front hall with pitched Himalayan dark slate roof
+  const kdMandapa = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.0, 4.4), M.himalayanGranite);
+  kdMandapa.position.set(0, 3.15, 2.0);
+  kdMandapa.castShadow = true;
+  const kdRoofShape = new THREE.Shape();
+  kdRoofShape.moveTo(-3.2, 0);
+  kdRoofShape.lineTo(3.2, 0);
+  kdRoofShape.lineTo(0, 1.85);
+  kdRoofShape.closePath();
+  const kdRoofGeo = new THREE.ExtrudeGeometry(kdRoofShape, { depth: 5.0, bevelEnabled: false });
+  kdRoofGeo.translate(0, 0, -2.5);
+  const kdRoof = new THREE.Mesh(kdRoofGeo, M.slateRoof);
+  kdRoof.position.set(0, 4.65, 2.0);
+  kdRoof.castShadow = true;
+  kd.add(kdMandapa, kdRoof);
+  // Sanctum garbhagriha + concave curved Nagara granite Shikhara tower
+  const kdSanctum = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.6, 4.8), M.himalayanGranite);
+  kdSanctum.position.set(0, 3.45, -2.1);
+  kdSanctum.castShadow = true;
+  const kdShikhara = new THREE.Mesh(makeShikharaGeo(2.55, 6.2, 8), M.himalayanGranite);
+  kdShikhara.position.set(0, 5.15, -2.1);
+  kdShikhara.castShadow = true;
+  const kdAmalaka = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.92, 0.42, 14), M.himalayanGranite);
+  kdAmalaka.position.set(0, 11.45, -2.1);
+  const kdKalash = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.35, 8), goldMat);
+  kdKalash.position.set(0, 12.35, -2.1);
+  kd.add(kdSanctum, kdShikhara, kdAmalaka, kdKalash);
+  // Warm ghee-lamp diyas flanking temple entrance
+  addLanternPost(kd, -1.8, 1.65, 4.35, M.patinatedBronze, flameMat);
+  addLanternPost(kd, 1.8, 1.65, 4.35, M.patinatedBronze, flameMat);
+  kd.position.set(kdPos.x, 0, kdPos.z);
+  scene.add(kd);
+  colliders.push({ minX: kdPos.x - 5.2, maxX: kdPos.x + 5.2, minZ: kdPos.z - 6.3, maxZ: kdPos.z + 6.3, label: 'Kedarnath Temple' });
+
+  // Build authentic non-boxy regional building clusters around every Top 12 state
+  buildTop12RegionalClusters(scene, colliders);
 
   return { indiaGateFlame: igFlame };
 }

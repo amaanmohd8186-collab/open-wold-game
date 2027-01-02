@@ -83,6 +83,7 @@ export interface StoryCallbacks {
   onBanner: (title: string, subtitle: string, tone: 'alert' | 'neon' | 'sunset') => void;
   onSpeakHindi: (text: string) => void;
   onPlayDing: () => void;
+  onTrustChanged?: (trust: number) => void;
 }
 
 export const STORY_ENDINGS: StoryEndingDef[] = [
@@ -693,7 +694,16 @@ export class BharatStorySystem {
     this.lastReply = { speaker: opt.replySpeaker, text: opt.replyLine };
     this.callbacks.onSpeakHindi(opt.replyLine);
     this.callbacks.onPlayDing();
+    this.callbacks.onTrustChanged?.(this.trust);
     this.save();
+  }
+
+  public setSyncedTrust(nextTrust: number): void {
+    const clamped = Math.max(0, Math.min(100, Math.round(nextTrust)));
+    if (this.trust !== clamped) {
+      this.trust = clamped;
+      this.save();
+    }
   }
 
   public completeCurrentChapter(): void {

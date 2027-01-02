@@ -237,6 +237,29 @@ import {
   BharatGta6RealismPack,
   type Gta6RealismSaveData,
 } from './bharatGta6RealismPack';
+import {
+  TacticalSystemsPack,
+  type TacticalSaveData,
+} from './tacticalSystemsPack';
+import {
+  WorldArenasPack,
+  type WorldArenasSaveData,
+} from './worldArenasPack';
+import {
+  ImmersionWorldPack,
+  type ImmersionSaveData,
+} from './immersionWorldPack';
+import {
+  BonnieClydeStoryPack,
+  buildBonnieClydeCutscene,
+  type BonnieClydeSaveData,
+} from './bonnieClydeStoryPack';
+import type {
+  AirdropKind,
+  CustomAmmoType,
+  NextGenWorldHudState,
+  SquadOrderMode,
+} from './types';
 
 const CinematicLensShader = {
   uniforms: {
@@ -397,7 +420,6 @@ const CinematicLensShader = {
 };
 import {
   buildActionMissionCutscene,
-  buildChapterCutscene,
   buildOpeningTrailerCutscene,
   buildStateArrivalCutscene,
   buildStateMissionCutscene,
@@ -606,6 +628,7 @@ interface BulletTracer {
   fromPlayer: boolean;
   damage: number;
   canHeadshot?: boolean;
+  ammoKind?: CustomAmmoType;
 }
 
 interface ExplosiveProjectile {
@@ -1357,7 +1380,10 @@ export class LeonidaEngine {
   private gyroSteerEnabled = false;
   private smooth60Enabled = false;
   private lobbyStarterVehicle: VehicleKind = 'pegassi';
-  private partnerMode: 'follow' | 'hold' = 'follow';
+  private partnerMode: SquadOrderMode = 'follow';
+  private partnerHoldPos: { x: number; z: number } | null = null;
+  private hoodSliding = false;
+  private wingsuitCourseBoost = 1;
   private partnerX = 2.4;
   private partnerZ = 26.8;
   private partnerHeading = 0;
@@ -1415,7 +1441,7 @@ export class LeonidaEngine {
   private autoDrs = true;
   private squadActive = false;
   private railCrossingClosed = false;
-  private cricketController!: RealCricketMatchController;
+  private cricketController: RealCricketMatchController | null = null;
   private mainWorldGroup!: THREE.Group;
   private mainGetSurfaceHeight!: (x: number, z: number) => number;
   private mainVehicles: WorldVehicle[] = [];
@@ -1432,10 +1458,10 @@ export class LeonidaEngine {
   private mapRealism!: MapRealismUpgrade;
   private curvedHighways!: CurvedHighwaySystem;
   private vehicleCockpit!: VehicleCockpitRig;
-  private highwayRealism!: HighwayRealismSystem;
-  private cityMotion!: CityMotionExtras;
-  private worldMotionRealism!: WorldMotionRealism;
-  private trishul!: OperationTrishulSystem;
+  private highwayRealism: HighwayRealismSystem | null = null;
+  private cityMotion: CityMotionExtras | null = null;
+  private worldMotionRealism: WorldMotionRealism | null = null;
+  private trishul: OperationTrishulSystem | null = null;
   private nextGenRealism: NextGenRealismSystem | null = null;
   private nextGenWorldFX: NextGenWorldFX | null = null;
   private camCornerLean = 0;
@@ -1481,6 +1507,9 @@ export class LeonidaEngine {
   private worldStreamTotal = 0;
   private worldStreamDone = 0;
   private streamTimer: number | null = null;
+  private iconBakeTimer: number | null = null;
+  private lobbyIsolatedHidden = new Map<THREE.Object3D, boolean>();
+  private lastLightingCacheKey = '';
   private introCoverActive = true;
   private megaExpansion: BharatMegaExpansionPack | null = null;
   private pendingMegaSaveData: Partial<MegaExpansionSaveData> | null = null;
@@ -1492,6 +1521,14 @@ export class LeonidaEngine {
   private pendingNextGenSaveData: Partial<NextGenSaveData> | null = null;
   private gta6Realism: BharatGta6RealismPack | null = null;
   private pendingGta6RealismSaveData: Partial<Gta6RealismSaveData> | null = null;
+  private tacticalPack: TacticalSystemsPack | null = null;
+  private pendingTacticalSave: TacticalSaveData | null = null;
+  private worldArenasPack: WorldArenasPack | null = null;
+  private pendingArenasSave: WorldArenasSaveData | null = null;
+  private immersionPack: ImmersionWorldPack | null = null;
+  private pendingImmersionSave: ImmersionSaveData | null = null;
+  private bonnieClydePack: BonnieClydeStoryPack | null = null;
+  private pendingBonnieClydeSave: BonnieClydeSaveData | null = null;
   private openStocksSignal = 0;
   private pitCooldown = 0;
   private chopperSpotlightLock = 0;
@@ -1917,7 +1954,7 @@ export class LeonidaEngine {
   private payNSprayCooldown = 0;
 
   // Lights, stunts, seatbelt, cameras, trunk, road GPS, street life & RC drone
-  private cityExtras!: CityLifeExtrasController;
+  private cityExtras: CityLifeExtrasController | null = null;
   private turnSignal: TurnSignalMode = 'off';
   private blinkerTimer = 0;
   private blinkerOn = false;
@@ -2603,7 +2640,7 @@ export class LeonidaEngine {
         });
       },
     });
-    this.highwayRealism = new HighwayRealismSystem(this.mainWorldGroup, this.scene);
+    // Defer city motion, weather, and regional realism packs until Play starts for a smooth Fast 3D Lobby.
     const steamOrigins: Array<{ x: number; y: number; z: number }> = [
       { x: -20, y: 1.5, z: 23 },
       { x: -101, y: 2.2, z: -44 },
@@ -2614,162 +2651,177 @@ export class LeonidaEngine {
         steamOrigins.push({ x: sp.x, y: 1.65, z: sp.z });
       }
     }
-    this.cityMotion = new CityMotionExtras(
-      this.mainWorldGroup,
-      this.world.viceMallInterior,
-      this.scene,
-      this.world.portCranes,
-      steamOrigins,
-    );
-    this.worldMotionRealism = new WorldMotionRealism(this.mainWorldGroup, this.scene, this.textures);
-    this.trishul = new OperationTrishulSystem(this.mainWorldGroup, this.scene, this.textures);
-    this.nextGenRealism = new NextGenRealismSystem({
-      renderer: this.renderer,
-      scene: this.scene,
-      worldGroup: this.mainWorldGroup,
-      oceanMesh: this.world.oceanMesh,
-      isSoftwareGl: this.isSoftwareGl,
-      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
-    });
-    this.nextGenWorldFX = new NextGenWorldFX({
-      worldGroup: this.mainWorldGroup,
-      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
-    });
-    this.gta4World = new GTA4WorldPack({
-      worldGroup: this.mainWorldGroup,
-      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
-    });
-    this.mapLifePack = new MapLifePack({
-      worldGroup: this.mainWorldGroup,
-      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
-    });
-    this.indiaLifePack = new IndiaLife3DPack({
-      worldGroup: this.mainWorldGroup,
-      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
-    });
-    this.bharatProPack = new BharatUpgradesSystem(this.mainWorldGroup, {
-      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
-      onAddCash: (amount, reason) => {
-        this.cash += Math.round(amount);
-        this.careerStats.cashEarned += Math.round(amount);
-        gameAudio.playCheckpoint();
-        this.showBanner(reason, `+₹${Math.round(amount).toLocaleString()} credited`, 'neon');
-        this.emitHud();
+    this.deferredInitQueue.push(
+      () => {
+        this.highwayRealism = new HighwayRealismSystem(this.mainWorldGroup, this.scene);
+        this.cityMotion = new CityMotionExtras(
+          this.mainWorldGroup,
+          this.world.viceMallInterior,
+          this.scene,
+          this.world.portCranes,
+          steamOrigins,
+        );
+        this.worldMotionRealism = new WorldMotionRealism(this.mainWorldGroup, this.scene, this.textures);
+        this.trishul = new OperationTrishulSystem(this.mainWorldGroup, this.scene, this.textures);
       },
-      onSpendCash: (amount, reason) => {
-        if (this.cash < amount && this.gameMode !== 'sandbox') return false;
-        if (this.gameMode !== 'sandbox') this.cash -= Math.round(amount);
-        gameAudio.playCheckpoint();
-        this.showBanner(reason, `-₹${Math.round(amount).toLocaleString()} paid`, 'sunset');
-        this.emitHud();
-        return true;
+      () => {
+        this.nextGenRealism = new NextGenRealismSystem({
+          renderer: this.renderer,
+          scene: this.scene,
+          worldGroup: this.mainWorldGroup,
+          oceanMesh: this.world.oceanMesh,
+          isSoftwareGl: this.isSoftwareGl,
+          getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+        });
+        this.nextGenWorldFX = new NextGenWorldFX({
+          worldGroup: this.mainWorldGroup,
+          getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+        });
+        this.gta4World = new GTA4WorldPack({
+          worldGroup: this.mainWorldGroup,
+          getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+        });
       },
-      onSpeakHindi: (text) => {
-        this.voiceAnnouncer.speak(text, { category: 'pro_pack', priority: 'high', preferHindi: true, cooldownMs: 800 });
+      () => {
+        this.mapLifePack = new MapLifePack({
+          worldGroup: this.mainWorldGroup,
+          getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+        });
+        this.indiaLifePack = new IndiaLife3DPack({
+          worldGroup: this.mainWorldGroup,
+          getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+        });
       },
-      onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
-      onForceStorm: () => this.setWeather('storm'),
-    });
-    this.ultra3DAnim = new Ultra3DAnimationsSystem(this.mainWorldGroup, (x, z) =>
-      this.world.getSurfaceHeight(x, z),
-    );
-    this.soukMosqueFx = new SoukAndMosqueFX(
-      this.mainWorldGroup,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      this.world.fountainWater ?? null,
-    );
-    this.asiaGym = new AsiaAndGymSystem(
-      this.mainWorldGroup,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      {
-        onAddCash: (amount) => {
-          this.cash += amount;
-          this.emitHud();
-        },
-        onSpeakHindi: (text) => {
-          this.voiceAnnouncer.speak(text, {
-            category: 'asia_gym',
-            priority: 'high',
-            preferHindi: true,
-            cooldownMs: 700,
-          });
-        },
-        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
-        onRewardStrength: (amount) => {
-          this.skills.strength = Math.min(100, this.skills.strength + amount);
-          this.fitnessLevel = Math.min(10, Math.floor(this.skills.strength / 10) + 1);
-          this.emitHud();
-        },
-      },
-    );
-    this.isroOffice = new ISROOfficeSystem(
-      this.mainWorldGroup,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-    );
-    this.melaPark = new MelaJhulaPark(
-      this.mainWorldGroup,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-    );
-    this.realIndia = new RealIndiaAndNpcPack(
-      this.mainWorldGroup,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      {
-        onAddCash: (amount) => {
-          this.cash = Math.max(0, this.cash + amount);
-          this.emitHud();
-        },
-        onHealPlayer: (hp, stamina) => {
-          this.health = Math.min(this.maxHealth, this.health + hp);
-          this.stamina = Math.min(100, this.stamina + stamina);
-          this.emitHud();
-        },
-        onSpeakHindi: (text) => {
-          this.voiceAnnouncer.speak(text, {
-            category: 'real_india',
-            priority: 'high',
-            preferHindi: true,
-            cooldownMs: 700,
-          });
-        },
-        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
-        onRefuelActive: (maxFuel) => {
-          if (this.currentVehicle) {
-            this.currentVehicle.fuel = maxFuel;
-            this.currentVehicle.dirtLevel = 0;
-          }
-        },
-      },
-    );
-    this.realismPack = new RealIndiaRealismPack(
-      this.mainWorldGroup,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      {
-        onAddCash: (amount) => {
-          this.cash = Math.max(0, this.cash + amount);
-          this.emitHud();
-        },
-        onHealPlayer: (hp, stamina) => {
-          this.health = Math.min(this.maxHealth, this.health + hp);
-          this.stamina = Math.min(100, this.stamina + stamina);
-          this.emitHud();
-        },
-        onSpeakHindi: (text) => {
-          this.voiceAnnouncer.speak(text, {
-            category: 'real_india',
-            priority: 'high',
-            preferHindi: true,
-            cooldownMs: 700,
-          });
-        },
-        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
-        onRepairAndWashActive: () => {
-          if (this.currentVehicle) {
-            this.currentVehicle.hp = this.currentVehicle.maxHp;
-            this.currentVehicle.wrecked = false;
-            this.currentVehicle.dirtLevel = 0;
+      () => {
+        this.bharatProPack = new BharatUpgradesSystem(this.mainWorldGroup, {
+          getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+          onAddCash: (amount, reason) => {
+            this.cash += Math.round(amount);
+            this.careerStats.cashEarned += Math.round(amount);
+            gameAudio.playCheckpoint();
+            this.showBanner(reason, `+₹${Math.round(amount).toLocaleString()} credited`, 'neon');
             this.emitHud();
-          }
-        },
+          },
+          onSpendCash: (amount, reason) => {
+            if (this.cash < amount && this.gameMode !== 'sandbox') return false;
+            if (this.gameMode !== 'sandbox') this.cash -= Math.round(amount);
+            gameAudio.playCheckpoint();
+            this.showBanner(reason, `-₹${Math.round(amount).toLocaleString()} paid`, 'sunset');
+            this.emitHud();
+            return true;
+          },
+          onSpeakHindi: (text) => {
+            this.voiceAnnouncer.speak(text, { category: 'pro_pack', priority: 'high', preferHindi: true, cooldownMs: 800 });
+          },
+          onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+          onForceStorm: () => this.setWeather('storm'),
+        });
+        this.ultra3DAnim = new Ultra3DAnimationsSystem(this.mainWorldGroup, (x, z) =>
+          this.world.getSurfaceHeight(x, z),
+        );
+        this.soukMosqueFx = new SoukAndMosqueFX(
+          this.mainWorldGroup,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          this.world.fountainWater ?? null,
+        );
+      },
+      () => {
+        this.asiaGym = new AsiaAndGymSystem(
+          this.mainWorldGroup,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          {
+            onAddCash: (amount) => {
+              this.cash += amount;
+              this.emitHud();
+            },
+            onSpeakHindi: (text) => {
+              this.voiceAnnouncer.speak(text, {
+                category: 'asia_gym',
+                priority: 'high',
+                preferHindi: true,
+                cooldownMs: 700,
+              });
+            },
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onRewardStrength: (amount) => {
+              this.skills.strength = Math.min(100, this.skills.strength + amount);
+              this.fitnessLevel = Math.min(10, Math.floor(this.skills.strength / 10) + 1);
+              this.emitHud();
+            },
+          },
+        );
+        this.isroOffice = new ISROOfficeSystem(
+          this.mainWorldGroup,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+        );
+        this.melaPark = new MelaJhulaPark(
+          this.mainWorldGroup,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+        );
+      },
+      () => {
+        this.realIndia = new RealIndiaAndNpcPack(
+          this.mainWorldGroup,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          {
+            onAddCash: (amount) => {
+              this.cash = Math.max(0, this.cash + amount);
+              this.emitHud();
+            },
+            onHealPlayer: (hp, stamina) => {
+              this.health = Math.min(this.maxHealth, this.health + hp);
+              this.stamina = Math.min(100, this.stamina + stamina);
+              this.emitHud();
+            },
+            onSpeakHindi: (text) => {
+              this.voiceAnnouncer.speak(text, {
+                category: 'real_india',
+                priority: 'high',
+                preferHindi: true,
+                cooldownMs: 700,
+              });
+            },
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onRefuelActive: (maxFuel) => {
+              if (this.currentVehicle) {
+                this.currentVehicle.fuel = maxFuel;
+                this.currentVehicle.dirtLevel = 0;
+              }
+            },
+          },
+        );
+        this.realismPack = new RealIndiaRealismPack(
+          this.mainWorldGroup,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          {
+            onAddCash: (amount) => {
+              this.cash = Math.max(0, this.cash + amount);
+              this.emitHud();
+            },
+            onHealPlayer: (hp, stamina) => {
+              this.health = Math.min(this.maxHealth, this.health + hp);
+              this.stamina = Math.min(100, this.stamina + stamina);
+              this.emitHud();
+            },
+            onSpeakHindi: (text) => {
+              this.voiceAnnouncer.speak(text, {
+                category: 'real_india',
+                priority: 'high',
+                preferHindi: true,
+                cooldownMs: 700,
+              });
+            },
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onRepairAndWashActive: () => {
+              if (this.currentVehicle) {
+                this.currentVehicle.hp = this.currentVehicle.maxHp;
+                this.currentVehicle.wrecked = false;
+                this.currentVehicle.dirtLevel = 0;
+                this.emitHud();
+              }
+            },
+          },
+        );
       },
     );
     try {
@@ -2834,7 +2886,9 @@ export class LeonidaEngine {
       this.mainGetSurfaceHeight,
     );
     this.realismAnim = new RealismAnimationController(this.scene);
-    this.cityExtras = new CityLifeExtrasController(this.scene, this.mainWorldGroup, this.textures);
+    this.deferredInitQueue.push(() => {
+      this.cityExtras = new CityLifeExtrasController(this.scene, this.mainWorldGroup, this.textures);
+    });
     this.lobbyStage = new LobbyShowcaseStage(
       this.scene,
       this.textures,
@@ -2863,15 +2917,21 @@ export class LeonidaEngine {
     this.photoChar.enhanceRig(jasonRig, true);
     this.photoChar.enhanceRig(luciaRig, false);
     this.syncEquippedWeaponMesh();
-    try {
-      this.item3dIcons = renderUltra3dItemIcons(this.renderer, this.scene.environment, {
-        textures: this.textures,
-        vehicleSpecs: VEHICLE_SPECS,
-        isSoftwareGl: this.isSoftwareGl,
-      });
-    } catch {
-      this.item3dIcons = {};
-    }
+    this.item3dIcons = {};
+    this.iconBakeTimer = window.setTimeout(() => {
+      this.iconBakeTimer = null;
+      if (this.disposed) return;
+      try {
+        this.item3dIcons = renderUltra3dItemIcons(this.renderer, this.scene.environment, {
+          textures: this.textures,
+          vehicleSpecs: VEHICLE_SPECS,
+          isSoftwareGl: this.isSoftwareGl,
+        });
+        window.dispatchEvent(new CustomEvent('bharat:item_icons', { detail: this.item3dIcons }));
+      } catch {
+        this.item3dIcons = {};
+      }
+    }, 180);
     void this.restoreSavedCustomAssets();
 
     this.policeChopper = createPoliceChopper();
@@ -2897,46 +2957,48 @@ export class LeonidaEngine {
       });
     }
 
-    // Real 3D Playable Gully Cricket Controller
-    this.cricketController = new RealCricketMatchController(this.scene, {
-      onBatHit: (power) => {
-        gameAudio.playCricketBatHit(power);
-        this.cameraShake = Math.max(this.cameraShake, power > 0.7 ? 0.22 : 0.1);
-      },
-      onStumpsHit: () => {
-        gameAudio.playCricketStumpsHit();
-        this.cameraShake = Math.max(this.cameraShake, 0.35);
-      },
-      onWicketCatch: () => {
-        gameAudio.playImpact(0.8);
-      },
-      onBurst: (x, y, z, count, colorHex, speed) => {
-        this.spawnBurst(x, y, z, count, colorHex, speed);
-      },
-      onBanner: (title, subtitle, tone) => {
-        this.showBanner(title, subtitle, tone);
-      },
-      onMatchEnd: (won, runs, targetRuns, prize) => {
-        this.syncEquippedWeaponMesh();
-        if (won) {
-          this.cash += prize;
-          this.respect += 160;
-          this.unlockAchievement('cricket_star');
-          gameAudio.playMissionComplete();
-          this.pushSocialPost(
-            this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
-            this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
-            `Won the Gully Cricket Championship chasing ${runs}/${targetRuns} with real boundary sixes!`,
-            'GULLY CRICKET',
-            220,
-          );
-          this.showBanner('GULLY CRICKET CHAMPION!', `Chased ${runs}/${targetRuns} runs! +$${prize.toLocaleString()} & +160 Respect!`, 'neon');
-          this.saveCareer();
-        } else {
-          this.showBanner('Cricket Match Over', `Finished ${runs}/${targetRuns} runs. Step back to the crease for a rematch!`, 'alert');
-        }
-        this.emitHud();
-      },
+    // Real 3D Playable Gully Cricket Controller (deferred until gameplay)
+    this.deferredInitQueue.push(() => {
+      this.cricketController = new RealCricketMatchController(this.scene, {
+        onBatHit: (power) => {
+          gameAudio.playCricketBatHit(power);
+          this.cameraShake = Math.max(this.cameraShake, power > 0.7 ? 0.22 : 0.1);
+        },
+        onStumpsHit: () => {
+          gameAudio.playCricketStumpsHit();
+          this.cameraShake = Math.max(this.cameraShake, 0.35);
+        },
+        onWicketCatch: () => {
+          gameAudio.playImpact(0.8);
+        },
+        onBurst: (x, y, z, count, colorHex, speed) => {
+          this.spawnBurst(x, y, z, count, colorHex, speed);
+        },
+        onBanner: (title, subtitle, tone) => {
+          this.showBanner(title, subtitle, tone);
+        },
+        onMatchEnd: (won, runs, targetRuns, prize) => {
+          this.syncEquippedWeaponMesh();
+          if (won) {
+            this.cash += prize;
+            this.respect += 160;
+            this.unlockAchievement('cricket_star');
+            gameAudio.playMissionComplete();
+            this.pushSocialPost(
+              this.protagonist === 'jason' ? 'Major Arjun Rathore' : 'Agent Kavya Nair',
+              this.protagonist === 'jason' ? '@major_arjun' : '@agent_kavya',
+              `Won the Gully Cricket Championship chasing ${runs}/${targetRuns} with real boundary sixes!`,
+              'GULLY CRICKET',
+              220,
+            );
+            this.showBanner('GULLY CRICKET CHAMPION!', `Chased ${runs}/${targetRuns} runs! +$${prize.toLocaleString()} & +160 Respect!`, 'neon');
+            this.saveCareer();
+          } else {
+            this.showBanner('Cricket Match Over', `Finished ${runs}/${targetRuns} runs. Step back to the crease for a rematch!`, 'alert');
+          }
+          this.emitHud();
+        },
+      });
     });
 
     // Pooled Particles
@@ -3036,114 +3098,122 @@ export class LeonidaEngine {
     }
     this.scene.add(this.skidInstanced);
     this.tireFx = new TireAndSuspensionFX(this.scene);
-    this.ultra3DAll = new Ultra3DAllPack(
-      this.scene,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      this.world.vehicles,
-    );
-    this.gtaRealism = new GtaRealismPack(
-      this.scene,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      {
-        onHealPlayer: (hp, stamina) => {
-          this.health = Math.min(this.maxHealth, this.health + hp);
-          this.stamina = Math.min(100, this.stamina + stamina);
-          this.emitHud();
-        },
-        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
-        onSpeakHindi: (text) => {
-          this.voiceAnnouncer.speak(text, {
-            category: 'real_india',
-            priority: 'high',
-            preferHindi: true,
-            cooldownMs: 700,
-          });
-        },
+    this.deferredInitQueue.push(
+      () => {
+        this.ultra3DAll = new Ultra3DAllPack(
+          this.scene,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          this.world.vehicles,
+        );
+        this.gtaRealism = new GtaRealismPack(
+          this.scene,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          {
+            onHealPlayer: (hp, stamina) => {
+              this.health = Math.min(this.maxHealth, this.health + hp);
+              this.stamina = Math.min(100, this.stamina + stamina);
+              this.emitHud();
+            },
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onSpeakHindi: (text) => {
+              this.voiceAnnouncer.speak(text, {
+                category: 'real_india',
+                priority: 'high',
+                preferHindi: true,
+                cooldownMs: 700,
+              });
+            },
+          },
+        );
       },
-    );
-    this.garageAi = new GarageAndAiTrafficPack(
-      this.scene,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
-    );
-    this.ultraMega = new UltraMegaWorldPack(
-      this.scene,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      {
-        onAddCash: (amount, reason) => {
-          this.cash = Math.max(0, this.cash + amount);
-          if (reason) this.emitHud();
-        },
-        onHealPlayer: (hp, stamina) => {
-          this.health = Math.min(this.maxHealth, this.health + hp);
-          this.stamina = Math.min(100, this.stamina + stamina);
-          this.emitHud();
-        },
-        onClearWanted: () => {
-          this.wantedStars = 0;
-          this.wantedCooldown = 0;
-          this.emitHud();
-        },
-        onPunctureVehicle: () => {
-          this.vehiclePuncturedTimer = Math.max(this.vehiclePuncturedTimer, 8.5);
-          this.cameraShake = Math.max(this.cameraShake, 0.52);
-          this.emitHud();
-        },
-        onTriggerSlowMo: (sec) => {
-          this.slowMoTimer = Math.max(this.slowMoTimer, sec);
-        },
-        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
-        onSpeakHindi: (text) => {
-          this.voiceAnnouncer.speak(text, {
-            category: 'real_india',
-            priority: 'high',
-            preferHindi: true,
-            cooldownMs: 700,
-          });
-        },
+      () => {
+        this.garageAi = new GarageAndAiTrafficPack(
+          this.scene,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+        );
+        this.ultraMega = new UltraMegaWorldPack(
+          this.scene,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          {
+            onAddCash: (amount, reason) => {
+              this.cash = Math.max(0, this.cash + amount);
+              if (reason) this.emitHud();
+            },
+            onHealPlayer: (hp, stamina) => {
+              this.health = Math.min(this.maxHealth, this.health + hp);
+              this.stamina = Math.min(100, this.stamina + stamina);
+              this.emitHud();
+            },
+            onClearWanted: () => {
+              this.wantedStars = 0;
+              this.wantedCooldown = 0;
+              this.emitHud();
+            },
+            onPunctureVehicle: () => {
+              this.vehiclePuncturedTimer = Math.max(this.vehiclePuncturedTimer, 8.5);
+              this.cameraShake = Math.max(this.cameraShake, 0.52);
+              this.emitHud();
+            },
+            onTriggerSlowMo: (sec) => {
+              this.slowMoTimer = Math.max(this.slowMoTimer, sec);
+            },
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onSpeakHindi: (text) => {
+              this.voiceAnnouncer.speak(text, {
+                category: 'real_india',
+                priority: 'high',
+                preferHindi: true,
+                cooldownMs: 700,
+              });
+            },
+          },
+        );
       },
-    );
-    this.ultraVfx = new UltraVfxPack(
-      this.scene,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-    );
-    this.mumbaiMeter = new MumbaiMeterDownPack(
-      this.scene,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      {
-        onAddCash: (amount, reason) => {
-          this.cash += amount;
-          this.respect += 15;
-          this.showBanner('Meter Fare Paid!', `${reason} (+₹${amount})`, 'neon');
-          this.emitHud();
-        },
-        onSpendCash: (amount, _reason) => {
-          if (this.cash < amount) return false;
-          this.cash -= amount;
-          this.emitHud();
-          return true;
-        },
-        onBoostPlayer: (hpDelta, staminaDelta) => {
-          this.health = Math.min(this.maxHealth, this.health + hpDelta);
-          this.stamina = Math.min(100, this.stamina + staminaDelta);
-          this.emitHud();
-        },
-        onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
-        onSpeakHindi: (text) => {
-          this.voiceAnnouncer.speak(text, {
-            category: 'real_india',
-            priority: 'high',
-            preferHindi: true,
-            cooldownMs: 700,
-          });
-        },
-        onPigeonScatter: () => gameAudio.playPigeonFlap(),
-        onCowMoo: () => gameAudio.playCowMoo(),
-        onSpeedBreaker: () => gameAudio.playSpeedBreakerThump(),
-        onMeterDing: () => gameAudio.playMeterDing(),
-        onWaterSplash: () => gameAudio.playWaterSplash(),
-        onTrainHorn: () => gameAudio.playLocalTrainHorn(),
-        onChaiSip: () => gameAudio.playChaiSip(),
+      () => {
+        this.ultraVfx = new UltraVfxPack(
+          this.scene,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+        );
+        this.mumbaiMeter = new MumbaiMeterDownPack(
+          this.scene,
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          {
+            onAddCash: (amount, reason) => {
+              this.cash += amount;
+              this.respect += 15;
+              this.showBanner('Meter Fare Paid!', `${reason} (+₹${amount})`, 'neon');
+              this.emitHud();
+            },
+            onSpendCash: (amount, _reason) => {
+              if (this.cash < amount) return false;
+              this.cash -= amount;
+              this.emitHud();
+              return true;
+            },
+            onBoostPlayer: (hpDelta, staminaDelta) => {
+              this.health = Math.min(this.maxHealth, this.health + hpDelta);
+              this.stamina = Math.min(100, this.stamina + staminaDelta);
+              this.emitHud();
+            },
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onSpeakHindi: (text) => {
+              this.voiceAnnouncer.speak(text, {
+                category: 'real_india',
+                priority: 'high',
+                preferHindi: true,
+                cooldownMs: 700,
+              });
+            },
+            onPigeonScatter: () => gameAudio.playPigeonFlap(),
+            onCowMoo: () => gameAudio.playCowMoo(),
+            onSpeedBreaker: () => gameAudio.playSpeedBreakerThump(),
+            onMeterDing: () => gameAudio.playMeterDing(),
+            onWaterSplash: () => gameAudio.playWaterSplash(),
+            onTrainHorn: () => gameAudio.playLocalTrainHorn(),
+            onChaiSip: () => gameAudio.playChaiSip(),
+          },
+        );
       },
     );
     this.bharatStory = new BharatStorySystem({
@@ -3187,16 +3257,103 @@ export class LeonidaEngine {
         });
       },
       onPlayDing: () => gameAudio.playMeterDing(),
+      onTrustChanged: (nextTrust) => {
+        if (!this.bonnieClydePack) return;
+        const delta = nextTrust - this.bonnieClydePack.getBondTrust();
+        if (delta !== 0) {
+          this.bonnieClydePack.adjustBondTrust(delta, 'journal_choice');
+        }
+      },
     });
-    this.photoMaster = new PhotocinematicMasterPack(
-      this.scene,
-      (x, z) => this.world.getSurfaceHeight(x, z),
-      this.isSoftwareGl,
-      this.renderer.capabilities.getMaxAnisotropy(),
-      this.isTouchDevice,
-    );
-    this.photoMaster.enhanceWorldVehicles(this.world.vehicles);
+    this.bonnieClydePack = new BonnieClydeStoryPack(this.scene, {
+      getSurfaceHeight: (x, z) => this.world.getSurfaceHeight(x, z),
+      getTextures: () => this.textures,
+      onSpawnBodyguards: (cx, cz, count, shirtHex) => {
+        for (let i = 0; i < count; i++) {
+          const ang = (i / Math.max(1, count)) * Math.PI * 1.4 - Math.PI * 0.7;
+          const sx = THREE.MathUtils.clamp(cx + Math.sin(ang) * 4.5, -180, 180);
+          const sz = THREE.MathUtils.clamp(cz + Math.cos(ang) * 4.5, -180, 180);
+          const rig = createNpcCharacter(
+            shirtHex,
+            0x0f172a,
+            0xb47b56,
+            false,
+            this.textures,
+            i % 2 === 0 ? 'smg' : 'pistol',
+            'gang',
+            0xf43f5e,
+          );
+          rig.group.position.set(sx, this.world.getSurfaceHeight(sx, sz), sz);
+          this.scene.add(rig.group);
+          this.world.npcs.push({
+            id: `bc_guard_${Date.now()}_${i}`,
+            role: 'gang',
+            archetype: 'gang',
+            rig,
+            x: sx,
+            z: sz,
+            homeX: cx,
+            homeZ: cz,
+            heading: Math.atan2(this.playerX - sx, this.playerZ - sz),
+            lookYaw: 0,
+            walkCycle: i * 0.5,
+            speed: 3.7,
+            hp: 95,
+            maxHp: 95,
+            state: 'fighting',
+            reactionState: 'none',
+            reactionTimer: 0,
+            chatterCooldown: 4,
+            weapon: i % 2 === 0 ? 'smg' : 'pistol',
+            downedTimer: 0,
+            attackCooldown: 0.65 + i * 0.25,
+            missionEnemy: true,
+            waypoints: [{ x: cx, z: cz }],
+            wpIndex: 0,
+            pauseTimer: 0,
+          });
+        }
+      },
+      onDamagePlayer: (dmg) => this.damagePlayer(dmg),
+      onAddCash: (amount, reason) => this.awardCash(amount, reason),
+      onAddRespect: (amount) => {
+        this.respect += amount;
+        this.emitHud();
+      },
+      onBurst: (x, y, z, count, colorHex, speed) => this.spawnBurst(x, y, z, count, colorHex, speed),
+      onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+      onPopup: (text, tone) => this.pushPopup(text, tone),
+      onSpeak: (text, preferHindi = true) => {
+        this.voiceAnnouncer.speak(text, {
+          category: 'mission',
+          priority: 'high',
+          preferHindi,
+          cooldownMs: 450,
+        });
+      },
+      onPlaySfx: (kind) => {
+        if (kind === 'boom') gameAudio.playExplosion();
+        else if (kind === 'whoosh') gameAudio.playWhooshZoom();
+        else if (kind === 'cash') gameAudio.playCashRegister();
+        else if (kind === 'alarm') gameAudio.playRedAlertSiren();
+      },
+    });
+    if (this.pendingBonnieClydeSave) {
+      this.bonnieClydePack.loadSave(this.pendingBonnieClydeSave);
+      this.pendingBonnieClydeSave = null;
+      this.bharatStory.setSyncedTrust(this.bonnieClydePack.getBondTrust());
+    }
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    this.deferredInitQueue.push(() => {
+      this.photoMaster = new PhotocinematicMasterPack(
+        this.scene,
+        (x, z) => this.world.getSurfaceHeight(x, z),
+        this.isSoftwareGl,
+        maxAniso,
+        this.isTouchDevice,
+      );
+      this.photoMaster.enhanceWorldVehicles(this.world.vehicles);
+    });
     this.remotePeersGroup.name = 'MultiplayerRemotePeers';
     this.mainWorldGroup.add(this.remotePeersGroup);
     // Defer heavy non-lobby city packs into progressive background chunks so the lobby renders immediately.
@@ -3739,6 +3896,214 @@ export class LeonidaEngine {
         this.mainWorldGroup.add(this.gta6Realism.root);
       },
       () => {
+        this.immersionPack = new ImmersionWorldPack(
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          this.isTouchDevice,
+          {
+            onAddCash: (amount, reason) => {
+              this.awardCash(amount, reason);
+            },
+            onAddRespect: (amount) => {
+              this.respect += amount;
+              this.emitHud();
+            },
+            onTeleportTo: (x, y, z, heading) => {
+              this.playerX = x;
+              this.playerY = Math.max(0, y - this.world.getSurfaceHeight(x, z));
+              this.playerZ = z;
+              this.playerHeading = heading;
+              this.activeRig.group.position.set(x, y, z);
+              this.activeRig.group.rotation.y = heading;
+            },
+            onActivateWingsuit: (x, y, z, heading, launchVy) => {
+              this.playerX = x;
+              this.playerZ = z;
+              this.playerHeading = heading;
+              const ground = this.world.getSurfaceHeight(x, z);
+              this.playerY = Math.max(18, y - ground);
+              this.playerVy = launchVy;
+              this.playerVx = Math.sin(heading) * 24;
+              this.playerVz = Math.cos(heading) * 24;
+              this.playerGrounded = false;
+              this.isParachuting = true;
+              this.parachuteOpen = false;
+              this.freefallTimer = 0;
+              this.funExtras?.toggleWingsuit(true);
+              this.emitHud();
+            },
+            onVoiceNews: (line) => {
+              this.voiceAnnouncer?.speak(line, {
+                category: 'breaking_news',
+                priority: 'normal',
+                preferHindi: true,
+                rate: 1.04,
+                cooldownMs: 4200,
+              });
+            },
+            onBurst: (x, y, z, count, colorHex, speed) => this.spawnBurst(x, y, z, count, colorHex, speed),
+            onPopup: (text, tone) => this.pushPopup(text, tone),
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onPlaySfx: (kind) => {
+              if (kind === 'ring' || kind === 'chime') gameAudio.playStashPickup();
+              else if (kind === 'boost') gameAudio.playWhooshZoom();
+              else if (kind === 'smash') gameAudio.playImpact(0.7);
+              else if (kind === 'news') gameAudio.playSecurityBeep();
+            },
+            onSaveCareer: () => this.saveCareer(),
+          },
+        );
+        if (this.pendingImmersionSave) {
+          this.immersionPack.loadSave(this.pendingImmersionSave);
+          this.pendingImmersionSave = null;
+        }
+        this.mainWorldGroup.add(this.immersionPack.root);
+
+        this.tacticalPack = new TacticalSystemsPack(
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          {
+            onSpendCash: (amount, _reason) => {
+              if (this.cash < amount) return false;
+              this.cash -= amount;
+              this.emitHud();
+              return true;
+            },
+            onAddArmor: (amount) => {
+              this.armor = Math.min(100, this.armor + amount);
+              this.emitHud();
+            },
+            onAddHealth: (amount) => {
+              this.health = Math.min(this.maxHealth, this.health + amount);
+              this.emitHud();
+            },
+            onRefillAllAmmo: (mags) => {
+              for (const w of this.weapons) {
+                if (!w.isMelee && w.unlocked) {
+                  w.reserveAmmo += w.maxMag * mags;
+                }
+              }
+              this.emitHud();
+            },
+            onSpawnGetawayCar: (x, z) => {
+              this.spawnOrMoveShowroomVehicle('pegassi', x, z, false);
+            },
+            onReduceWanted: (starsToClear) => {
+              this.wantedStars = Math.max(0, this.wantedStars - starsToClear);
+              if (this.wantedStars === 0) this.voiceAnnouncer?.announcePolice('cleared');
+              this.emitHud();
+            },
+            onSyncPlateText: (text) => {
+              this.setCustomPlate(text);
+              this.emitHud();
+            },
+            onBurst: (x, y, z, count, colorHex, speed) => this.spawnBurst(x, y, z, count, colorHex, speed),
+            onDamageNpcBurn: (npc, dmg) => {
+              this.damageNpc(npc, dmg, 0, true, false, true);
+            },
+            onPopup: (text, tone) => this.pushPopup(text, tone),
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onPlaySfx: (kind) => {
+              if (kind === 'spray') gameAudio.playSprayPaint();
+              else if (kind === 'pickup' || kind === 'cash') gameAudio.playStashPickup();
+              else if (kind === 'drone') gameAudio.playSecurityBeep();
+              else if (kind === 'flame') gameAudio.playImpact(0.45);
+            },
+            onNewsEvent: (tag, headline, sub, urgency) => {
+              this.immersionPack?.pushNews(tag, headline, sub, urgency);
+            },
+          },
+        );
+        if (this.pendingTacticalSave) {
+          this.tacticalPack.loadSave(this.pendingTacticalSave);
+          this.pendingTacticalSave = null;
+        }
+        this.mainWorldGroup.add(this.tacticalPack.root);
+
+        this.worldArenasPack = new WorldArenasPack(
+          (x, z) => this.world.getSurfaceHeight(x, z),
+          this.isTouchDevice,
+          {
+            onAddCash: (amount, reason) => this.awardCash(amount, reason),
+            onSpendCash: (amount, _reason) => {
+              if (this.cash < amount) return false;
+              this.cash -= amount;
+              this.emitHud();
+              return true;
+            },
+            onAddRespect: (amount) => {
+              this.respect += amount;
+              this.emitHud();
+            },
+            onDamagePlayer: (dmg) => {
+              this.damagePlayer(dmg);
+            },
+            onBurst: (x, y, z, count, colorHex, speed) => this.spawnBurst(x, y, z, count, colorHex, speed),
+            onSpawnRaidEnemies: (cx, cz, count, prefix) => {
+              for (let i = 0; i < count; i++) {
+                const a = (i / Math.max(1, count)) * Math.PI * 1.4 - Math.PI * 0.7;
+                const sx = cx + Math.sin(a) * 5.5;
+                const sz = cz + Math.cos(a) * 5.5;
+                const rig = createNpcCharacter(
+                  0x991b1b,
+                  0x0f172a,
+                  0xb47b56,
+                  false,
+                  this.textures,
+                  i % 2 === 0 ? 'smg' : 'pistol',
+                  'gang',
+                  0xf43f5e,
+                );
+                rig.group.position.set(sx, this.world.getSurfaceHeight(sx, sz), sz);
+                this.scene.add(rig.group);
+                this.world.npcs.push({
+                  id: `${prefix}${Date.now()}_${i}`,
+                  role: 'gang',
+                  archetype: 'gang',
+                  rig,
+                  x: sx,
+                  z: sz,
+                  homeX: cx,
+                  homeZ: cz,
+                  heading: Math.PI,
+                  lookYaw: 0,
+                  walkCycle: 0,
+                  speed: 3.9,
+                  hp: 95,
+                  maxHp: 95,
+                  state: 'fighting',
+                  reactionState: 'none',
+                  reactionTimer: 0,
+                  chatterCooldown: 4,
+                  weapon: i % 2 === 0 ? 'smg' : 'pistol',
+                  downedTimer: 0,
+                  attackCooldown: 0.55,
+                  missionEnemy: true,
+                  waypoints: [{ x: cx, z: cz }],
+                  wpIndex: 0,
+                  pauseTimer: 0,
+                });
+              }
+            },
+            onPopup: (text, tone) => this.pushPopup(text, tone),
+            onBanner: (title, subtitle, tone) => this.showBanner(title, subtitle, tone),
+            onPlaySfx: (kind) => {
+              if (kind === 'cash' || kind === 'vault') gameAudio.playCashRegister();
+              else if (kind === 'alarm') gameAudio.playRedAlertSiren();
+              else if (kind === 'harpoon') gameAudio.playWhooshZoom();
+              else if (kind === 'dj') gameAudio.playCasinoWin();
+            },
+            onNewsEvent: (tag, headline, sub, urgency) => {
+              this.immersionPack?.pushNews(tag, headline, sub, urgency);
+            },
+            onSaveCareer: () => this.saveCareer(),
+          },
+        );
+        if (this.pendingArenasSave) {
+          this.worldArenasPack.loadSave(this.pendingArenasSave);
+          this.pendingArenasSave = null;
+        }
+        this.mainWorldGroup.add(this.worldArenasPack.root);
+      },
+      () => {
         // Upgrade flat vertical 2D PlaneGeometry signs, banners, screens & windows across main city, interiors, lobby & cockpit (skipping transparent windshields/glows)
         upgradeFlatPlanesTo3D(this.mainWorldGroup, { maxCount: 160 });
         upgradeFlatPlanesTo3D(this.scene, { skipTransparent: true, maxCount: 60 });
@@ -3916,7 +4281,9 @@ export class LeonidaEngine {
     this.syncMissionBeacons();
 
     if (!this.isSoftwareGl && !this.isTouchDevice) {
-      this.renderer.compile(this.scene, this.camera);
+      if (this.phase !== 'title') {
+        this.renderer.compile(this.scene, this.camera);
+      }
       try {
         const w = container.clientWidth || window.innerWidth;
         const h = container.clientHeight || window.innerHeight;
@@ -3932,7 +4299,7 @@ export class LeonidaEngine {
           0.34,
           0.92,
         );
-        bloomPass.enabled = this.shouldUseBloom();
+        bloomPass.enabled = this.phase !== 'title' && this.shouldUseBloom();
         composer.addPass(bloomPass);
         const bokehPass = new BokehPass(this.scene, this.camera, {
           focus: 3.0,
@@ -3979,7 +4346,6 @@ export class LeonidaEngine {
     this.positionLobbyShowcase();
     this.emitHud();
     this.scheduleNextFrame();
-    this.startBackgroundStreaming();
   }
 
   private get activeRig(): CharacterRig {
@@ -4252,7 +4618,7 @@ export class LeonidaEngine {
 
   private handleCanvasPointerDown = (e: PointerEvent) => {
     if (this.phase !== 'playing' || e.pointerType === 'touch') return;
-    if (this.cricketController.active && e.button === 0) {
+    if (this.cricketController?.active && e.button === 0) {
       this.swingCricketBat('drive');
       return;
     }
@@ -4358,7 +4724,7 @@ export class LeonidaEngine {
           return;
         }
       }
-      if (this.cricketController.active) {
+      if (this.cricketController?.active) {
         if (code === 'ArrowLeft' || code === 'KeyA') {
           this.adjustCricketAim(-0.22);
           return;
@@ -4648,7 +5014,67 @@ export class LeonidaEngine {
     this.updateWorldLodAndCulling();
   }
 
+  private setLobbySceneIsolation(isolated: boolean): void {
+    if (isolated) {
+      const keepVisible = new Set<THREE.Object3D>();
+      if (this.lobbyStage?.group) keepVisible.add(this.lobbyStage.group);
+      if (this.rigs?.jason?.group) keepVisible.add(this.rigs.jason.group);
+      if (this.rigs?.lucia?.group) keepVisible.add(this.rigs.lucia.group);
+      if (this.keyLight) {
+        keepVisible.add(this.keyLight);
+        if (this.keyLight.target) keepVisible.add(this.keyLight.target);
+      }
+      if (this.hemiLight) keepVisible.add(this.hemiLight);
+      if (this.rimLight) keepVisible.add(this.rimLight);
+      if (this.playerHeadlightSpot) {
+        keepVisible.add(this.playerHeadlightSpot);
+        if (this.playerHeadlightSpot.target) keepVisible.add(this.playerHeadlightSpot.target);
+      }
+      if (this.chopperSpotlight) {
+        keepVisible.add(this.chopperSpotlight);
+        if (this.chopperSpotlight.target) keepVisible.add(this.chopperSpotlight.target);
+      }
+      for (const nl of this.nightPoolLights) keepVisible.add(nl);
+
+      for (const child of this.scene.children) {
+        if (keepVisible.has(child) || child instanceof THREE.Light) continue;
+        if (!this.lobbyIsolatedHidden.has(child)) {
+          this.lobbyIsolatedHidden.set(child, child.visible);
+        }
+        child.visible = false;
+      }
+    } else if (this.lobbyIsolatedHidden.size > 0) {
+      for (const [obj, wasVisible] of this.lobbyIsolatedHidden.entries()) {
+        obj.visible = wasVisible;
+      }
+      this.lobbyIsolatedHidden.clear();
+    }
+  }
+
+  private applyLobbyRenderPipeline(): void {
+    this.renderer.shadowMap.enabled = false;
+    this.renderer.setPixelRatio(Math.min(1.25, this.computeTargetDpr()));
+    if (this.bloomPass) this.bloomPass.enabled = false;
+    if (this.bokehPass) this.bokehPass.enabled = false;
+  }
+
+  private restoreGameplayRenderPipeline(): void {
+    const isLow = this.graphicsQuality === 'low' || this.isSoftwareGl;
+    const dpr = this.computeTargetDpr();
+    this.renderer.shadowMap.enabled = !isLow;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.setPixelRatio(dpr);
+    if (this.composer) {
+      this.composer.setPixelRatio(dpr);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.enabled = this.shouldUseBloom();
+    }
+  }
+
   private positionLobbyShowcase(snap = true): void {
+    this.setLobbySceneIsolation(true);
+    this.applyLobbyRenderPipeline();
     this.rigs.lucia.group.visible = true;
     this.rigs.jason.group.visible = true;
     this.hideLobbyWeapons();
@@ -4690,6 +5116,7 @@ export class LeonidaEngine {
     if (snap) {
       this.lobbyStage?.snapProtagonists(this.protagonist, this.rigs);
     }
+    this.lastLightingCacheKey = '';
     this.updateDayNightLighting();
   }
 
@@ -4745,6 +5172,10 @@ export class LeonidaEngine {
         megaExpansion: this.megaExpansion?.getSaveData() ?? this.pendingMegaSaveData ?? undefined,
         nextGenAction: this.nextGenAction?.getSaveData() ?? this.pendingNextGenSaveData ?? undefined,
         gta6Realism: this.gta6Realism?.getSaveData() ?? this.pendingGta6RealismSaveData ?? undefined,
+        tacticalPack: this.tacticalPack?.getSaveData() ?? this.pendingTacticalSave ?? undefined,
+        worldArenasPack: this.worldArenasPack?.getSaveData() ?? this.pendingArenasSave ?? undefined,
+        immersionPack: this.immersionPack?.getSaveData() ?? this.pendingImmersionSave ?? undefined,
+        bonnieClyde: this.bonnieClydePack?.getSaveData() ?? this.pendingBonnieClydeSave ?? undefined,
       };
       window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -4781,6 +5212,26 @@ export class LeonidaEngine {
         if (data.gta6Realism) {
           if (this.gta6Realism) this.gta6Realism.loadSaveData(data.gta6Realism);
           else this.pendingGta6RealismSaveData = data.gta6Realism;
+        }
+        if (data.tacticalPack) {
+          if (this.tacticalPack) this.tacticalPack.loadSave(data.tacticalPack);
+          else this.pendingTacticalSave = data.tacticalPack;
+        }
+        if (data.worldArenasPack) {
+          if (this.worldArenasPack) this.worldArenasPack.loadSave(data.worldArenasPack);
+          else this.pendingArenasSave = data.worldArenasPack;
+        }
+        if (data.immersionPack) {
+          if (this.immersionPack) this.immersionPack.loadSave(data.immersionPack);
+          else this.pendingImmersionSave = data.immersionPack;
+        }
+        if (data.bonnieClyde) {
+          if (this.bonnieClydePack) {
+            this.bonnieClydePack.loadSave(data.bonnieClyde);
+            this.bharatStory?.setSyncedTrust(this.bonnieClydePack.getBondTrust());
+          } else {
+            this.pendingBonnieClydeSave = data.bonnieClyde;
+          }
         }
         if (typeof data.respect === 'number') this.respect = data.respect;
         if (typeof data.kills === 'number') this.kills = data.kills;
@@ -5555,24 +6006,11 @@ export class LeonidaEngine {
   public setIntroCoverActive(active: boolean): void {
     if (this.introCoverActive === active) return;
     this.introCoverActive = active;
-    if (active && this.phase === 'title') {
-      // Smooth lightweight live 3D title mode: crisp 1x cap, no heavy shadows or post-FX.
-      this.renderer.shadowMap.enabled = false;
-      this.renderer.setPixelRatio(Math.min(1.0, this.computeTargetDpr()));
-      if (this.bloomPass) this.bloomPass.enabled = false;
-      if (this.bokehPass) this.bokehPass.enabled = false;
+    if (this.phase === 'title') {
+      // Smooth lightweight live 3D lobby & title mode: cap DPR, disable heavy shadows and post-FX.
+      this.applyLobbyRenderPipeline();
     } else {
-      const isLow = this.graphicsQuality === 'low' || this.isSoftwareGl;
-      const dpr = this.computeTargetDpr();
-      this.renderer.shadowMap.enabled = !isLow;
-      this.renderer.shadowMap.needsUpdate = true;
-      this.renderer.setPixelRatio(dpr);
-      if (this.composer) {
-        this.composer.setPixelRatio(dpr);
-      }
-      if (this.bloomPass) {
-        this.bloomPass.enabled = this.shouldUseBloom();
-      }
+      this.restoreGameplayRenderPipeline();
     }
   }
 
@@ -5728,7 +6166,8 @@ export class LeonidaEngine {
 
   public startGame(who?: ProtagonistId, spawnId: LobbySpawnId = 'ocean_drive'): void {
     this.setIntroCoverActive(false);
-    this.flushDeferredInit();
+    this.setLobbySceneIsolation(false);
+    this.restoreGameplayRenderPipeline();
     gameAudio.init();
     if (who) {
       this.protagonist = who;
@@ -5820,6 +6259,7 @@ export class LeonidaEngine {
       this.playOpeningTrailer();
     }
     this.emitHud();
+    this.startBackgroundStreaming(220);
   }
 
   public setPhase(phase: GamePhase): void {
@@ -5832,6 +6272,10 @@ export class LeonidaEngine {
       gameAudio.updateDrivingAudio(false, 0, false);
     }
     if (phase === 'title') {
+      if (this.streamTimer !== null) {
+        window.clearTimeout(this.streamTimer);
+        this.streamTimer = null;
+      }
       this.restoreCockpitHidden();
       this.lobbyPaintHex = DEFAULT_LOBBY_PAINT_HEX;
       this.lobbyNeonOn = true;
@@ -5840,11 +6284,15 @@ export class LeonidaEngine {
       this.lobbyStage?.setPreset('duo', true);
       this.positionLobbyShowcase(true);
     } else if (prev === 'title') {
+      this.setLobbySceneIsolation(false);
+      this.restoreGameplayRenderPipeline();
       this.lobbyStage?.setVisible(false);
       this.lobbyStage?.resetRigPoses(this.rigs);
       this.restoreTrafficNearLobby();
       this.syncEquippedWeaponMesh();
+      this.lastLightingCacheKey = '';
       this.updateDayNightLighting();
+      this.startBackgroundStreaming(220);
     }
     this.emitHud();
   }
@@ -5868,27 +6316,31 @@ export class LeonidaEngine {
     const oldZ = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     this.protagonist = next;
     const rig = this.rigs[next];
-    this.playerX = this.partnerX;
-    this.playerZ = this.partnerZ;
-    this.partnerX = oldX;
-    this.partnerZ = oldZ;
-    rig.group.position.set(this.playerX, this.playerY, this.playerZ);
+    if (!this.currentVehicle) {
+      this.playerX = this.partnerX;
+      this.playerZ = this.partnerZ;
+      this.partnerX = oldX;
+      this.partnerZ = oldZ;
+      this.playerY = 0;
+      this.playerGrounded = true;
+    }
+    rig.group.position.set(this.playerX, this.world.getSurfaceHeight(this.playerX, this.playerZ) + this.playerY, this.playerZ);
     rig.group.rotation.y = this.playerHeading;
     rig.group.visible = !this.currentVehicle;
     if (rig.parachuteGroup) rig.parachuteGroup.visible = this.isParachuting && this.parachuteOpen;
     this.syncEquippedWeaponMesh();
     this.applyBodyMorph();
     this.syncAppearanceExtras();
-    if (!this.activeInterior && !this.currentVehicle) {
+    if (!this.activeInterior && !this.activeGta6Interior) {
       this.skySwitchTransition = {
         timer: 0,
-        duration: 1.05,
+        duration: 0.48,
         fromX: oldX,
         fromY: oldY,
         fromZ: oldZ,
-        toX: this.playerX,
-        toY: this.playerY + 1.55,
-        toZ: this.playerZ,
+        toX: this.currentVehicle ? this.currentVehicle.x : this.playerX,
+        toY: (this.currentVehicle ? this.currentVehicle.y : this.world.getSurfaceHeight(this.playerX, this.playerZ)) + 1.55,
+        toZ: this.currentVehicle ? this.currentVehicle.z : this.playerZ,
       };
       gameAudio.playWhooshZoom();
     }
@@ -5900,6 +6352,32 @@ export class LeonidaEngine {
         : 'Special Ops Intel · Cyber & Tactical Specialist',
       'sunset',
     );
+    const activePrompt = this.bonnieClydePack?.getDualSwitchPrompt();
+    if (activePrompt && activePrompt.target === next) {
+      this.bonnieClydePack?.clearDualSwitchPrompt();
+      this.respect += 55;
+      this.pushPopup('Co-Op Switch Sync (+55 Respect)', 'gold');
+    }
+    this.emitHud();
+  }
+
+  public triggerCoopMissionSwitch(): void {
+    const prompt = this.bonnieClydePack?.getDualSwitchPrompt();
+    this.switchProtagonist(prompt?.target);
+  }
+
+  public triggerStorySetPieceAction(): void {
+    if (this.phase !== 'playing' || this.outcomeState) return;
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const py = this.currentVehicle ? this.currentVehicle.y : this.world.getSurfaceHeight(px, pz) + this.playerY;
+    if (this.bonnieClydePack?.triggerSetPieceAction(px, py, pz)) {
+      this.emitHud();
+    }
+  }
+
+  public skipVillainIntro(): void {
+    this.bonnieClydePack?.skipVillainIntro();
     this.emitHud();
   }
 
@@ -6335,15 +6813,29 @@ export class LeonidaEngine {
   }
 
   public togglePartnerMode(): void {
-    this.partnerMode = this.partnerMode === 'follow' ? 'hold' : 'follow';
-    const partnerName = this.protagonist === 'jason' ? 'Lucia' : 'Jason';
-    this.showBanner(
-      `${partnerName} AI Partner`,
-      this.partnerMode === 'follow'
-        ? `${partnerName} is following & covering your six!`
-        : `${partnerName} is holding current position.`,
-      'neon',
-    );
+    const order: SquadOrderMode[] = ['follow', 'hold', 'flank', 'regroup'];
+    const nextIdx = (order.indexOf(this.partnerMode) + 1) % order.length;
+    this.setSquadOrder(order[nextIdx]);
+  }
+
+  public setSquadOrder(order: SquadOrderMode): void {
+    this.partnerMode = order;
+    if (order === 'hold') {
+      this.partnerHoldPos = { x: this.partnerX, z: this.partnerZ };
+    } else {
+      this.partnerHoldPos = null;
+    }
+    const partnerName = this.protagonist === 'jason' ? 'Kavya' : 'Arjun';
+    const desc =
+      order === 'follow'
+        ? `${partnerName} is covering your six!`
+        : order === 'hold'
+          ? `${partnerName} is holding perimeter position.`
+          : order === 'flank'
+            ? `${partnerName} is flanking wide around hostiles!`
+            : `${partnerName} is sprinting back to regroup!`;
+    this.pushPopup(`Squad: ${order.toUpperCase()}`, 'cyan');
+    this.showBanner(`${partnerName} · ${order.toUpperCase()}`, desc, 'neon');
     this.emitHud();
   }
 
@@ -8989,6 +9481,23 @@ export class LeonidaEngine {
         this.world.npcs.splice(i, 1);
       }
     }
+    this.bonnieClydePack?.clearBoss();
+    this.bonnieClydePack?.clearSetPiece();
+    this.bonnieClydePack?.clearDualSwitchPrompt();
+  }
+
+  private activateWaypointEvents(wp: ChapterMissionDef['waypoints'][number]): void {
+    if (wp.enemyCount && wp.enemyCount > 0) {
+      this.spawnMissionEnemies(wp.x, wp.z, wp.enemyCount);
+      if (this.activeMission) this.activeMission.spawnedStepEnemies = true;
+    }
+    if (wp.villainIntro) {
+      this.bonnieClydePack?.startVillainBossEncounter(wp.villainIntro, wp.x, wp.z);
+    }
+    if (wp.setPiece) {
+      this.bonnieClydePack?.startSetPiece(wp.setPiece, wp.x, wp.z);
+    }
+    this.bonnieClydePack?.setDualSwitchPrompt(wp.switchPrompt ?? null);
   }
 
   private spawnMissionEnemies(cx: number, cz: number, count: number): void {
@@ -9052,10 +9561,7 @@ export class LeonidaEngine {
       spawnedStepEnemies: false,
     };
     const firstWp = def.waypoints[0];
-    if (firstWp.enemyCount && firstWp.enemyCount > 0) {
-      this.spawnMissionEnemies(firstWp.x, firstWp.z, firstWp.enemyCount);
-      this.activeMission.spawnedStepEnemies = true;
-    }
+    this.activateWaypointEvents(firstWp);
     if (def.triggerWanted) {
       this.wantedStars = Math.max(this.wantedStars, def.triggerWanted);
       this.wantedCooldown = 22;
@@ -9071,7 +9577,7 @@ export class LeonidaEngine {
     const cpZ = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
     const cpY = this.world.getSurfaceHeight(cpX, cpZ);
     this.cutscenes?.start(
-      buildChapterCutscene(
+      buildBonnieClydeCutscene(
         def,
         cpX,
         cpY,
@@ -9081,6 +9587,7 @@ export class LeonidaEngine {
         firstWp.x,
         this.world.getSurfaceHeight(firstWp.x, firstWp.z),
         firstWp.z,
+        this.bonnieClydePack?.getBondTrust() ?? 68,
       ),
     );
     this.emitHud();
@@ -9180,15 +9687,21 @@ export class LeonidaEngine {
     const opt = pick === 'honor' ? choice.honorOption : choice.rogueOption;
     this.pendingTacticalChoice = null;
     this.adjustHonour(opt.honourDelta);
+    const trustDelta = opt.trustDelta ?? (pick === 'honor' ? 12 : -15);
+    this.bonnieClydePack?.adjustBondTrust(trustDelta, `${choice.prompt.slice(0, 26)}:${pick}`);
+    if (this.bonnieClydePack) {
+      this.bharatStory?.setSyncedTrust(this.bonnieClydePack.getBondTrust());
+    }
     if (opt.respectDelta) this.respect += opt.respectDelta;
-    if (opt.cashDelta > 0) this.awardCash(opt.cashDelta, pick === 'honor' ? 'HQ Bonus' : 'Rogue Cut');
+    if (opt.cashDelta > 0) this.awardCash(opt.cashDelta, pick === 'honor' ? 'Loyalty Split' : 'Rogue Cut');
     gameAudio.playCheckpoint();
+    const bondNow = this.bonnieClydePack?.getBondTrust() ?? 68;
     this.pushPopup(
-      `${opt.honourDelta >= 0 ? '+' : ''}${opt.honourDelta} Honour · ${getHonourTitle(this.honour)}`,
-      opt.honourDelta >= 0 ? 'gold' : 'alert',
+      `${trustDelta >= 0 ? '+' : ''}${trustDelta}% Bond Trust (${bondNow}%) · ${getHonourTitle(this.honour)}`,
+      trustDelta >= 0 ? 'gold' : 'alert',
     );
     this.showBanner(
-      pick === 'honor' ? 'Honour Path Chosen' : 'Rogue Path Chosen',
+      pick === 'honor' ? 'Partner Loyalty Confirmed' : 'Outlaw Betrayal Cut',
       opt.reply,
       pick === 'honor' ? 'neon' : 'sunset',
     );
@@ -9371,26 +9884,29 @@ export class LeonidaEngine {
         if (vaultObstacleTop < 0) break;
       }
 
+      let hoodSlideCar = false;
       if (vaultObstacleTop <= 0) {
         for (const veh of this.world.vehicles) {
-          if (Math.abs(veh.speed) > 3.2 || Math.abs(veh.y - curGround) > 0.8) continue;
+          if (Math.abs(veh.speed) > 8.5 || Math.abs(veh.y - curGround) > 0.8) continue;
           if (veh.spec.kind === 'helicopter' || veh.spec.kind === 'fighter_jet' || veh.spec.kind === 'seaplane') continue;
           const distV = Math.hypot(this.playerX + fwdX * 1.4 - veh.x, this.playerZ + fwdZ * 1.4 - veh.z);
-          if (distV < Math.max(veh.spec.width, veh.spec.length) * 0.56) {
-            vaultObstacleTop = curGround + 1.15;
+          if (distV < Math.max(veh.spec.width, veh.spec.length) * 0.62) {
+            vaultObstacleTop = curGround + 1.18;
             vaultDist = 1.65;
+            hoodSlideCar = true;
             break;
           }
         }
       }
 
       if (vaultObstacleTop > 0 && vaultDist > 0) {
-        const landDist = vaultDist + 1.55;
+        const landDist = vaultDist + (hoodSlideCar ? 1.85 : 1.55);
         const endX = this.playerX + fwdX * landDist;
         const endZ = this.playerZ + fwdZ * landDist;
         const endClear = this.resolveCollisions(endX, endZ, 0.52, vaultCols, true, curGround, true);
-        if (Math.hypot(endClear.x - endX, endClear.z - endZ) < 0.45) {
+        if (Math.hypot(endClear.x - endX, endClear.z - endZ) < 0.65) {
           this.vaultTimer = 0.42;
+          this.hoodSliding = hoodSlideCar;
           this.vaultStartX = this.playerX;
           this.vaultStartZ = this.playerZ;
           this.vaultEndX = endX;
@@ -9398,7 +9914,11 @@ export class LeonidaEngine {
           this.vaultBaseY = curGround;
           this.vaultPeakY = vaultObstacleTop + 0.32;
           gameAudio.playJump();
-          this.spawnBurst(this.playerX + fwdX * 0.9, curGround + 0.45, this.playerZ + fwdZ * 0.9, 5, 0x38bdf8, 2.2);
+          if (hoodSlideCar) {
+            this.pushPopup('HOOD SLIDE!', 'cyan');
+            this.respect += 10;
+          }
+          this.spawnBurst(this.playerX + fwdX * 0.9, curGround + 0.45, this.playerZ + fwdZ * 0.9, 6, hoodSlideCar ? 0xfacc15 : 0x38bdf8, 2.4);
           return;
         }
       }
@@ -9497,6 +10017,22 @@ export class LeonidaEngine {
 
   private updateDayNightLighting(): void {
     const h = ((this.gameTimeHours % 24) + 24) % 24;
+    const biomeKey = this.stateWorlds?.active?.biome ?? '';
+    const isCruise =
+      this.airportSystem?.getPhase() === 'cruising_clouds' ||
+      this.railwaySystem?.getPhase() === 'cruising_tracks' ||
+      Boolean(this.transitSystem?.isCruising());
+    const hQuant = Math.round(h * 120);
+    const wetQuant = Math.round(this.wetness * 100);
+    const flashQuant = Math.round(this.lightningFlash * 20);
+    const moveKey =
+      this.phase === 'title'
+        ? 'title'
+        : `${Math.round((this.currentVehicle ? this.currentVehicle.x : this.playerX) * 0.25)},${Math.round((this.currentVehicle ? this.currentVehicle.z : this.playerZ) * 0.25)},${Math.round(this.camera.rotation.y * 15)}`;
+    const cacheKey = `${this.phase}|${hQuant}|${this.weather}|${wetQuant}|${flashQuant}|${this.activeInterior ?? ''}|${this.activeGta6Interior ?? ''}|${biomeKey}|${isCruise ? 1 : 0}|${this.graphicsQuality}|${moveKey}`;
+    if (cacheKey === this.lastLightingCacheKey) return;
+    this.lastLightingCacheKey = cacheKey;
+
     let kfA = DAY_NIGHT_KEYFRAMES[0];
     let kfB = DAY_NIGHT_KEYFRAMES[DAY_NIGHT_KEYFRAMES.length - 1];
     for (let i = 0; i < DAY_NIGHT_KEYFRAMES.length - 1; i++) {
@@ -9523,10 +10059,6 @@ export class LeonidaEngine {
     _rimColor.setHex(kfA.rimColor).lerp(_rimColorB.setHex(kfB.rimColor), t);
 
     const activeBiome = this.stateWorlds?.active;
-    const isCruise =
-      this.airportSystem?.getPhase() === 'cruising_clouds' ||
-      this.railwaySystem?.getPhase() === 'cruising_tracks' ||
-      Boolean(this.transitSystem?.isCruising());
     const dayWeight = h >= 6 && h <= 18.5 ? 0.84 : 0.22;
     if (isCruise) {
       _skyColor.lerp(this._biomeScratchCol.setHex(0x60a5fa), 0.78);
@@ -10014,6 +10546,10 @@ export class LeonidaEngine {
         this.damageNpc(npc, damage * (1 - (nd / radius) * 0.4), Math.atan2(npc.x - x, npc.z - z), byPlayer, true);
       }
     }
+    if (byPlayer && this.bonnieClydePack) {
+      this.bonnieClydePack.damageBossAtPoint(x, y, z, radius, damage * 0.75);
+      this.bonnieClydePack.damageSetPieceTarget(x, y, z, radius, damage * 0.75);
+    }
     for (const v of this.world.vehicles) {
       if (v.wrecked) continue;
       const vd = Math.hypot(v.x - x, v.z - z);
@@ -10282,6 +10818,11 @@ export class LeonidaEngine {
           this.spawnBurst(hitNpc.x, 1.35, hitNpc.z, 10, 0xfacc15, 4.6);
         }
       } else {
+        const meleeDmg = Math.round((w.damage + (this.fitnessLevel - 1) * 7) * comboMult);
+        const mx = this.playerX + Math.sin(aimYaw) * 1.45;
+        const mz = this.playerZ + Math.cos(aimYaw) * 1.45;
+        const my = this.world.getSurfaceHeight(mx, mz) + 1.2;
+        this.bonnieClydePack?.damageBossAtPoint(mx, my, mz, 1.6, meleeDmg);
         this.fullEffectsPack?.spawnMeleeHit(
           this.playerX + Math.sin(aimYaw) * 1.15,
           1.2,
@@ -10624,6 +11165,7 @@ export class LeonidaEngine {
     b.fromPlayer = fromPlayer;
     b.damage = damage;
     b.canHeadshot = canHeadshot;
+    b.ammoKind = fromPlayer && this.tacticalPack ? this.tacticalPack.consumeSpecialRound() : 'standard';
   }
 
   private spawnDynamicLoot(
@@ -11250,6 +11792,16 @@ export class LeonidaEngine {
   public interactWithNearbySpot(): void {
     gameAudio.init();
     if (this.phase !== 'playing' || this.outcomeState || this.spotCooldown > 0 || this.workoutTimer > 0) return;
+    if (this.bonnieClydePack?.hasActiveSetPiece()) {
+      const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+      const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+      const py = this.currentVehicle ? this.currentVehicle.y : this.world.getSurfaceHeight(px, pz) + this.playerY;
+      if (this.bonnieClydePack.triggerSetPieceAction(px, py, pz)) {
+        this.spotCooldown = 0.25;
+        this.emitHud();
+        return;
+      }
+    }
     if (this.airportSystem?.isInspectingParked()) {
       this.exitParkedPlane();
       this.spotCooldown = 0.45;
@@ -11668,7 +12220,7 @@ export class LeonidaEngine {
         if (!this.activeInterior && !this.stateWorlds?.active) {
           const dogIdx = this.cityExtras?.findNearbyDog(this.playerX, this.playerZ) ?? -1;
           if (dogIdx >= 0) {
-            const dogPos = this.cityExtras.petDog(dogIdx);
+            const dogPos = this.cityExtras?.petDog(dogIdx);
             if (dogPos) {
               this.isInCover = false;
               this.petDogTimer = 1.45;
@@ -11697,7 +12249,7 @@ export class LeonidaEngine {
             this.playerVz = 0;
             this.playerHeading = Math.atan2(fishPt.x - this.playerX, fishPt.z - this.playerZ);
             const biome = this.stateWorlds?.active ? this.stateWorlds.active.biome : 'main';
-            this.cityExtras.startFishing(fishPt.x, fishPt.z, biome);
+            this.cityExtras?.startFishing(fishPt.x, fishPt.z, biome);
             gameAudio.playWaterSplash(0.45);
             this.spotCooldown = 0.45;
             this.emitHud();
@@ -13639,9 +14191,9 @@ export class LeonidaEngine {
       !this.activeInterior &&
       !this.activeGta6Interior &&
       !this.stateWorlds?.active &&
-      this.cityMotion !== undefined &&
+      this.cityMotion != null &&
       (() => {
-        const d = this.cityMotion.getDeckHeight(this.playerX, this.playerZ);
+        const d = this.cityMotion!.getDeckHeight(this.playerX, this.playerZ);
         return d !== null && prevGroundY >= d - 0.15;
       })();
 
@@ -14343,7 +14895,7 @@ export class LeonidaEngine {
       this.updatePoliceRoadblocks(dt);
       this.updateDynamicSpikeStrips(dt);
       this.updateRaceRivals(dt);
-      this.cricketController.update(dt);
+      this.cricketController?.update(dt);
       if (this.phase === 'playing') {
         this.updateHotwire(dt);
         this.updateDhabaShift(dt);
@@ -15122,6 +15674,10 @@ export class LeonidaEngine {
           gameAudio.playImpact(0.7);
           this.spawnBurst(veh.x, veh.y + 1.1, veh.z, 10, 0x38bdf8, 5.2);
         }
+        if (Math.hypot(veh.vx, veh.vz) > 4.2 && this.immersionPack?.damageStallAt(veh.x, veh.y + 0.8, veh.z, 2.2, veh.vx, veh.vz)) {
+          this.destructiblesBroken += 1;
+          this.cameraShake = Math.max(this.cameraShake, 0.16);
+        }
       }
       if (ngMain && !ngIndoors) {
         // Bharat Physics, Road Dynamics & Speed Breakers
@@ -15260,6 +15816,37 @@ export class LeonidaEngine {
         gameTimeHours: this.gameTimeHours,
         isMainOutdoor: ngMain,
       });
+      this.tacticalPack?.update(dt, this.elapsed, apX, apZ, ngMain && !ngIndoors);
+      const pauseStoryCombat = Boolean(
+        this.cutscenes?.isActive() || this.bonnieClydePack?.isVillainIntroActive(),
+      );
+      const bossDt = this.bonnieClydePack?.isVillainIntroActive() ? dt / 0.28 : dt;
+      this.bonnieClydePack?.updateBoss(bossDt, apX, apZ, pauseStoryCombat);
+      this.bonnieClydePack?.updateSetPiece(dt, apX, apZ, pauseStoryCombat);
+      this.worldArenasPack?.update(
+        dt,
+        this.elapsed,
+        ngMain && !ngIndoors,
+        apX,
+        veh ? veh.y : ngGround + this.playerY,
+        apZ,
+        this.isSwimming,
+        this.world.npcs,
+      );
+      if (this.immersionPack) {
+        const immRes = this.immersionPack.update(
+          dt,
+          this.elapsed,
+          ngMain && !ngIndoors,
+          apX,
+          veh ? veh.y : ngGround + this.playerY,
+          apZ,
+          Boolean(this.funExtras?.isWingsuitActive()),
+          this.wantedStars,
+          Boolean(this.worldArenasPack?.akhadaChampionWon),
+        );
+        this.wingsuitCourseBoost = immRes.boostMultiplier;
+      }
       this.realismPack?.update({
         dt,
         playerX: apX,
@@ -16462,9 +17049,15 @@ export class LeonidaEngine {
           if (npc.state === 'downed' || npc.isAlly) continue;
           if (Math.hypot(npc.x - b.x, npc.z - b.z) < 0.95) {
             const headshot = Boolean(b.canHeadshot) && Math.random() < 0.38;
-            const dealt = headshot ? b.damage * 2 : b.damage;
+            const ammoMult = b.ammoKind === 'ap' ? 1.35 : b.ammoKind === 'incendiary' ? 1.15 : 1;
+            const dealt = (headshot ? b.damage * 2 : b.damage) * ammoMult;
             if (headshot) {
               this.spawnBurst(npc.x, 1.75, npc.z, 8, 0xfacc15, 5.2);
+            }
+            if (b.ammoKind === 'incendiary') {
+              this.tacticalPack?.registerBurnHit(npc);
+            } else if (b.ammoKind === 'ap') {
+              this.spawnBurst(npc.x, 1.35, npc.z, 5, 0x22d3ee, 4.4);
             }
             this.damageNpc(npc, dealt, Math.atan2(b.vx, b.vz), true);
             hitSomething = true;
@@ -16501,29 +17094,35 @@ export class LeonidaEngine {
             hitSomething = true;
           }
         }
-        if (!hitSomething) {
-          if (this.actionWeatherPack?.damageConvoyAt(b.x, b.y, b.z, 0.9, b.damage * 0.7)) {
-            this.spawnBurst(b.x, b.y, b.z, 7, 0xfbbf24, 4.6);
-            gameAudio.playRicochet();
-            hitSomething = true;
-          }
-        }
         if (!hitSomething && this.destructibles?.checkBulletHit(b.x, b.y, b.z, b.vx, b.vz)) {
           this.destructiblesBroken += 1;
           gameAudio.playImpact(0.55);
           this.spawnBurst(b.x, b.y, b.z, 12, 0x38bdf8, 5.4);
           hitSomething = true;
         }
+        if (!hitSomething && this.immersionPack?.damageStallAt(b.x, b.y, b.z, 1.45, b.vx * 0.15, b.vz * 0.15)) {
+          this.destructiblesBroken += 1;
+          hitSomething = true;
+        }
+        if (!hitSomething && this.bonnieClydePack) {
+          const bossRes = this.bonnieClydePack.damageBossAtPoint(b.x, b.y, b.z, 0.9, b.damage);
+          if (bossRes.hit) {
+            hitSomething = true;
+          } else if (this.bonnieClydePack.damageSetPieceTarget(b.x, b.y, b.z, 1.8, b.damage)) {
+            hitSomething = true;
+          }
+        }
         if (!hitSomething) {
           for (const v of this.world.vehicles) {
             if (v === this.currentVehicle) continue;
             if (Math.hypot(v.x - b.x, v.z - b.z) < 1.85) {
-              this.spawnBurst(b.x, b.y, b.z, 6, 0xfbbf24, 4.2);
+              const apVehMult = b.ammoKind === 'ap' ? 2.15 : b.ammoKind === 'incendiary' ? 1.25 : 1;
+              this.spawnBurst(b.x, b.y, b.z, 6, b.ammoKind === 'ap' ? 0x22d3ee : 0xfbbf24, 4.2);
               this.nextGenWorldFX?.spawnBulletMark(b.x, b.z);
               this.volumetricWeatherFX?.spawnImpactFX(b.x, b.y, b.z);
               gameAudio.playImpact(0.35);
               gameAudio.playRicochet();
-              this.damageVehicle(v, b.damage * 0.68, true);
+              this.damageVehicle(v, b.damage * 0.68 * apVehMult, true);
               hitSomething = true;
               break;
             }
@@ -17113,20 +17712,35 @@ export class LeonidaEngine {
 
     rig.group.visible = true;
 
-    const followTargetX = this.playerX - Math.cos(this.playerHeading) * 2.1 - Math.sin(this.playerHeading) * 1.4;
-    const followTargetZ = this.playerZ + Math.sin(this.playerHeading) * 2.1 - Math.cos(this.playerHeading) * 1.4;
-    const distToSlot = Math.hypot(followTargetX - this.partnerX, followTargetZ - this.partnerZ);
+    let moveGoalX = this.playerX - Math.cos(this.playerHeading) * 2.1 - Math.sin(this.playerHeading) * 1.4;
+    let moveGoalZ = this.playerZ + Math.sin(this.playerHeading) * 2.1 - Math.cos(this.playerHeading) * 1.4;
+    if (this.partnerMode === 'hold' && this.partnerHoldPos) {
+      moveGoalX = this.partnerHoldPos.x;
+      moveGoalZ = this.partnerHoldPos.z;
+    } else if (this.partnerMode === 'flank' && targetNpc) {
+      const angToTarget = Math.atan2(targetNpc.x - this.playerX, targetNpc.z - this.playerZ) + Math.PI * 0.55;
+      moveGoalX = targetNpc.x + Math.sin(angToTarget) * 7.2;
+      moveGoalZ = targetNpc.z + Math.cos(angToTarget) * 7.2;
+    }
 
-    if (this.partnerMode === 'follow' && !this.activeZipline && distToSlot > 32 && !this.isWaterAt(this.playerX, this.playerZ)) {
-      this.partnerX = followTargetX;
-      this.partnerZ = followTargetZ;
+    const distToSlot = Math.hypot(moveGoalX - this.partnerX, moveGoalZ - this.partnerZ);
+
+    if (
+      (this.partnerMode === 'follow' || this.partnerMode === 'regroup') &&
+      !this.activeZipline &&
+      distToSlot > 32 &&
+      !this.isWaterAt(this.playerX, this.playerZ)
+    ) {
+      this.partnerX = moveGoalX;
+      this.partnerZ = moveGoalZ;
     }
 
     let moving = false;
-    if (this.partnerMode === 'follow' && distToSlot > 1.8) {
-      const spd = distToSlot > 7.5 ? 9.5 : 6.2;
-      const dx = followTargetX - this.partnerX;
-      const dz = followTargetZ - this.partnerZ;
+    const stopRadius = this.partnerMode === 'flank' ? 2.1 : 1.8;
+    if (this.partnerMode !== 'hold' && distToSlot > stopRadius) {
+      const spd = this.partnerMode === 'regroup' ? 12.2 : this.partnerMode === 'flank' ? 8.8 : distToSlot > 7.5 ? 9.5 : 6.2;
+      const dx = moveGoalX - this.partnerX;
+      const dz = moveGoalZ - this.partnerZ;
       const nx = this.partnerX + (dx / distToSlot) * spd * dt;
       const nz = this.partnerZ + (dz / distToSlot) * spd * dt;
       const col = this.resolveCollisions(nx, nz, 0.58, this.world.colliders, true, 0, true);
@@ -17135,6 +17749,9 @@ export class LeonidaEngine {
       this.partnerHeading = Math.atan2(dx, dz);
       this.partnerWalkCycle += dt * spd * 1.3;
       moving = true;
+    } else if (this.partnerMode === 'regroup' && distToSlot <= 2.2) {
+      this.partnerMode = 'follow';
+      this.emitHud();
     }
 
     if (targetNpc) {
@@ -17403,7 +18020,7 @@ export class LeonidaEngine {
       const hypeSmile = Boolean(
         this.activeEmote ||
           this.danceMiniGame ||
-          (this.cricketController.active && this.cricketController.phase === 'ball_result'),
+          (this.cricketController?.active && this.cricketController.phase === 'ball_result'),
       );
       const sx = hurtGrimace ? 1.24 : hypeSmile ? 1.18 : 1.0;
       const sy = hurtGrimace ? 0.7 : hypeSmile ? 1.38 : 1.0;
@@ -17543,7 +18160,7 @@ export class LeonidaEngine {
       return;
     }
 
-    // Smooth 1-Handed Parkour Vaulting & Ledge-Mantle Pull-Up
+    // Smooth 1-Handed Parkour Vaulting, Car Hood-Slide & Ledge-Mantle Pull-Up
     if (this.vaultTimer > 0) {
       this.vaultTimer = Math.max(0, this.vaultTimer - dt);
       const t = 1 - this.vaultTimer / 0.42;
@@ -17554,18 +18171,27 @@ export class LeonidaEngine {
       const curFloorY = THREE.MathUtils.lerp(this.vaultBaseY, endGroundY, t);
       rig.group.position.set(this.playerX, curFloorY + arcY, this.playerZ);
       rig.group.rotation.y = this.playerHeading;
-      rig.bodyPivot.rotation.set(0.38 * Math.sin(t * Math.PI), 0, -0.35 * Math.sin(t * Math.PI));
-      rig.leftShoulder.rotation.set(-1.35, 0, -0.45);
-      rig.leftForearm.rotation.x = -0.22;
-      rig.rightShoulder.rotation.set(0.45, 0, 0.25);
-      rig.leftThigh.rotation.x = -0.85 * Math.sin(t * Math.PI);
-      rig.rightThigh.rotation.x = 0.35 * Math.sin(t * Math.PI);
+      if (this.hoodSliding) {
+        rig.bodyPivot.rotation.set(-0.45 * Math.sin(t * Math.PI), 0.25, -0.55 * Math.sin(t * Math.PI));
+        rig.leftShoulder.rotation.set(-1.1, 0, -0.55);
+        rig.rightShoulder.rotation.set(0.55, 0, 0.45);
+        rig.leftThigh.rotation.x = -1.15 * Math.sin(t * Math.PI);
+        rig.rightThigh.rotation.x = 0.22 * Math.sin(t * Math.PI);
+      } else {
+        rig.bodyPivot.rotation.set(0.38 * Math.sin(t * Math.PI), 0, -0.35 * Math.sin(t * Math.PI));
+        rig.leftShoulder.rotation.set(-1.35, 0, -0.45);
+        rig.leftForearm.rotation.x = -0.22;
+        rig.rightShoulder.rotation.set(0.45, 0, 0.25);
+        rig.leftThigh.rotation.x = -0.85 * Math.sin(t * Math.PI);
+        rig.rightThigh.rotation.x = 0.35 * Math.sin(t * Math.PI);
+      }
       rig.leftShin.rotation.x = 0.85;
       rig.rightShin.rotation.x = 0.65;
       rig.shadow.position.y = 0.025 - arcY;
       this.playerY = 0;
       this.playerVy = 0;
       this.playerGrounded = true;
+      if (this.vaultTimer <= 0) this.hoodSliding = false;
       return;
     }
 
@@ -18090,7 +18716,7 @@ export class LeonidaEngine {
       }
     }
 
-    if (this.cricketController.active) {
+    if (this.cricketController?.active) {
       this.playerX = -100.4;
       this.playerZ = 8;
       this.playerY = 0;
@@ -18987,7 +19613,7 @@ export class LeonidaEngine {
     const rz = fx;
 
     const wingOn = Boolean(this.funExtras?.isWingsuitActive() && !this.parachuteOpen);
-    const glideSpeed = this.parachuteOpen ? 14.5 : wingOn ? 30 : 9.2;
+    const glideSpeed = this.parachuteOpen ? 14.5 : wingOn ? 30 * this.wingsuitCourseBoost : 9.2;
     let wantVx = this.parachuteOpen
       ? Math.sin(this.playerHeading) * 6.5
       : wingOn
@@ -20500,12 +21126,26 @@ export class LeonidaEngine {
         'Armored LCPD SWAT Vans & Tactical Squad deployed across Leonida!',
         'alert',
       );
+      this.immersionPack?.pushNews(
+        'WANTED',
+        '4-STAR SWAT LOCKDOWN DECLARED ACROSS DOWNTOWN',
+        'Armored tactical units pursuing heavily armed fugitive.',
+        'breaking',
+        'Breaking news! Shehar mein four star SWAT lockdown lag gaya hai!',
+      );
     }
     if (prev < 6 && this.wantedStars === 6) {
       this.showBanner(
         '6-STAR MILITARY ALERT!',
         'National Guard & Army Rhino Tanks mobilized across Vice City!',
         'alert',
+      );
+      this.immersionPack?.pushNews(
+        'WANTED',
+        '6-STAR ARMY RHINO & JET INTERCEPT ORDERED!',
+        'Citizens advised indoors as military tanks enter Ocean Drive.',
+        'breaking',
+        'Badi khabar! Six star emergency ke baad Army Rhino tank maidan mein utar aaye hain!',
       );
     }
   }
@@ -23338,9 +23978,17 @@ export class LeonidaEngine {
 
       const wp = this.activeMission.def.waypoints[this.activeMission.step];
       const enemiesLeft = this.getRemainingMissionEnemies();
-      const combatStepDone =
-        wp.enemyCount && wp.enemyCount > 0 ? this.activeMission.spawnedStepEnemies && enemiesLeft === 0 : false;
-      const reachedPoint = (!wp.enemyCount || wp.enemyCount === 0) && Math.hypot(px - wp.x, pz - wp.z) < 6.0;
+      const bossActive = Boolean(this.bonnieClydePack?.hasActiveBoss());
+      const setPieceActive = Boolean(this.bonnieClydePack?.hasActiveSetPiece());
+      const hasCombatOrBoss = Boolean(
+        (wp.enemyCount && wp.enemyCount > 0) || wp.villainIntro || wp.setPiece,
+      );
+      const combatStepDone = hasCombatOrBoss
+        ? (!wp.enemyCount || (this.activeMission.spawnedStepEnemies && enemiesLeft === 0)) &&
+          !bossActive &&
+          !setPieceActive
+        : false;
+      const reachedPoint = !hasCombatOrBoss && Math.hypot(px - wp.x, pz - wp.z) < 6.0;
 
       if (combatStepDone || reachedPoint) {
         this.spawnBurst(px, 1.5, pz, 18, 0x22d3ee, 7.5);
@@ -23413,10 +24061,7 @@ export class LeonidaEngine {
         } else {
           gameAudio.playCheckpoint();
           const nextWp = this.activeMission.def.waypoints[this.activeMission.step];
-          if (nextWp.enemyCount && nextWp.enemyCount > 0) {
-            this.spawnMissionEnemies(nextWp.x, nextWp.z, nextWp.enemyCount);
-            this.activeMission.spawnedStepEnemies = true;
-          }
+          this.activateWaypointEvents(nextWp);
           this.syncMissionBeacons();
           this.showBanner(
             this.activeMission.def.chapterName,
@@ -23870,6 +24515,13 @@ export class LeonidaEngine {
       return;
     }
 
+    const villainCam = this.bonnieClydePack?.getVillainIntroCamera();
+    if (villainCam) {
+      this.camera.position.lerp(villainCam.pos, 1 - Math.exp(-10 * Math.max(dt, 0.016)));
+      this.camera.lookAt(villainCam.lookAt);
+      return;
+    }
+
     if (
       this.airportSystem?.applyCamera(
         this.camera,
@@ -24072,7 +24724,7 @@ export class LeonidaEngine {
       );
       this.camera.position.lerp(_camDesired, 1 - Math.exp(-5.5 * dt));
       _camTarget.set(px, py + 0.5, pz);
-    } else if (this.cricketController.active) {
+    } else if (this.cricketController?.active) {
       if (this.cricketController.phase === 'shot_live') {
         _camDesired.set(-95.8, 3.2, 8.6);
         _camTarget.set(
@@ -24705,6 +25357,7 @@ export class LeonidaEngine {
     this.playerVx = 0;
     this.playerVz = 0;
     this.playerHeading = -Math.PI / 2;
+    if (!this.cricketController) return;
     this.cricketController.startMatch();
     this.syncEquippedWeaponMesh();
     gameAudio.playMissionStart();
@@ -24717,7 +25370,7 @@ export class LeonidaEngine {
   }
 
   public stopGullyCricket(): void {
-    if (!this.cricketController.active) return;
+    if (!this.cricketController?.active) return;
     this.cricketController.stopMatch();
     this.syncEquippedWeaponMesh();
     this.showBanner('Left Crease', 'Cricket match forfeited.', 'alert');
@@ -24725,18 +25378,18 @@ export class LeonidaEngine {
   }
 
   public adjustCricketAim(delta: number): void {
-    this.cricketController.adjustAim(delta);
+    this.cricketController?.adjustAim(delta);
     this.emitHud();
   }
 
   public setCricketAim(value: number): void {
-    this.cricketController.setAim(value);
+    this.cricketController?.setAim(value);
     this.emitHud();
   }
 
   public swingCricketBat(kind: CricketShotKind = 'loft'): void {
     gameAudio.init();
-    this.cricketController.swingShot(kind);
+    this.cricketController?.swingShot(kind);
     this.emitHud();
   }
 
@@ -25133,7 +25786,7 @@ export class LeonidaEngine {
     }
     this.bossAmbushCooldown -= dt;
     if (this.bossAmbushCooldown > 0 || this.wantedStars < 3 || this.activeInterior !== null) return;
-    if (this.cricketController.active || this.dhabaShiftState || this.hotwireState) return;
+    if (this.cricketController?.active || this.dhabaShiftState || this.hotwireState) return;
     if (this.world.npcs.length >= 90) return;
 
     this.bossAmbushCooldown = 75;
@@ -25675,7 +26328,7 @@ export class LeonidaEngine {
       squadActive: this.squadActive,
       railCrossingClosed: this.railCrossingClosed,
       vipSirenOn: this.vipSirenOn && Boolean(this.currentVehicle),
-      gullyCricketState: this.cricketController.getHudState(),
+      gullyCricketState: this.cricketController?.getHudState() ?? null,
       hotwireState: this.hotwireState
         ? {
             vehicleName: this.hotwireState.vehicleName,
@@ -26097,7 +26750,12 @@ export class LeonidaEngine {
       chaosCombo: this.phase === 'playing' ? this.chaosCombo : null,
       bollywoodStunt: this.phase === 'playing' ? this.stuntHudState : null,
       festiveCombatMode: this.festiveCombatMode,
-      worldLoadPct: this.worldStreamTotal > 0 ? Math.min(100, Math.round((this.worldStreamDone / this.worldStreamTotal) * 100)) : 100,
+      worldLoadPct:
+        this.phase === 'title'
+          ? 100
+          : this.worldStreamTotal > 0
+            ? Math.min(100, Math.round((this.worldStreamDone / this.worldStreamTotal) * 100))
+            : 100,
       honour: this.honour,
       honourTitle: getHonourTitle(this.honour),
       redAlert: this.phase === 'playing' ? (this.trishul?.getRedAlertHud() ?? null) : null,
@@ -26164,6 +26822,8 @@ export class LeonidaEngine {
             openStocksSignal: this.openStocksSignal,
           }
         : null,
+      nextGenWorld: this.getNextGenWorldHud(px, this.currentVehicle ? this.currentVehicle.y : this.world.getSurfaceHeight(px, pz) + this.playerY, pz),
+      bonnieClyde: this.phase === 'playing' ? (this.bonnieClydePack?.getHudState(px, pz) ?? null) : null,
     });
   }
 
@@ -26282,10 +26942,14 @@ export class LeonidaEngine {
             : this.slowMoTimer > 0
               ? 0.45
               : specialSlowMo;
+    const akhadaParryScale = (this.worldArenasPack?.akhadaSlowMoTimer ?? 0) > 0 ? 0.35 : 1;
+    const villainIntroScale = this.bonnieClydePack?.isVillainIntroActive() ? 0.28 : 1;
     const dt =
       rawClampedDt *
       Math.min(
         timeScale,
+        akhadaParryScale,
+        villainIntroScale,
         this.stuntSlowMoScale,
         this.gtaRealism?.getTimeScale() ?? 1,
         this.expansionPack?.getTimeScale() ?? 1,
@@ -26434,8 +27098,8 @@ export class LeonidaEngine {
       lu.uFlash.value = this.lightningFlash;
       lu.uThermal.value = scopedThermalNow ? 1.0 : 0.0;
     }
-    if (this.phase === 'title' && this.introCoverActive) {
-      // Render live 3D showcase every frame directly (no bloom/DoF/lens composer overhead).
+    if (this.phase === 'title') {
+      // Fast 3D Lobby renders directly without bloom/DoF/lens composer overhead.
       this.renderer.render(this.scene, this.camera);
     } else if (this.composer && this.bloomPass?.enabled) {
       this.composer.render();
@@ -26460,14 +27124,21 @@ export class LeonidaEngine {
     else this.frameId = requestAnimationFrame(this.tick);
   }
 
-  private startBackgroundStreaming(): void {
-    if (this.disposed || this.deferredInitQueue.length === 0 || this.streamTimer !== null) return;
-    this.streamTimer = window.setTimeout(this.pumpDeferredInit, 40);
+  private startBackgroundStreaming(initialDelayMs = 180): void {
+    if (
+      this.disposed ||
+      this.phase === 'title' ||
+      this.deferredInitQueue.length === 0 ||
+      this.streamTimer !== null
+    ) {
+      return;
+    }
+    this.streamTimer = window.setTimeout(this.pumpDeferredInit, initialDelayMs);
   }
 
   private pumpDeferredInit = (): void => {
     this.streamTimer = null;
-    if (this.disposed || this.deferredInitQueue.length === 0) return;
+    if (this.disposed || this.phase === 'title' || this.deferredInitQueue.length === 0) return;
     const task = this.deferredInitQueue.shift();
     if (task) {
       try {
@@ -26479,26 +27150,10 @@ export class LeonidaEngine {
       this.emitHud();
     }
     if (!this.disposed && this.deferredInitQueue.length > 0) {
-      this.streamTimer = window.setTimeout(this.pumpDeferredInit, 24);
+      const nextDelay = this.avgFrameMs > 26 ? 130 : 55;
+      this.streamTimer = window.setTimeout(this.pumpDeferredInit, nextDelay);
     }
   };
-
-  private flushDeferredInit(): void {
-    if (this.streamTimer !== null) {
-      window.clearTimeout(this.streamTimer);
-      this.streamTimer = null;
-    }
-    while (this.deferredInitQueue.length > 0) {
-      const task = this.deferredInitQueue.shift();
-      if (!task) continue;
-      try {
-        task();
-      } catch (err) {
-        console.error('[WorldStream] Flush pack init error:', err);
-      }
-      this.worldStreamDone += 1;
-    }
-  }
 
   public dispose(): void {
     this.disposed = true;
@@ -26506,6 +27161,11 @@ export class LeonidaEngine {
       window.clearTimeout(this.streamTimer);
       this.streamTimer = null;
     }
+    if (this.iconBakeTimer !== null) {
+      window.clearTimeout(this.iconBakeTimer);
+      this.iconBakeTimer = null;
+    }
+    this.lobbyIsolatedHidden.clear();
     this.deferredInitQueue.length = 0;
     if (this.pendingResizeRaf) cancelAnimationFrame(this.pendingResizeRaf);
     cancelAnimationFrame(this.frameId);
@@ -26572,6 +27232,10 @@ export class LeonidaEngine {
     this.megaExpansion?.dispose();
     this.nextGenAction?.dispose();
     this.gta6Realism?.dispose();
+    this.tacticalPack?.dispose();
+    this.worldArenasPack?.dispose();
+    this.immersionPack?.dispose();
+    this.bonnieClydePack?.dispose();
     this.cinematicPack?.dispose();
     this.spatialAudio.dispose();
     this.carMods.dispose();
@@ -28403,6 +29067,18 @@ export class LeonidaEngine {
       fs.playerAnimT = 0;
       fs.playerAnimDur = 0.72;
       fs.stamina = Math.min(100, fs.stamina + 10);
+      if (fs.enemyAnim === 'windup' && fs.windupTimer <= 0.48 && this.worldArenasPack) {
+        fs.windupTimer = 0;
+        fs.enemyAnim = 'hurt';
+        fs.enemyAnimT = 0;
+        fs.enemyAnimDur = 0.65;
+        fs.enemyCooldown = 1.65;
+        this.worldArenasPack.akhadaSlowMoTimer = 0.55;
+        this.worldArenasPack.akhadaFinisherReady = true;
+        gameAudio.playBoxingBell();
+        this.spawnBurst(FIGHT_CX + 0.6, GTA6_INTERIOR_Y + FIGHT_RING_Y + 1.4, FIGHT_CZ, 14, 0x22d3ee, 5.2);
+        this.pushPopup('SLOW-MO PARRY! Hit HEAVY for Finisher!', 'cyan');
+      }
       this.emitHud();
       return;
     }
@@ -28418,7 +29094,8 @@ export class LeonidaEngine {
       this.emitHud();
       return;
     }
-    const cost = move === 'heavy' ? 28 : 12;
+    const finisherBonus = move === 'heavy' && Boolean(this.worldArenasPack?.akhadaFinisherReady);
+    const cost = finisherBonus ? 14 : move === 'heavy' ? 28 : 12;
     if (fs.stamina < cost) {
       this.pushPopup('Low Stamina! Block to recover', 'alert');
       return;
@@ -28428,7 +29105,12 @@ export class LeonidaEngine {
     fs.playerAnim = move;
     fs.playerAnimT = 0;
     fs.playerAnimDur = move === 'heavy' ? 0.44 : 0.26;
-    const baseDmg = move === 'heavy' ? 22 : 11;
+    const baseDmg = finisherBonus ? 48 : move === 'heavy' ? 22 : 11;
+    if (finisherBonus && this.worldArenasPack) {
+      this.worldArenasPack.akhadaFinisherReady = false;
+      this.worldArenasPack.akhadaSlowMoTimer = 0.45;
+      this.pushPopup('DHOBI-PACHHAD SLAM FINISHER!', 'gold');
+    }
     const dmg = Math.round(baseDmg * strBonus * (fs.enemyAnim === 'windup' ? 1.35 : 1));
     fs.enemyHp = Math.max(0, fs.enemyHp - dmg);
     fs.combo += 1;
@@ -28439,13 +29121,17 @@ export class LeonidaEngine {
       fs.windupTimer = 0;
     }
     gameAudio.playPunch();
-    this.spawnBurst(FIGHT_CX + 0.8, GTA6_INTERIOR_Y + FIGHT_RING_Y + 1.35, FIGHT_CZ, move === 'heavy' ? 12 : 6, 0xfacc15, 4.2);
+    this.spawnBurst(FIGHT_CX + 0.8, GTA6_INTERIOR_Y + FIGHT_RING_Y + 1.35, FIGHT_CZ, finisherBonus ? 20 : move === 'heavy' ? 12 : 6, 0xfacc15, 4.2);
     if (fs.enemyHp <= 0) {
       const opp = FIGHT_OPPONENTS[fs.round - 1];
       fs.enemyAnim = 'ko';
       fs.playerAnim = 'win';
       fs.wins += 1;
       fs.result = fs.round >= FIGHT_OPPONENTS.length ? 'champion' : 'win';
+      if (this.worldArenasPack) {
+        this.worldArenasPack.akhadaTier = fs.round;
+        if (fs.result === 'champion') this.worldArenasPack.akhadaChampionWon = true;
+      }
       this.cash += opp.prize;
       this.respect += 85;
       this.skills.strength = Math.min(100, Number((this.skills.strength + 4.5).toFixed(1)));
@@ -28455,6 +29141,15 @@ export class LeonidaEngine {
       gameAudio.playBoxingBell();
       gameAudio.playCasinoWin();
       this.saveCareer();
+      if (fs.result === 'champion') {
+        this.immersionPack?.pushNews(
+          'SPORT',
+          'NEW BHARAT KESARI AKHAADA CHAMPION CROWNED!',
+          `${this.protagonist === 'jason' ? 'Arjun' : 'Kavya'} undefeated in Akhaada Dangal Arena.`,
+          'sport',
+          'Khel samachar! Akhaada Dangal Championship mein naye Bharat Kesari vijeta ka elaan ho gaya hai!',
+        );
+      }
       this.showBanner(
         fs.result === 'champion' ? 'AKHAADA CHAMPION!' : `KNOCKOUT! ${opp.name} DOWN`,
         `Won $${opp.prize} · +85 Respect · +4.5 Strength!`,
@@ -28468,6 +29163,10 @@ export class LeonidaEngine {
   private updateFightClub(dt: number): void {
     const fs = this.fightState;
     this.gta6Interiors.venues.fightClub.updateAmbient(dt, this.elapsed, fs.active && !fs.result);
+    if (this.worldArenasPack) {
+      this.worldArenasPack.akhadaParryWindow = Boolean(fs.active && !fs.result && fs.enemyAnim === 'windup' && fs.windupTimer <= 0.48);
+      this.worldArenasPack.akhadaTier = fs.round;
+    }
     if (!fs.active) return;
     const opp = FIGHT_OPPONENTS[fs.round - 1];
     if (!fs.result) {
@@ -28589,6 +29288,157 @@ export class LeonidaEngine {
     gameAudio.init();
     this.activeModal = 'garage';
     this.emitHud();
+  }
+
+  // --- Next-Level Gameplay & Immersion Public Controls ---
+  public cycleCustomAmmo(): void {
+    gameAudio.init();
+    this.tacticalPack?.cycleAmmoType();
+    this.emitHud();
+  }
+
+  public requestBlackMarketAirdrop(kind: AirdropKind = 'supply'): void {
+    gameAudio.init();
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const h = this.currentVehicle ? this.currentVehicle.heading : this.playerHeading;
+    if (this.tacticalPack?.requestAirdrop(kind, px, pz, h)) {
+      this.emitHud();
+    }
+  }
+
+  public triggerPayNSprayPlateSwap(): void {
+    gameAudio.init();
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    const tact = this.tacticalPack?.getHudState(px, pz);
+    if (this.tacticalPack?.triggerPlateSwap(Boolean(tact?.nearPayNSpray), this.wantedStars)) {
+      this.emitHud();
+    }
+  }
+
+  public interactNightclubEmpire(): void {
+    gameAudio.init();
+    if (this.worldArenasPack?.interactNightclub()) {
+      this.emitHud();
+    }
+  }
+
+  public triggerClubRaidTest(): void {
+    gameAudio.init();
+    this.worldArenasPack?.triggerClubRaid(1);
+    this.emitHud();
+  }
+
+  public triggerUnderwaterHarpoon(): void {
+    gameAudio.init();
+    const px = this.currentVehicle ? this.currentVehicle.x : this.playerX;
+    const py = this.currentVehicle ? this.currentVehicle.y : this.world.getSurfaceHeight(px, this.playerZ) + this.playerY;
+    const pz = this.currentVehicle ? this.currentVehicle.z : this.playerZ;
+    if (this.worldArenasPack?.triggerHarpoonDefense(px, py, pz, this.playerHeading)) {
+      this.emitHud();
+    }
+  }
+
+  public triggerWingsuitLaunchPad(): void {
+    gameAudio.init();
+    if (this.immersionPack?.triggerLaunchPad()) {
+      this.emitHud();
+    }
+  }
+
+  public showroomRestockAndPlate(): void {
+    gameAudio.init();
+    if (this.activeGta6Interior !== 'mega_garage') return;
+    if (this.tacticalPack) {
+      this.tacticalPack.incendiaryReserve += 30;
+      this.tacticalPack.apReserve += 25;
+      this.tacticalPack.triggerPlateSwap(true, this.wantedStars);
+    }
+    this.armor = Math.min(100, this.armor + 50);
+    gameAudio.playStashPickup();
+    this.pushPopup('Showroom Bay Restocked + Fresh Plate!', 'cyan');
+    this.emitHud();
+  }
+
+  private getNextGenWorldHud(px: number, py: number, pz: number): NextGenWorldHudState | null {
+    if (!this.tacticalPack && !this.worldArenasPack && !this.immersionPack) return null;
+    const tact = this.tacticalPack?.getHudState(px, pz) ?? {
+      ammoType: 'standard' as CustomAmmoType,
+      ammoReserves: { incendiary: 0, ap: 0 },
+      airdrop: { status: 'idle' as const, kind: 'supply' as const, cooldownSec: 0, distM: 0, timerSec: 0 },
+      plateText: 'DL 01 VI 0001',
+      plateStyle: 'private' as const,
+      nearPayNSpray: false,
+    };
+    const arena = this.worldArenasPack?.getHudState(this.isSwimming, py, px, pz) ?? {
+      nightclub: {
+        owned: false,
+        vaultCash: 0,
+        hypePct: 65,
+        raidActive: false,
+        raidWave: 0,
+        raidEnemiesLeft: 0,
+        gateHpPct: 100,
+        nearClub: false,
+        partyActive: false,
+      },
+      shipwreck: {
+        nearWreck: false,
+        underwater: false,
+        oxygenPct: 100,
+        lockPct: 0,
+        vaultOpen: false,
+        cutting: false,
+        hazardWarning: null,
+        sharkDistM: null,
+        harpoonCooldownSec: 0,
+        bullionLooted: 0,
+      },
+      akhada: {
+        parryWindowActive: false,
+        slowMoActive: false,
+        finisherReady: false,
+        tier: 1,
+        title: 'Akhaada Tier 1',
+        championWon: false,
+      },
+    };
+    let hoodSlideReady = false;
+    if (!this.currentVehicle && !this.activeInterior && !this.activeGta6Interior && this.playerGrounded) {
+      const fwdX = Math.sin(this.playerHeading);
+      const fwdZ = Math.cos(this.playerHeading);
+      for (const veh of this.world.vehicles) {
+        if (Math.abs(veh.speed) > 8.5) continue;
+        const d = Math.hypot(px + fwdX * 1.4 - veh.x, pz + fwdZ * 1.4 - veh.z);
+        if (d < Math.max(veh.spec.width, veh.spec.length) * 0.62) {
+          hoodSlideReady = true;
+          break;
+        }
+      }
+    }
+    const imm = this.immersionPack?.getHudState(hoodSlideReady, this.hoodSliding) ?? {
+      breakingNews: null,
+      wingsuitCourse: {
+        active: false,
+        courseId: '',
+        courseName: '',
+        ringIndex: 0,
+        totalRings: 0,
+        elapsedSec: 0,
+        bestTimeSec: null,
+        speedBoostSec: 0,
+        nearLaunchPad: null,
+      },
+      parkour: { hoodSlideReady, hoodSliding: this.hoodSliding, stallsSmashed: 0 },
+    };
+    return {
+      squadOrder: this.partnerMode,
+      ...tact,
+      ...arena,
+      ...imm,
+      showroomActionsReady: this.activeGta6Interior === 'mega_garage',
+    };
   }
 
   // --- Bharat Grand Stadium (Football & Cricket) ---
